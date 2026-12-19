@@ -39,8 +39,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let params = body["params"] as? [String: Any] ?? [:]
             Task { @MainActor in
                 do {
-                    let value = try await delegate?.bridge(self, didReceiveCall: module, method: method, params: params)
-                    replyHandler(["v": 1, "kind": "result", "id": id, "ok": true, "value": value ?? NSNull()], nil)
+                    let value: Any = try await delegate?.bridge(self, didReceiveCall: module, method: method, params: params) ?? NSNull()
+                    replyHandler(["v": 1, "kind": "result", "id": id, "ok": true, "value": value], nil)
                 } catch {
                     let failure: [String: Any] = ["code": "native_error", "message": String(describing: error)]
                     replyHandler(["v": 1, "kind": "result", "id": id, "ok": false, "error": failure], nil)

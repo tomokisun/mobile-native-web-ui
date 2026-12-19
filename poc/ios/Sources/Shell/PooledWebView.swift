@@ -77,7 +77,7 @@ final class PooledWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
             warmWaiters.forEach { $0.resume() }
             warmWaiters.removeAll()
         case "screen.ready":
-            Metrics.shared.mark("screen.ready.web", payload.merging(["wv": id]) { a, _ in a })
+            Metrics.shared.mark("screen.ready.web", payload.merging(["wv": id] as [String: Any]) { web, _ in web })
         default:
             Metrics.shared.mark("event.\(topic)", payload)
         }
