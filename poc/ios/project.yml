@@ -1,0 +1,43 @@
+name: MNWUIPoC
+options:
+  bundleIdPrefix: com.example.mnwui
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+targets:
+  MNWUIPoC:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+    info:
+      path: Sources/App/Info.plist
+      properties:
+        CFBundleDisplayName: MNWUI PoC
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+    postCompileScripts:
+      - name: Bundle web runtime
+        script: |
+          set -e
+          SRC="${SRCROOT}/../web/dist"
+          if [ ! -f "$SRC/index.html" ]; then
+            echo "error: run 'npm ci && npm run build' in poc/web first"
+            exit 1
+          fi
+          DEST="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/web"
+          rm -rf "$DEST" && mkdir -p "$DEST" && cp -R "$SRC/" "$DEST/"
+        inputFiles:
+          - $(SRCROOT)/../web/dist/index.html
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/web/index.html
