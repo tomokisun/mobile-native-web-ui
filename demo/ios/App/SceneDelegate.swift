@@ -14,7 +14,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: "web", withExtension: nil)!)
         configuration.session = DemoSession.shared
         configuration.nativeScreens["demoNative"] = { _ in NativeDemoViewController() }
-        shell = Shell(configuration: configuration)
+        if let address = defaults.string(forKey: "demoUpdateURL"), let url = URL(string: address), let key = defaults.string(forKey: "demoUpdateKey") {
+            configuration.updates = UpdateConfiguration(url: url, publicKey: key)
+        }
+        shell = Shell(configuration: configuration, restoring: session.stateRestorationActivity)
 
         let window = UIWindow(windowScene: scene)
         window.rootViewController = shell.rootViewController
@@ -25,12 +28,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         #if DEBUG
         if defaults.bool(forKey: "demoDebugServer") {
             let commands = DebugCommands(shell: shell, window: window)
-            debugServer = DebugServer { commands.run($0) }
+            debugServer = DebugServer { await commands.run($0) }
             try? debugServer?.start()
         }
         #endif
         options.urlContexts.first.map { shell.open($0.url) }
     }
+
+    func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? { shell.stateRestorationActivity }
 
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
         contexts.first.map { shell.open($0.url) }

@@ -9,11 +9,13 @@ struct DebugCommands {
     let shell: Shell
     let window: UIWindow
 
-    func run(_ command: String) -> String? {
+    func run(_ command: String) async -> String? {
         switch command {
         case "state": return state()
         case "kill-visible": shell.debug.killVisibleWebView()
         case "kill-hidden": killHidden()
+        case "check-updates": return (try? await shell.checkForUpdates().rawValue) ?? "error"
+        case "exit-in-background": exitInBackground()
         case "memory-warning": shell.debug.simulateMemoryWarning()
         default: return nil
         }
@@ -25,6 +27,7 @@ struct DebugCommands {
         let object: [String: Any] = [
             "url": status.visibleURL ?? "", "depth": visibleStack?.viewControllers.count ?? 0,
             "live": status.liveWebViews, "spares": status.warmSpareWebViews, "hibernated": status.hibernatedScreens,
+            "bundle": status.bundleVersion,
         ]
         return String(decoding: (try? JSONSerialization.data(withJSONObject: object)) ?? Data(), as: UTF8.self)
     }
@@ -42,6 +45,14 @@ struct DebugCommands {
         let screens = stacks.flatMap(\.viewControllers).filter(\.isViewLoaded).flatMap { webViews(in: $0.view) }
         for webView in Set(screens + webViews(in: window)).subtracting(visible) {
             webView.perform(NSSelectorFromString("_killWebContentProcess"))
+        }
+    }
+
+    /// Ends the process a moment after the app leaves the screen, as iOS does to free memory.
+    private func exitInBackground() {
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+            _ = UIApplication.shared.beginBackgroundTask()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { exit(0) }
         }
     }
 

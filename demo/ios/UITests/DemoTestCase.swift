@@ -107,6 +107,7 @@ class DemoTestCase: XCTestCase {
         let live: Int
         let spares: Int
         let hibernated: Int
+        let bundle: String
     }
 
     func shellState(file: StaticString = #filePath, line: UInt = #line) throws -> ShellState {
@@ -114,10 +115,12 @@ class DemoTestCase: XCTestCase {
     }
 
     @discardableResult
-    func debug(_ path: String) -> Data? {
-        let done = expectation(description: path)
+    func debug(_ path: String) -> Data? { get("http://127.0.0.1:8788/\(path)") }
+
+    func get(_ address: String) -> Data? {
+        let done = expectation(description: address)
         var body: Data?
-        URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:8788/\(path)")!) { data, _, _ in
+        URLSession.shared.dataTask(with: URL(string: address)!) { data, _, _ in
             body = data
             done.fulfill()
         }.resume()

@@ -69,4 +69,21 @@ final class StateTests: DemoTestCase {
         tap("次の画面へ")
         expect(bar("ブリッジ"))
     }
+
+    func testLIF03_returnsToSameScreenAfterProcessDeath() {
+        launch()
+        openItem("トートバッグ 1")
+        let memo = element("メモ", in: .textField)
+        memo.tap()
+        app.typeText("keep")
+        debug("exit-in-background")
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 20))
+        app.launchArguments = arguments(reset: false)
+        app.activate()
+        expect(bar("トートバッグ 1"), timeout: 20)
+        eventually("input was lost") { memo.exists && memo.value as? String == "keep" }
+        goBack()
+        expect(bar("商品"))
+    }
 }

@@ -127,7 +127,7 @@ final class NativeFeatureTests: DemoTestCase {
         expectResult("granted")
     }
 
-    func testNTV11_biometricsSuccessAndFailure() {
+    func testNTV11_authenticationSuccessAndCancel() {
         setFaceEnrolled(true)
         openNative()
         tap("生体認証")

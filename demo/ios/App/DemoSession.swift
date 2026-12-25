@@ -25,6 +25,8 @@ final class DemoSession: SessionProvider {
 enum DemoReset {
     static func run() {
         UserDefaults.standard.removeObject(forKey: DemoSession.key)
+        // Where the shell keeps downloaded web bundles.
+        try? FileManager.default.removeItem(at: .applicationSupportDirectory.appending(path: "mnwui"))
         SecItemDelete([kSecClass: kSecClassGenericPassword] as CFDictionary)
     }
 }

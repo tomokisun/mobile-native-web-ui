@@ -15,6 +15,11 @@ xcrun simctl bootstatus "$UDID" -b > /dev/null
 # Hardware keyboards hide the software one, which the keyboard items need.
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 
+(cd ../releases && exec python3 -m http.server 8790 --bind 127.0.0.1) > results/server.log 2>&1 &
+SERVER=$!
+trap 'kill $SERVER' EXIT
+xcrun simctl location "$UDID" set 35.6812,139.7671
+
 # run <name> <xcodebuild test selection>...
 run() {
   local name=$1; shift
@@ -37,10 +42,10 @@ SERVICE=$(networksetup -listallnetworkservices | sed -n 2p)
 proxy() { sudo networksetup -setwebproxystate "$SERVICE" "$1"; sudo networksetup -setsecurewebproxystate "$SERVICE" "$1"; }
 sudo networksetup -setwebproxy "$SERVICE" 127.0.0.1 9
 sudo networksetup -setsecurewebproxy "$SERVICE" 127.0.0.1 9
-trap 'proxy off' EXIT
+trap 'proxy off; kill $SERVER' EXIT
 run offline "-only-testing:$OFFLINE"
 proxy off
-trap - EXIT
+trap 'kill $SERVER' EXIT
 
 for theme in light dark; do
   xcrun simctl ui "$UDID" appearance "$theme"
