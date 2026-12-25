@@ -1,12 +1,31 @@
 {
-  "question": "readyを1フレーム早める、入口のJSとCSSをHTMLに埋め込む、戻った画面のWebViewを予備に回す。それぞれ効くか",
-  "primary": { "ready": "push.tapToPush", "inline": "warm.page", "recycle": "burst300.hitRate" },
-  "rounds": 8,
-  "shards": 2,
+  "question": "readyを1フレーム早く返すと、次の画面の画素が見えるのも早いか。2枚目のWebViewを1枚目の後に起動すると、最初の画面は早く出るか",
+  "primary": {
+    "one": "push.tapToPainted",
+    "after": "launch.firstReady"
+  },
+  "rounds": 14,
+  "shards": {
+    "ios": 2,
+    "android": 0
+  },
+  "sections": [
+    "push"
+  ],
   "variants": [
-    { "name": "base", "ref": "HEAD" },
-    { "name": "ready", "ref": "HEAD", "patch": "patches/ready-one-frame.patch" },
-    { "name": "inline", "ref": "HEAD", "patch": "patches/inline-entry.patch" },
-    { "name": "recycle", "ref": "HEAD", "patch": "patches/recycle.patch" }
+    {
+      "name": "two",
+      "ref": "b24ef92",
+      "patch": "patches/two-frames.patch"
+    },
+    {
+      "name": "one",
+      "ref": "b24ef92"
+    },
+    {
+      "name": "after",
+      "ref": "b24ef92",
+      "patch": "patches/ios-refill-after-miss.patch"
+    }
   ]
 }

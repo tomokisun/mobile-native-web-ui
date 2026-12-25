@@ -9,7 +9,7 @@ final class PooledWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
     let webView: WKWebView
     let bridge = Bridge()
     private(set) var state: State = .loading
-    let createdAt = Metrics.now()
+    private(set) var createdAt = Metrics.now()
     /// When the page's navigation started, on the native clock: splits warm-up into process launch and page load.
     private(set) var pageStartedAt: Double?
 
@@ -56,6 +56,18 @@ final class PooledWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
         await withCheckedContinuation { continuation in
             webView.takeSnapshot(with: nil) { image, _ in continuation.resume(returning: image) }
         }
+    }
+
+    /// Loads the runtime again in the same WebContent process: a fresh page without the cost of
+    /// launching a process. Nothing of the previous screen survives the navigation.
+    func reload() {
+        state = .loading
+        createdAt = Metrics.now()
+        callHandler = nil
+        webView.alpha = 1
+        webView.scrollView.contentOffset = .zero
+        Metrics.shared.mark("webview.reload", ["wv": id])
+        webView.load(URLRequest(url: AssetSchemeHandler.entry))
     }
 
     func dispose() {

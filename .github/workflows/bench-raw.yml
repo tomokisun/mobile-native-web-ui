@@ -1,0 +1,27 @@
+name: Bench raw data
+
+# Push bench/raw-run.txt with a Bench run id to print its raw samples to the log,
+# for readers who cannot download artifacts.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['bench/raw-run.txt']
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  raw:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: run
+        run: echo "id=$(cat bench/raw-run.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+          run-id: ${{ steps.run.outputs.id }}
+          github-token: ${{ github.token }}
+      - run: tar -C out -cz . | base64 | sed 's/^/raw:/'

@@ -133,7 +133,7 @@ class ShellTest {
         assertReadable(label, state)
     }
 
-    /** WebView hands its accessibility tree over some time after the page is drawn. */
+    /** Chromium builds the accessibility tree in the background, some time after it is first asked for. */
     private fun assertReadable(label: String, state: String) {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         fun isReadableWithin(ms: Long): Boolean {

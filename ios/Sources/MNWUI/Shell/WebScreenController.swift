@@ -234,8 +234,12 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     func prepareToBeCovered() {
         guard phase == .ready, let webView else { return }
         Task {
-            coverSnapshot = await webView.snapshot()
-            if let captured = try? await webView.calls.captureState() { state = captured }
+            let snapshot = await webView.snapshot()
+            // Once released, the WebView may already belong to another screen.
+            guard self.webView === webView else { return }
+            coverSnapshot = snapshot
+            guard let captured = try? await webView.calls.captureState(), self.webView === webView else { return }
+            state = captured
         }
     }
 

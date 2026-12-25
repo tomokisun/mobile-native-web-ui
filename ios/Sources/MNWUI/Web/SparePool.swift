@@ -9,6 +9,9 @@ final class SparePool {
     private let parking = UIView()
     private var spares: [ScreenWebView] = []
     private var failures = 0
+    /// Memory is short: nothing comes back to the pool until the next `take` or `replenish`.
+    private var isDrained = false
+    private var trimming: Task<Void, Never>?
 
     init(environment: WebEnvironment, capacity: Int) {
         self.environment = environment
@@ -48,8 +51,18 @@ final class SparePool {
     }
 
     /// Takes back a WebView whose screen closed or hibernated. The only place screens let go of one.
+    /// It becomes a spare, long before a replacement would finish launching. The pool may hold one
+    /// more than `capacity` for a while, so going back and forth does not launch processes at all.
     func release(_ webView: ScreenWebView) {
-        webView.dispose()
+        guard webView.state == .claimed, webView.hasDrawn, !isDrained, parking.window != nil, spares.count <= capacity else {
+            return webView.dispose()
+        }
+        webView.reuse()
+        park(webView)
+        watch(webView)
+        // First, so that a `take` with nothing warm waits for this one.
+        spares.insert(webView, at: 0)
+        trimWhenQuiet()
     }
 
     /// Hosts a WebView while it draws a screen that is not on the stack yet.
@@ -66,20 +79,40 @@ final class SparePool {
 
     /// Frees the spares under memory pressure. The next `take` or `replenish` brings them back.
     func drain() {
+        isDrained = true
         spares.forEach { $0.dispose() }
         spares = []
     }
 
     func replenish() {
+        isDrained = false
         guard parking.window != nil else { return }
         while spares.count < capacity { spares.append(make()) }
-        while spares.count > capacity { spares.removeLast().dispose() }
+        trimWhenQuiet()
+    }
+
+    /// Drops spares over capacity once nobody has opened or closed a screen for a few seconds.
+    private func trimWhenQuiet() {
+        trimming?.cancel()
+        trimming = nil
+        guard spares.count > capacity else { return }
+        trimming = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, let self else { return }
+            while spares.count > capacity {
+                spares.remove(at: spares.firstIndex { $0.state != .warm } ?? 0).dispose()
+            }
+        }
+    }
+
+    private func watch(_ spare: ScreenWebView) {
+        spare.onTerminate = { [weak self] dead in self?.replace(dead) }
     }
 
     private func make() -> ScreenWebView {
         let spare = ScreenWebView(environment: environment, frame: parking.bounds)
         hide(spare)
-        spare.onTerminate = { [weak self] dead in self?.replace(dead) }
+        watch(spare)
         return spare
     }
 

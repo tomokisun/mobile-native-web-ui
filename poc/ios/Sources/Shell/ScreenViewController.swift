@@ -60,8 +60,12 @@ final class ScreenViewController: UIViewController {
     /// Off-window WebViews can snapshot blank, so the image is taken here, not in `hibernate()`.
     func captureBeforeCovered() async {
         guard let pooled = live else { return }
-        pendingSnapshot = await pooled.snapshot()
-        savedState = await pooled.captureState() ?? savedState
+        let snapshot = await pooled.snapshot()
+        // Once recycled, the WebView may already belong to another screen.
+        guard live === pooled else { return }
+        pendingSnapshot = snapshot
+        guard let captured = await pooled.captureState(), live === pooled else { return }
+        savedState = captured
     }
 
     /// Leaves the live window: keep the snapshot and route state, release the WebView.
@@ -71,7 +75,7 @@ final class ScreenViewController: UIViewController {
         snapshotView.image = pendingSnapshot
         pendingSnapshot = nil
         live = nil
-        pooled.dispose()
+        navigator?.pool.recycle(pooled)
         Metrics.shared.mark("screen.hibernate", ["url": url, "wv": pooled.id])
     }
 
@@ -100,6 +104,14 @@ final class ScreenViewController: UIViewController {
         if let dead = live { live = nil; dead.dispose() }
         Metrics.shared.mark("screen.recover", ["url": url])
         await restore()
+    }
+
+    override func didMove(toParent parent: UIViewController?) {
+        super.didMove(toParent: parent)
+        // Popped for good: hand the WebView back instead of letting its process die.
+        guard parent == nil, let pooled = live else { return }
+        live = nil
+        navigator?.pool.recycle(pooled)
     }
 
     private func install(_ webView: UIView) {

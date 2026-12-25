@@ -122,6 +122,8 @@ internal class WebScreen(
             throw error
         } catch (error: Exception) {
             if (generation == current) fail((error as? BridgeException)?.let { "${it.code}: ${it.message}" } ?: error.toString())
+        } finally {
+            shell.replenishSpares()
         }
     }
 
@@ -168,8 +170,8 @@ internal class WebScreen(
         if (live) { if (phase != ScreenPhase.Failed || !wasLive) load() } else if (phase == ScreenPhase.Ready) shell.scope.launch { hibernate() }
     }
 
-    /** Taken while still on screen, because a covered WebView may stop drawing. */
-    fun prepareToBeCovered() {
+    /** For when it hibernates. By then it is too deep in the stack to draw. */
+    fun saveSnapshot() {
         if (phase == ScreenPhase.Ready) coverSnapshot = webView?.snapshot()
     }
 
