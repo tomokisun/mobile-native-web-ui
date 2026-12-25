@@ -62,6 +62,7 @@ trap 'kill $SERVER' EXIT
 
 for theme in light dark; do
   xcrun simctl ui "$UDID" appearance "$theme"
+  echo "appearance: $(xcrun simctl ui "$UDID" appearance)"
   xcrun simctl io "$UDID" recordVideo --codec h264 --force "results/$theme.mp4" 2> results/record.log &
   RECORDER=$!
   until grep -q "Recording started" results/record.log; do sleep 0.1; done

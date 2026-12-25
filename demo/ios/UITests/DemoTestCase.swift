@@ -83,13 +83,13 @@ class DemoTestCase: XCTestCase {
         let target = element(label)
         expect(target, file: file, line: line)
         for _ in 0..<8 where !isUncovered(target) { scrollDown() }
-        XCTAssertTrue(isUncovered(target), "not hittable: \(label)", file: file, line: line)
+        XCTAssertTrue(target.isHittable, "not hittable: \(label)", file: file, line: line)
         target.tap()
     }
 
     /// Where the tab bar or the keyboard starts.
     private var visibleBottom: CGFloat {
-        [app.keyboards.firstMatch, app.tabBars.firstMatch].filter { $0.exists && $0.isHittable }.map(\.frame.minY).min() ?? app.frame.maxY
+        [app.keyboards.firstMatch, app.tabBars.firstMatch].filter(\.exists).map(\.frame.minY).min() ?? app.frame.maxY
     }
 
     /// `isHittable` is also true for page content that lies under the translucent tab bar.
@@ -139,6 +139,7 @@ class DemoTestCase: XCTestCase {
         let spares: Int
         let hibernated: Int
         let bundle: String
+        let dark: Bool
     }
 
     func shellState(file: StaticString = #filePath, line: UInt = #line) throws -> ShellState {
