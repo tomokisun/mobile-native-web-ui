@@ -88,9 +88,12 @@ final class WebFeelTests: DemoTestCase {
         let content = CGRect(x: 0.6, y: 0.4, width: 0.1, height: 0.3)
         XCTAssertGreaterThan(try Pixels(XCUIScreen.main.screenshot()).meanLuminance(in: content), 0.8)
         device.appearance = .dark
-        eventually("page stayed light") {
-            ((try? Pixels(XCUIScreen.main.screenshot()).meanLuminance(in: content)) ?? 1) < 0.2
+        var luminance = 1.0
+        for _ in 0..<30 where luminance >= 0.2 {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            luminance = try Pixels(XCUIScreen.main.screenshot()).meanLuminance(in: content)
         }
+        XCTAssertLessThan(luminance, 0.2, "page stayed light")
         openItem("トートバッグ 1")
         XCTAssertLessThan(try Pixels(XCUIScreen.main.screenshot()).meanLuminance(in: CGRect(x: 0.9, y: 0.4, width: 0.08, height: 0.3)), 0.3)
     }
