@@ -22,7 +22,8 @@ final class ShellTests: XCTestCase {
     private func start(_ customize: (inout ShellConfiguration) -> Void = { _ in }) async throws {
         try await wait("scene") { SceneDelegate.shared != nil }
         shell = SceneDelegate.shared.startShell(customize)
-        try await wait("first screen") { self.shell.status.screens.first?.phase == .ready }
+        // The simulator sometimes takes 40 s to launch a WebContent process.
+        try await wait("first screen", seconds: 120) { self.shell.status.screens.first?.phase == .ready }
     }
 
     // MARK: Helpers
