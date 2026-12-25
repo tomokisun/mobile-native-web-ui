@@ -11,6 +11,7 @@ import androidx.activity.BackEventCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import dev.mnwui.contract.NativeEvent
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -23,6 +24,8 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
     /** True while the next screen is being prepared; more taps are ignored until it is pushed. */
     var isOpening = false
     private var isAnimating = false
+    /** The push under way. Going back waits for it. */
+    private var opening: CompletableDeferred<Unit>? = null
 
     /** The modal this stack is in, if any. */
     var modal: ModalView? = null
@@ -77,7 +80,13 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
             screen.layout.translationX = shift
             screen.layout.alpha = 0f
             below.layout.animate().translationX(-shift).setDuration(OPEN_MS).setInterpolator(EMPHASIZED).start()
-            animate(screen.layout, OPEN_MS) { it.translationX(0f).alpha(1f) }
+            val opened = CompletableDeferred<Unit>().also { opening = it }
+            try {
+                animate(screen.layout, OPEN_MS) { it.translationX(0f).alpha(1f) }
+            } finally {
+                opening = null
+                opened.complete(Unit)
+            }
         }
         settle()
         if (isActive) {
@@ -91,6 +100,7 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
     suspend fun popToRoot() = popTo(0)
 
     private suspend fun popTo(index: Int) {
+        opening?.await()
         if (index < 0 || index >= screens.lastIndex || isAnimating) return
         val leaving = screens.subList(index + 1, screens.size).toList()
         val last = leaving.last()
