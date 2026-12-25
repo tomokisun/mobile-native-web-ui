@@ -86,12 +86,8 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(shell.status.liveWebViews, 2)
 
         _ = try await js("document.querySelector('[name=memo]').value = 'hello'; window.scrollTo(0, 300)")
-        let scrolled = try XCTUnwrap(shell.visibleScreen as? WebScreenController)
-        func offset() -> String {
-            let scrollView = scrolled.webView?.webView.scrollView
-            return "\(scrollView?.contentOffset.y ?? -1)+\(scrollView?.adjustedContentInset.top ?? -1)"
-        }
-        var trace = "tap \(offset())"
+        // The native scroll view follows the page some frames later. A finger moves it first.
+        try await wait("scrolled") { (shell.visibleScreen?.webView?.webView.scrollView.contentOffset.y ?? 0) > 0 }
         try await tap("次へ")
         try await waitVisible("/items/31")
         try await tap("次へ")
@@ -101,18 +97,13 @@ final class ShellTests: XCTestCase {
 
         stack.popViewController(animated: true)
         try await waitVisible("/items/31")
-        trace += ", saved \(scrolled.state?.scrollY ?? -1)"
         try await wait("restored below") { shell.status.screens.filter { $0.url == "/items/3" }.first?.phase == .ready }
         stack.popViewController(animated: true)
         try await waitVisible("/items/3")
         let memo = try await js("return document.querySelector('[name=memo]').value") as? String
         XCTAssertEqual(memo, "hello")
         let scroll = try await js("return window.scrollY") as? Double
-        trace += ", back \(offset()) web \(scroll ?? -1)"
-        try await Task.sleep(for: .milliseconds(700))
-        trace += ", later \(offset()) web \(try await js("return window.scrollY") as? Double ?? -1)"
-        print("TRACE \(trace)")
-        XCTAssertEqual(scroll ?? 0, 300, accuracy: 2, trace)
+        XCTAssertEqual(scroll ?? 0, 300, accuracy: 2)
         let log = try await text("#log")
         XCTAssertTrue(log?.hasPrefix("appear focus blur disappear") == true, log ?? "nil")
     }
