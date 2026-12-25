@@ -116,6 +116,7 @@ internal class WebScreen(
             shell.metrics.mark(
                 if (restoring) "screen.restore" else "screen.render",
                 "url" to url, "wv" to taken.id, "hit" to hit, "ms" to Metrics.now() - started, "frameVia" to result.frameVia.wire,
+                "receivedAt" to result.receivedAt, "committedAt" to result.committedAt, "readyAt" to result.readyAt,
             )
             if (!wantsLive) hibernate()
         } catch (error: CancellationException) {

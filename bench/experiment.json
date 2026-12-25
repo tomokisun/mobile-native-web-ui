@@ -1,5 +1,5 @@
 {
-  "question": "同じ版どうしで差が出ないか(SDK版のA/A)。共有状態が1,000行あると、タップからpushはどれだけ延びるか",
+  "question": "起動の時間はどの段階にかかっているか(同じ版どうし)",
   "primary": "launch.sdk",
   "rounds": 16,
   "shards": {
@@ -7,17 +7,16 @@
     "android": 1
   },
   "sections": [
-    "launch",
-    "store"
+    "launch"
   ],
   "variants": [
     {
       "name": "a",
-      "ref": "391bdd3"
+      "ref": "3599fde"
     },
     {
       "name": "b",
-      "ref": "391bdd3"
+      "ref": "3599fde"
     }
   ]
 }

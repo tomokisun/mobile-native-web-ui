@@ -36,6 +36,7 @@ final class Bench {
             add("launch.firstReady", ready.at - started)
             add("launch.sdk", ready.at - sceneAt)
         }
+        launchSteps(from: sceneAt, readyAt: ready.at)
         await waitForSpare()
         await settle(500)
         await checkpoint("idle")
@@ -52,6 +53,23 @@ final class Bench {
             await checkpoint("soaked")
         }
         write()
+    }
+
+    /// Where `launch.sdk` goes. Each step starts where the one before it ends.
+    private func launchSteps(from start: Double, readyAt: Double) {
+        func first(_ name: String) -> ShellMetric? { events.first { $0.name == name } }
+        let page = first("bench.page")?.fields["data"] as? [String: Any]
+        let render = first("screen.render")?.fields
+        var from = start
+        for (step, end) in [
+            ("open", page?["opened"] as? Double), ("evaluate", page?["evaluated"] as? Double), ("warm", first("webview.warm")?.at),
+            ("request", render?["receivedAt"] as? Double), ("commit", render?["committedAt"] as? Double),
+            ("paint", render?["readyAt"] as? Double), ("settle", readyAt),
+        ] {
+            guard let end else { return }
+            add("launch.step.\(step)", end - from)
+            from = end
+        }
     }
 
     // MARK: Sections
