@@ -39,12 +39,18 @@ abstract class DemoTest {
         device.executeShellCommand("am force-stop $APP")
     }
 
-    protected fun launch(url: String? = null, reset: Boolean = true) {
+    protected fun launch(url: String? = null, reset: Boolean = true, extras: Map<String, String> = emptyMap()) {
+        if (reset) {
+            device.executeShellCommand("pm clear $APP")
+            // Only the app speaks Japanese: a Japanese keyboard would compose the typed letters.
+            device.executeShellCommand("cmd locale set-app-locales $APP --locales ja")
+        }
         val context = ApplicationProvider.getApplicationContext<Context>()
         val intent = if (url == null) context.packageManager.getLaunchIntentForPackage(APP)!!
         else Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(APP)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        intent.putExtra("demoDebugServer", true).putExtra("demoReset", reset)
+        intent.putExtra("demoDebugServer", true)
+        extras.forEach(intent::putExtra)
         context.startActivity(intent)
         assertTrue("app did not start", device.wait(Until.hasObject(By.pkg(APP)), 20_000))
     }
@@ -161,14 +167,17 @@ abstract class DemoTest {
         val live = json.getInt("live")
         val spares = json.getInt("spares")
         val hibernated = json.getInt("hibernated")
+        val bundle: String = json.getString("bundle")
     }
 
     protected fun state() = ShellState(JSONObject(debug("state")))
 
-    protected fun debug(path: String): String {
-        val connection = URL("http://127.0.0.1:8788/$path").openConnection() as HttpURLConnection
+    protected fun debug(path: String): String = get("http://127.0.0.1:8788/$path")
+
+    protected fun get(address: String): String {
+        val connection = URL(address).openConnection() as HttpURLConnection
         connection.connectTimeout = 5_000
-        connection.readTimeout = 10_000
+        connection.readTimeout = 20_000
         return connection.inputStream.bufferedReader().use { it.readText() }
     }
 

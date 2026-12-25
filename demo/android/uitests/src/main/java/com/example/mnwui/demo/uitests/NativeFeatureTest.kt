@@ -129,18 +129,25 @@ class NativeFeatureTest : DemoTest() {
         expectContaining("granted")
     }
 
-    /** The CI script enrols fingerprint 1; the emulator console sends touches through the debug host. */
     @Test
-    fun NTV11_biometricsSuccessAndFailure() {
-        openNative()
-        tap("生体認証")
-        assertNotNull(native("本人確認"))
-        HostCommands.run("finger touch 1")
-        expectContaining("結果 true")
-        tap("生体認証")
-        assertNotNull(native("本人確認"))
-        press("キャンセル|Cancel")
-        expectContaining("結果 false")
+    fun NTV11_authenticationSuccessAndCancel() {
+        device.executeShellCommand("locksettings set-pin 1111")
+        try {
+            openNative()
+            tap("生体認証")
+            assertTrue("no system prompt", device.wait(Until.hasObject(By.text("本人確認")), 10_000))
+            type("1111")
+            device.pressEnter()
+            expectContaining("結果 true")
+            tap("生体認証")
+            assertTrue("no system prompt", device.wait(Until.hasObject(By.text("本人確認")), 10_000))
+            device.pressBack()
+            // The first back may only close the keyboard.
+            if (find("生体認証", 2_000) == null) device.pressBack()
+            expectContaining("結果 false")
+        } finally {
+            device.executeShellCommand("locksettings clear --old 1111")
+        }
     }
 }
 

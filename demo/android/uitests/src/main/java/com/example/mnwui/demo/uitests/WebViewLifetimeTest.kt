@@ -1,5 +1,6 @@
 package com.example.mnwui.demo.uitests
 
+import android.util.Log
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import kotlin.math.abs
@@ -90,7 +91,7 @@ class WebViewLifetimeTest : DemoTest() {
         memo().click()
         type("keep")
         device.pressBack()
-        debug("kill-visible")
+        debug("kill-renderer")
         eventually("screen did not come back with its input", 15_000) { memo().text == "keep" }
         expectTitle("トートバッグ 1")
         tap("カートに入れる")
@@ -101,7 +102,9 @@ class WebViewLifetimeTest : DemoTest() {
     fun WVW06_hiddenRendererCrashIsNeverVisible() {
         launch()
         openItem("トートバッグ 1")
-        debug("kill-hidden")
+        // The renderer is shared, so this ends the covered screen and the spare too.
+        debug("kill-renderer")
+        expect("お気に入り")
         device.pressBack()
         openItem("ノート 2")
         expect("お気に入り")
@@ -111,6 +114,9 @@ class WebViewLifetimeTest : DemoTest() {
     @Test
     fun WVW07_transitionsForRecording() {
         launch()
+        expect("トートバッグ 1")
+        Thread.sleep(1_000)
+        Log.i("WVW07", "begin ${System.currentTimeMillis() / 1000.0}")
         for (name in listOf("トートバッグ 1", "ノート 2")) {
             openItem(name)
             tapUp()
@@ -122,5 +128,6 @@ class WebViewLifetimeTest : DemoTest() {
         expect("ナビバー")
         openTab("商品")
         expect("トートバッグ 1")
+        Log.i("WVW07", "end ${System.currentTimeMillis() / 1000.0}")
     }
 }

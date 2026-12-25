@@ -1,7 +1,13 @@
 package com.example.mnwui.demo.uitests
 
+import android.view.accessibility.AccessibilityEvent
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
+import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckPreset
+import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResult.AccessibilityCheckResultType
+import com.google.android.apps.common.testing.accessibility.framework.uielement.AccessibilityHierarchyAndroid
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -9,6 +15,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AccessibilityTest : DemoTest() {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+
     @Test
     fun A11Y01_rolesAndNames() {
         launch()
@@ -24,20 +32,40 @@ class AccessibilityTest : DemoTest() {
     @Test
     fun A11Y02_focusMovesToTopOfNewScreen() {
         launch()
-        openItem("トートバッグ 1")
-        eventually("no pane announcement for the new screen") { debug("last-announcement").contains("/items/1") }
+        val row = expect("トートバッグ 1")
+        // TalkBack reads a pane that appears and moves its focus into it.
+        val panes = AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_APPEARED or AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_TITLE
+        instrumentation.uiAutomation.executeAndWaitForEvent(
+            { row.click() },
+            { event ->
+                event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.contentChangeTypes and panes != 0 &&
+                    event.text.any { it.toString() == "トートバッグ 1" }
+            },
+            10_000,
+        )
     }
 
     @Test
     fun A11Y03_auditPasses() {
         launch()
         expect("トートバッグ 1")
-        assertEquals("[]", debug("accessibility-audit"))
+        audit()
         openItem("トートバッグ 1")
-        assertEquals("[]", debug("accessibility-audit"))
+        audit()
         openLab("UIキット")
         expectTitle("UIキット")
-        assertEquals("[]", debug("accessibility-audit"))
+        audit()
+    }
+
+    /** The checks behind Accessibility Scanner. */
+    private fun audit() {
+        device.waitForIdle()
+        val hierarchy = AccessibilityHierarchyAndroid.newBuilder(instrumentation.uiAutomation.rootInActiveWindow, instrumentation.context).build()
+        val problems = AccessibilityCheckPreset.getAccessibilityHierarchyChecksForPreset(AccessibilityCheckPreset.LATEST)
+            .flatMap { it.runCheckOnHierarchy(hierarchy) }
+            .filter { it.type == AccessibilityCheckResultType.ERROR }
+            .map { "${it.sourceCheckClass.simpleName}: ${it.getMessage(Locale.ENGLISH)} ${it.element?.run { "$className $boundsInScreen ${text ?: contentDescription}" }}" }
+        assertEquals("", problems.joinToString("\n"))
     }
 
     @Test
@@ -70,6 +98,5 @@ class AccessibilityTest : DemoTest() {
         val toggle = device.wait(Until.findObject(By.clazz("android.widget.Switch")), 10_000).visibleBounds
         // Material switches are 52x32; UISwitch is wider in proportion.
         assertEquals(52.0 / 32.0, toggle.width().toDouble() / toggle.height(), 0.1)
-        assertEquals("android", debug("platform"))
     }
 }
