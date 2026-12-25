@@ -50,9 +50,9 @@ final class StateTests: DemoTestCase {
         openLab("ライフサイクル")
         expect(element("表示 1回"))
         expect(element("非表示 0回"))
-        tap("商品1へ")
-        openTab("ラボ")
-        if !bar("ライフサイクル").waitForExistence(timeout: 3) { goBack() }
+        tap("次の画面へ")
+        expect(bar("ブリッジ"))
+        goBack()
         expect(element("表示 2回"))
         expect(element("非表示 1回"))
     }
@@ -66,7 +66,7 @@ final class StateTests: DemoTestCase {
         app.activate()
         expect(element("背面 1回"))
         expect(element("復帰 1回"))
-        tap("商品1へ")
-        expect(bar("トートバッグ 1"))
+        tap("次の画面へ")
+        expect(bar("ブリッジ"))
     }
 }

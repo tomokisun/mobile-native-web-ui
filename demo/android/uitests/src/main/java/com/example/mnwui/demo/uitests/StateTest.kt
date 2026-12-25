@@ -57,8 +57,8 @@ class StateTest : DemoTest() {
         openLab("ライフサイクル")
         expect("表示 1回")
         expect("非表示 0回")
-        tap("商品1へ")
-        expectTitle("トートバッグ 1")
+        tap("次の画面へ")
+        expectTitle("ブリッジ")
         device.pressBack()
         expect("表示 2回")
         expect("非表示 1回")
@@ -74,7 +74,7 @@ class StateTest : DemoTest() {
         launch(reset = false)
         expect("背面 1回")
         expect("復帰 1回")
-        tap("商品1へ")
-        expectTitle("トートバッグ 1")
+        tap("次の画面へ")
+        expectTitle("ブリッジ")
     }
 }

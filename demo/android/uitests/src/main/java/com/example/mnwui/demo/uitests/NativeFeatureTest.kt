@@ -29,7 +29,7 @@ class NativeFeatureTest : DemoTest() {
         tap("アラート")
         assertNotNull(native("続けますか？"))
         native("続ける")!!.click()
-        expectContaining("\"ok\"")
+        expectContaining("結果 ok")
     }
 
     @Test
@@ -37,11 +37,11 @@ class NativeFeatureTest : DemoTest() {
         openNative()
         tap("アクションシート")
         native("選択肢B")!!.click()
-        expectContaining("\"b\"")
+        expectContaining("結果 b")
         tap("アクションシート")
         assertNotNull(native("選択肢B"))
         device.pressBack()
-        expectContaining("null")
+        expectContaining("結果 なし")
     }
 
     @Test
@@ -49,7 +49,7 @@ class NativeFeatureTest : DemoTest() {
         openNative()
         tap("メニュー")
         native("選択肢A")!!.click()
-        expectContaining("\"a\"")
+        expectContaining("結果 a")
     }
 
     @Test
@@ -79,14 +79,14 @@ class NativeFeatureTest : DemoTest() {
         assertTrue("no share sheet", device.wait(Until.hasObject(By.textContains("共有する文")), 20_000))
         device.pressBack()
         tap("触覚")
-        expect("完了")
+        expect("結果 完了")
     }
 
     @Test
     fun NTV07_hapticsCompletes() {
         openNative()
         tap("触覚")
-        expect("完了")
+        expect("結果 完了")
     }
 
     /** The CI script puts one picture on the device beforehand. */
@@ -135,11 +135,11 @@ class NativeFeatureTest : DemoTest() {
         tap("生体認証")
         assertNotNull(native("本人確認"))
         HostCommands.run("finger touch 1")
-        expectContaining("true")
+        expectContaining("結果 true")
         tap("生体認証")
         assertNotNull(native("本人確認"))
         press("キャンセル|Cancel")
-        expectContaining("false")
+        expectContaining("結果 false")
     }
 }
 
@@ -149,7 +149,7 @@ class BridgeTest : DemoTest() {
         launch()
         openLab("ブリッジ")
         tap("存在しないメソッドを呼ぶ")
-        expect("not_found")
+        expect("エラー not_found")
     }
 
     @Test

@@ -25,7 +25,7 @@ final class NativeFeatureTests: DemoTestCase {
         tap("アラート")
         expect(app.alerts["確認"])
         app.alerts.buttons["続ける"].tap()
-        expectResult("ok")
+        expectResult("結果 ok")
     }
 
     func testNTV02_actionSheetReturnsChoiceAndCancel() {
@@ -34,13 +34,13 @@ final class NativeFeatureTests: DemoTestCase {
         let choice = app.buttons["選択肢B"].firstMatch
         expect(choice)
         choice.tap()
-        expectResult("\"b\"")
+        expectResult("結果 b")
         tap("アクションシート")
         expect(choice)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
         let cancel = app.buttons["キャンセル"].firstMatch
         if cancel.exists { cancel.tap() }
-        expectResult("null")
+        expectResult("結果 なし")
     }
 
     func testNTV03_menuReturnsChoice() {
@@ -49,7 +49,7 @@ final class NativeFeatureTests: DemoTestCase {
         let choice = app.buttons["選択肢A"].firstMatch
         expect(choice)
         choice.tap()
-        expectResult("\"a\"")
+        expectResult("結果 a")
     }
 
     func testNTV04_datePickerReturnsDate() {
@@ -80,13 +80,13 @@ final class NativeFeatureTests: DemoTestCase {
         if close.waitForExistence(timeout: 3) { close.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap() }
         expectGone(sheet)
         tap("触覚")
-        expectResult("完了")
+        expectResult("結果 完了")
     }
 
     func testNTV07_hapticsCompletes() {
         openNative()
         tap("触覚")
-        expectResult("完了")
+        expectResult("結果 完了")
     }
 
     func testNTV08_photoReachesWeb() {
@@ -133,13 +133,13 @@ final class NativeFeatureTests: DemoTestCase {
         tap("生体認証")
         answerFirstUseOfFaceID()
         postBiometry(match: true)
-        expectResult("true")
+        expectResult("結果 true")
         tap("生体認証")
         postBiometry(match: false)
         let cancel = springboard.buttons.matching(NSPredicate(format: "label IN {'キャンセル', 'Cancel'}")).firstMatch
         expect(cancel, timeout: 15)
         cancel.tap()
-        expectResult("false")
+        expectResult("結果 false")
     }
 
     private func answerFirstUseOfFaceID() {
@@ -166,7 +166,7 @@ final class BridgeTests: DemoTestCase {
         launch()
         openLab("ブリッジ")
         tap("存在しないメソッドを呼ぶ")
-        expect(element("not_found"))
+        expect(element("エラー not_found"))
     }
 
     func testBRG02_supportsAnswersByVersion() {
