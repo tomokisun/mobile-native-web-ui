@@ -1,0 +1,9 @@
+{
+  "question": "同じコード同士を比べたとき、どれだけの差を検出できるか(A/A)",
+  "rounds": 8,
+  "shards": 2,
+  "variants": [
+    { "name": "base", "ref": "HEAD" },
+    { "name": "same", "ref": "HEAD" }
+  ]
+}
