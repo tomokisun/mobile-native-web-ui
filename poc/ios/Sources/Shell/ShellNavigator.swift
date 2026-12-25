@@ -32,6 +32,9 @@ final class ShellNavigator: NSObject, UINavigationControllerDelegate, ScreenCall
             screen.attach(pooled, rendered: true)
             navigationController.setViewControllers([screen], animated: false)
             Metrics.shared.mark("launch.firstReady", ["hit": hit, "ms": Metrics.now() - started])
+            if ScenarioRunner.requested != nil {
+                await ScenarioRunner(navigator: self).run()
+            }
         }
     }
 
