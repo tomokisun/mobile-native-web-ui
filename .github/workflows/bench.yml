@@ -51,9 +51,9 @@ jobs:
           jq -r '.variants[] | [.name, .ref, .patch // ""] | @tsv' bench/experiment.json | while IFS=$'\t' read -r name ref patch; do
             bench/build.sh "$name" "$ref" "$PWD/out" "$patch" </dev/null
             web=out/$name.app/web
-            jq -n --argjson js "$(cat "$web"/assets/*.js | wc -c)" --argjson gz "$(cat "$web"/assets/*.js | gzip -9 | wc -c)" \
-              --argjson web "$(find "$web" -type f -exec cat {} + | wc -c)" --argjson bin "$(wc -c < "out/$name.app/MNWUIPoC")" \
-              '{"JS": $js, "JS(gzip)": $gz, "Web資産": $web, "ネイティブ": $bin}' > "out/sizes/$name.json"
+            jq -n --argjson web "$(find "$web" -type f -exec cat {} + | wc -c)" --argjson gz "$(find "$web" -type f -exec cat {} + | gzip -9 | wc -c)" \
+              --argjson bin "$(wc -c < "out/$name.app/MNWUIPoC")" \
+              '{"Web資産": $web, "Web資産(gzip)": $gz, "ネイティブ": $bin}' > "out/sizes/$name.json"
           done
       - name: Measure
         run: |
