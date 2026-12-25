@@ -31,9 +31,11 @@ def judge(frame, theme):
     return None
 
 
-def picture(path, seconds):
+def picture(path, start, index):
     """A small JPEG as a data URL, because the log is easier to reach than the recording."""
-    command = ["ffmpeg", "-v", "error", "-ss", f"{seconds:.3f}", "-i", path, "-frames:v", "1", "-vf", "scale=240:-2", "-q:v", "8", "-f", "mjpeg", "-"]
+    # Counts frames the way read_frames does: seeking straight to a time shows the next change instead.
+    command = ["ffmpeg", "-v", "error", "-ss", str(start), "-i", path, "-frames:v", "1",
+               "-vf", f"fps={FPS},select=eq(n\\,{index}),scale=240:-2", "-q:v", "8", "-f", "mjpeg", "-"]
     return "data:image/jpeg;base64," + base64.b64encode(subprocess.run(command, stdout=subprocess.PIPE).stdout).decode()
 
 
@@ -64,7 +66,7 @@ def main():
         if reason:
             bad.append(f"{args.start + index / FPS:.2f}s {reason}")
             if reason != previous and len(pictures) < 5:
-                pictures.append(f"{bad[-1]} {picture(args.video, args.start + index / FPS)}")
+                pictures.append(f"{bad[-1]} {picture(args.video, args.start, index)}")
         previous = reason
     # A recording that ends early must not pass by having nothing to judge.
     expected = (args.end - args.start) * FPS
