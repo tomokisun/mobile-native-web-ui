@@ -1,22 +1,23 @@
 {
-  "question": "起動の時間はどの段階にかかっているか(同じ版どうし)",
+  "question": "Androidで、最初の画面が準備できた直後のWebView作りを2フレーム待たせると、画面は早く出るか。連続タップで予備は間に合うか",
   "primary": "launch.sdk",
-  "rounds": 16,
+  "rounds": 45,
   "shards": {
-    "ios": 1,
-    "android": 1
+    "ios": 0,
+    "android": 2
   },
   "sections": [
-    "launch"
+    "burst"
   ],
   "variants": [
     {
-      "name": "a",
-      "ref": "3599fde"
+      "name": "now",
+      "ref": "489682c"
     },
     {
-      "name": "b",
-      "ref": "3599fde"
+      "name": "later",
+      "ref": "489682c",
+      "patch": "patches/android-refill-after-frame.patch"
     }
   ]
 }
