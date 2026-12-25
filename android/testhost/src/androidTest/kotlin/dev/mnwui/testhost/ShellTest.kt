@@ -431,6 +431,33 @@ class ShellTest {
         assertDrawn("アイテム 3")
     }
 
+    /** Fails now and then, so it runs many times and tells a stale client cache from an empty WebView. */
+    @Test
+    fun restoredPageIsAlwaysReadable() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val slow = mutableListOf<String>()
+        repeat(12) { round ->
+            tap("アイテム 5")
+            waitVisible("/items/5")
+            onMain { it.shell.debug!!.simulateMemoryWarning() }
+            waitFor("hibernation") { status().liveWebViews == 1 }
+            Espresso.pressBack()
+            waitVisible("/")
+            val start = SystemClock.uptimeMillis()
+            while (!readable(automation.rootInActiveWindow, "アイテム 3")) {
+                val waited = SystemClock.uptimeMillis() - start
+                if (waited > 8_000) {
+                    val host = onMain { webView(it).accessibilityNodeProvider?.createAccessibilityNodeInfo(View.NO_ID)?.childCount }
+                    val cleared = automation.clearCache() && readable(automation.rootInActiveWindow, "アイテム 3")
+                    throw AssertionError("round $round: WebView offers $host children, readable without the cache $cleared, earlier waits $slow")
+                }
+                SystemClock.sleep(50)
+            }
+            slow += "${SystemClock.uptimeMillis() - start}"
+        }
+        println("readable after $slow ms")
+    }
+
     @Test
     fun hugeStateIsDroppedInsteadOfCrashing() {
         open("/items/5")
