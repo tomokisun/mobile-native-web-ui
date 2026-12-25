@@ -18,7 +18,6 @@ targets:
     sources:
       - App
       - path: ../web/dist
-        name: web
         type: folder
         buildPhase: resources
     dependencies:

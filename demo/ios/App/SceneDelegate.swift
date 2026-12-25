@@ -11,7 +11,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "demoReset") { DemoReset.run() }
 
-        var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: "web", withExtension: nil)!)
+        var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: "dist", withExtension: nil)!)
         configuration.session = DemoSession.shared
         configuration.nativeScreens["demoNative"] = { _ in NativeDemoViewController() }
         if let address = defaults.string(forKey: "demoUpdateURL"), let url = URL(string: address), let key = defaults.string(forKey: "demoUpdateKey") {
