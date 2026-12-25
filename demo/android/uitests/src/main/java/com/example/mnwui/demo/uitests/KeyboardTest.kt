@@ -1,5 +1,8 @@
 package com.example.mnwui.demo.uitests
 
+import android.graphics.Rect
+import android.view.accessibility.AccessibilityWindowInfo
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiObject2
@@ -11,8 +14,9 @@ import org.junit.Test
 class KeyboardTest : DemoTest() {
     private fun fields() = device.findObjects(By.clazz("android.widget.EditText"))
     private fun keyboardTop(): Int? =
-        Regex("""mFrame=\[\d+,(\d+)]""").find(device.executeShellCommand("dumpsys window InputMethod"))
-            ?.groupValues?.get(1)?.toInt()
+        InstrumentationRegistry.getInstrumentation().uiAutomation.windows
+            .firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+            ?.let { window -> Rect().also(window::getBoundsInScreen).top }
     private fun keyboardShown() = device.executeShellCommand("dumpsys input_method").contains("mInputShown=true")
 
     private fun openBottomField(): UiObject2 {
