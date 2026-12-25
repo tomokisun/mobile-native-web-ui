@@ -29,6 +29,7 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         add("launch.warm", events.first { it.name == "webview.warm" }.at - started)
         add("launch.firstReady", ready.at - started)
         add("launch.sdk", ready.at - createdAt)
+        launchSteps(ready.at)
         waitForSpare()
         delay(500)
         checkpoint("idle")
@@ -45,6 +46,27 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
             checkpoint("soaked")
         }
         File(files, "bench.tmp").apply { writeText(JSONObject(samples.mapValues { JSONArray(it.value) }).toString()) }.renameTo(File(files, "bench.json"))
+    }
+
+    /** Where `launch.sdk` goes. Each step starts where the one before it ends. */
+    private fun launchSteps(readyAt: Double) {
+        val page = events.first { it.name == "bench.page" }.fields["data"] as JSONObject
+        val render = events.first { it.name == "screen.render" }.fields
+        val ends = listOf(
+            "open" to page.getDouble("opened"),
+            "evaluate" to page.getDouble("evaluated"),
+            "warm" to events.first { it.name == "webview.warm" }.at,
+            "request" to render["receivedAt"] as? Double,
+            "commit" to render["committedAt"] as? Double,
+            "paint" to render["readyAt"] as? Double,
+            "settle" to readyAt,
+        )
+        var from = createdAt
+        for ((step, end) in ends) {
+            if (end == null) return
+            add("launch.step.$step", end - from)
+            from = end
+        }
     }
 
     // region Sections

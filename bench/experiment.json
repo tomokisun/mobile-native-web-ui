@@ -1,22 +1,22 @@
 {
-  "question": "Androidで、WebViewエンジンの起動をプロセスの開始直後に裏で始めると、最初の画面は早く出るか",
-  "primary": "launch.firstReady",
-  "rounds": 45,
+  "question": "起動の時間はどの段階にかかっているか(同じ版どうし)",
+  "primary": "launch.sdk",
+  "rounds": 16,
   "shards": {
-    "android": 2
+    "ios": 1,
+    "android": 1
   },
   "sections": [
     "launch"
   ],
   "variants": [
     {
-      "name": "now",
-      "ref": "052bc12"
+      "name": "a",
+      "ref": "3599fde"
     },
     {
-      "name": "prewarm",
-      "ref": "052bc12",
-      "patch": "patches/android-prewarm.patch"
+      "name": "b",
+      "ref": "3599fde"
     }
   ]
 }
