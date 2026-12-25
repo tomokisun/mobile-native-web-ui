@@ -1,28 +1,30 @@
 {
-  "question": "余分な予備を数秒残すと、連続して開閉した後のプロセス数とメモリは使い回しをしない場合の水準に戻るか。連続タップの効果は保たれるか。2枚目を後から起動すると最初の画面は早く出るか",
-  "primary": {
-    "quiet": "burst100.tapToPush",
-    "after": "launch.firstReady"
-  },
-  "rounds": 8,
+  "question": "スナップショットをpushが終わってから撮ると、撮らない場合と同じ速さになるか",
+  "primary": "push.tapToPush",
+  "rounds": 6,
   "shards": {
-    "ios": 2,
-    "android": 0
+    "ios": 0,
+    "android": 3
   },
+  "sections": [
+    "push",
+    "burst",
+    "restore"
+  ],
   "variants": [
     {
-      "name": "dispose",
-      "ref": "4266c03",
-      "patch": "patches/ios-no-reuse.patch"
-    },
-    {
-      "name": "quiet",
-      "ref": "4266c03"
+      "name": "before",
+      "ref": "cfd60d5"
     },
     {
       "name": "after",
-      "ref": "4266c03",
-      "patch": "patches/ios-refill-after-miss.patch"
+      "ref": "cfd60d5",
+      "patch": "patches/android-snapshot-after-push.patch"
+    },
+    {
+      "name": "nosnap",
+      "ref": "cfd60d5",
+      "patch": "patches/android-no-snapshot.patch"
     }
   ]
 }
