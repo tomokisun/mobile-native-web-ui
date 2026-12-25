@@ -4,18 +4,19 @@ import XCTest
 struct Pixels {
     private let width: Int
     private let height: Int
-    private var data: [UInt8]
+    private let data: [UInt8]
 
     init(_ screenshot: XCUIScreenshot) throws {
         let image = try XCTUnwrap(screenshot.image.cgImage)
         width = image.width
         height = image.height
-        data = [UInt8](repeating: 0, count: width * height * 4)
         let context = try XCTUnwrap(CGContext(
-            data: &data, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ))
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        data = Array(UnsafeBufferPointer(start: bytes, count: width * height * 4))
     }
 
     private func luminances(in rect: CGRect) -> [Double] {
