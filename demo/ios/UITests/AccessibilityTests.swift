@@ -53,7 +53,8 @@ final class AccessibilityTests: DemoTestCase {
         openLab("UIキット")
         let toggle = element("通知", in: .switch)
         expect(toggle)
-        // UISwitch proportions; Material switches are 52x32.
-        XCTAssertGreaterThanOrEqual(toggle.frame.width / toggle.frame.height, 1.6)
+        // UISwitch is 51x31. The frame comes rounded to whole points, so the height may read 32.
+        XCTAssertEqual(toggle.frame.width, 51, accuracy: 0.5)
+        XCTAssertEqual(toggle.frame.height, 31, accuracy: 1)
     }
 }
