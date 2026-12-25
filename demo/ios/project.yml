@@ -47,7 +47,10 @@ targets:
   MNWUIDemoUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [UITests]
+    sources:
+      - UITests
+      - path: ../foreign-page/foreign-page.html
+        buildPhase: resources
     info:
       path: UITests/Info.plist
       properties:

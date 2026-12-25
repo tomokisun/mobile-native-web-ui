@@ -1,5 +1,6 @@
 package com.example.mnwui.demo.uitests
 
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
 import java.util.regex.Pattern
@@ -159,5 +160,16 @@ class BridgeTest : DemoTest() {
         expect("日付ピッカー あり")
         expect("日付ピッカー v99 なし")
         expect("未知の機能 なし")
+    }
+
+    @Test
+    fun BRG03_foreignOriginCannotCallBridge() {
+        val page = InstrumentationRegistry.getInstrumentation().context.assets.open("foreign-page.html").bufferedReader().readText()
+        NewsServer(page, "text/html").use {
+            launch()
+            openLab("ブリッジ")
+            tap("外部ページを埋め込む")
+            expect("外部ページを埋め込む 呼べない")
+        }
     }
 }

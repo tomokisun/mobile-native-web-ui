@@ -176,4 +176,14 @@ final class BridgeTests: DemoTestCase {
         expect(element("日付ピッカー v99 なし"))
         expect(element("未知の機能 なし"))
     }
+
+    func testBRG03_foreignOriginCannotCallBridge() throws {
+        let page = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "foreign-page", withExtension: "html"))
+        let server = try NewsServer(text: String(contentsOf: page, encoding: .utf8), contentType: "text/html")
+        defer { server.stop() }
+        launch()
+        openLab("ブリッジ")
+        tap("外部ページを埋め込む")
+        expect(element("外部ページを埋め込む 呼べない"))
+    }
 }
