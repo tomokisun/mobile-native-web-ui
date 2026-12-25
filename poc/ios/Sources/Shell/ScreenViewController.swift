@@ -60,8 +60,12 @@ final class ScreenViewController: UIViewController {
     /// Off-window WebViews can snapshot blank, so the image is taken here, not in `hibernate()`.
     func captureBeforeCovered() async {
         guard let pooled = live else { return }
-        pendingSnapshot = await pooled.snapshot()
-        savedState = await pooled.captureState() ?? savedState
+        let snapshot = await pooled.snapshot()
+        // Once recycled, the WebView may already belong to another screen.
+        guard live === pooled else { return }
+        pendingSnapshot = snapshot
+        guard let captured = await pooled.captureState(), live === pooled else { return }
+        savedState = captured
     }
 
     /// Leaves the live window: keep the snapshot and route state, release the WebView.
