@@ -76,13 +76,8 @@ final class NativeFeatureTests: DemoTestCase {
         tap("共有")
         let sheet = app.otherElements["ActivityListView"]
         expect(sheet, timeout: 20)
-        let close = app.buttons.matching(NSPredicate(format: "label IN {'閉じる', 'Close'}")).firstMatch
-        if close.waitForExistence(timeout: 3), close.isHittable { close.tap() }
-        // The sheet lives in another process and may not offer its button; a drag closes it as well.
-        for _ in 0..<3 where !sheet.waitForNonExistence(timeout: 3) {
-            sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
-        }
+        // iOS 26 shows a popover here, which closes with a tap beside it.
+        app.otherElements["PopoverDismissRegion"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
         expectGone(sheet)
         tap("触覚")
         expectResult("結果 完了")
