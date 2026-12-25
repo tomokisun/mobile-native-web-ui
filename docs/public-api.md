@@ -177,7 +177,7 @@ class MainActivity : ComponentActivity() {
 | `webview.terminated` | `wv` | WebViewのプロセスが終了した |
 | `webview.loadFailed` | `wv`, `message` | ページを読めなかった |
 | `runtime.error` | `wv`, `message`, `stack` | JavaScriptで捕まえられなかったエラー |
-| `screen.render`, `screen.restore` | `url`, `wv`, `hit`, `ms`, `frameVia` | 画面を描いた、または休眠や終了から描き直した |
+| `screen.render`, `screen.restore` | `url`, `wv`, `hit`, `ms`, `frameVia`, `receivedAt`, `committedAt`, `readyAt` | 画面を描いた、または休眠や終了から描き直した。最後の3つはWebが描画を受け取り、反映し、表示した時刻 |
 | `screen.hibernate` | `url`, `wv` | 画面を休眠させた |
 | `screen.recover` | `url`, `crashes` | 終了したWebViewを作り直した |
 | `screen.failed` | `url`, `message` | エラー画面を出した |
