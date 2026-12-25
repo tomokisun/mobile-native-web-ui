@@ -3,6 +3,8 @@ package dev.mnwui.testhost
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
@@ -33,7 +35,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.io.FileInputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -194,10 +195,22 @@ class ShellTest {
     }
 
     /** Drags a finger, in fractions of the screen. */
-    private fun drag(from: Float, to: Float) {
+    private fun drag(from: Float, to: Float, durationMs: Long = 600) {
         val (width, height) = onMain { it.shell.view.width to it.shell.view.height }
-        val command = "input swipe ${width / 2} ${(height * from).toInt()} ${width / 2} ${(height * to).toInt()} 600"
-        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).use { FileInputStream(it.fileDescriptor).readBytes() }
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val start = SystemClock.uptimeMillis()
+        // The events carry the times they are meant for, so a slow emulator does not change the speed of the finger.
+        fun send(action: Int, afterMs: Long) {
+            SystemClock.sleep((start + afterMs - SystemClock.uptimeMillis()).coerceAtLeast(0))
+            val y = height * (from + (to - from) * afterMs / durationMs)
+            val event = MotionEvent.obtain(start, start + afterMs, action, width / 2f, y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            automation.injectInputEvent(event, true)
+            event.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, 0)
+        for (ms in 10 until durationMs step 10) send(MotionEvent.ACTION_MOVE, ms)
+        send(MotionEvent.ACTION_UP, durationMs)
     }
 
     /** States and offsets of the open sheet, for the message of a failed drag. */
@@ -212,9 +225,9 @@ class ShellTest {
         }
     }
 
-    private fun dragToClose(from: Float, to: Float) {
+    private fun dragToClose(from: Float, to: Float, durationMs: Long = 600) {
         val seen = followSheet()
-        drag(from, to)
+        drag(from, to, durationMs)
         try {
             waitVisible("/")
         } catch (error: AssertionError) {
@@ -242,6 +255,12 @@ class ShellTest {
         waitVisible("/pick")
         SystemClock.sleep(600)
         dragToClose(top() + 0.15f, 0.95f)
+        assertEquals(2, status().screens.size)
+
+        open("/pick")
+        waitVisible("/pick")
+        SystemClock.sleep(600)
+        dragToClose(top() + 0.15f, top() + 0.3f, durationMs = 120)
         assertEquals(2, status().screens.size)
     }
 
