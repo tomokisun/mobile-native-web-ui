@@ -232,7 +232,8 @@ public final class Shell: NSObject {
             return OpenResult()
         }
 
-        let stack = (opener?.viewController?.navigationController as? StackController) ?? topStack
+        let openerStack = opener?.viewController?.navigationController as? StackController
+        let stack = openerStack ?? topStack
         guard !stack.isOpening else { return OpenResult() }
         stack.isOpening = true
         defer { stack.isOpening = false }
@@ -244,6 +245,11 @@ public final class Shell: NSObject {
         screen?.load()
         covered?.prepareToBeCovered()
         let inTime = await screen?.waitUntilSettled(timeout: configuration.readyTimeout) ?? true
+        // The user may have left the opener while its next screen was being drawn.
+        if let opener, openerStack != nil, screens[opener.id] == nil || opener.viewController?.navigationController == nil {
+            didClose([controller])
+            return OpenResult()
+        }
 
         let startedAt = Metrics.now()
         switch presentation {

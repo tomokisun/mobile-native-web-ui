@@ -279,6 +279,11 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             (screen as? WebScreen)?.load()
             (topStack.top as? WebScreen)?.prepareToBeCovered()
             val inTime = (screen as? WebScreen)?.awaitSettled(configuration.readyTimeoutMs) ?: true
+            // The user may have left the opener while its next screen was being drawn.
+            if (opener != null && opener.id !in screens) {
+                onClosed(listOf(screen))
+                return OpenResult()
+            }
             val startedAt = Metrics.now()
             metrics.mark(
                 "push",
