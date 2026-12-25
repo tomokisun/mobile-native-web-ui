@@ -72,6 +72,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         /** Compared with `minShellVersion` in the manifest. */
         const val VERSION = "0.1.0"
         private const val STATE_KEY = "dev.mnwui.shell"
+        /** Strings travel as UTF-16 and all of an app's transactions share 1 MB. */
+        private const val MAX_SAVED_CHARS = 200_000
         private const val REWARM_MS = 10_000L
         private const val FIRST_SCREEN_MS = 60_000L
         private val ABSOLUTE = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")
@@ -152,7 +154,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             }
         }
         activity.savedStateRegistry.registerSavedStateProvider(STATE_KEY) {
-            Bundle().apply { putString("state", saveState().toString()) }
+            Bundle().apply { putString("state", saveState()) }
         }
 
         main.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -586,14 +588,19 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         scope.cancel()
     }
 
-    private fun saveState(): JSONObject = JSONObject().put("tab", selected)
-        .put("stacks", JSONArray(stacks.map(::saveStack)))
-        .put("modals", JSONArray(modals.map { saveStack(it.stack) }))
+    /** Android crashes apps whose saved state is too large, so then only the stacks themselves are kept. */
+    private fun saveState(): String =
+        saveState(withContents = true).takeIf { it.length <= MAX_SAVED_CHARS } ?: saveState(withContents = false)
 
-    private fun saveStack(stack: ScreenStack) = JSONArray(
+    private fun saveState(withContents: Boolean): String = JSONObject().put("tab", selected)
+        .put("stacks", JSONArray(stacks.map { saveStack(it, withContents) }))
+        .put("modals", JSONArray(modals.map { saveStack(it.stack, withContents) }))
+        .toString()
+
+    private fun saveStack(stack: ScreenStack, withContents: Boolean) = JSONArray(
         stack.entries.map { screen ->
             JSONObject().put("url", screen.url).put("id", screen.id).put("opener", screen.openerId)
-                .put("presentation", screen.presentation.wire).put("state", (screen as? WebScreen)?.state?.toJson())
+                .put("presentation", screen.presentation.wire).put("state", (screen as? WebScreen)?.state?.takeIf { withContents }?.toJson())
         },
     )
 
