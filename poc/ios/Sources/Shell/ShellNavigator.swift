@@ -32,7 +32,9 @@ final class ShellNavigator: NSObject, UINavigationControllerDelegate, ScreenCall
             screen.attach(pooled, rendered: true)
             navigationController.setViewControllers([screen], animated: false)
             Metrics.shared.mark("launch.firstReady", ["hit": hit, "ms": Metrics.now() - started])
-            if ScenarioRunner.requested != nil {
+            if BenchRunner.requested {
+                await BenchRunner(navigator: self, firstReadyAt: Metrics.now()).run()
+            } else if ScenarioRunner.requested != nil {
                 await ScenarioRunner(navigator: self).run()
             }
         }
@@ -110,6 +112,8 @@ final class ShellNavigator: NSObject, UINavigationControllerDelegate, ScreenCall
             guard let url = params["url"] as? String else { throw BridgeError.malformed }
             await push(url: url, tappedAt: params["tappedAt"] as? Double)
             return nil
+        case ("bench", "echo"):
+            return params
         default:
             throw BridgeError.remote(code: "not_found", message: "\(module).\(method)")
         }
