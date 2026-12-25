@@ -166,7 +166,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         val updates = updates ?: return UpdateResult.UpToDate
         updates.checkedAt = SystemClock.elapsedRealtime()
         return runCatching { updates.updater.check() }
-            .onSuccess { metrics.mark("update", "result" to it.name) }
+            .onSuccess { metrics.mark("update", "result" to it.name.replaceFirstChar(Char::lowercase)) }
             .onFailure { metrics.mark("update", "error" to it.toString()) }
             .getOrThrow()
     }

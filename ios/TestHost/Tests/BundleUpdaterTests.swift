@@ -21,7 +21,7 @@ final class BundleUpdaterTests: XCTestCase {
     private var root: URL!
     private var directory: URL { root.appending(path: "updates") }
     private var embeddedDirectory: URL { root.appending(path: "embedded") }
-    private let embedded = files("1.0.0")
+    private let embedded = BundleUpdaterTests.files("1.0.0")
 
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
