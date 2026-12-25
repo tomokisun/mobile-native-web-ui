@@ -22,6 +22,23 @@ jobs:
       - run: node --test demo/tools/coverage.test.mjs
       - run: python3 demo/tools/frames_test.py
 
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+        working-directory: demo/web
+      - run: npm test -- --trace off
+        working-directory: demo/web
+      - if: always()
+        run: node demo/tools/coverage.mjs web demo/web/test-results/junit.xml
+
   ios:
     runs-on: macos-26
     timeout-minutes: 90
