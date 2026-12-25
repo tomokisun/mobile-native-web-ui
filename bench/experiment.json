@@ -1,30 +1,22 @@
 {
-  "question": "readyを1フレーム早く返すと、次の画面の画素が見えるのも早いか。2枚目のWebViewを1枚目の後に起動すると、最初の画面は早く出るか",
-  "primary": {
-    "one": "push.tapToPainted",
-    "after": "launch.firstReady"
-  },
-  "rounds": 14,
+  "question": "2枚目のWebViewを1枚目の後に起動すると、最初の画面は早く出るか",
+  "primary": "launch.firstReady",
+  "rounds": 45,
   "shards": {
     "ios": 2,
     "android": 0
   },
   "sections": [
-    "push"
+    "launch"
   ],
   "variants": [
     {
-      "name": "two",
-      "ref": "b24ef92",
-      "patch": "patches/two-frames.patch"
-    },
-    {
-      "name": "one",
-      "ref": "b24ef92"
+      "name": "together",
+      "ref": "39d9c18"
     },
     {
       "name": "after",
-      "ref": "b24ef92",
+      "ref": "39d9c18",
       "patch": "patches/ios-refill-after-miss.patch"
     }
   ]
