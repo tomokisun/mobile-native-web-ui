@@ -1,0 +1,72 @@
+diff --git a/android/mnwui/src/main/kotlin/dev/mnwui/shell/WebScreen.kt b/android/mnwui/src/main/kotlin/dev/mnwui/shell/WebScreen.kt
+index 0169176..7b35db8 100644
+--- a/android/mnwui/src/main/kotlin/dev/mnwui/shell/WebScreen.kt
++++ b/android/mnwui/src/main/kotlin/dev/mnwui/shell/WebScreen.kt
+@@ -168,7 +168,12 @@ internal class WebScreen(
+ 
+     /** Taken while still on screen, because a covered WebView may stop drawing. */
+     fun prepareToBeCovered() {
+-        if (phase == ScreenPhase.Ready) coverSnapshot = webView?.snapshot()
++        val current = webView
++        if (phase != ScreenPhase.Ready || current == null) return
++        shell.scope.launch {
++            val snapshot = current.snapshot(shell.activity.window)
++            if (webView === current) coverSnapshot = snapshot
++        }
+     }
+ 
+     private suspend fun hibernate() {
+diff --git a/android/mnwui/src/main/kotlin/dev/mnwui/web/ScreenWebView.kt b/android/mnwui/src/main/kotlin/dev/mnwui/web/ScreenWebView.kt
+index 2eddbd0..84c79e7 100644
+--- a/android/mnwui/src/main/kotlin/dev/mnwui/web/ScreenWebView.kt
++++ b/android/mnwui/src/main/kotlin/dev/mnwui/web/ScreenWebView.kt
+@@ -3,8 +3,13 @@ package dev.mnwui.web
+ import android.content.Context
+ import android.graphics.Bitmap
+ import android.graphics.Canvas
++import android.graphics.Rect
+ import android.net.Uri
++import android.os.Handler
++import android.os.Looper
++import android.view.PixelCopy
+ import android.view.ViewGroup
++import android.view.Window
+ import android.webkit.RenderProcessGoneDetail
+ import android.webkit.WebResourceError
+ import android.webkit.WebResourceRequest
+@@ -68,13 +73,33 @@ internal class ScreenWebView(
+     /** Returns once the runtime is evaluated, or once the renderer has died. */
+     suspend fun awaitWarm() = warm.await()
+ 
+-    fun snapshot(): Bitmap? {
++    /** A picture of the page as it is on screen now. */
++    suspend fun snapshot(window: Window): Bitmap? {
+         if (webView.width == 0 || webView.height == 0) return null
+-        return Bitmap.createBitmap(webView.width, webView.height, Bitmap.Config.ARGB_8888).also { bitmap ->
++        val bitmap = Bitmap.createBitmap(webView.width, webView.height, Bitmap.Config.ARGB_8888)
++        if (!copy(window, bitmap)) {
+             val canvas = Canvas(bitmap)
+             canvas.translate(-webView.scrollX.toFloat(), -webView.scrollY.toFloat())
+             webView.draw(canvas)
+         }
++        return bitmap
++    }
++
++    /**
++     * Has the GPU copy the pixels, because drawing into a bitmap blocks the main thread while the
++     * next screen is on its way. Works only while the whole WebView is inside the window.
++     */
++    private suspend fun copy(window: Window, bitmap: Bitmap): Boolean {
++        val visible = Rect()
++        if (!webView.isShown || !webView.getGlobalVisibleRect(visible)) return false
++        if (visible.width() != bitmap.width || visible.height() != bitmap.height) return false
++        val copied = CompletableDeferred<Int>()
++        try {
++            PixelCopy.request(window, visible, bitmap, { copied.complete(it) }, Handler(Looper.getMainLooper()))
++        } catch (_: IllegalArgumentException) {
++            return false // The window has no surface.
++        }
++        return copied.await() == PixelCopy.SUCCESS
+     }
+ 
+     /** Room above the content, in CSS pixels. Returns once the page has it, or has died. */
