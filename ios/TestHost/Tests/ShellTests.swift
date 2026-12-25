@@ -85,7 +85,7 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(shell.status.liveWebViews, 2)
 
         _ = try await js("document.querySelector('[name=memo]').value = 'hello'; window.scrollTo(0, 300)")
-        // The app keeps the position it knows, and the page reports its own scroll late.
+        // The page and the app measure from the bottom of the bars. The page's own scroll arrives late.
         let page = shell.visibleScreen!.webView!.webView.scrollView
         var seen: [String] = []
         for _ in 0..<40 where abs(page.contentOffset.y + page.adjustedContentInset.top - 300) >= 2 {
