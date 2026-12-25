@@ -12,10 +12,6 @@ SERVER=$!
 trap 'kill $SERVER' EXIT
 adb reverse tcp:8790 tcp:8790
 adb emu geo fix 139.7671 35.6812
-# One picture for the photo picker.
-adb exec-out screencap -p > results/photo.png
-adb push results/photo.png /sdcard/Pictures/photo.png
-adb shell content call --uri content://media --method scan_volume --arg external_primary
 
 # run <name> <runner argument>
 run() {
@@ -30,8 +26,8 @@ for case in ET.parse(sys.argv[1]).iter('testcase'):
     print(('FAIL ' if failure is not None else 'ok   ') + case.get('name'), case.get('time') + 's')
     if failure is None: continue
     lines = (failure.text or '').splitlines()
-    trace = next((i for i, line in enumerate(lines) if line.startswith('\tat ')), len(lines))
-    print('     ' + '\n     '.join(lines[:trace] + [line for line in lines[trace:] if '.uitests.' in line][:4]))
+    trace = next((i for i, line in enumerate(lines) if line.startswith('at ') or line.startswith('\tat ')), len(lines))
+    print('     ' + '\n     '.join(lines[:trace] + [line for line in lines[trace:] if '.uitests.' in line and 'reportScreen' not in line][:4]))
 PY
 }
 

@@ -1,5 +1,8 @@
 package com.example.mnwui.demo.uitests
 
+import android.content.ContentValues
+import android.graphics.Bitmap
+import android.provider.MediaStore
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
@@ -94,9 +97,13 @@ class NativeFeatureTest : DemoTest() {
         expect("結果 完了")
     }
 
-    /** The CI script puts one picture on the device beforehand. */
     @Test
     fun NTV08_photoReachesWeb() {
+        // The picker shows only what the media library knows.
+        val resolver = InstrumentationRegistry.getInstrumentation().context.contentResolver
+        val values = ContentValues().apply { put(MediaStore.Images.Media.MIME_TYPE, "image/png") }
+        val picture = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
+        resolver.openOutputStream(picture)!!.use { Pixels.capture().compress(Bitmap.CompressFormat.PNG, 100, it) }
         openNative()
         tap("写真")
         val photo = device.wait(Until.findObject(By.desc(Pattern.compile("(?s).*(写真|Photo|撮影).*")).clickable(true)), 30_000)
@@ -140,7 +147,7 @@ class NativeFeatureTest : DemoTest() {
             openNative()
             tap("生体認証")
             assertTrue("no system prompt", device.wait(Until.hasObject(By.text("本人確認")), 10_000))
-            type("1111")
+            device.executeShellCommand("input text 1111")
             device.pressEnter()
             expectContaining("結果 true")
             tap("生体認証")
