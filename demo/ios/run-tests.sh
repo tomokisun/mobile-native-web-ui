@@ -35,6 +35,11 @@ run() {
 OFFLINE=MNWUIDemoUITests/OfflineTests/testOFF01_opensWithoutNetwork
 RECORDED=MNWUIDemoUITests/WebViewLifetimeTests/testWVW07_transitionsForRecording
 
+# The first page on a simulator that has just booted takes minutes, which is not what the tests are about.
+xcrun simctl install "$UDID" DerivedData/Build/Products/Debug-iphonesimulator/MNWUIDemo.app
+xcrun simctl launch "$UDID" com.example.mnwui.MNWUIDemo > /dev/null && sleep 45
+xcrun simctl terminate "$UDID" com.example.mnwui.MNWUIDemo
+
 # When the app cannot even start, say why and stop there.
 run smoke -only-testing:MNWUIDemoUITests/NavigationTests/testNAV01_pushShowsRenderedScreen
 if [ $STATUS != 0 ]; then
