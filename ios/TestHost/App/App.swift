@@ -18,7 +18,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     /// Each test gets a fresh shell in the same window.
     func startShell(restoring activity: NSUserActivity? = nil, _ customize: (inout ShellConfiguration) -> Void = { _ in }) -> Shell {
-        var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: "web", withExtension: nil)!)
+        var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: "dist", withExtension: nil)!)
         metrics = []
         configuration.onMetric = { [weak self] in self?.metrics.append($0) }
         customize(&configuration)
