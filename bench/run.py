@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run variants alternately on one booted simulator: run.py <udid> <apps dir> <rounds> <out.json> <name>...
+"""Run variants alternately on one booted simulator: run.py <udid> <apps dir> <experiment.json> <out.json>
 
 Each round launches every variant once. The order rotates and flips between rounds, so
 slow drift of a shared runner lands on every variant equally. Round 0 only warms caches.
@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 PREFIX = 'com.example.mnwui.bench.'
-TIMEOUT = 240
+TIMEOUT = 600
 UNIT = {'B': 1 / 1048576, 'KB': 1 / 1024, 'MB': 1, 'GB': 1024}
 
 
@@ -33,12 +33,13 @@ def webkit_memory():
     return {**totals, 'processes': count}
 
 
-def launch(udid, name):
+def launch(udid, name, sections, scale):
     bundle = PREFIX + name
     docs = Path(sh('xcrun', 'simctl', 'get_app_container', udid, bundle, 'data').strip()) / 'Documents'
     for old in docs.glob('bench*'):
         old.unlink()
-    sh('xcrun', 'simctl', 'launch', '--terminate-running-process', udid, bundle, '-mnwuiBench', '1')
+    sh('xcrun', 'simctl', 'launch', '--terminate-running-process', udid, bundle,
+       '-mnwuiBench', sections, '-mnwuiBenchScale', scale)
     memory, deadline = {}, time.time() + TIMEOUT
     result = docs / 'bench.json'
     while not result.exists():
@@ -63,15 +64,18 @@ def order(names, i):
     return turned[::-1] if i % 2 else turned
 
 
-def main(udid, apps, rounds, out, *names):
+def main(udid, apps, experiment, out):
+    plan = json.loads(Path(experiment).read_text())
+    names = [v['name'] for v in plan['variants']]
+    rounds, sections, scale = plan['rounds'], plan.get('sections', 'all'), str(plan.get('scale', 1))
     for name in names:
         sh('xcrun', 'simctl', 'install', udid, f'{apps}/{name}.app')
     results = []
-    for i in range(int(rounds) + 1):
-        for position, name in enumerate(order(list(names), i)):
+    for i in range(rounds + 1):
+        for position, name in enumerate(order(names, i)):
             started = time.time()
             try:
-                samples = launch(udid, name)
+                samples = launch(udid, name, sections, scale)
             except TimeoutError:
                 print(f'round {i} {name}: timed out', flush=True)
                 continue

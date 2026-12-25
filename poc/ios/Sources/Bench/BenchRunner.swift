@@ -1,10 +1,14 @@
 import UIKit
 
-/// One benchmark pass for bench/run.py, started with `-mnwuiBench 1`.
+/// One benchmark pass for bench/run.py, started with `-mnwuiBench all`, or with a comma-separated
+/// list of sections and `-mnwuiBenchScale n` to collect n times the samples of just those.
 /// Writes Documents/bench.json: every metric maps to its raw samples.
 @MainActor
 final class BenchRunner {
-    static var requested: Bool { UserDefaults.standard.bool(forKey: "mnwuiBench") }
+    static var requested: Bool { UserDefaults.standard.string(forKey: "mnwuiBench") != nil }
+
+    private let sections = Set((UserDefaults.standard.string(forKey: "mnwuiBench") ?? "").split(separator: ",").map(String.init))
+    private let scale = max(1, UserDefaults.standard.integer(forKey: "mnwuiBenchScale"))
 
     private let navigator: ShellNavigator
     private let firstReadyAt: Double
@@ -21,14 +25,22 @@ final class BenchRunner {
         await waitForSpare()
         await settle(500)
         await checkpoint("idle")
-        await warmup(8)
+        if runs("warm") { await warmup(8 * scale) }
         await waitForSpare()
-        await bridge()
-        await push(10)
-        for interval in [100, 300, 500] { await burst(6, interval: interval) }
-        await restore()
+        if runs("bridge") { await bridge(5 * scale) }
+        if runs("push") { await push(10 * scale) }
+        if runs("burst") {
+            for _ in 0..<scale {
+                for interval in [100, 300, 500] { await burst(6, interval: interval) }
+            }
+        }
+        if runs("restore") {
+            for _ in 0..<scale { await restore() }
+        }
         write()
     }
+
+    private func runs(_ section: String) -> Bool { sections.contains("all") || sections.contains(section) }
 
     /// Creation → runtime.ready of a WebView, split at the page's navigation start.
     private func warmup(_ n: Int) async {
@@ -50,14 +62,14 @@ final class BenchRunner {
         }
     }
 
-    private func bridge() async {
+    private func bridge(_ rounds: Int) async {
         let (pooled, _) = await navigator.pool.take()
         navigator.pool.park(pooled)
         pooled.callHandler = navigator
         await waitForSpare()
         let small: [String: Any] = ["id": 1]
         let large: [String: Any] = ["rows": (0..<1000).map { ["id": $0, "title": "アイテム \($0)", "price": $0 * 100] as [String: Any] }]
-        for _ in 0..<5 {
+        for _ in 0..<rounds {
             for (name, payload, n) in [("small", small, 40), ("large", large, 5)] {
                 let started = Metrics.now()
                 for _ in 0..<n { _ = try? await pooled.bridge.call("bench", "echo", payload) }

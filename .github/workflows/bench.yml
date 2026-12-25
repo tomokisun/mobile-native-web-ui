@@ -59,7 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           xcrun simctl bootstatus "$UDID" -b > /dev/null
-          python3 bench/run.py "$UDID" out "$(jq .rounds bench/experiment.json)" "out/shard-${{ matrix.shard }}.json" $(jq -r '.variants[].name' bench/experiment.json)
+          python3 bench/run.py "$UDID" out bench/experiment.json "out/shard-${{ matrix.shard }}.json"
           python3 bench/compare.py "$(jq -r '.variants[0].name' bench/experiment.json)" - "out/shard-${{ matrix.shard }}.json"
       - uses: actions/upload-artifact@v4
         with:
