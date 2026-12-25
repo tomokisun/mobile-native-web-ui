@@ -2,6 +2,7 @@ package dev.mnwui.shell
 
 import android.content.ActivityNotFoundException
 import android.content.ComponentCallbacks2
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
@@ -19,6 +20,11 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.view.isVisible
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewOutcomeReceiver
+import androidx.webkit.WebViewStartUpConfig
+import androidx.webkit.WebViewStartUpResult
+import androidx.webkit.WebViewStartupException
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.navigation.NavigationBarView
 import dev.mnwui.BuildConfig
@@ -43,8 +49,10 @@ import dev.mnwui.core.UpdateResult
 import dev.mnwui.modules.defaultModules
 import dev.mnwui.web.SparePool
 import dev.mnwui.web.WebEnvironment
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -64,6 +72,17 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         private const val REWARM_MS = 10_000L
         private const val FIRST_SCREEN_MS = 60_000L
         private val ABSOLUTE = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")
+
+        /** Loads the WebView engine off the main thread. Call it from `Application.onCreate`. */
+        fun prewarm(context: Context) {
+            val configuration = WebViewStartUpConfig.Builder(Dispatchers.IO.asExecutor()).build()
+            WebViewCompat.startUpWebView(context.applicationContext, configuration, object : WebViewOutcomeReceiver<WebViewStartUpResult, WebViewStartupException> {
+                override fun onResult(result: WebViewStartUpResult) = Unit
+
+                // The first WebView starts the engine itself, or reports why it cannot.
+                override fun onError(error: WebViewStartupException) = Unit
+            })
+        }
 
         /** `myapp://items/1` and `https://example.com/items/1` both open `/items/1`. */
         fun routeFrom(url: Uri): String {
