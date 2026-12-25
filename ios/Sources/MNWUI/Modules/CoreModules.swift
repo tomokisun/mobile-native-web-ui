@@ -30,7 +30,7 @@ final class ShellNavigation: NavigationModule {
     func popToRoot(from screen: ScreenHandle) { shell.popToRoot(screen) }
     func dismiss(_ params: CloseParams, from screen: ScreenHandle) { shell.dismissModal(of: screen, result: params.result) }
     func setResult(_ params: CloseParams, from screen: ScreenHandle) { screen.result = params.result }
-    func switchTab(_ params: SwitchTabParams, from screen: ScreenHandle) throws { try shell.selectTab(id: params.id) }
+    func switchTab(_ params: SwitchTabParams, from screen: ScreenHandle) async throws { try await shell.selectTab(id: params.id) }
 
     func setBackGuard(_ params: BackGuardParams, from screen: ScreenHandle) {
         screen.guarded = params.enabled

@@ -122,6 +122,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private val savedModals: JSONArray?
     private var isKeyboardShown = false
     private var rewarm: Job? = null
+    private var tabChange: Job? = null
     private val trimCallbacks = TrimCallbacks()
 
     private val content = FrameLayout(activity)
@@ -449,17 +450,34 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     // endregion
     // region Tabs
 
-    internal fun selectTab(id: String) {
+    internal suspend fun selectTab(id: String) {
         val index = manifest.tabs.indexOfFirst { it.id == id }
         if (index < 0) throw BridgeException("bad_params", "no tab $id")
         selectTab(index)
     }
 
-    private fun selectTab(index: Int) {
-        scope.launch {
-            modals.firstOrNull()?.let { dismiss(it) }
-            // Goes through the listener, which shows the tab.
-            tabBar?.selectedItemId = index + 1
+    /** Returns once the tab is on screen. */
+    private suspend fun selectTab(index: Int) {
+        modals.firstOrNull()?.let { dismiss(it) }
+        // Goes through the listener, which shows the tab.
+        tabBar?.selectedItemId = index + 1
+        tabChange?.join()
+    }
+
+    /** The current tab stays until the next one is drawn, for as long as a push would wait. */
+    private fun showTab(index: Int) {
+        tabChange?.cancel()
+        tabChange = null
+        val screen = stacks[index].top as? WebScreen
+        if (screen == null || screen.phase == ScreenPhase.Ready || screen.phase == ScreenPhase.Failed) {
+            selected = index
+            return showSelectedTab()
+        }
+        tabChange = scope.launch {
+            screen.setWantsLive(true)
+            screen.awaitSettled(configuration.readyTimeoutMs)
+            selected = index
+            showSelectedTab()
         }
     }
 
@@ -470,8 +488,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         bar.labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
         bar.selectedItemId = selected + 1
         bar.setOnItemSelectedListener { item ->
-            selected = item.itemId - 1
-            showSelectedTab()
+            showTab(item.itemId - 1)
             true
         }
         bar.setOnItemReselectedListener {

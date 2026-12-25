@@ -23,6 +23,8 @@ public final class Shell: NSObject {
     private var savedModals: [[SavedStacks.Screen]] = []
     private var screens: [String: ScreenHandle] = [:]
     private var rewarm: Task<Void, Never>?
+    /// The tab that is being drawn before it is shown.
+    private var nextTab: Int?
     private weak var focused: WebScreenController?
     private let launchedAt = Metrics.now()
     private let updater: BundleUpdater?
@@ -241,7 +243,7 @@ public final class Shell: NSObject {
             return OpenResult()
         }
         if presentation == .tabRoot, let index = manifest.tabs.firstIndex(where: { RouteTable.path(of: $0.url) == RouteTable.path(of: params.url) }) {
-            selectTab(index)
+            await selectTab(index)
             return OpenResult()
         }
 
@@ -367,27 +369,35 @@ public final class Shell: NSObject {
 
     // MARK: Tabs
 
-    func selectTab(id: String) throws {
+    func selectTab(id: String) async throws {
         guard let index = manifest.tabs.firstIndex(where: { $0.id == id }) else {
             throw BridgeError(code: "bad_params", message: "no tab \(id)")
         }
-        selectTab(index)
+        await selectTab(index)
     }
 
-    private func selectTab(_ index: Int) {
-        let select = { [self] in
-            tabController?.selectedIndex = index
-            applyLiveWindow()
-        }
+    /// Returns once the tab is on screen.
+    private func selectTab(_ index: Int) async {
         if rootViewController.presentedViewController != nil {
             let modals = modalStacks
-            rootViewController.dismiss(animated: true) { [weak self] in
-                modals.forEach { self?.didClose($0.viewControllers) }
-                select()
-            }
-        } else {
-            select()
+            await withCheckedContinuation { continuation in rootViewController.dismiss(animated: true) { continuation.resume() } }
+            modals.forEach { didClose($0.viewControllers) }
         }
+        nextTab = index
+        // The current tab stays until the next one is drawn, for as long as a push would wait.
+        if let screen = undrawnScreen(in: stacks[index]) {
+            screen.setWantsLive(true)
+            _ = await screen.waitUntilSettled(timeout: configuration.readyTimeout)
+        }
+        guard nextTab == index else { return }
+        nextTab = nil
+        tabController?.selectedIndex = index
+        applyLiveWindow()
+    }
+
+    private func undrawnScreen(in stack: StackController) -> WebScreenController? {
+        guard let screen = stack.topViewController as? WebScreenController, screen.phase != .ready, screen.phase != .failed else { return nil }
+        return screen
     }
 
     // MARK: Live window
@@ -523,6 +533,12 @@ extension Shell: UITabBarControllerDelegate {
            stack.viewControllers.count == 1, let scrollView = stack.screens.first?.webView?.webView.scrollView {
             scrollView.setContentOffset(CGPoint(x: 0, y: -scrollView.adjustedContentInset.top), animated: true)
         }
+        if let stack = viewController as? StackController, stack !== tabBarController.selectedViewController,
+           undrawnScreen(in: stack) != nil, let index = stacks.firstIndex(of: stack) {
+            Task { await selectTab(index) }
+            return false
+        }
+        nextTab = nil
         return true
     }
 

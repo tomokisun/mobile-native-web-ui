@@ -29,6 +29,15 @@ const FALLBACK_DELAY = 32;
 const FRAME_TIMEOUT = 50;
 const STATE_SETTLE = 250;
 
+/**
+ * With `cover` WebKit does not count the insets of the bars, so `scrollY`, client coordinates
+ * and `:active` are off by their height. Android needs `cover` for its `safe-area-inset-*`.
+ */
+function startBelowTheBars(): void {
+  const viewport = document.querySelector<HTMLMetaElement>('meta[name=viewport]');
+  if (viewport) viewport.content = viewport.content.replace(/,?\s*viewport-fit=cover/, '');
+}
+
 export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: AppConfig): Promise<void> {
   const root = createRoot(document.getElementById('root')!);
   const runtime = new Runtime(root, screens, wrapper);
@@ -50,6 +59,7 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
     ({ store } = installBrowserShell({ optionsFor: (path) => matchRoute(screens, path)?.route.options }));
   }
   document.documentElement.dataset.platform = shell().platform;
+  if (shell().platform === 'ios') startBelowTheBars();
   emit('runtime.ready', { at: now(), bundleVersion });
 
   if (shell().platform === 'browser') {

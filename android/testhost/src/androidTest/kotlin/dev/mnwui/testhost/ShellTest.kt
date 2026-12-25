@@ -3,11 +3,14 @@ package dev.mnwui.testhost
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
 import android.widget.Button
+import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -19,6 +22,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import dev.mnwui.shell.ScreenPhase
 import dev.mnwui.shell.ShellStatus
 import kotlinx.coroutines.MainScope
@@ -121,16 +125,49 @@ class ShellTest {
         val screen = automation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
         val colors = (0 until minOf(web.height, screen.height - location[1]) step 7).flatMap { y -> (40 until web.width step 11).map { x -> screen.getPixel(location[0] + x, location[1] + y) } }.toSet().size
         val space = onMain { activity -> findAll(activity.shell.view) { it is SwipeRefreshLayout && it.isShown }.last().height }
-        // Chromium builds the accessibility tree in the background, some time after it is first asked for.
-        val asked = SystemClock.uptimeMillis()
-        while (!readable(automation.rootInActiveWindow, label) && SystemClock.uptimeMillis() - asked < 10_000) SystemClock.sleep(50)
-        android.util.Log.i("mnwui.readable", "${readable(automation.rootInActiveWindow, label)} after ${SystemClock.uptimeMillis() - asked} ms")
         val state = "frames ${js("return window.frames_")}, page ${js("return innerWidth + 'x' + innerHeight + '@' + devicePixelRatio")}, " +
-            "view ${web.width}x${web.height} at ${location[1]} of $space, colors $colors, readable ${readable(automation.rootInActiveWindow, label)}"
+            "view ${web.width}x${web.height} at ${location[1]} of $space, colors $colors"
         val metrics = onMain { activity -> activity.metrics.takeLast(12).joinToString("\n") { "${it.name} ${it.fields}" } }
         val height = (js("return innerHeight * devicePixelRatio") as Number).toDouble()
-        assertTrue("$state\n$metrics", web.height == space && colors > 3 && kotlin.math.abs(height - web.height) < 4 && readable(automation.rootInActiveWindow, label))
+        assertTrue("$state\n$metrics", web.height == space && colors > 3 && kotlin.math.abs(height - web.height) < 4)
+        assertReadable(label, state)
     }
+
+    /** Chromium builds the accessibility tree in the background, some time after it is first asked for. */
+    private fun assertReadable(label: String, state: String) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        fun isReadableWithin(ms: Long): Boolean {
+            val deadline = SystemClock.uptimeMillis() + ms
+            while (!readable(automation.rootInActiveWindow, label)) {
+                if (SystemClock.uptimeMillis() > deadline) return false
+                SystemClock.sleep(50)
+            }
+            return true
+        }
+        if (isReadableWithin(10_000)) return
+        // Which step brings the tree back tells where it got lost.
+        val host = onMain { webView(it).accessibilityNodeProvider?.createAccessibilityNodeInfo(View.NO_ID)?.childCount }
+        val lost = outline(automation.rootInActiveWindow)
+        fun step(name: String, block: () -> Unit) = name to block
+        val root = "const r = document.getElementById('root');"
+        val steps = listOf(
+            step("cache") { automation.clearCache() },
+            step("text change") { js("document.body.append('x')") },
+            step("child list") { js("$root const e = document.createElement('p'); e.textContent = 'y'; r.append(e); setTimeout(() => e.remove(), 200)") },
+            step("role") { js("$root r.setAttribute('role', 'main'); setTimeout(() => r.removeAttribute('role'), 200)") },
+            step("aria-hidden") { js("$root r.setAttribute('aria-hidden', 'true'); setTimeout(() => r.removeAttribute('aria-hidden'), 200)") },
+            step("display") { js("$root r.style.display = 'none'; r.offsetHeight; setTimeout(() => { r.style.display = '' }, 200)") },
+            step("visibility") { onMain { webView(it).visibility = View.INVISIBLE }; SystemClock.sleep(300); onMain { activity -> findAll(activity.shell.view) { it is WebView }.forEach { it.visibility = View.VISIBLE } } },
+            step("pause") { onMain { webView(it).onPause() }; SystemClock.sleep(300); onMain { webView(it).onResume() } },
+            step("attach") { onMain { val web = webView(it); val parent = web.parent as ViewGroup; parent.removeView(web); parent.addView(web) } },
+        )
+        val cure = steps.firstOrNull { (_, step) -> step(); isReadableWithin(2_000) }?.first
+        throw AssertionError("TalkBack cannot read the page. WebView offers $host children, readable after: $cure\n$state\n$lost")
+    }
+
+    private fun outline(node: AccessibilityNodeInfo?, depth: Int = 0): String =
+        if (node == null) "" else "${" ".repeat(depth)}${node.className} ${node.text ?: ""} ${node.contentDescription ?: ""} ${node.isVisibleToUser}\n" +
+            (0 until node.childCount).joinToString("") { outline(node.getChild(it), depth + 1) }
 
     private fun readable(node: AccessibilityNodeInfo?, label: String): Boolean =
         node != null && (node.text?.contains(label) == true || node.contentDescription?.contains(label) == true ||
@@ -190,6 +227,76 @@ class ShellTest {
         assertEquals(2, status().screens.size)
     }
 
+    /** Drags a finger, in fractions of the screen. */
+    private fun drag(from: Float, to: Float, durationMs: Long = 600) {
+        val (width, height) = onMain { it.shell.view.width to it.shell.view.height }
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val start = SystemClock.uptimeMillis()
+        // The events carry the times they are meant for, so a slow emulator does not change the speed of the finger.
+        fun send(action: Int, afterMs: Long) {
+            SystemClock.sleep((start + afterMs - SystemClock.uptimeMillis()).coerceAtLeast(0))
+            val y = height * (from + (to - from) * afterMs / durationMs)
+            val event = MotionEvent.obtain(start, start + afterMs, action, width / 2f, y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            automation.injectInputEvent(event, true)
+            event.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, 0)
+        for (ms in 10 until durationMs step 10) send(MotionEvent.ACTION_MOVE, ms)
+        send(MotionEvent.ACTION_UP, durationMs)
+    }
+
+    /** States and offsets of the open sheet, for the message of a failed drag. */
+    private fun followSheet(): List<String> = onMain { activity ->
+        val sheet = findAll(activity.shell.view) { ((it.layoutParams as? CoordinatorLayout.LayoutParams)?.behavior) is BottomSheetBehavior<*> }.last()
+        val behavior = BottomSheetBehavior.from(sheet)
+        mutableListOf("state ${behavior.state} top ${sheet.top} hideable ${behavior.isHideable}").also { seen ->
+            behavior.addBottomSheetCallback(object : BottomSheetBehavior.BottomSheetCallback() {
+                override fun onStateChanged(view: View, state: Int) { seen += "state $state top ${view.top}" }
+                override fun onSlide(view: View, offset: Float) { seen += "${view.top}" }
+            })
+        }
+    }
+
+    private fun dragToClose(from: Float, to: Float, durationMs: Long = 600) {
+        val seen = followSheet()
+        drag(from, to, durationMs)
+        try {
+            waitVisible("/")
+        } catch (error: AssertionError) {
+            throw AssertionError("dragged from $from to $to: ${onMain { "$seen, height ${it.shell.view.height}" }}\n${error.message}")
+        }
+    }
+
+    @Test
+    fun sheetFollowsTheFingerAndCloses() {
+        val top = { onMain { activity ->
+            val bar = toolbar(activity)
+            (IntArray(2).also(bar::getLocationOnScreen)[1] + bar.height / 2f) / activity.shell.view.height
+        } }
+        open("/pick")
+        waitVisible("/pick")
+        SystemClock.sleep(600)
+        val medium = top()
+        drag(medium + 0.15f, 0.1f)
+        SystemClock.sleep(800)
+        assertTrue("page drag opens the sheet: $medium to ${top()}", top() < medium - 0.2f)
+        dragToClose(top(), 0.9f)
+        assertEquals(2, status().screens.size)
+
+        open("/pick")
+        waitVisible("/pick")
+        SystemClock.sleep(600)
+        dragToClose(top() + 0.15f, 0.95f)
+        assertEquals(2, status().screens.size)
+
+        open("/pick")
+        waitVisible("/pick")
+        SystemClock.sleep(600)
+        dragToClose(top() + 0.15f, top() + 0.3f, durationMs = 120)
+        assertEquals(2, status().screens.size)
+    }
+
     @Test
     fun sheetTakesTheFocusOfTheScreenBelow() {
         open("/items/3")
@@ -226,6 +333,9 @@ class ShellTest {
     fun failedScreenCanBeRetried() {
         open("/broken")
         waitFor("failed") { status().screens.last { it.isVisible }.phase == ScreenPhase.Failed }
+        SystemClock.sleep(800)
+        val failures = onMain { activity -> activity.metrics.filter { it.name == "screen.failed" && it.fields["url"] == "/broken" } }
+        assertTrue("loads once: $failures", failures.size == 1)
         screenshot("error")
         onMain { activity ->
             activity.shell.store["fixed"] = true
@@ -355,6 +465,24 @@ class ShellTest {
         Espresso.pressBack()
         waitVisible("/")
         assertDrawn("アイテム 3")
+    }
+
+    /** The first look at a page comes at once, after a pause, or after WebView has gone idle. */
+    @Test
+    fun restoredPageIsAlwaysReadable() {
+        for (pause in listOf(1_500L, 0L, 1_500L, 1_500L, 6_000L, 1_500L, 1_500L, 1_500L)) {
+            // It was lost only in activities that had just started.
+            scenario.close()
+            start()
+            tap("アイテム 5")
+            waitVisible("/items/5")
+            onMain { it.shell.debug!!.simulateMemoryWarning() }
+            waitFor("hibernation") { status().liveWebViews == 1 }
+            Espresso.pressBack()
+            waitVisible("/")
+            SystemClock.sleep(pause)
+            assertReadable("アイテム 3", "after $pause ms")
+        }
     }
 
     @Test
