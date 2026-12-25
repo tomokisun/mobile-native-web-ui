@@ -42,6 +42,8 @@ export function SegmentedControl<T extends string>({ value, options, onChange, l
         <label key={option.value} className="mnwui-segment">
           <input
             type="radio"
+            // One element for VoiceOver, as large as the segment.
+            aria-label={option.label}
             {...{ name }}
             value={option.value}
             checked={option.value === value}
@@ -50,7 +52,7 @@ export function SegmentedControl<T extends string>({ value, options, onChange, l
               onChange(option.value);
             }}
           />
-          <span>{option.label}</span>
+          <span aria-hidden="true">{option.label}</span>
         </label>
       ))}
     </div>
