@@ -20,6 +20,9 @@ const VIRTUAL = 'virtual:mnwui/screens';
 const RESOLVED = `\0${VIRTUAL}`;
 const VIEWPORT = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content';
 
+/** Reproducible builds set `SOURCE_DATE_EPOCH` (seconds). */
+const buildTime = () => (process.env.SOURCE_DATE_EPOCH ? Number(process.env.SOURCE_DATE_EPOCH) * 1000 : Date.now());
+
 type Screen = { file: string; meta: ManifestRoute };
 
 export function mnwui(options: MnwuiOptions = {}): Plugin {
@@ -68,7 +71,7 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
       };
     },
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: MANIFEST_FILE, source: manifestText() });
+      this.emitFile({ type: 'asset', fileName: MANIFEST_FILE, source: JSON.stringify({ ...manifest(), builtAt: buildTime() }, null, 2) });
     },
     configureServer(server) {
       server.middlewares.use(`/${MANIFEST_FILE}`, (_request, response) => {
