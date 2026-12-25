@@ -14,6 +14,14 @@ class DemoTestCase: XCTestCase {
         // CI logs are the only record some readers can open, so failures carry the screen as text.
         if let run = testRun, run.totalFailureCount > 0, app?.state == .runningForeground {
             print("=== screen at failure of \(name)\n\(app.debugDescription.prefix(9000))\n=== end of screen")
+            let picture = XCUIScreen.main.screenshot().image
+            let size = CGSize(width: 240, height: 240 * picture.size.height / picture.size.width)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let small = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.5) { _ in
+                picture.draw(in: CGRect(origin: .zero, size: size))
+            }
+            print("data:image/jpeg;base64,\(small.base64EncodedString())")
         }
         app?.terminate()
         super.tearDown()
