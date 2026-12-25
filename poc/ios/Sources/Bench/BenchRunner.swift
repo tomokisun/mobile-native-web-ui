@@ -1,10 +1,14 @@
 import UIKit
 
-/// One benchmark pass for bench/run.py, started with `-mnwuiBench 1`.
+/// One benchmark pass for bench/run.py, started with `-mnwuiBench all`, or with a comma-separated
+/// list of sections and `-mnwuiBenchScale n` to collect n times the samples of just those.
 /// Writes Documents/bench.json: every metric maps to its raw samples.
 @MainActor
 final class BenchRunner {
-    static var requested: Bool { UserDefaults.standard.bool(forKey: "mnwuiBench") }
+    static var requested: Bool { UserDefaults.standard.string(forKey: "mnwuiBench") != nil }
+
+    private let sections = Set((UserDefaults.standard.string(forKey: "mnwuiBench") ?? "").split(separator: ",").map(String.init))
+    private let scale = max(1, UserDefaults.standard.integer(forKey: "mnwuiBenchScale"))
 
     private let navigator: ShellNavigator
     private let firstReadyAt: Double
@@ -17,18 +21,31 @@ final class BenchRunner {
     }
 
     func run() async {
-        if let started = Self.processStart() { add("launch.firstReady", firstReadyAt - started) }
+        if let started = Self.processStart() {
+            add("launch.firstReady", firstReadyAt - started)
+            for (metric, mark) in [("launch.main", "app.launch"), ("launch.webViewCreated", "webview.create"), ("launch.warm", "webview.warm")] {
+                if let first = Metrics.shared.marks.first(where: { $0.name == mark }) { add(metric, first.at - started) }
+            }
+        }
         await waitForSpare()
         await settle(500)
         await checkpoint("idle")
-        await warmup(8)
+        if runs("warm") { await warmup(8 * scale) }
         await waitForSpare()
-        await bridge()
-        await push(10)
-        for interval in [100, 300, 500] { await burst(6, interval: interval) }
-        await restore()
+        if runs("bridge") { await bridge(5 * scale) }
+        if runs("push") { await push(10 * scale) }
+        if runs("burst") {
+            for _ in 0..<scale {
+                for interval in [100, 300, 500] { await burst(6, interval: interval) }
+            }
+        }
+        if runs("restore") {
+            for _ in 0..<scale { await restore() }
+        }
         write()
     }
+
+    private func runs(_ section: String) -> Bool { sections.contains("all") || sections.contains(section) }
 
     /// Creation → runtime.ready of a WebView, split at the page's navigation start.
     private func warmup(_ n: Int) async {
@@ -38,6 +55,8 @@ final class BenchRunner {
             await pooled.waitUntilWarm()
             let warmAt = Metrics.now()
             add("warm.total", warmAt - pooled.createdAt)
+            // Should stay 0: otherwise push.paintedRate cannot tell a blank WebView from a drawn one.
+            add("warm.paintedRate", Self.paintedLayers(in: pooled) > 0 ? 1 : 0)
             if let page = pooled.pageStartedAt {
                 add("warm.process", page - pooled.createdAt)
                 add("warm.page", warmAt - page)
@@ -50,14 +69,14 @@ final class BenchRunner {
         }
     }
 
-    private func bridge() async {
+    private func bridge(_ rounds: Int) async {
         let (pooled, _) = await navigator.pool.take()
         navigator.pool.park(pooled)
         pooled.callHandler = navigator
         await waitForSpare()
         let small: [String: Any] = ["id": 1]
         let large: [String: Any] = ["rows": (0..<1000).map { ["id": $0, "title": "アイテム \($0)", "price": $0 * 100] as [String: Any] }]
-        for _ in 0..<5 {
+        for _ in 0..<rounds {
             for (name, payload, n) in [("small", small, 40), ("large", large, 5)] {
                 let started = Metrics.now()
                 for _ in 0..<n { _ = try? await pooled.bridge.call("bench", "echo", payload) }
@@ -78,7 +97,7 @@ final class BenchRunner {
             let started = Metrics.now()
             async let refill: Void = waitForSpareAfterPush(started: started)
             await navigator.push(url: "/detail/\(i)?delay=0", tappedAt: started)
-            let painted = Self.paintedLayers(in: navigator.navigationController.topViewController as? ScreenViewController)
+            let painted = Self.paintedLayers(in: (navigator.navigationController.topViewController as? ScreenViewController)?.live)
             add("push.paintedRate", painted > 0 ? 1 : 0)
             let frames = FrameMonitor()
             await settle(600)
@@ -136,11 +155,11 @@ final class BenchRunner {
     // MARK: Helpers
 
     /// Layers of the screen's WebView that already hold pixels. Zero means the push would start blank.
-    private static func paintedLayers(in screen: ScreenViewController?) -> Int {
+    private static func paintedLayers(in pooled: PooledWebView?) -> Int {
         func count(_ layer: CALayer) -> Int {
             (layer.contents == nil ? 0 : 1) + (layer.sublayers ?? []).reduce(0) { $0 + count($1) }
         }
-        return (screen?.live?.webView).map { count($0.layer) } ?? 0
+        return (pooled?.webView).map { count($0.layer) } ?? 0
     }
 
     private func addRender(_ name: String, _ result: [String: Any]) {

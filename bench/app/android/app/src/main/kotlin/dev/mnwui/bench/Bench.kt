@@ -1,0 +1,190 @@
+package dev.mnwui.bench
+
+import android.os.Process
+import android.os.SystemClock
+import android.view.Choreographer
+import dev.mnwui.shell.Shell
+import dev.mnwui.shell.ShellMetric
+import kotlinx.coroutines.delay
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * One pass for bench/run.py, the Android twin of bench/app/ios. Uses only the SDK's public API,
+ * so the same harness measures any version of it. The `mnwuiBench` extra takes `all` or a
+ * comma-separated list of sections, `mnwuiBenchScale` multiplies their samples.
+ * Writes bench.json: every metric maps to its raw samples.
+ */
+class Bench(private val activity: MainActivity, private val shell: Shell, private val events: List<ShellMetric>, private val createdAt: Double) {
+    private val sections = (activity.intent.getStringExtra("mnwuiBench") ?: "all").split(",").toSet()
+    private val scale = (activity.intent.getStringExtra("mnwuiBenchScale")?.toIntOrNull() ?: 1).coerceAtLeast(1)
+    private val samples = mutableMapOf<String, MutableList<Double>>()
+    private val files = activity.getExternalFilesDir(null)!!
+
+    suspend fun run() {
+        val ready = event("launch.firstReady", 0)
+        val started = now() - (SystemClock.uptimeMillis() - Process.getStartUptimeMillis())
+        add("launch.scene", createdAt - started)
+        add("launch.warm", events.first { it.name == "webview.warm" }.at - started)
+        add("launch.firstReady", ready.at - started)
+        waitForSpare()
+        delay(500)
+        checkpoint("idle")
+        if (runs("push")) repeat(10 * scale) { push(it) }
+        if (runs("list")) repeat(8 * scale) { list() }
+        if (runs("burst")) repeat(scale) { for (interval in listOf(100L, 300L, 500L)) burst(6, interval) }
+        if (runs("restore")) repeat(scale) { restore() }
+        if (runs("bridge")) repeat(5 * scale) { bridge() }
+        if (runs("soak")) {
+            repeat(scale) { burst(50, 60, keeps = false) }
+            waitForSpare()
+            delay(1000)
+            checkpoint("soaked")
+        }
+        File(files, "bench.tmp").apply { writeText(JSONObject(samples.mapValues { JSONArray(it.value) }).toString()) }.renameTo(File(files, "bench.json"))
+    }
+
+    // region Sections
+
+    /** Tap → push with a warm spare, frame pacing of the animation, and the time until the next spare is warm. */
+    private suspend fun push(i: Int) {
+        waitForSpare()
+        delay(200)
+        val tapped = now()
+        val before = events.size
+        val frames = FrameMonitor()
+        shell.open("/items/$i", null)
+        record("push", tapped, before)
+        delay(300)
+        add("push.lateFrameMs", frames.stop())
+        val warm = event("webview.warm", before)
+        add("pool.refill", warm.at - tapped)
+        add("warm.total", warm.fields["ms"] as Double)
+        back()
+    }
+
+    private suspend fun list() {
+        waitForSpare()
+        delay(200)
+        val before = events.size
+        shell.open("/list", null)
+        add("render.list", event("screen.render", before).fields["ms"] as Double)
+        delay(300)
+        back()
+    }
+
+    /** Open, look for [interval] ms, go back, open the next: how often a spare was warm, and the wait it caused. */
+    private suspend fun burst(n: Int, interval: Long, keeps: Boolean = true) {
+        waitForSpare()
+        repeat(n) { i ->
+            val tapped = now()
+            val before = events.size
+            shell.open("/items/$i", null)
+            if (keeps) add("burst$interval.hitRate", if (record("burst$interval", tapped, before).fields["spareHit"] == true) 1.0 else 0.0)
+            delay(interval)
+            back()
+        }
+    }
+
+    /** Four deep, then back: restores of screens that left the live window. */
+    private suspend fun restore() {
+        for (depth in 1..4) {
+            waitForSpare()
+            shell.open("/items/$depth", null)
+            delay(500)
+        }
+        waitForSpare()
+        delay(500)
+        checkpoint("deep")
+        repeat(4) {
+            val before = events.size
+            back()
+            delay(900)
+            events.drop(before).filter { it.name == "screen.restore" }.forEach { add("restore.total", it.fields["ms"] as Double) }
+        }
+    }
+
+    private suspend fun bridge() {
+        waitForSpare()
+        shell.store["small"] = 1
+        shell.store["large"] = JSONArray(List(1000) { JSONObject(mapOf("id" to it, "title" to "アイテム $it", "price" to it * 100)) })
+        val before = events.size
+        shell.open("/bridge", null)
+        event("bridge.done", before)
+        for (mark in events.drop(before)) {
+            if (mark.name == "bridge.small" || mark.name == "bridge.large") add(mark.name, (mark.fields["data"] as JSONObject).getDouble("ms"))
+        }
+        shell.store["small"] = null
+        shell.store["large"] = null
+        back()
+    }
+
+    // endregion
+    // region Helpers
+
+    /** Goes back one screen and waits until it is gone. */
+    private suspend fun back() {
+        val depth = shell.status.screens.size
+        activity.onBackPressedDispatcher.onBackPressed()
+        while (shell.status.screens.size >= depth) delay(2)
+    }
+
+    private fun record(name: String, tapped: Double, before: Int): ShellMetric {
+        val mark = events.drop(before).last { it.name == "push" }
+        add("$name.tapToPush", mark.at - tapped)
+        add("$name.readyRate", if (mark.fields["via"] == "ready") 1.0 else 0.0)
+        return mark
+    }
+
+    private suspend fun event(name: String, before: Int): ShellMetric {
+        while (true) {
+            for (i in before until events.size) if (events[i].name == name) return events[i]
+            delay(2)
+        }
+    }
+
+    private suspend fun waitForSpare() {
+        while (shell.status.warmSpareWebViews == 0) delay(2)
+    }
+
+    private fun runs(section: String) = "all" in sections || section in sections
+
+    private fun add(name: String, value: Double) {
+        samples.getOrPut(name, ::mutableListOf) += value
+    }
+
+    /** Leaves the host time to read process memory from outside. */
+    private suspend fun checkpoint(name: String) {
+        File(files, "bench-mem-$name").writeText("")
+        delay(5000)
+    }
+
+    private fun now() = System.currentTimeMillis().toDouble()
+    // endregion
+}
+
+/** Sums how late frames arrive on the main thread. */
+private class FrameMonitor : Choreographer.FrameCallback {
+    private val frameMs = 1000.0 / 60
+    private var last = 0L
+    private var late = 0.0
+
+    init {
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    override fun doFrame(time: Long) {
+        if (last != 0L) {
+            val extra = (time - last) / 1e6 - frameMs
+            if (extra > frameMs / 2) late += extra
+        }
+        last = time
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    fun stop(): Double {
+        Choreographer.getInstance().removeFrameCallback(this)
+        return late
+    }
+}

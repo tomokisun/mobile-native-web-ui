@@ -16,13 +16,16 @@ const root = createRoot(document.getElementById('root')!);
 let rendered = false;
 
 /**
- * Resolves after the committed frame has been presented: two rAFs after commit.
+ * Resolves once the committed frame has been painted: a task queued from inside rAF runs
+ * right after that frame's layout and paint, one frame sooner than a second rAF.
  * Off-screen WKWebViews may throttle rAF, so a timeout races it and the winner is reported.
  */
 function nextPresentedFrame(): Promise<'raf' | 'timeout'> {
   return new Promise((resolve) => {
     const t = setTimeout(() => resolve('timeout'), 50);
-    requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); resolve('raf'); }));
+    const painted = new MessageChannel();
+    painted.port1.onmessage = () => { clearTimeout(t); painted.port1.close(); resolve('raf'); };
+    requestAnimationFrame(() => painted.port2.postMessage(null));
   });
 }
 

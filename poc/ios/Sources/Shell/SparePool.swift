@@ -23,11 +23,13 @@ final class SparePool {
     func take() async -> (webView: PooledWebView, hit: Bool) {
         if let index = spares.firstIndex(where: { $0.state == .warm }) {
             let spare = spares.remove(at: index)
+            spare.onWarm = nil
             replenish()
             return (spare, true)
         }
         let spare = spares.first(where: { $0.state == .loading }) ?? make()
         spares.removeAll { $0 === spare }
+        spare.onWarm = nil
         replenish()
         await spare.waitUntilWarm()
         return (spare, false)
@@ -36,7 +38,34 @@ final class SparePool {
     func replenish() {
         spares.removeAll { $0.state == .terminated }
         while spares.count < capacity { spares.append(make()) }
-        while spares.count > capacity { spares.removeLast().dispose() }
+        trim()
+    }
+
+    /// Takes back the WebView of a screen that is gone. Its process is already running, so it is
+    /// usually warm again before the replacement that `take()` started.
+    func recycle(_ pooled: PooledWebView) {
+        guard capacity > 0, pooled.state == .rendered else { return pooled.dispose() }
+        pooled.reload()
+        park(pooled)
+        adopt(pooled)
+        spares.append(pooled)
+    }
+
+    /// Drops WebViews beyond `capacity`, but only once enough warm ones remain.
+    private func trim() {
+        while spares.count > capacity, warmCount >= capacity,
+              let index = spares.firstIndex(where: { $0.state != .warm }) ?? spares.indices.last {
+            spares.remove(at: index).dispose()
+        }
+    }
+
+    private func adopt(_ pooled: PooledWebView) {
+        pooled.onWarm = { [weak self] _ in self?.trim() }
+        pooled.onTerminate = { [weak self] dead in
+            self?.spares.removeAll { $0 === dead }
+            dead.dispose()
+            self?.replenish()
+        }
     }
 
     /// Moves a WebView into the parking view so it can render off-screen.
@@ -48,11 +77,7 @@ final class SparePool {
     private func make() -> PooledWebView {
         let pooled = PooledWebView(frame: parking.bounds)
         parking.addSubview(pooled.webView)
-        pooled.onTerminate = { [weak self] dead in
-            self?.spares.removeAll { $0 === dead }
-            dead.dispose()
-            self?.replenish()
-        }
+        adopt(pooled)
         return pooled
     }
 }

@@ -1,0 +1,227 @@
+import MNWUI
+import UIKit
+import WebKit
+
+/// One pass for bench/run.py. Uses only the SDK's public API, so the same harness measures any version of it.
+/// `-mnwuiBench` takes `all` or a comma-separated list of sections, `-mnwuiBenchScale` multiplies their samples.
+/// Writes Documents/bench.json: every metric maps to its raw samples.
+@MainActor
+final class Bench {
+    private let window: UIWindow
+    private var shell: Shell!
+    private var events: [ShellMetric] = []
+    private var samples: [String: [Double]] = [:]
+    private let sections = Set((UserDefaults.standard.string(forKey: "mnwuiBench") ?? "all").split(separator: ",").map(String.init))
+    private let scale = max(1, UserDefaults.standard.integer(forKey: "mnwuiBenchScale"))
+    private let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+
+    init(window: UIWindow) { self.window = window }
+
+    func start() {
+        let sceneAt = Self.now()
+        var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: "dist", withExtension: nil)!)
+        configuration.onMetric = { [weak self] in self?.events.append($0) }
+        shell = Shell(configuration: configuration)
+        window.rootViewController = shell.rootViewController
+        window.makeKeyAndVisible()
+        shell.start(in: window)
+        Task { await run(sceneAt: sceneAt) }
+    }
+
+    private func run(sceneAt: Double) async {
+        let ready = await event("launch.firstReady", after: 0)
+        if let started = Self.processStart() {
+            add("launch.scene", sceneAt - started)
+            if let warm = events.first(where: { $0.name == "webview.warm" }) { add("launch.warm", warm.at - started) }
+            add("launch.firstReady", ready.at - started)
+        }
+        await waitForSpare()
+        await settle(500)
+        await checkpoint("idle")
+        if runs("push") { for i in 0..<10 * scale { await push(i) } }
+        if runs("list") { for _ in 0..<8 * scale { await list() } }
+        if runs("burst") { for _ in 0..<scale { for interval in [100, 300, 500] { await burst(6, interval: interval) } } }
+        if runs("restore") { for _ in 0..<scale { await restore() } }
+        if runs("bridge") { for _ in 0..<5 * scale { await bridge() } }
+        if runs("soak") {
+            for _ in 0..<scale { await burst(50, interval: 60, record: false) }
+            await waitForSpare()
+            await settle(5000) // The pool gives up extra spares once it is quiet.
+            await checkpoint("soaked")
+        }
+        write()
+    }
+
+    // MARK: Sections
+
+    /// Tap → push with a warm spare, frame pacing of the animation, and the time until the next spare is warm.
+    private func push(_ i: Int) async {
+        await waitForSpare()
+        await settle(200)
+        // Should stay 0: otherwise push.paintedRate cannot tell a blank WebView from a drawn one.
+        for spare in webViews(in: window.subviews[0]) { add("warm.paintedRate", painted(spare) ? 1 : 0) }
+        let tapped = Self.now(), before = events.count
+        await open("/items/\(i)")
+        record(push: "push", since: tapped, after: before)
+        // What the user waits for: the page itself, seen on the screen that slides in.
+        if let page = stack.topViewController.flatMap({ webViews(in: $0.view).first }) {
+            var isPainted = painted(page)
+            add("push.paintedRate", isPainted ? 1 : 0)
+            while !isPainted, Self.now() - tapped < 1000 {
+                await settle(2)
+                isPainted = painted(page)
+            }
+            add("push.tapToPainted", Self.now() - tapped)
+        }
+        let frames = FrameMonitor()
+        await settle(600)
+        add("push.lateFrameMs", frames.stop())
+        await waitForSpare()
+        // No WebView got warm when the pool still had another spare.
+        let warm = events[before...].first { $0.name == "webview.warm" }
+        add("pool.refill", warm.map { $0.at - tapped } ?? 0)
+        if let warm, warm.fields["reused"] as? Bool != true { add("warm.total", warm.fields["ms"] as? Double ?? -1) }
+        stack.popToRootViewController(animated: false)
+    }
+
+    private func list() async {
+        await waitForSpare()
+        let before = events.count
+        await open("/list")
+        let render = await event("screen.render", after: before)
+        add("render.list", render.fields["ms"] as? Double ?? -1)
+        await settle(500)
+        stack.popToRootViewController(animated: false)
+    }
+
+    /// Open, look for `interval` ms, go back, open the next: how often a spare was warm, and the wait it caused.
+    private func burst(_ n: Int, interval: Int, record keeps: Bool = true) async {
+        await waitForSpare()
+        for i in 0..<n {
+            let tapped = Self.now(), before = events.count
+            await open("/items/\(i)")
+            if keeps {
+                let mark = record(push: "burst\(interval)", since: tapped, after: before)
+                add("burst\(interval).hitRate", mark?.fields["spareHit"] as? Bool == true ? 1 : 0)
+            }
+            await settle(interval)
+            stack.popToRootViewController(animated: false)
+        }
+    }
+
+    /// Four deep, then back: restores of screens that left the live window.
+    private func restore() async {
+        for depth in 1...4 {
+            await waitForSpare()
+            await open("/items/\(depth)")
+            await settle(700)
+        }
+        await waitForSpare()
+        await settle(500)
+        await checkpoint("deep")
+        for _ in 1...4 {
+            let before = events.count
+            stack.popViewController(animated: true)
+            await settle(900)
+            for mark in events[before...] where mark.name == "screen.restore" { add("restore.total", mark.fields["ms"] as? Double ?? -1) }
+        }
+    }
+
+    private func bridge() async {
+        await waitForSpare()
+        await open("/bridge")
+        shell.store["small"] = 1
+        shell.store["large"] = (0..<1000).map { ["id": $0, "title": "アイテム \($0)", "price": $0 * 100] as [String: Any] }
+        let before = events.count
+        await settle(300)
+        stack.popToRootViewController(animated: false)
+        await open("/bridge")
+        _ = await event("bridge.done", after: before)
+        for mark in events[before...] where mark.name == "bridge.small" || mark.name == "bridge.large" {
+            if let ms = (mark.fields["data"] as? [String: Any])?["ms"] as? Double { add(mark.name, ms) }
+        }
+        shell.store["small"] = nil
+        shell.store["large"] = nil
+        stack.popToRootViewController(animated: false)
+    }
+
+    // MARK: Helpers
+
+    private var stack: UINavigationController {
+        func find(_ controller: UIViewController) -> UINavigationController? {
+            controller as? UINavigationController ?? controller.children.lazy.compactMap(find).first
+        }
+        return find(shell.rootViewController)!
+    }
+
+    private func open(_ url: String) async { _ = try? await shell.open(url, from: nil) }
+
+    @discardableResult
+    private func record(push name: String, since tapped: Double, after index: Int) -> ShellMetric? {
+        guard let mark = events[index...].last(where: { $0.name == "push" }) else { return nil }
+        add("\(name).tapToPush", mark.at - tapped)
+        add("\(name).readyRate", mark.fields["via"] as? String == "ready" ? 1 : 0)
+        return mark
+    }
+
+    private func event(_ name: String, after index: Int) async -> ShellMetric {
+        while true {
+            if let found = events[index...].first(where: { $0.name == name }) { return found }
+            await settle(2)
+        }
+    }
+
+    private func waitForSpare() async { while shell.status.warmSpareWebViews == 0 { await settle(2) } }
+
+    private func runs(_ section: String) -> Bool { sections.contains("all") || sections.contains(section) }
+
+    private func add(_ name: String, _ value: Double) { samples[name, default: []].append(value) }
+
+    private func settle(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
+
+    private func webViews(in view: UIView) -> [WKWebView] {
+        (view as? WKWebView).map { [$0] } ?? view.subviews.flatMap(webViews)
+    }
+
+    /// More colours than a blank page has.
+    private func painted(_ view: UIView) -> Bool {
+        let width = Int(view.bounds.width / 2), height = Int(view.bounds.height / 2)
+        var pixels = [UInt32](repeating: 0, count: width * height)
+        pixels.withUnsafeMutableBytes { bytes in
+            guard let context = CGContext(
+                data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return }
+            context.scaleBy(x: 0.5, y: 0.5)
+            UIGraphicsPushContext(context)
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
+            UIGraphicsPopContext()
+        }
+        return Set(pixels).count > 3
+    }
+
+    /// Lets the host measure WebKit process memory: it answers bench-mem-<name> with bench-mem-<name>.ok.
+    private func checkpoint(_ name: String) async {
+        let request = documents.appendingPathComponent("bench-mem-\(name)")
+        try? FileManager.default.removeItem(atPath: request.path + ".ok")
+        try? Data().write(to: request)
+        for _ in 0..<100 where !FileManager.default.fileExists(atPath: request.path + ".ok") { await settle(100) }
+    }
+
+    private func write() {
+        guard let data = try? JSONSerialization.data(withJSONObject: samples) else { return }
+        try? data.write(to: documents.appendingPathComponent("bench.json"), options: .atomic)
+    }
+
+    private static func now() -> Double { Date().timeIntervalSince1970 * 1000 }
+
+    /// Wall-clock start of this process, so launch includes everything before main().
+    private static func processStart() -> Double? {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&mib, UInt32(mib.count), &info, &size, nil, 0) == 0 else { return nil }
+        let start = info.kp_proc.p_un.__p_starttime
+        return Double(start.tv_sec) * 1000 + Double(start.tv_usec) / 1000
+    }
+}

@@ -31,17 +31,19 @@ internal class SparePool(
     val count get() = spares.size
     val warmCount get() = spares.count { it.state == ScreenWebView.State.Warm }
 
-    /** A warm spare when there is one (a hit); otherwise waits for the next (a miss). */
+    /**
+     * A warm spare when there is one (a hit); otherwise waits for the next (a miss). Call [replenish]
+     * once the screen is in place: every WebView shares one renderer, so a spare loading now would
+     * slow down the screen being drawn.
+     */
     suspend fun take(): Pair<ScreenWebView, Boolean> {
         spares.firstOrNull { it.state == ScreenWebView.State.Warm }?.let {
             spares.remove(it)
             it.claim()
             failures = 0
-            replenish()
             return it to true
         }
         val spare = spares.removeFirstOrNull() ?: make()
-        replenish()
         spare.awaitWarm()
         if (spare.state != ScreenWebView.State.Warm) {
             spare.dispose()

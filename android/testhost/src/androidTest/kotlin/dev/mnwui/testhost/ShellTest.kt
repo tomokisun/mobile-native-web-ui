@@ -121,6 +121,10 @@ class ShellTest {
         val screen = automation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
         val colors = (0 until minOf(web.height, screen.height - location[1]) step 7).flatMap { y -> (40 until web.width step 11).map { x -> screen.getPixel(location[0] + x, location[1] + y) } }.toSet().size
         val space = onMain { activity -> findAll(activity.shell.view) { it is SwipeRefreshLayout && it.isShown }.last().height }
+        // Chromium builds the accessibility tree in the background, some time after it is first asked for.
+        val asked = SystemClock.uptimeMillis()
+        while (!readable(automation.rootInActiveWindow, label) && SystemClock.uptimeMillis() - asked < 10_000) SystemClock.sleep(50)
+        android.util.Log.i("mnwui.readable", "${readable(automation.rootInActiveWindow, label)} after ${SystemClock.uptimeMillis() - asked} ms")
         val state = "frames ${js("return window.frames_")}, page ${js("return innerWidth + 'x' + innerHeight + '@' + devicePixelRatio")}, " +
             "view ${web.width}x${web.height} at ${location[1]} of $space, colors $colors, readable ${readable(automation.rootInActiveWindow, label)}"
         val metrics = onMain { activity -> activity.metrics.takeLast(12).joinToString("\n") { "${it.name} ${it.fields}" } }

@@ -12,14 +12,20 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import mean, median
 
-HIGHER_IS_BETTER = {'push.readyRate', 'push.paintedRate', 'burst100.hitRate', 'burst300.hitRate', 'burst500.hitRate'}
-# Rates and near-zero values have no meaningful ratio; they are compared as differences.
-ABSOLUTE = HIGHER_IS_BETTER | {'push.lateFrameMs', 'memory.idle.processes', 'memory.deep.processes'}
 MIN_EFFECT = 0.01
 
 
+def higher_is_better(name):
+    return name.endswith('Rate') and name != 'warm.paintedRate'
+
+
+def absolute(name):
+    """Rates and near-zero values have no meaningful ratio; they are compared as differences."""
+    return name.endswith(('Rate', '.lateFrameMs', '.processes'))
+
+
 def reduce(name, values):
-    return mean(values) if name in ABSOLUTE else median(values)
+    return mean(values) if absolute(name) else median(values)
 
 
 def hodges_lehmann(d):
@@ -36,8 +42,8 @@ def hodges_lehmann(d):
 def verdict(name, est, lo, hi):
     if lo <= 0 <= hi:
         return '差なし'
-    better = (est > 0) == (name in HIGHER_IS_BETTER)
-    small = name not in ABSOLUTE and abs(est) < MIN_EFFECT
+    better = (est > 0) == higher_is_better(name)
+    small = not absolute(name) and abs(est) < MIN_EFFECT
     return ('改善' if better else '悪化') + ('(1%未満)' if small else '')
 
 
@@ -64,15 +70,15 @@ def main(base, sizes, *shards):
         print(f'| 項目 | {base} | {other} | 差 | 95%区間 | 検出限界 | 判定 | 組 |\n|---|---|---|---|---|---|---|---|')
         for metric in sorted(runs):
             pairs = [(p[base], p[other]) for p in runs[metric].values() if base in p and other in p]
-            absolute = metric in ABSOLUTE
-            if not absolute:
+            is_absolute = absolute(metric)
+            if not is_absolute:
                 pairs = [p for p in pairs if min(p) > 0]
             if len(pairs) < 3:
                 continue
-            est, lo, hi = hodges_lehmann([b - a if absolute else math.log(b / a) for a, b in pairs])
-            if not absolute:
+            est, lo, hi = hodges_lehmann([b - a if is_absolute else math.log(b / a) for a, b in pairs])
+            if not is_absolute:
                 est, lo, hi = (math.expm1(x) if math.isfinite(x) else x for x in (est, lo, hi))
-            fmt = (lambda x: f'{x:+.2f}') if absolute else (lambda x: f'{x:+.1%}')
+            fmt = (lambda x: f'{x:+.2f}') if is_absolute else (lambda x: f'{x:+.1%}')
             limit = (hi - lo) / 2
             print(f'| {metric} | {median(a for a, _ in pairs):.2f} | {median(b for _, b in pairs):.2f} | {fmt(est)} '
                   f'| {fmt(lo)} 〜 {fmt(hi)} | ±{fmt(limit)[1:]} | {verdict(metric, est, lo, hi)} | {len(pairs)} |')
