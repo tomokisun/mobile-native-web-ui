@@ -110,13 +110,15 @@ class WebViewLifetimeTest : DemoTest() {
         expect("お気に入り")
     }
 
+    private fun seconds() = System.currentTimeMillis().toBigDecimal().movePointLeft(3).toPlainString()
+
     /** The CI script records this run and checks every frame (see tools/frames.py). */
     @Test
     fun WVW07_transitionsForRecording() {
         launch()
         expect("トートバッグ 1")
         Thread.sleep(1_000)
-        Log.i("WVW07", "begin ${System.currentTimeMillis() / 1000.0}")
+        Log.i("WVW07", "begin ${seconds()}")
         for (name in listOf("トートバッグ 1", "ノート 2")) {
             openItem(name)
             tapUp()
@@ -128,6 +130,6 @@ class WebViewLifetimeTest : DemoTest() {
         expect("ナビバー")
         openTab("商品")
         expect("トートバッグ 1")
-        Log.i("WVW07", "end ${System.currentTimeMillis() / 1000.0}")
+        Log.i("WVW07", "end ${seconds()}")
     }
 }
