@@ -94,9 +94,10 @@ class NavigationTest : DemoTest() {
     fun NAV10_sheetDismissesByDraggingDown() {
         launch()
         native("絞り込み")!!.click()
-        val title = expect("在庫あり")
-        val from = title.visibleCenter
-        device.swipe(from.x, from.y - 120, from.x, height - 10, 15)
+        expect("在庫あり")
+        Thread.sleep(1_000)
+        val from = expectTitle("絞り込み").visibleCenter
+        device.swipe(from.x, from.y, from.x, height - 10, 30)
         eventually("sheet is still open") { find("在庫あり", 0) == null }
         openItem("トートバッグ 1")
     }

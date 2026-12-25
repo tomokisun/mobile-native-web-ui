@@ -88,8 +88,10 @@ class StateTest : DemoTest() {
         device.pressHome()
         Thread.sleep(2_000)
         // Ends a cached process the way Android does to free memory; the task keeps its saved state.
-        device.executeShellCommand("am kill $APP")
-        eventually("the process is still running") { device.executeShellCommand("pidof $APP").isBlank() }
+        eventually("the process is still running", 30_000) {
+            device.executeShellCommand("am kill $APP")
+            device.executeShellCommand("pidof $APP").isBlank()
+        }
         launch(reset = false)
         expectTitle("トートバッグ 1", 20_000)
         eventually("input was lost") { device.findObject(By.clazz("android.widget.EditText")).text == "keep" }
