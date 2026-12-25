@@ -1,29 +1,23 @@
 {
-  "question": "Androidの連続タップでreadyが間に合わないのは、閉じた画面のWebViewの破棄と重なるためか。破棄しない場合を上限とし、1秒後に破棄する案と比べる",
-  "primary": "burst100.tapToPush",
-  "rounds": 7,
+  "question": "最初のWebViewをShellの組み立て前に作ると、最初の画面は早く出るか",
+  "primary": "launch.firstReady",
+  "rounds": 45,
   "shards": {
-    "ios": 0,
-    "android": 3
+    "ios": 2,
+    "android": 0
   },
   "sections": [
-    "push",
-    "burst"
+    "launch"
   ],
   "variants": [
     {
       "name": "now",
-      "ref": "39d9c18"
+      "ref": "d6779fc"
     },
     {
-      "name": "later",
-      "ref": "39d9c18",
-      "patch": "patches/android-destroy-later.patch"
-    },
-    {
-      "name": "never",
-      "ref": "39d9c18",
-      "patch": "patches/android-never-destroy.patch"
+      "name": "early",
+      "ref": "d6779fc",
+      "patch": "patches/ios-first-webview-early.patch"
     }
   ]
 }
