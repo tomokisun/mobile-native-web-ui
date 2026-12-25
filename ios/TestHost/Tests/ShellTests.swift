@@ -86,8 +86,15 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(shell.status.liveWebViews, 2)
 
         _ = try await js("document.querySelector('[name=memo]').value = 'hello'; window.scrollTo(0, 300)")
-        // The native scroll view follows the page some frames later. A finger moves it first.
-        try await wait("scrolled") { (shell.visibleScreen?.webView?.webView.scrollView.contentOffset.y ?? 0) > 0 }
+        // The page and the app measure from the bottom of the bars. The page's own scroll arrives late.
+        let page = shell.visibleScreen!.webView!.webView.scrollView
+        var seen: [String] = []
+        for _ in 0..<200 where abs(page.contentOffset.y + page.adjustedContentInset.top - 300) >= 2 {
+            let position = "offset \(page.contentOffset.y) inset \(page.adjustedContentInset.top) height \(page.contentSize.height) web \(try await js("return scrollY + '/' + visualViewport.offsetTop + '/' + document.documentElement.scrollHeight") ?? "-")"
+            if seen.last != position { seen.append(position) }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertEqual(page.contentOffset.y + page.adjustedContentInset.top, 300, accuracy: 2, "\(seen)")
         try await tap("次へ")
         try await waitVisible("/items/31")
         try await tap("次へ")
@@ -116,7 +123,7 @@ final class ShellTests: XCTestCase {
             try await waitVisible(url)
             try await waitAtTop(url, minimumBar: 40)
         }
-        try shell.selectTab(id: shell.manifest.tabs[1].id)
+        try await shell.selectTab(id: shell.manifest.tabs[1].id)
         try await waitVisible("/settings")
         try await waitAtTop("/settings", minimumBar: 90)
     }
@@ -219,10 +226,21 @@ final class ShellTests: XCTestCase {
         let answer = Task { try await shell.modules.ui.alert(AlertParams(title: "確認", buttons: [AlertButton(id: "ok", title: "OK")]), from: screen) }
         try await wait("alert") { shell.topViewController is UIAlertController }
         try await Task.sleep(for: .milliseconds(500))
-        try shell.selectTab(id: shell.manifest.tabs[1].id)
+        try await shell.selectTab(id: shell.manifest.tabs[1].id)
         let result = try await answer.value
         XCTAssertNil(result.id)
         try await waitVisible("/settings")
+    }
+
+    /// VoiceOver skips views whose alpha is 0, also while they fade out later.
+    func testToastIsVisibleToVoiceOver() async throws {
+        try await start()
+        let window = SceneDelegate.shared.window!
+        let screen = try XCTUnwrap(shell.visibleScreen?.handle)
+        try await shell.modules.ui.toast(ToastParams(message: "保存しました"), from: screen)
+        let toast = try XCTUnwrap(window.subviews.compactMap { $0 as? UIVisualEffectView }.last)
+        XCTAssertEqual(toast.alpha, 1)
+        try await wait("gone") { toast.superview == nil }
     }
 
     func testForcedTokenRefreshDoesNotJoinAnUnforcedOne() async throws {
@@ -265,7 +283,10 @@ final class ShellTests: XCTestCase {
         try await start()
         shell.open(URL(string: "app:///broken")!)
         try await wait("failed") { shell.visibleScreen?.phase == .failed }
+        try await wait("pushed") { shell.visibleScreen?.transitionCoordinator == nil }
         try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(shell.visibleScreen?.phase, .failed, "stays failed until the user retries")
+        XCTAssertEqual(SceneDelegate.shared.metrics.filter { $0.name == "screen.failed" && $0.fields["url"] as? String == "/broken" }.count, 1)
         screenshot("error")
         shell.store["fixed"] = true
         shell.visibleScreen?.load()
@@ -299,9 +320,15 @@ final class ShellTests: XCTestCase {
     }
 
     func testTabsAreDrawnOnFirstSelection() async throws {
-        try await start { $0.nativeScreens["about"] = { _ in UIViewController() } }
+        try await start {
+            $0.nativeScreens["about"] = { _ in UIViewController() }
+            $0.readyTimeout = .seconds(5)
+        }
         XCTAssertEqual(shell.status.screens.map(\.phase), [.ready, .idle])
-        try shell.selectTab(id: "settings")
+        let change = Task { try await shell.selectTab(id: "settings") }
+        try await wait("drawing") { shell.status.screens[1].phase == .loading }
+        XCTAssertEqual(shell.status.visibleURL, "/", "the tab changed before it was drawn")
+        try await change.value
         try await waitVisible("/settings")
         screenshot("settings")
         try await tap("このアプリについて")
