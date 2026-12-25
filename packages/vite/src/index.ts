@@ -20,6 +20,12 @@ const VIRTUAL = 'virtual:mnwui/screens';
 const RESOLVED = `\0${VIRTUAL}`;
 const VIEWPORT = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content';
 
+/**
+ * React and the SDK, except the browser shell that native apps never load. A spare WebView
+ * evaluates this chunk while it waits, so opening a screen loads nothing but the screen.
+ */
+const RUNTIME = /[\\/](?:node_modules[\\/](?:react|react-dom|scheduler|@tanstack)|(?:packages|@mnwui)[\\/](?:bridge|react)[\\/]src(?![\\/](?:browser|testing)\.))[\\/]/;
+
 type Screen = { file: string; meta: ManifestRoute };
 
 export function mnwui(options: MnwuiOptions = {}): Plugin {
@@ -52,7 +58,14 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
   return {
     name: 'mnwui',
     // Bundles are served from the app's own origin at any path depth.
-    config: () => ({ base: '/', build: { target: ['safari17', 'chrome120'], modulePreload: { polyfill: false } } }),
+    config: () => ({
+      base: '/',
+      build: {
+        target: ['safari17', 'chrome120'],
+        modulePreload: { polyfill: false },
+        rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'runtime', test: RUNTIME }] } } },
+      },
+    }),
     configResolved(resolved) { config = resolved; },
     resolveId(id) { return id === VIRTUAL ? RESOLVED : undefined; },
     load(id) {

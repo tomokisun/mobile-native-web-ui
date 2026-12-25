@@ -64,4 +64,15 @@ describe('build', () => {
     expect(files.some((f) => f.startsWith('home-'))).toBe(true);
     expect(files.some((f) => f.startsWith('item-'))).toBe(true);
   });
+
+  it('evaluates everything screens share before a tap', () => {
+    const html = readFileSync(join(outDir, 'index.html'), 'utf8');
+    const files = readdirSync(join(outDir, 'assets')).filter((f) => f.endsWith('.js'));
+    const loadedAtStart = files.filter((f) => html.includes(f));
+    for (const screen of files.filter((f) => /^(home|item)-/.test(f))) {
+      const code = readFileSync(join(outDir, 'assets', screen), 'utf8');
+      const imported = files.filter((f) => f !== screen && code.includes(f));
+      expect(loadedAtStart).toEqual(expect.arrayContaining(imported));
+    }
+  });
 });
