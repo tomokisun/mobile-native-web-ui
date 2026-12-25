@@ -1,0 +1,37 @@
+diff --git a/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt b/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt
+index aa26558..3e24908 100644
+--- a/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt
++++ b/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt
+@@ -295,7 +295,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
+             val hit = pool.warmCount > 0
+             screen = makeScreen(params.url, presentation, opener?.id)
+             (screen as? WebScreen)?.load()
+-            (topStack.top as? WebScreen)?.prepareToBeCovered()
++            val below = topStack.top as? WebScreen
+             val inTime = (screen as? WebScreen)?.awaitSettled(configuration.readyTimeoutMs) ?: true
+             // The user may have left the opener while its next screen was being drawn.
+             if (opener is Screen && (opener.isLeaving || opener.id !in screens)) {
+@@ -309,6 +309,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
+                 "tapToPush" to (params.tappedAt?.let { startedAt - it } ?: -1.0), "nativeToPush" to startedAt - received,
+             )
+             if (presentation == Presentation.Modal || presentation == Presentation.Sheet) present(listOf(screen), presentation) else stack.push(screen)
++            // Drawing it blocks the main thread, so not while the user waits for the next screen.
++            below?.saveSnapshot()
+         } finally {
+             stack.isOpening = false
+             replenishSpares()
+diff --git a/android/mnwui/src/main/kotlin/dev/mnwui/shell/WebScreen.kt b/android/mnwui/src/main/kotlin/dev/mnwui/shell/WebScreen.kt
+index 0169176..bb9ad81 100644
+--- a/android/mnwui/src/main/kotlin/dev/mnwui/shell/WebScreen.kt
++++ b/android/mnwui/src/main/kotlin/dev/mnwui/shell/WebScreen.kt
+@@ -166,8 +166,8 @@ internal class WebScreen(
+         if (live) load() else if (phase == ScreenPhase.Ready) shell.scope.launch { hibernate() }
+     }
+ 
+-    /** Taken while still on screen, because a covered WebView may stop drawing. */
+-    fun prepareToBeCovered() {
++    /** For when it hibernates. By then it is too deep in the stack to draw. */
++    fun saveSnapshot() {
+         if (phase == ScreenPhase.Ready) coverSnapshot = webView?.snapshot()
+     }
+ 
