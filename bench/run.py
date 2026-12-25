@@ -126,7 +126,7 @@ def order(names, i):
 def main(platform, udid, apps, experiment, out):
     plan = json.loads(Path(experiment).read_text())
     names = [v['name'] for v in plan['variants']]
-    rounds, sections, scale = plan['rounds'], plan.get('sections', 'all'), str(plan.get('scale', 1))
+    rounds, sections, scale = plan['rounds'], ','.join(plan.get('sections', ['all'])), str(plan.get('scale', 1))
     device = Simulator(udid) if platform == 'ios' else Emulator()
     for name in names:
         device.install(apps, name)

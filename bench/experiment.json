@@ -1,7 +1,7 @@
 {
   "question": "push前にメインスレッドで撮るスナップショットは、タップからpushまでをどれだけ遅らせているか。撮らない場合を上限として測る",
   "primary": "push.tapToPush",
-  "rounds": 6,
+  "rounds": 8,
   "shards": {
     "ios": 0,
     "android": 3
