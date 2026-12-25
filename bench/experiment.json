@@ -1,23 +1,29 @@
 {
-  "question": "2枚目のWebViewを1枚目の後に起動すると、最初の画面は早く出るか",
-  "primary": "launch.firstReady",
-  "rounds": 45,
+  "question": "Androidの連続タップでreadyが間に合わないのは、閉じた画面のWebViewの破棄と重なるためか。破棄しない場合を上限とし、1秒後に破棄する案と比べる",
+  "primary": "burst100.tapToPush",
+  "rounds": 6,
   "shards": {
-    "ios": 2,
-    "android": 0
+    "ios": 0,
+    "android": 3
   },
   "sections": [
-    "launch"
+    "push",
+    "burst"
   ],
   "variants": [
     {
-      "name": "together",
+      "name": "now",
       "ref": "39d9c18"
     },
     {
-      "name": "after",
+      "name": "later",
       "ref": "39d9c18",
-      "patch": "patches/ios-refill-after-miss.patch"
+      "patch": "patches/android-destroy-later.patch"
+    },
+    {
+      "name": "never",
+      "ref": "39d9c18",
+      "patch": "patches/android-never-destroy.patch"
     }
   ]
 }
