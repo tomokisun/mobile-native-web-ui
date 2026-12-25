@@ -11,6 +11,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 from statistics import mean, median
+
 MIN_EFFECT = 0.01
 
 
@@ -21,8 +22,6 @@ def higher_is_better(name):
 def absolute(name):
     """Rates and near-zero values have no meaningful ratio; they are compared as differences."""
     return name.endswith(('Rate', '.lateFrameMs', '.processes'))
-
-
 
 
 def reduce(name, values):
