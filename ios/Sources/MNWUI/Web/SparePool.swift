@@ -9,6 +9,8 @@ final class SparePool {
     private let parking = UIView()
     private var spares: [ScreenWebView] = []
     private var failures = 0
+    /// Memory is short: nothing comes back to the pool until the next `take` or `replenish`.
+    private var isDrained = false
 
     init(environment: WebEnvironment, capacity: Int) {
         self.environment = environment
@@ -47,8 +49,16 @@ final class SparePool {
     }
 
     /// Takes back a WebView whose screen closed or hibernated. The only place screens let go of one.
+    /// While spares are short it becomes one, long before a replacement finishes launching.
     func release(_ webView: ScreenWebView) {
-        webView.dispose()
+        guard webView.state == .claimed, webView.hasDrawn, !isDrained, parking.window != nil, warmCount < capacity else {
+            return webView.dispose()
+        }
+        webView.reuse()
+        park(webView)
+        watch(webView)
+        // First, so that a `take` with nothing warm waits for this one.
+        spares.insert(webView, at: 0)
     }
 
     /// Hosts a WebView while it draws a screen that is not on the stack yet.
@@ -59,20 +69,34 @@ final class SparePool {
 
     /// Frees the spares under memory pressure. The next `take` or `replenish` brings them back.
     func drain() {
+        isDrained = true
         spares.forEach { $0.dispose() }
         spares = []
     }
 
     func replenish() {
+        isDrained = false
         guard parking.window != nil else { return }
         while spares.count < capacity { spares.append(make()) }
-        while spares.count > capacity { spares.removeLast().dispose() }
+        trim()
+    }
+
+    /// Drops spares over capacity once enough of them are warm, those still launching first.
+    private func trim() {
+        while spares.count > capacity, warmCount >= capacity {
+            spares.remove(at: spares.firstIndex { $0.state != .warm } ?? 0).dispose()
+        }
+    }
+
+    private func watch(_ spare: ScreenWebView) {
+        spare.onWarm = { [weak self] in self?.trim() }
+        spare.onTerminate = { [weak self] dead in self?.replace(dead) }
     }
 
     private func make() -> ScreenWebView {
         let spare = ScreenWebView(environment: environment, frame: parking.bounds)
         parking.addSubview(spare.webView)
-        spare.onTerminate = { [weak self] dead in self?.replace(dead) }
+        watch(spare)
         return spare
     }
 

@@ -1,6 +1,7 @@
 import WebKit
 
-/// A WKWebView with the web runtime loaded. It shows at most one screen in its life.
+/// A WKWebView with the web runtime loaded. Each page it loads shows at most one screen;
+/// `reuse()` loads a new page for the next one.
 @MainActor
 final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
     enum State { case loading, warm, claimed, terminated }
@@ -12,13 +13,17 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
     let bridge: Bridge
     private(set) var state = State.loading
     private(set) var bundleVersion: String?
+    /// The page drew its screen, so its process is known to be responsive.
+    private(set) var hasDrawn = false
 
     /// The screen this WebView was given to. Calls and events go there.
     weak var screen: WebScreenController?
     var onTerminate: ((ScreenWebView) -> Void)?
+    var onWarm: (() -> Void)?
 
     private let environment: WebEnvironment
-    private let createdAt = Metrics.now()
+    private var loadedAt = Metrics.now()
+    private var isReused = false
     private var warmWaiters: [CheckedContinuation<Void, Never>] = []
 
     init(environment: WebEnvironment, frame: CGRect) {
@@ -51,10 +56,30 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
         }
     }
 
+    /// Loads the runtime again for another screen. Launching a WebContent process takes most of a
+    /// warm-up, and this keeps the process. The new page starts clean; what outlives a page is reset here.
+    func reuse() {
+        state = .loading
+        hasDrawn = false
+        isReused = true
+        loadedAt = Metrics.now()
+        screen = nil
+        onTerminate = nil
+        webView.endEditing(true)
+        let scrollView = webView.scrollView
+        scrollView.refreshControl = nil
+        scrollView.alwaysBounceVertical = false
+        scrollView.bounces = true
+        scrollView.setContentOffset(.zero, animated: false)
+        webView.evaluateJavaScript("sessionStorage.clear(); window.name = ''", completionHandler: nil)
+        webView.load(URLRequest(url: environment.origin.entry))
+    }
+
     /// Also breaks the retain cycle WKUserContentController holds on the bridge.
     func dispose() {
         state = .terminated
         onTerminate = nil
+        onWarm = nil
         resumeWaiters()
         webView.configuration.userContentController.removeAllScriptMessageHandlers()
         webView.navigationDelegate = nil
@@ -90,12 +115,16 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
             guard state == .loading else { return }
             state = .warm
             bundleVersion = ready.bundleVersion
-            environment.metrics.mark("webview.warm", ["wv": id, "ms": Metrics.now() - createdAt])
+            environment.metrics.mark("webview.warm", ["wv": id, "ms": Metrics.now() - loadedAt, "reused": isReused])
             resumeWaiters()
+            onWarm?()
         case .appMark(let mark):
             environment.metrics.mark(mark.name, ["wv": id, "data": mark.data ?? NSNull()], at: mark.at)
         case .runtimeError(let error):
             environment.metrics.mark("runtime.error", ["wv": id, "message": error.message, "stack": error.stack ?? ""])
+        case .screenReady:
+            hasDrawn = true
+            screen?.handleEvent(event)
         default:
             screen?.handleEvent(event)
         }
