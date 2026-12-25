@@ -79,8 +79,10 @@ final class StateTests: DemoTestCase {
         debug("exit-in-background")
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .notRunning, timeout: 20))
-        app.launchArguments = arguments(reset: false)
-        app.activate()
+        // Opened like a user would: a launch by the test runner starts without the saved scene.
+        let icon = XCUIApplication(bundleIdentifier: "com.apple.springboard").icons["MNWUI Demo"]
+        expect(icon)
+        icon.tap()
         expect(bar("トートバッグ 1"), timeout: 20)
         eventually("input was lost") { memo.exists && memo.value as? String == "keep" }
         goBack()
