@@ -163,11 +163,17 @@ async function load(value: unknown): Promise<LoaderData> {
   return { kind: 'value', value };
 }
 
-/** The committed frame has been presented after two rAFs. */
+/**
+ * Resolves once the committed frame has been painted. A task queued from inside rAF runs right
+ * after that frame's layout and paint, one frame sooner than a second rAF would.
+ */
 function presentedFrame(): Promise<FrameSource> {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve('timeout'), FRAME_TIMEOUT);
-    requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); resolve('raf'); }));
+    const painted = new MessageChannel();
+    const done = (via: FrameSource) => { clearTimeout(timer); painted.port1.close(); resolve(via); };
+    const timer = setTimeout(done, FRAME_TIMEOUT, 'timeout');
+    painted.port1.onmessage = () => done('raf');
+    requestAnimationFrame(() => painted.port2.postMessage(null));
   });
 }
 

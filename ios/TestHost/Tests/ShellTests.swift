@@ -27,7 +27,8 @@ final class ShellTests: XCTestCase {
 
     // MARK: Helpers
 
-    private func wait(_ what: String, seconds: Double = 20, line: UInt = #line, _ condition: () async throws -> Bool) async throws {
+    /// A busy simulator can take 40 s to launch a WebContent process.
+    private func wait(_ what: String, seconds: Double = 60, line: UInt = #line, _ condition: () async throws -> Bool) async throws {
         let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
             if try await condition() { return }
@@ -85,6 +86,8 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(shell.status.liveWebViews, 2)
 
         _ = try await js("document.querySelector('[name=memo]').value = 'hello'; window.scrollTo(0, 300)")
+        // The native scroll view follows the page some frames later. A finger moves it first.
+        try await wait("scrolled") { (shell.visibleScreen?.webView?.webView.scrollView.contentOffset.y ?? 0) > 0 }
         try await tap("次へ")
         try await waitVisible("/items/31")
         try await tap("次へ")
@@ -305,6 +308,42 @@ final class ShellTests: XCTestCase {
         try await wait("native screen") { shell.status.screens.last { $0.isVisible }?.phase == .native }
         shell.open(URL(string: "app:///")!)
         try await waitVisible("/")
+    }
+
+    func testClosedScreenGivesItsWebViewToTheNextOne() async throws {
+        try await start()
+        try await tap("アイテム 5")
+        try await waitVisible("/items/5")
+        _ = try await js("document.querySelector('[name=memo]').value = 'mine'; sessionStorage.setItem('k', 'mine'); window.scrollTo(0, 300)")
+        let old = try XCTUnwrap(shell.visibleScreen?.webView)
+        XCTAssertNotNil(old.webView.scrollView.refreshControl)
+        shell.pool.capacity = 3 // More than are warm by now, so the pool has a use for it.
+        stack.popViewController(animated: false)
+        try await waitVisible("/")
+        try await wait("reused spare") { old.state == .warm }
+        XCTAssertNil(old.webView.scrollView.refreshControl)
+
+        try await tap("アイテム 7")
+        try await waitVisible("/items/7")
+        XCTAssertTrue(shell.visibleScreen?.webView === old)
+        let left = try await js("return [document.querySelector('[name=memo]').value, sessionStorage.getItem('k'), window.scrollY < 100].join()") as? String
+        XCTAssertEqual(left, ",,true")
+        try await wait("trimmed") { shell.status.spareWebViews == 3 }
+    }
+
+    func testStateSurvivesReuseWhileGoingDeeperFast() async throws {
+        try await start()
+        for id in 1...4 {
+            shell.open(URL(string: "app:///items/\(id)")!)
+            try await waitVisible("/items/\(id)")
+            _ = try await js("document.querySelector('[name=memo]').value = 'memo \(id)'")
+        }
+        for id in (1...3).reversed() {
+            stack.popViewController(animated: false)
+            try await waitVisible("/items/\(id)")
+            let memo = try await js("return document.querySelector('[name=memo]').value") as? String
+            XCTAssertEqual(memo, "memo \(id)")
+        }
     }
 
     func testKilledProcessComesBackWithItsState() async throws {

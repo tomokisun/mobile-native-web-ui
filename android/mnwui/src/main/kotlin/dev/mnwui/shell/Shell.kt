@@ -23,6 +23,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewOutcomeReceiver
@@ -294,7 +295,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             val hit = pool.warmCount > 0
             screen = makeScreen(params.url, presentation, opener?.id)
             (screen as? WebScreen)?.load()
-            (topStack.top as? WebScreen)?.prepareToBeCovered()
+            val below = topStack.top as? WebScreen
             val inTime = (screen as? WebScreen)?.awaitSettled(configuration.readyTimeoutMs) ?: true
             // The user may have left the opener while its next screen was being drawn.
             if (opener is Screen && (opener.isLeaving || opener.id !in screens)) {
@@ -308,8 +309,11 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
                 "tapToPush" to (params.tappedAt?.let { startedAt - it } ?: -1.0), "nativeToPush" to startedAt - received,
             )
             if (presentation == Presentation.Modal || presentation == Presentation.Sheet) present(listOf(screen), presentation) else stack.push(screen)
+            // Drawing it blocks the main thread, so not while the user waits for the next screen.
+            below?.saveSnapshot()
         } finally {
             stack.isOpening = false
+            replenishSpares()
         }
         return OpenResult(screen.id)
     }
@@ -329,6 +333,13 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         }
         screens[id] = screen
         return screen
+    }
+
+    /** Refills the pool, unless a screen is on its way in; [open] calls this again once it arrived. */
+    internal fun replenishSpares() {
+        // Closing the shell ends draws in progress, and those come here too.
+        if (activity.lifecycle.currentState == Lifecycle.State.DESTROYED) return
+        if (allStacks.none { it.isOpening }) pool.replenish()
     }
 
     internal fun webScreen(id: String): WebScreen? = screens[id] as? WebScreen
