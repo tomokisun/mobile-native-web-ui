@@ -1,11 +1,26 @@
 {
-  "question": "Androidで予備の補充をpushの後に回すと、ready到達率とタップからpushまでは良くなるか。連続タップのヒット率は落ちないか",
-  "primary": { "ready": "push.tapToPush", "late": "push.readyRate" },
+  "question": "push前にメインスレッドで撮るスナップショットは、タップからpushまでをどれだけ遅らせているか。撮らない場合を上限として測る",
+  "primary": "push.tapToPush",
   "rounds": 6,
-  "shards": { "ios": 0, "android": 3 },
+  "shards": {
+    "ios": 0,
+    "android": 3
+  },
+  "sections": [
+    "push",
+    "list",
+    "burst",
+    "restore"
+  ],
   "variants": [
-    { "name": "main", "ref": "f10e63c" },
-    { "name": "ready", "ref": "a0785ee" },
-    { "name": "late", "ref": "a0785ee", "patch": "patches/android-late-refill.patch" }
+    {
+      "name": "late",
+      "ref": "2b4dc32"
+    },
+    {
+      "name": "nosnap",
+      "ref": "2b4dc32",
+      "patch": "patches/android-no-snapshot.patch"
+    }
   ]
 }
