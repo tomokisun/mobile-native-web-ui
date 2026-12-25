@@ -9,9 +9,9 @@ import {
 
 const entry = (screen: ScreenDefinition<any>) => ({ pattern: screen.route, presentation: 'push' as const, load: async () => ({ default: screen }) });
 
-async function start(screen: ScreenDefinition<any>, handlers: ShellHandlers = {}, platform: 'ios' | 'android' = 'ios'): Promise<TestShell> {
+async function start(screen: ScreenDefinition<any>, handlers: ShellHandlers = {}): Promise<TestShell> {
   document.body.innerHTML = '<div id="root"></div>';
-  const shell = installTestShell(handlers, { platform });
+  const shell = installTestShell(handlers, { platform: 'ios' });
   await startApp({ screens: [entry(screen)] });
   return shell;
 }
@@ -181,13 +181,4 @@ it('lets WebKit count the bars on iOS', async () => {
   document.head.innerHTML = '<meta name="viewport" content="width=device-width, viewport-fit=cover, interactive-widget=resizes-content">';
   await start(defineScreen({ route: '/items/:id', component: () => null }));
   expect(document.querySelector<HTMLMetaElement>('meta[name=viewport]')!.content).toBe('width=device-width, interactive-widget=resizes-content');
-});
-
-it('makes Android rebuild the accessibility tree once the screen is in front', async () => {
-  const shell = await start(defineScreen({ route: '/items/:id', component: () => null }), {}, 'android');
-  await render(shell);
-  const role = () => document.getElementById('root')!.getAttribute('role');
-  expect(role()).toBeNull();
-  shell.send('screen.focus', {});
-  await vi.waitFor(() => expect(role()).toBe('main'));
 });

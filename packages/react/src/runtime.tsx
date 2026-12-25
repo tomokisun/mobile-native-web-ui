@@ -1,5 +1,5 @@
 import {
-  BridgeError, emit, handle, hasTransport, matchRoute, now, on, shell,
+  BridgeError, emit, handle, hasTransport, matchRoute, now, shell,
   type FrameSource, type RenderParams, type RenderResult, type ScreenState,
 } from '@mnwui/bridge';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -28,8 +28,6 @@ const FALLBACK_DELAY = 32;
 /** Off-screen WebViews may throttle rAF, so a timer races it. */
 const FRAME_TIMEOUT = 50;
 const STATE_SETTLE = 250;
-/** Leaves the transition and the first frames alone. */
-const ACCESSIBILITY_DELAY = 500;
 
 /**
  * With `cover` WebKit does not count the insets of the bars, so `scrollY`, client coordinates
@@ -40,20 +38,8 @@ function startBelowTheBars(): void {
   if (viewport) viewport.content = viewport.content.replace(/,?\s*viewport-fit=cover/, '');
 }
 
-/**
- * Android WebView can lose the update that puts the screen into its accessibility tree, which
- * leaves TalkBack an empty page. A new role on the root makes it build that part again.
- */
-function rebuildAccessibilityTree(root: HTMLElement): void {
-  const stop = on('screen.focus', () => {
-    stop();
-    setTimeout(() => root.setAttribute('role', 'main'), ACCESSIBILITY_DELAY);
-  });
-}
-
 export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: AppConfig): Promise<void> {
-  const container = document.getElementById('root')!;
-  const root = createRoot(container);
+  const root = createRoot(document.getElementById('root')!);
   const runtime = new Runtime(root, screens, wrapper);
   handle('screen', 'render', (params) => runtime.render(params));
   handle('screen', 'captureState', async () => runtime.captureState());
@@ -74,7 +60,6 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
   }
   document.documentElement.dataset.platform = shell().platform;
   if (shell().platform === 'ios') startBelowTheBars();
-  if (shell().platform === 'android') rebuildAccessibilityTree(container);
   emit('runtime.ready', { at: now(), bundleVersion });
 
   if (shell().platform === 'browser') {
