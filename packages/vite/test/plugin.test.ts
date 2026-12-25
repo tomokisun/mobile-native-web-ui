@@ -59,6 +59,13 @@ describe('build', () => {
     expect(html).toContain('interactive-widget=resizes-content');
   });
 
+  it('keeps the SDK styles', () => {
+    const css = readdirSync(join(outDir, 'assets')).filter((f) => f.endsWith('.css'))
+      .map((f) => readFileSync(join(outDir, 'assets', f), 'utf8')).join('');
+    expect(css).toContain('-webkit-touch-callout');
+    expect(css).toContain('.mnwui-row');
+  });
+
   it('gives each screen its own chunk', () => {
     const files = readdirSync(join(outDir, 'assets'));
     expect(files.some((f) => f.startsWith('home-'))).toBe(true);

@@ -6,7 +6,8 @@
     ".": "./src/index.ts"
   },
   "sideEffects": [
-    "**/*.css"
+    "**/*.css",
+    "./src/index.ts"
   ],
   "dependencies": {
     "@mnwui/bridge": "0.1.0",
