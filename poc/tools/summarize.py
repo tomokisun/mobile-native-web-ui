@@ -8,6 +8,7 @@ simulator host (iOS), or renderer PSS from dumpsys meminfo (Android).
 """
 import argparse
 import csv
+import sys
 from collections import defaultdict
 
 
@@ -78,11 +79,23 @@ def main(metrics_path, host_path=None, title="Phase 0 simulator run"):
         out.append(f"| {count} | {app_mb:.1f} | {total:.0f} | {len(procs) if procs else '-'} |")
     print("\n".join(out))
 
+    # A run where screens never render still "finishes"; make CI notice.
+    names = [r["name"] for r in rows]
+    problems = []
+    if "screen.ready.web" not in names:
+        problems.append("no screen ever reported ready")
+    if "screen.restore.failed" in names:
+        problems.append(f"{names.count('screen.restore.failed')} restores failed")
+    return problems
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('metrics')
     parser.add_argument('host', nargs='?')
     parser.add_argument('--title', default='Phase 0 simulator run')
+    parser.add_argument('--check', action='store_true', help='exit 1 when screens failed to render')
     args = parser.parse_args()
-    main(args.metrics, args.host, args.title)
+    problems = main(args.metrics, args.host, args.title)
+    if args.check and problems:
+        sys.exit('scenario check failed: ' + '; '.join(problems))
