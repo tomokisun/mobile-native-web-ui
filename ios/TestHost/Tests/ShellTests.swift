@@ -113,7 +113,7 @@ final class ShellTests: XCTestCase {
             try await waitVisible(url)
             try await waitAtTop(url, minimumBar: 40)
         }
-        try shell.selectTab(id: shell.manifest.tabs[1].id)
+        try await shell.selectTab(id: shell.manifest.tabs[1].id)
         try await waitVisible("/settings")
         try await waitAtTop("/settings", minimumBar: 90)
     }
@@ -216,7 +216,7 @@ final class ShellTests: XCTestCase {
         let answer = Task { try await shell.modules.ui.alert(AlertParams(title: "確認", buttons: [AlertButton(id: "ok", title: "OK")]), from: screen) }
         try await wait("alert") { shell.topViewController is UIAlertController }
         try await Task.sleep(for: .milliseconds(500))
-        try shell.selectTab(id: shell.manifest.tabs[1].id)
+        try await shell.selectTab(id: shell.manifest.tabs[1].id)
         let result = try await answer.value
         XCTAssertNil(result.id)
         try await waitVisible("/settings")
@@ -296,9 +296,15 @@ final class ShellTests: XCTestCase {
     }
 
     func testTabsAreDrawnOnFirstSelection() async throws {
-        try await start { $0.nativeScreens["about"] = { _ in UIViewController() } }
+        try await start {
+            $0.nativeScreens["about"] = { _ in UIViewController() }
+            $0.readyTimeout = .seconds(5)
+        }
         XCTAssertEqual(shell.status.screens.map(\.phase), [.ready, .idle])
-        try shell.selectTab(id: "settings")
+        let change = Task { try await shell.selectTab(id: "settings") }
+        try await wait("drawing") { shell.status.screens[1].phase == .loading }
+        XCTAssertEqual(shell.status.visibleURL, "/", "the tab changed before it was drawn")
+        try await change.value
         try await waitVisible("/settings")
         screenshot("settings")
         try await tap("このアプリについて")
