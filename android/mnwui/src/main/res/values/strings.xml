@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mnwui_error_title">Can’t load</string>
+    <string name="mnwui_error_message">Check your connection and try again.</string>
+    <string name="mnwui_retry">Try again</string>
+    <string name="mnwui_cancel">Cancel</string>
+    <string name="mnwui_close">Close</string>
+    <string name="mnwui_back">Back</string>
+</resources>

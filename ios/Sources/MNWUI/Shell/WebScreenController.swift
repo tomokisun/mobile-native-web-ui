@@ -1,0 +1,426 @@
+import UIKit
+
+/// A screen drawn by React. It owns a WebView while it is in the live window; outside it
+/// keeps a snapshot and the state to draw the same screen again.
+@MainActor
+final class WebScreenController: UIViewController {
+    enum Phase { case idle, loading, ready, hibernated, failed }
+
+    let handle: ScreenHandle
+    private let shell: Shell
+    private let staticOptions: ScreenOptions
+    private var dynamicOptions: ScreenOptions?
+    private(set) var phase = Phase.idle
+    private(set) var webView: ScreenWebView?
+    /// False once the screen left its stack for good.
+    private(set) var isOpen = true
+
+    private(set) var state: ScreenState?
+    private var coverSnapshot: UIImage?
+    /// Distance scrolled from the top while on screen. Off screen the bars, and with them
+    /// `window.scrollY`, come out different.
+    private var coveredScroll: CGFloat?
+    /// Set when the WebView was restored off screen, until the screen comes back into view.
+    private var restoredScroll: CGFloat?
+    private var wantsLive = true
+    private var generation = 0
+    private var crashes: [Date] = []
+    private var readyWaiters: [CheckedContinuation<Void, Never>] = []
+
+    private let snapshotView = UIImageView()
+    private let spinner = UIActivityIndicatorView(style: .medium)
+    private var errorView: UIView?
+    private var spinnerTask: Task<Void, Never>?
+
+    var options: ScreenOptions { dynamicOptions.map(staticOptions.merging) ?? staticOptions }
+
+    /// With `restored`, the screen starts hibernated and draws that state once it is needed.
+    init(handle: ScreenHandle, options: ScreenOptions, shell: Shell, restored: ScreenState? = nil) {
+        self.handle = handle
+        self.shell = shell
+        staticOptions = options
+        state = restored
+        phase = restored == nil ? .idle : .hibernated
+        super.init(nibName: nil, bundle: nil)
+        screenHandle = handle
+        // UIKit reads this once, when the screen is pushed.
+        hidesBottomBarWhenPushed = options.tabBarHidden ?? false
+        applyOptions()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    // MARK: View
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        snapshotView.frame = view.bounds
+        snapshotView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        snapshotView.contentMode = .top
+        view.addSubview(snapshotView)
+        spinner.hidesWhenStopped = true
+        spinner.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(spinner)
+        NSLayoutConstraint.activate([
+            spinner.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
+            spinner.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor),
+        ])
+        applyBackground()
+        installWebView()
+        updateSpinner()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        deliver(.screenAppear)
+    }
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        // The bars are in place now, so the same distance from the top lands on the same content.
+        if let restoredScroll, let scrollView = webView?.webView.scrollView {
+            view.layoutIfNeeded()
+            scrollView.contentOffset.y = restoredScroll - scrollView.adjustedContentInset.top
+        }
+        restoredScroll = nil
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        coveredScroll = nil
+        shell.focusVisibleScreen()
+        // VoiceOver starts at the top of the new screen, as after any native push.
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if phase == .ready, let scrollView = webView?.webView.scrollView {
+            coveredScroll = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
+        }
+        shell.blur(self)
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        deliver(.screenDisappear)
+    }
+
+    // MARK: Drawing
+
+    /// Draws the screen into a spare WebView. Does nothing while it is drawn or being drawn.
+    func load() {
+        guard isOpen, phase != .loading, phase != .ready else { return }
+        let restoring = phase == .hibernated
+        phase = .loading
+        generation += 1
+        let current = generation
+        hideError()
+        updateSpinner()
+        Task { await draw(current, restoring: restoring) }
+    }
+
+    private func draw(_ current: Int, restoring: Bool) async {
+        let started = Metrics.now()
+        do {
+            let (taken, hit) = try await shell.pool.take()
+            guard isOpen, generation == current else { return shell.pool.release(taken) }
+            adopt(taken)
+            let result = try await taken.calls.render(RenderParams(
+                screenId: handle.id, url: handle.url, presentation: handle.presentation, state: state, store: shell.store.values
+            ))
+            guard generation == current else { return }
+            finish(phase: .ready, restoring: restoring)
+            shell.metrics.mark(restoring ? "screen.restore" : "screen.render", [
+                "url": handle.url, "wv": taken.id, "hit": hit, "ms": Metrics.now() - started, "frameVia": result.frameVia.rawValue,
+            ])
+            if !wantsLive { await hibernate() }
+        } catch {
+            guard generation == current else { return }
+            fail((error as? BridgeError).map { "\($0.code): \($0.message)" } ?? error.localizedDescription)
+        }
+    }
+
+    private func adopt(_ taken: ScreenWebView) {
+        webView = taken
+        taken.screen = self
+        taken.onTerminate = { [weak self] _ in self?.recover() }
+        if isViewLoaded { installWebView() } else { shell.pool.park(taken) }
+    }
+
+    private func finish(phase next: Phase, restoring: Bool = false) {
+        phase = next
+        updateSpinner()
+        if next == .ready {
+            snapshotView.image = nil
+            if restoring, viewIfLoaded?.window == nil { restoredScroll = state.map { CGFloat($0.scrollY) } }
+            applyScrollOptions()
+            let events = handle.pendingEvents
+            handle.pendingEvents = []
+            events.forEach { webView?.bridge.send($0) }
+        }
+        resumeWaiters()
+    }
+
+    /// Returns when the screen is drawn or has failed, or after `timeout`. True when it was in time.
+    func waitUntilSettled(timeout: Duration) async -> Bool {
+        guard phase == .loading else { return true }
+        let timer = Task { [weak self] in
+            try await Task.sleep(for: timeout)
+            self?.resumeWaiters()
+        }
+        await withCheckedContinuation { readyWaiters.append($0) }
+        timer.cancel()
+        return phase != .loading
+    }
+
+    private func resumeWaiters() {
+        let waiters = readyWaiters
+        readyWaiters = []
+        waiters.forEach { $0.resume() }
+    }
+
+    private func installWebView() {
+        guard let content = webView?.webView else { return }
+        content.frame = view.bounds
+        content.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.insertSubview(content, aboveSubview: snapshotView)
+        // Drives large title collapse, scroll edge effects and tap-to-top.
+        setContentScrollView(content.scrollView)
+        applyScrollOptions()
+    }
+
+    // MARK: Live window
+
+    func setWantsLive(_ live: Bool) {
+        wantsLive = live
+        if live {
+            load()
+        } else if phase == .ready {
+            Task { await hibernate() }
+        }
+    }
+
+    /// Taken while still on screen, because an off-screen WebView can come out blank.
+    func prepareToBeCovered() {
+        guard phase == .ready, let webView else { return }
+        Task {
+            coverSnapshot = await webView.snapshot()
+            if let captured = try? await webView.calls.captureState() { state = captured }
+        }
+    }
+
+    private func hibernate() async {
+        guard phase == .ready, let current = webView else { return }
+        if let captured = try? await current.calls.captureState() { state = captured }
+        // The user may have come back while the state was captured.
+        guard !wantsLive, phase == .ready, webView === current else { return }
+        snapshotView.image = coverSnapshot
+        coverSnapshot = nil
+        if let coveredScroll { state?.scrollY = coveredScroll }
+        phase = .hibernated
+        detach()
+        shell.metrics.mark("screen.hibernate", ["url": handle.url, "wv": current.id])
+    }
+
+    private func detach() {
+        guard let current = webView else { return }
+        webView = nil
+        shell.pool.release(current)
+    }
+
+    /// The WebContent process died: draw the same screen again from the last known state.
+    private func recover() {
+        generation += 1
+        detach()
+        let now = Date()
+        crashes = crashes.filter { now.timeIntervalSince($0) < 30 } + [now]
+        shell.metrics.mark("screen.recover", ["url": handle.url, "crashes": crashes.count])
+        guard crashes.count <= 3 else { return fail("the web content process keeps crashing") }
+        phase = .hibernated
+        if wantsLive { load() }
+    }
+
+    /// The screen left the stack for good.
+    func close() {
+        isOpen = false
+        generation += 1
+        detach()
+        spinnerTask?.cancel()
+        resumeWaiters()
+    }
+
+    // MARK: Bridge
+
+    func handleCall(_ method: String, _ params: [String: Any]) async throws -> [String: Any]? {
+        try await shell.modules.dispatch(method, params, from: handle)
+    }
+
+    func handleEvent(_ event: WebEvent) {
+        switch event {
+        case .screenFallback:
+            spinnerTask?.cancel()
+            spinner.stopAnimating()
+        case .screenState(let next):
+            state = next
+        case .screenFailed(let error):
+            fail(error.message)
+        default:
+            break
+        }
+    }
+
+    /// Sends an event now, or as soon as the screen is drawn.
+    func deliver(_ event: NativeEvent) {
+        if phase == .ready, let webView { webView.bridge.send(event) } else { handle.pendingEvents.append(event) }
+    }
+
+    /// Asks the web whether the screen may close.
+    func confirmBack() async -> Bool {
+        guard handle.guarded, phase == .ready, let webView else { return true }
+        return (try? await webView.calls.confirmBack().allow) ?? true
+    }
+
+    // MARK: Options
+
+    func setOptions(_ next: ScreenOptions) {
+        dynamicOptions = dynamicOptions?.merging(next) ?? next
+        applyOptions()
+        if isViewLoaded {
+            applyBackground()
+            applyScrollOptions()
+        }
+        if let stack = navigationController as? StackController { stack.optionsChanged(for: self) }
+    }
+
+    private func applyOptions() {
+        let options = options
+        navigationItem.title = options.title
+        navigationItem.largeTitleDisplayMode = options.largeTitle == true ? .always : .never
+        navigationItem.backButtonTitle = options.backTitle
+        navigationItem.leftBarButtonItems = options.leftButtons?.map(barItem)
+        // UIKit lays right items out from the edge inwards.
+        navigationItem.rightBarButtonItems = options.rightButtons?.reversed().map(barItem)
+    }
+
+    private func barItem(_ button: BarButton) -> UIBarButtonItem {
+        let image = button.systemIcon.flatMap { UIImage(systemName: $0) }
+        let item = UIBarButtonItem(
+            title: button.title, image: image,
+            primaryAction: button.menu == nil ? UIAction { [weak self] _ in self?.deliver(.screenButtonPress(ButtonPressPayload(id: button.id))) } : nil,
+            menu: button.menu.map { items in
+                UIMenu(children: items.map { item in
+                    item.action { [weak self] in self?.deliver(.screenButtonPress(ButtonPressPayload(id: button.id, menuItemId: item.id))) }
+                })
+            }
+        )
+        // `primaryAction` replaces title and image with its own empty ones.
+        item.title = button.title
+        item.image = image
+        item.isEnabled = button.disabled != true
+        item.accessibilityLabel = button.accessibilityLabel ?? button.title
+        item.accessibilityIdentifier = button.id
+        switch button.style {
+        case .prominent:
+            if #available(iOS 26, *) { item.style = .prominent } else { item.style = .done }
+        case .destructive: item.tintColor = .systemRed
+        case .plain, nil: break
+        }
+        return item
+    }
+
+    private func applyBackground() {
+        let light = options.backgroundColor.flatMap(UIColor.init(hex:))
+        let dark = options.backgroundColorDark.flatMap(UIColor.init(hex:))
+        view.backgroundColor = light == nil && dark == nil ? .systemBackground : UIColor { traits in
+            (traits.userInterfaceStyle == .dark ? dark ?? light : light ?? dark) ?? .systemBackground
+        }
+    }
+
+    private func applyScrollOptions() {
+        guard let scrollView = webView?.webView.scrollView else { return }
+        let options = options
+        if let bounces = options.bounces { scrollView.bounces = bounces }
+        if options.pullToRefresh == true {
+            scrollView.alwaysBounceVertical = true
+            guard scrollView.refreshControl == nil else { return }
+            let control = UIRefreshControl()
+            control.addAction(UIAction { [weak self, weak control] _ in
+                Task {
+                    try? await self?.webView?.calls.refresh()
+                    control?.endRefreshing()
+                }
+            }, for: .valueChanged)
+            scrollView.refreshControl = control
+        } else {
+            scrollView.refreshControl = nil
+        }
+    }
+
+    // MARK: Spinner and errors
+
+    /// Short waits show nothing, so a fast screen never flashes a spinner.
+    private func updateSpinner() {
+        spinnerTask?.cancel()
+        guard phase == .loading, snapshotView.image == nil else { return spinner.stopAnimating() }
+        spinnerTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, let self, self.phase == .loading else { return }
+            self.spinner.startAnimating()
+        }
+    }
+
+    private func fail(_ message: String) {
+        shell.metrics.mark("screen.failed", ["url": handle.url, "message": message])
+        detach()
+        finish(phase: .failed)
+        loadViewIfNeeded()
+        hideError()
+        var content = UIContentUnavailableConfiguration.empty()
+        content.image = UIImage(systemName: "wifi.exclamationmark")
+        content.text = shell.configuration.strings.errorTitle
+        content.secondaryText = shell.configuration.strings.errorMessage
+        content.button = .borderless()
+        content.button.title = shell.configuration.strings.retry
+        content.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.crashes = []; self?.load() }
+        let error = UIContentUnavailableView(configuration: content)
+        error.frame = view.bounds
+        error.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(error)
+        errorView = error
+        snapshotView.image = nil
+    }
+
+    private func hideError() {
+        errorView?.removeFromSuperview()
+        errorView = nil
+    }
+}
+
+extension ScreenOptions {
+    func merging(_ other: ScreenOptions) -> ScreenOptions {
+        (try? ScreenOptions(json: json.merging(other.json) { $1 })) ?? self
+    }
+}
+
+extension MenuItem {
+    @MainActor
+    func action(_ handler: @escaping () -> Void) -> UIAction {
+        var attributes: UIMenuElement.Attributes = []
+        if destructive == true { attributes.insert(.destructive) }
+        if disabled == true { attributes.insert(.disabled) }
+        return UIAction(
+            title: title, image: systemIcon.flatMap { UIImage(systemName: $0) },
+            attributes: attributes, state: checked == true ? .on : .off
+        ) { _ in handler() }
+    }
+}
+
+extension UIColor {
+    /// `#rrggbb`
+    convenience init?(hex: String) {
+        guard hex.count == 7, hex.hasPrefix("#"), let value = UInt32(hex.dropFirst(), radix: 16) else { return nil }
+        self.init(red: CGFloat(value >> 16 & 0xff) / 255, green: CGFloat(value >> 8 & 0xff) / 255, blue: CGFloat(value & 0xff) / 255, alpha: 1)
+    }
+}

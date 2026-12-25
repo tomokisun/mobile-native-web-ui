@@ -1,0 +1,106 @@
+package dev.mnwui.web
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebView.HitTestResult
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import dev.mnwui.BuildConfig
+import dev.mnwui.contract.BridgeException
+import dev.mnwui.contract.ContractCapabilities
+import dev.mnwui.contract.PlatformName
+import dev.mnwui.contract.ShellInfo
+import dev.mnwui.shell.Metrics
+import dev.mnwui.shell.Shell
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+/** What every WebView of the shell shares: origin, assets, handshake and metrics. */
+internal class WebEnvironment(
+    private val context: Context,
+    webAssets: String,
+    /** A downloaded bundle that replaces the one in the assets. */
+    webDirectory: File?,
+    devServer: String?,
+    val metrics: Metrics,
+) {
+    companion object {
+        const val FILES_PATH = "/__mnwui/files/"
+        private const val HOST = "app.mnwui.invalid"
+    }
+
+    val origin: String = devServer?.trimEnd('/') ?: "https://$HOST"
+    val entry = "$origin/"
+    val filesDirectory = File(context.cacheDir, "mnwui-files").apply {
+        deleteRecursively()
+        mkdirs()
+    }
+
+    // The bundle sits at the root of the origin, so `/` and `/assets/…` resolve like on a server.
+    private val bundle: (String) -> WebResourceResponse? = run {
+        if (webDirectory != null) return@run WebViewAssetLoader.InternalStoragePathHandler(context, webDirectory)::handle
+        val assets = WebViewAssetLoader.AssetsPathHandler(context)
+        ({ path -> assets.handle("$webAssets/$path") })
+    }
+    private val loader = WebViewAssetLoader.Builder()
+        .setDomain(HOST)
+        .addPathHandler(FILES_PATH, WebViewAssetLoader.InternalStoragePathHandler(context, filesDirectory))
+        .addPathHandler("/") { path -> bundle(path.ifEmpty { "index.html" }) }
+        .build()
+
+    private val handshake: String = run {
+        val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+        val capabilities = JSONObject(ContractCapabilities.versions)
+        val info = ShellInfo(PlatformName.Android, Shell.VERSION, packageInfo.versionName ?: "0", Build.VERSION.RELEASE, capabilities)
+        "window.__MNWUI_SHELL__ = ${info.toJson()};"
+    }
+
+    fun intercept(url: Uri): WebResourceResponse? = loader.shouldInterceptRequest(url)
+
+    fun newFile(extension: String): File = File(filesDirectory, "${UUID.randomUUID()}.$extension")
+
+    fun urlOf(file: File): String = FILES_PATH + file.name
+
+    /** The defaults from docs/architecture.md (AndroidのWebView設定). */
+    @SuppressLint("SetJavaScriptEnabled")
+    fun makeWebView(activity: Context, bridge: Bridge): WebView {
+        for (feature in listOf(WebViewFeature.WEB_MESSAGE_LISTENER, WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            if (!WebViewFeature.isFeatureSupported(feature)) throw BridgeException("webview_too_old", feature)
+        }
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        val webView = WebView(activity)
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            setSupportZoom(false)
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            // Follows the system font size.
+            textZoom = (activity.resources.configuration.fontScale * 100).toInt()
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(webView.settings, false)
+        }
+        webView.setBackgroundColor(Color.TRANSPARENT)
+        // No link or image menus; text fields and `.selectable` keep their own selection.
+        webView.setOnLongClickListener { view ->
+            when ((view as WebView).hitTestResult.type) {
+                HitTestResult.SRC_ANCHOR_TYPE, HitTestResult.IMAGE_TYPE, HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> true
+                else -> false
+            }
+        }
+        WebViewCompat.addWebMessageListener(webView, Bridge.OBJECT_NAME, setOf(origin), bridge)
+        WebViewCompat.addDocumentStartJavaScript(webView, handshake, setOf(origin))
+        return webView
+    }
+}

@@ -1435,7 +1435,7 @@ public struct ShellInfo: JSONModel {
 }
 
 public struct ManifestRoute: JSONModel {
-    /// `/items/:id`, or `/docs/*` to match the rest of the path.
+    /// `/items/:id`. A last segment of `*` matches the rest of the path.
     public var pattern: String
     public var presentation: Presentation
     public var options: ScreenOptions?
@@ -1514,13 +1514,16 @@ public struct Manifest: JSONModel {
     public var bundleVersion: String
     /// Shells older than this must not load the bundle.
     public var minShellVersion: String
+    /// Epoch milliseconds. Shells ignore updates older than the bundle inside the app.
+    public var builtAt: Double?
     public var tabs: [ManifestTab]
     public var routes: [ManifestRoute]
 
-    public init(version: Int, bundleVersion: String, minShellVersion: String, tabs: [ManifestTab], routes: [ManifestRoute]) {
+    public init(version: Int, bundleVersion: String, minShellVersion: String, builtAt: Double? = nil, tabs: [ManifestTab], routes: [ManifestRoute]) {
         self.version = version
         self.bundleVersion = bundleVersion
         self.minShellVersion = minShellVersion
+        self.builtAt = builtAt
         self.tabs = tabs
         self.routes = routes
     }
@@ -1529,6 +1532,7 @@ public struct Manifest: JSONModel {
         version = try JSONField.value(json, "version")
         bundleVersion = try JSONField.value(json, "bundleVersion")
         minShellVersion = try JSONField.value(json, "minShellVersion")
+        builtAt = try JSONField.valueIfPresent(json, "builtAt")
         tabs = try JSONField.array(json, "tabs", ManifestTab.self)
         routes = try JSONField.array(json, "routes", ManifestRoute.self)
     }
@@ -1538,8 +1542,119 @@ public struct Manifest: JSONModel {
         json["version"] = version
         json["bundleVersion"] = bundleVersion
         json["minShellVersion"] = minShellVersion
+        if let builtAt { json["builtAt"] = builtAt }
         json["tabs"] = tabs.map(\.jsonValue)
         json["routes"] = routes.map(\.jsonValue)
+        return json
+    }
+}
+
+/// What `mnwui-release` publishes. A shell takes the first release it is eligible for.
+public struct ReleaseFeed: JSONModel {
+    public var releases: [SignedRelease]
+
+    public init(releases: [SignedRelease]) {
+        self.releases = releases
+    }
+
+    public init(json: [String: Any]) throws {
+        releases = try JSONField.array(json, "releases", SignedRelease.self)
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["releases"] = releases.map(\.jsonValue)
+        return json
+    }
+}
+
+public struct SignedRelease: JSONModel {
+    /// Base64 of the UTF-8 JSON of a `Release`.
+    public var payload: String
+    /// Base64 of the DER ECDSA (P-256, SHA-256) signature over the decoded payload.
+    public var signature: String
+
+    public init(payload: String, signature: String) {
+        self.payload = payload
+        self.signature = signature
+    }
+
+    public init(json: [String: Any]) throws {
+        payload = try JSONField.value(json, "payload")
+        signature = try JSONField.value(json, "signature")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["payload"] = payload
+        json["signature"] = signature
+        return json
+    }
+}
+
+public struct Release: JSONModel {
+    public var version: Int
+    public var bundleVersion: String
+    public var minShellVersion: String
+    /// Epoch milliseconds. Only releases newer than the running bundle are installed.
+    public var createdAt: Double
+    /// Share of devices that get the release, 0 to 1.
+    public var rollout: Double
+    public var files: [ReleaseFile]
+
+    public init(version: Int, bundleVersion: String, minShellVersion: String, createdAt: Double, rollout: Double, files: [ReleaseFile]) {
+        self.version = version
+        self.bundleVersion = bundleVersion
+        self.minShellVersion = minShellVersion
+        self.createdAt = createdAt
+        self.rollout = rollout
+        self.files = files
+    }
+
+    public init(json: [String: Any]) throws {
+        version = try JSONField.value(json, "version")
+        bundleVersion = try JSONField.value(json, "bundleVersion")
+        minShellVersion = try JSONField.value(json, "minShellVersion")
+        createdAt = try JSONField.value(json, "createdAt")
+        rollout = try JSONField.value(json, "rollout")
+        files = try JSONField.array(json, "files", ReleaseFile.self)
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["version"] = version
+        json["bundleVersion"] = bundleVersion
+        json["minShellVersion"] = minShellVersion
+        json["createdAt"] = createdAt
+        json["rollout"] = rollout
+        json["files"] = files.map(\.jsonValue)
+        return json
+    }
+}
+
+/// Served as `files/<sha256>` next to the feed.
+public struct ReleaseFile: JSONModel {
+    public var path: String
+    public var sha256: String
+    public var size: Int
+
+    public init(path: String, sha256: String, size: Int) {
+        self.path = path
+        self.sha256 = sha256
+        self.size = size
+    }
+
+    public init(json: [String: Any]) throws {
+        path = try JSONField.value(json, "path")
+        sha256 = try JSONField.value(json, "sha256")
+        size = try JSONField.value(json, "size")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["path"] = path
+        json["sha256"] = sha256
+        json["size"] = size
         return json
     }
 }
@@ -1658,97 +1773,97 @@ public struct NativeModuleSet {
     func dispatch(_ method: String, _ params: [String: Any], from screen: ScreenHandle) async throws -> [String: Any]? {
         switch method {
         case "navigation.push":
-            return try await navigation.push(OpenParams(json: params), from: screen).json
+            return try await self.navigation.push(OpenParams(json: params), from: screen).json
         case "navigation.present":
-            return try await navigation.present(OpenParams(json: params), from: screen).json
+            return try await self.navigation.present(OpenParams(json: params), from: screen).json
         case "navigation.replace":
-            return try await navigation.replace(ReplaceParams(json: params), from: screen).json
+            return try await self.navigation.replace(ReplaceParams(json: params), from: screen).json
         case "navigation.pop":
-            try await navigation.pop(CloseParams(json: params), from: screen)
+            try await self.navigation.pop(CloseParams(json: params), from: screen)
             return nil
         case "navigation.popToRoot":
-            try await navigation.popToRoot(from: screen)
+            try await self.navigation.popToRoot(from: screen)
             return nil
         case "navigation.dismiss":
-            try await navigation.dismiss(CloseParams(json: params), from: screen)
+            try await self.navigation.dismiss(CloseParams(json: params), from: screen)
             return nil
         case "navigation.setResult":
-            try await navigation.setResult(CloseParams(json: params), from: screen)
+            try await self.navigation.setResult(CloseParams(json: params), from: screen)
             return nil
         case "navigation.switchTab":
-            try await navigation.switchTab(SwitchTabParams(json: params), from: screen)
+            try await self.navigation.switchTab(SwitchTabParams(json: params), from: screen)
             return nil
         case "navigation.setBackGuard":
-            try await navigation.setBackGuard(BackGuardParams(json: params), from: screen)
+            try await self.navigation.setBackGuard(BackGuardParams(json: params), from: screen)
             return nil
         case "screen.setOptions":
-            try await screen.setOptions(ScreenOptions(json: params), from: screen)
+            try await self.screen.setOptions(ScreenOptions(json: params), from: screen)
             return nil
         case "ui.alert":
-            return try await ui.alert(AlertParams(json: params), from: screen).json
+            return try await self.ui.alert(AlertParams(json: params), from: screen).json
         case "ui.actionSheet":
-            return try await ui.actionSheet(MenuParams(json: params), from: screen).json
+            return try await self.ui.actionSheet(MenuParams(json: params), from: screen).json
         case "ui.menu":
-            return try await ui.menu(MenuParams(json: params), from: screen).json
+            return try await self.ui.menu(MenuParams(json: params), from: screen).json
         case "ui.datePicker":
-            return try await ui.datePicker(DatePickerParams(json: params), from: screen).json
+            return try await self.ui.datePicker(DatePickerParams(json: params), from: screen).json
         case "ui.toast":
-            try await ui.toast(ToastParams(json: params), from: screen)
+            try await self.ui.toast(ToastParams(json: params), from: screen)
             return nil
         case "haptics.impact":
-            try await haptics.impact(ImpactParams(json: params), from: screen)
+            try await self.haptics.impact(ImpactParams(json: params), from: screen)
             return nil
         case "haptics.selection":
-            try await haptics.selection(from: screen)
+            try await self.haptics.selection(from: screen)
             return nil
         case "haptics.notification":
-            try await haptics.notification(NotificationFeedbackParams(json: params), from: screen)
+            try await self.haptics.notification(NotificationFeedbackParams(json: params), from: screen)
             return nil
         case "session.getAccessToken":
-            return try await session.getAccessToken(AccessTokenParams(json: params), from: screen).json
+            return try await self.session.getAccessToken(AccessTokenParams(json: params), from: screen).json
         case "session.login":
-            return try await session.login(from: screen).json
+            return try await self.session.login(from: screen).json
         case "session.logout":
-            try await session.logout(from: screen)
+            try await self.session.logout(from: screen)
             return nil
         case "store.get":
-            return try await store.get(StoreKeyParams(json: params), from: screen).json
+            return try await self.store.get(StoreKeyParams(json: params), from: screen).json
         case "store.set":
-            try await store.set(StoreSetParams(json: params), from: screen)
+            try await self.store.set(StoreSetParams(json: params), from: screen)
             return nil
         case "store.getQuery":
-            return try await store.getQuery(QueryHashParams(json: params), from: screen).json
+            return try await self.store.getQuery(QueryHashParams(json: params), from: screen).json
         case "store.setQuery":
-            try await store.setQuery(QueryEntry(json: params), from: screen)
+            try await self.store.setQuery(QueryEntry(json: params), from: screen)
             return nil
         case "store.invalidateQueries":
-            try await store.invalidateQueries(QueryInvalidateParams(json: params), from: screen)
+            try await self.store.invalidateQueries(QueryInvalidateParams(json: params), from: screen)
             return nil
         case "storage.get":
-            return try await storage.get(StorageKeyParams(json: params), from: screen).json
+            return try await self.storage.get(StorageKeyParams(json: params), from: screen).json
         case "storage.set":
-            try await storage.set(StorageSetParams(json: params), from: screen)
+            try await self.storage.set(StorageSetParams(json: params), from: screen)
             return nil
         case "storage.remove":
-            try await storage.remove(StorageKeyParams(json: params), from: screen)
+            try await self.storage.remove(StorageKeyParams(json: params), from: screen)
             return nil
         case "device.share":
-            return try await device.share(ShareParams(json: params), from: screen).json
+            return try await self.device.share(ShareParams(json: params), from: screen).json
         case "device.pickImage":
-            return try await device.pickImage(PickImageParams(json: params), from: screen).json
+            return try await self.device.pickImage(PickImageParams(json: params), from: screen).json
         case "device.getPosition":
-            return try await device.getPosition(from: screen).json
+            return try await self.device.getPosition(from: screen).json
         case "device.authenticate":
-            return try await device.authenticate(AuthenticateParams(json: params), from: screen).json
+            return try await self.device.authenticate(AuthenticateParams(json: params), from: screen).json
         case "device.getPermission":
-            return try await device.getPermission(PermissionParams(json: params), from: screen).json
+            return try await self.device.getPermission(PermissionParams(json: params), from: screen).json
         case "device.requestPermission":
-            return try await device.requestPermission(PermissionParams(json: params), from: screen).json
+            return try await self.device.requestPermission(PermissionParams(json: params), from: screen).json
         case "app.openExternal":
-            try await app.openExternal(OpenUrlParams(json: params), from: screen)
+            try await self.app.openExternal(OpenUrlParams(json: params), from: screen)
             return nil
         case "app.openSettings":
-            try await app.openSettings(from: screen)
+            try await self.app.openSettings(from: screen)
             return nil
         default:
             throw BridgeError(code: "not_found", message: method)

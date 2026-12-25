@@ -1,0 +1,306 @@
+package dev.mnwui.shell
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.view.isVisible
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.progressindicator.CircularProgressIndicator
+import dev.mnwui.R
+import dev.mnwui.contract.BridgeException
+import dev.mnwui.contract.ButtonPressPayload
+import dev.mnwui.contract.NativeEvent
+import dev.mnwui.contract.Presentation
+import dev.mnwui.contract.RenderParams
+import dev.mnwui.contract.ScreenOptions
+import dev.mnwui.contract.ScreenState
+import dev.mnwui.contract.WebEvent
+import dev.mnwui.web.ScreenWebView
+import dev.mnwui.web.ScreenWebViewOwner
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+import com.google.android.material.R as MaterialR
+
+/**
+ * A screen drawn by React. It owns a WebView while it is in the live window; outside it
+ * keeps a snapshot and the state to draw the same screen again.
+ */
+internal class WebScreen(
+    private val context: Context, private val shell: Shell,
+    id: String, url: String, presentation: Presentation, openerId: String?, options: ScreenOptions,
+    /** State saved before the activity was recreated. */
+    restored: ScreenState? = null,
+) : Screen(context, id, url, presentation, openerId, options), ScreenWebViewOwner {
+    override var phase = if (restored == null) ScreenPhase.Idle else ScreenPhase.Hibernated
+        private set
+    var webView: ScreenWebView? = null
+        private set
+
+    private var isOpen = true
+    /** The last state the web reported. */
+    var state: ScreenState? = restored
+        private set
+    private var coverSnapshot: Bitmap? = null
+    private var wantsLive = true
+    private var generation = 0
+    private val crashes = ArrayDeque<Long>()
+    private val pendingEvents = mutableListOf<NativeEvent>()
+    private var settled = CompletableDeferred<Unit>()
+    private var spinnerJob: Job? = null
+
+    private val snapshotView = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_START }
+    private val spinner = CircularProgressIndicator(context).apply {
+        isIndeterminate = true
+        visibility = View.GONE
+    }
+    private var errorView: View? = null
+    private val refresher = SwipeRefreshLayout(context).apply {
+        isEnabled = false
+        setOnRefreshListener(::refresh)
+        setOnChildScrollUpCallback { _, _ -> webView?.webView?.canScrollVertically(-1) == true }
+    }
+
+    init {
+        layout.body.addView(snapshotView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        layout.body.addView(refresher, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        layout.body.addView(spinner, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
+        layout.onButton = { button, item -> deliver(NativeEvent.ScreenButtonPress(ButtonPressPayload(button, item))) }
+    }
+
+    // region Drawing
+
+    /** Draws the screen into a spare WebView. Does nothing while it is drawn or being drawn. */
+    fun load() {
+        if (!isOpen || phase == ScreenPhase.Loading || phase == ScreenPhase.Ready) return
+        val restoring = phase == ScreenPhase.Hibernated
+        phase = ScreenPhase.Loading
+        settled = CompletableDeferred()
+        val current = ++generation
+        hideError()
+        updateSpinner()
+        shell.scope.launch { draw(current, restoring) }
+    }
+
+    private suspend fun draw(current: Int, restoring: Boolean) {
+        val started = Metrics.now()
+        try {
+            val (taken, hit) = shell.pool.take()
+            if (!isOpen || generation != current) return shell.pool.release(taken)
+            adopt(taken)
+            val result = taken.calls.render(RenderParams(id, url, presentation, state, shell.store.snapshot()))
+            if (generation != current) return
+            finish(ScreenPhase.Ready)
+            shell.metrics.mark(
+                if (restoring) "screen.restore" else "screen.render",
+                "url" to url, "wv" to taken.id, "hit" to hit, "ms" to Metrics.now() - started, "frameVia" to result.frameVia.wire,
+            )
+            if (!wantsLive) hibernate()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            if (generation == current) fail((error as? BridgeException)?.let { "${it.code}: ${it.message}" } ?: error.toString())
+        }
+    }
+
+    private fun adopt(taken: ScreenWebView) {
+        webView = taken
+        taken.owner = this
+        if (layout.parent != null) installWebView() else shell.pool.park(taken)
+    }
+
+    private fun finish(next: ScreenPhase) {
+        phase = next
+        updateSpinner()
+        if (next == ScreenPhase.Ready) {
+            snapshotView.setImageBitmap(null)
+            val events = pendingEvents.toList()
+            pendingEvents.clear()
+            events.forEach { webView?.bridge?.send(it) }
+        }
+        settled.complete(Unit)
+    }
+
+    /** True when the screen is drawn or has failed within [timeoutMs]. */
+    suspend fun awaitSettled(timeoutMs: Long): Boolean = withTimeoutOrNull(timeoutMs) { settled.await() } != null
+
+    /** Moves the WebView from the parking layer into the screen, once the screen is on a stack. */
+    fun installWebView() {
+        val content = webView?.webView ?: return
+        if (content.parent === refresher) return
+        (content.parent as? ViewGroup)?.removeView(content)
+        refresher.addView(content, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        content.setOnScrollChangeListener { _, _, y, _, _ -> layout.setLifted(y > 0) }
+        applyScrollOptions()
+        layout.requestApplyInsets()
+    }
+
+    // endregion
+    // region Live window
+
+    fun setWantsLive(live: Boolean) {
+        wantsLive = live
+        if (live) load() else if (phase == ScreenPhase.Ready) shell.scope.launch { hibernate() }
+    }
+
+    /** Taken while still on screen, because a covered WebView may stop drawing. */
+    fun prepareToBeCovered() {
+        if (phase == ScreenPhase.Ready) coverSnapshot = webView?.snapshot()
+    }
+
+    private suspend fun hibernate() {
+        val current = webView
+        if (phase != ScreenPhase.Ready || current == null) return
+        runCatching { current.calls.captureState() }.onSuccess { state = it }
+        // The user may have come back while the state was captured.
+        if (wantsLive || phase != ScreenPhase.Ready || webView !== current) return
+        snapshotView.setImageBitmap(coverSnapshot)
+        coverSnapshot = null
+        phase = ScreenPhase.Hibernated
+        detach()
+        shell.metrics.mark("screen.hibernate", "url" to url, "wv" to current.id)
+    }
+
+    private fun detach() {
+        val current = webView ?: return
+        webView = null
+        shell.pool.release(current)
+    }
+
+    /** The renderer died: draw the same screen again from the last known state. */
+    override fun onTerminated() {
+        generation++
+        detach()
+        val now = System.currentTimeMillis()
+        crashes.removeAll { now - it > 30_000 }
+        crashes += now
+        shell.metrics.mark("screen.recover", "url" to url, "crashes" to crashes.size)
+        if (crashes.size > 3) return fail("the renderer keeps crashing")
+        phase = ScreenPhase.Hibernated
+        if (wantsLive) load()
+    }
+
+    override fun close() {
+        isOpen = false
+        generation++
+        spinnerJob?.cancel()
+        detach()
+        settled.complete(Unit)
+    }
+
+    // endregion
+    // region Bridge
+
+    override suspend fun onCall(method: String, params: JSONObject): JSONObject? = shell.modules.dispatch(method, params, this)
+
+    override fun onEvent(event: WebEvent) {
+        when (event) {
+            is WebEvent.ScreenFallback -> {
+                spinnerJob?.cancel()
+                spinner.isVisible = false
+            }
+            is WebEvent.ScreenState -> state = event.value
+            is WebEvent.ScreenFailed -> fail(event.value.message)
+            else -> Unit
+        }
+    }
+
+    override fun deliver(event: NativeEvent) {
+        val current = webView
+        if (phase == ScreenPhase.Ready && current != null) current.bridge.send(event) else pendingEvents += event
+    }
+
+    override suspend fun confirmBack(): Boolean {
+        val current = webView
+        if (!guarded || phase != ScreenPhase.Ready || current == null) return true
+        return runCatching { current.calls.confirmBack().allow }.getOrDefault(true)
+    }
+
+    // endregion
+    // region Options, spinner and errors
+
+    override fun setOptions(next: ScreenOptions) {
+        super.setOptions(next)
+        applyScrollOptions()
+    }
+
+    private fun applyScrollOptions() {
+        refresher.isEnabled = options.pullToRefresh == true
+        webView?.webView?.overScrollMode = if (options.bounces == false) View.OVER_SCROLL_NEVER else View.OVER_SCROLL_IF_CONTENT_SCROLLS
+    }
+
+    private fun refresh() {
+        shell.scope.launch {
+            runCatching { webView?.calls?.refresh() }
+            refresher.isRefreshing = false
+        }
+    }
+
+    /** Short waits show nothing, so a fast screen never flashes a spinner. */
+    private fun updateSpinner() {
+        spinnerJob?.cancel()
+        spinner.isVisible = false
+        if (phase != ScreenPhase.Loading || snapshotView.drawable != null) return
+        spinnerJob = shell.scope.launch {
+            delay(300)
+            spinner.isVisible = phase == ScreenPhase.Loading
+        }
+    }
+
+    private fun fail(message: String) {
+        shell.metrics.mark("screen.failed", "url" to url, "message" to message)
+        detach()
+        finish(ScreenPhase.Failed)
+        snapshotView.setImageBitmap(null)
+        hideError()
+        errorView = makeErrorView().also { layout.body.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+    }
+
+    private fun hideError() {
+        errorView?.let(layout.body::removeView)
+        errorView = null
+    }
+
+    private fun makeErrorView(): View {
+        val pad = (24 * context.resources.displayMetrics.density).toInt()
+        val text = { id: Int, appearance: Int ->
+            TextView(context).apply {
+                setText(id)
+                setTextAppearance(appearance)
+                gravity = Gravity.CENTER
+            }
+        }
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(pad, pad, pad, pad)
+            addView(text(R.string.mnwui_error_title, MaterialR.style.TextAppearance_Material3_TitleLarge))
+            addView(text(R.string.mnwui_error_message, MaterialR.style.TextAppearance_Material3_BodyMedium))
+            addView(
+                MaterialButton(context).apply {
+                    setText(R.string.mnwui_retry)
+                    setOnClickListener {
+                        crashes.clear()
+                        load()
+                    }
+                },
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = pad },
+            )
+        }
+    }
+
+    // endregion
+}

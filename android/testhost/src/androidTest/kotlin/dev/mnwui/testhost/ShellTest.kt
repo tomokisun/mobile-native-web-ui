@@ -1,0 +1,272 @@
+package dev.mnwui.testhost
+
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
+import androidx.core.view.children
+import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.google.android.material.appbar.MaterialToolbar
+import dev.mnwui.shell.ScreenPhase
+import dev.mnwui.shell.ShellStatus
+import org.json.JSONArray
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Drives the real shell and WebViews with the bundle in integration/web. */
+@RunWith(AndroidJUnit4::class)
+class ShellTest {
+    private lateinit var scenario: ActivityScenario<MainActivity>
+
+    @Before
+    fun start() {
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitFor("first screen") { status().screens.first().phase == ScreenPhase.Ready }
+    }
+
+    @After
+    fun stop() = scenario.close()
+
+    // region Helpers
+
+    private fun <T> onMain(block: (MainActivity) -> T): T {
+        var result: Result<T>? = null
+        scenario.onActivity { result = runCatching { block(it) } }
+        return result!!.getOrThrow()
+    }
+
+    private fun status(): ShellStatus = onMain { it.shell.status }
+
+    private fun waitFor(what: String, timeoutMs: Long = 30_000, condition: () -> Boolean) {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (condition()) return
+            SystemClock.sleep(30)
+        }
+        val metrics = onMain { activity -> activity.metrics.takeLast(12).joinToString("\n") { "${it.name} ${it.fields}" } }
+        throw AssertionError("timed out: $what\n${status()}\n$metrics")
+    }
+
+    private fun waitVisible(url: String) = waitFor("visible $url") {
+        val visible = status().screens.lastOrNull { it.isVisible }
+        visible?.url == url && visible.phase == ScreenPhase.Ready && onMain { settled(it.shell.view) }
+    }
+
+    private fun settled(view: View): Boolean =
+        view.alpha == 1f && view.translationX == 0f && (view !is ViewGroup || view is WebView || view.children.all { !it.isShown || it.javaClass.name.startsWith("com.google") || settledOrScrim(it) })
+
+    private fun settledOrScrim(view: View) = view !is ViewGroup || settled(view)
+
+    private fun findAll(view: View, match: (View) -> Boolean): List<View> =
+        (if (match(view)) listOf(view) else emptyList()) + ((view as? ViewGroup)?.children?.flatMap { findAll(it, match) }?.toList() ?: emptyList())
+
+    /** The WebView of the visible screen is the last one shown outside the parking layer. */
+    private fun webView(activity: MainActivity): WebView =
+        (activity.shell.view.children.drop(1).flatMap { findAll(it) { view -> view is WebView && view.isShown } }.last()) as WebView
+
+    private fun js(script: String): Any? {
+        val latch = CountDownLatch(1)
+        var result = "null"
+        onMain { activity ->
+            webView(activity).evaluateJavascript("(() => { $script })()") {
+                result = it
+                latch.countDown()
+            }
+        }
+        assertTrue(latch.await(10, TimeUnit.SECONDS))
+        return JSONArray("[$result]").opt(0).takeUnless { it == org.json.JSONObject.NULL }
+    }
+
+    private fun text(selector: String) = js("return document.querySelector('$selector')?.textContent ?? null") as String?
+
+    private fun tap(label: String) = assertEquals(
+        "no button $label", true,
+        js("const b = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('$label')); b?.click(); return !!b"),
+    )
+
+    private fun open(path: String) = onMain { it.shell.open(Uri.parse("app://$path")) }
+
+    private fun toolbar(activity: MainActivity) =
+        findAll(activity.shell.view) { it is MaterialToolbar && it.isShown }.last() as MaterialToolbar
+
+    private fun screenshot(name: String) {
+        SystemClock.sleep(300)
+        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
+        val directory = InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir("screenshots")
+        File(directory, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    // endregion
+
+    @Test
+    fun pushKeepsTheScreenBelowAliveAndHibernatesDeeperOnes() {
+        screenshot("home")
+        tap("アイテム 3")
+        waitVisible("/items/3")
+        assertEquals("アイテム 3", onMain { toolbar(it).title })
+        assertEquals(2, status().liveWebViews)
+        screenshot("item")
+
+        js("document.querySelector('[name=memo]').value = 'hello'; window.scrollTo(0, 300)")
+        SystemClock.sleep(200)
+        tap("次へ")
+        waitVisible("/items/31")
+        tap("次へ")
+        waitVisible("/items/311")
+        waitFor("hibernation") { status().hibernatedScreens == 2 }
+        assertEquals(2, status().liveWebViews)
+
+        Espresso.pressBack()
+        waitVisible("/items/31")
+        waitFor("restored below") { status().screens.first { it.url == "/items/3" }.phase == ScreenPhase.Ready }
+        Espresso.pressBack()
+        waitVisible("/items/3")
+        assertEquals("hello", js("return document.querySelector('[name=memo]').value"))
+        assertEquals(300.0, (js("return window.scrollY") as Number).toDouble(), 3.0)
+        val log = text("#log")
+        assertTrue("$log", log?.startsWith("appear focus blur disappear") == true)
+    }
+
+    @Test
+    fun sheetReturnsItsResult() {
+        tap("選ぶ")
+        waitVisible("/pick")
+        SystemClock.sleep(600)
+        screenshot("sheet")
+        tap("b")
+        waitVisible("/")
+        waitFor("result") { text("#picked") == "b" }
+        assertEquals("b", text("#awaited"))
+        assertEquals(2, status().screens.size)
+    }
+
+    @Test
+    fun sheetTakesTheFocusOfTheScreenBelow() {
+        open("/items/3")
+        waitVisible("/items/3")
+        open("/pick")
+        waitVisible("/pick")
+        tap("b")
+        waitVisible("/items/3")
+        waitFor("focus again") { text("#log") == "appear focus blur focus" }
+    }
+
+    @Test
+    fun backGuardAsksTheWeb() {
+        open("/edit")
+        waitVisible("/edit")
+        Espresso.pressBack()
+        waitFor("first refusal") { text("#asked") == "1" }
+        assertEquals("/edit", status().visibleUrl)
+        Espresso.pressBack()
+        waitVisible("/")
+    }
+
+    @Test
+    fun slowScreenIsPushedOnTimeout() {
+        open("/slow?delay=2500")
+        waitVisible("/slow?delay=2500")
+        val metrics = onMain { activity -> activity.metrics.filter { it.fields["url"] == "/slow?delay=2500" } }
+        assertEquals(listOf("push", "screen.render"), metrics.map { it.name })
+        assertEquals("timeout", metrics.first().fields["via"])
+        assertEquals("done", text("#slow"))
+    }
+
+    @Test
+    fun failedScreenCanBeRetried() {
+        open("/broken")
+        waitFor("failed") { status().screens.last { it.isVisible }.phase == ScreenPhase.Failed }
+        screenshot("error")
+        onMain { activity ->
+            activity.shell.store["fixed"] = true
+            findAll(activity.shell.view) { it is com.google.android.material.button.MaterialButton && it.isShown }.last().performClick()
+        }
+        waitVisible("/broken")
+        assertEquals("ok", text("#fixed"))
+    }
+
+    @Test
+    fun sharedStateReachesLiveScreens() {
+        tap("アイテム 1")
+        waitVisible("/items/1")
+        onMain { it.shell.view.post { toolbar(it).menu.performIdentifierAction(toolbar(it).menu.getItem(0).itemId, 0) } }
+        waitFor("own update") { text("#cart") == "1" }
+        assertEquals(1, onMain { it.shell.store["cart"] })
+        Espresso.pressBack()
+        waitVisible("/")
+        waitFor("other screen") { text("#cart") == "1" }
+    }
+
+    @Test
+    fun replaceKeepsTheStackDepth() {
+        tap("アイテム 1")
+        waitVisible("/items/1")
+        tap("差し替え")
+        waitVisible("/items/999")
+        assertEquals(3, status().screens.size)
+        Espresso.pressBack()
+        waitVisible("/")
+    }
+
+    @Test
+    fun tabsAreDrawnOnFirstSelection() {
+        assertEquals(listOf(ScreenPhase.Ready, ScreenPhase.Idle), status().screens.map { it.phase })
+        open("/settings")
+        waitVisible("/settings")
+        screenshot("settings")
+        tap("このアプリについて")
+        waitFor("native screen") { status().screens.last { it.isVisible }.phase == ScreenPhase.Native }
+        Espresso.pressBack()
+        waitVisible("/settings")
+        Espresso.pressBack()
+        waitVisible("/")
+    }
+
+    @Test
+    fun killedRendererComesBackWithItsState() {
+        tap("アイテム 5")
+        waitVisible("/items/5")
+        js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true }))")
+        SystemClock.sleep(500)
+        onMain { it.shell.debug!!.killVisibleWebView() }
+        waitFor("a crash") { onMain { activity -> activity.metrics.any { it.name == "screen.recover" } } }
+        waitVisible("/items/5")
+        assertEquals("kept", js("return document.querySelector('[name=memo]').value"))
+    }
+
+    @Test
+    fun memoryWarningKeepsOnlyTheVisibleScreen() {
+        tap("アイテム 5")
+        waitVisible("/items/5")
+        onMain { it.shell.debug!!.simulateMemoryWarning() }
+        assertEquals(0, status().spareWebViews)
+        waitFor("hibernation") { status().liveWebViews == 1 }
+        Espresso.pressBack()
+        waitVisible("/")
+    }
+
+    @Test
+    fun recreatedActivityShowsTheSameScreens() {
+        tap("アイテム 5")
+        waitVisible("/items/5")
+        js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true }))")
+        SystemClock.sleep(500)
+        scenario.recreate()
+        waitVisible("/items/5")
+        assertEquals("kept", js("return document.querySelector('[name=memo]').value"))
+        Espresso.pressBack()
+        waitVisible("/")
+    }
+}
