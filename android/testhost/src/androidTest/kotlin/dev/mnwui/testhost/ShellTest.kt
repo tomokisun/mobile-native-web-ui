@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
 import android.widget.Button
+import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -19,6 +20,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import dev.mnwui.shell.ScreenPhase
 import dev.mnwui.shell.ShellStatus
 import kotlinx.coroutines.MainScope
@@ -194,6 +196,18 @@ class ShellTest {
         InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).use { FileInputStream(it.fileDescriptor).readBytes() }
     }
 
+    /** States and offsets of the open sheet, for the message of a failed drag. */
+    private fun followSheet(): List<String> = onMain { activity ->
+        val sheet = findAll(activity.shell.view) { ((it.layoutParams as? CoordinatorLayout.LayoutParams)?.behavior) is BottomSheetBehavior<*> }.last()
+        val behavior = BottomSheetBehavior.from(sheet)
+        mutableListOf("state ${behavior.state} top ${sheet.top} hideable ${behavior.isHideable}").also { seen ->
+            behavior.addBottomSheetCallback(object : BottomSheetBehavior.BottomSheetCallback() {
+                override fun onStateChanged(view: View, state: Int) { seen += "state $state top ${view.top}" }
+                override fun onSlide(view: View, offset: Float) { seen += "${view.top}" }
+            })
+        }
+    }
+
     @Test
     fun sheetFollowsTheFingerAndCloses() {
         val top = { onMain { activity ->
@@ -207,8 +221,14 @@ class ShellTest {
         drag(medium + 0.15f, 0.1f)
         SystemClock.sleep(800)
         assertTrue("page drag opens the sheet: $medium to ${top()}", top() < medium - 0.2f)
-        drag(top(), 0.9f)
-        waitVisible("/")
+        val seen = followSheet()
+        val from = top()
+        drag(from, 0.9f)
+        try {
+            waitVisible("/")
+        } catch (error: AssertionError) {
+            throw AssertionError("dragged from $from: ${onMain { seen.toString() }}, bar now at ${top()}", error)
+        }
         assertEquals(2, status().screens.size)
 
         open("/pick")
