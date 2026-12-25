@@ -1,17 +1,21 @@
 import UIKit
 
 /// Runs the Phase 0 scenarios (docs/phase0-poc-plan.md) without touch input,
-/// so CI can measure on a simulator. Start with the launch argument `-mnwuiScenario all`.
+/// so CI can measure on a simulator. Start with the launch argument `-mnwuiScenario all`,
+/// or the environment variable `MNWUI_SCENARIO=all` (used by `xcrun devicectl` on devices).
 @MainActor
 final class ScenarioRunner {
-    static var requested: String? { UserDefaults.standard.string(forKey: "mnwuiScenario") }
+    static var requested: String? {
+        UserDefaults.standard.string(forKey: "mnwuiScenario") ?? ProcessInfo.processInfo.environment["MNWUI_SCENARIO"]
+    }
 
     private let navigator: ShellNavigator
     private let iterations: Int
 
     init(navigator: ShellNavigator) {
         self.navigator = navigator
-        iterations = max(1, UserDefaults.standard.integer(forKey: "mnwuiIterations").nonZero ?? 30)
+        let fromEnvironment = ProcessInfo.processInfo.environment["MNWUI_ITERATIONS"].flatMap(Int.init)
+        iterations = max(1, UserDefaults.standard.integer(forKey: "mnwuiIterations").nonZero ?? fromEnvironment ?? 30)
     }
 
     func run() async {
