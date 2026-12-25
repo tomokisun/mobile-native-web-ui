@@ -430,6 +430,15 @@ class ShellTest {
     }
 
     @Test
+    fun backDuringAPushIsNotLost() {
+        tap("アイテム 5")
+        waitFor("the push") { status().screens.last { it.isVisible }.url == "/items/5" }
+        onMain { it.onBackPressedDispatcher.onBackPressed() }
+        waitVisible("/")
+        assertEquals(2, status().screens.size)
+    }
+
+    @Test
     fun tabsAreDrawnOnFirstSelection() {
         assertEquals(listOf(ScreenPhase.Ready, ScreenPhase.Idle), status().screens.map { it.phase })
         open("/settings")
@@ -469,12 +478,12 @@ class ShellTest {
 
     @Test
     fun restoredPageIsAlwaysReadable() {
-        val lost = (0 until 20).mapNotNull { round ->
+        val lost = (0 until 45).mapNotNull { round ->
             scenario.close()
             start()
             runCatching { memoryWarningKeepsOnlyTheVisibleScreen() }.exceptionOrNull()?.let { "round $round: ${it.message}" }
         }
-        assertTrue("${lost.size} of 20\n${lost.joinToString("\n")}", lost.isEmpty())
+        assertTrue("${lost.size} of 45\n${lost.joinToString("\n")}", lost.isEmpty())
     }
 
     @Test
