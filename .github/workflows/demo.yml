@@ -71,7 +71,9 @@ jobs:
         if: always()
         with:
           name: demo-ios
-          path: demo/ios/results
+          path: |
+            demo/ios/results
+            !demo/ios/results/*.xcresult
 
   android:
     runs-on: ubuntu-latest
