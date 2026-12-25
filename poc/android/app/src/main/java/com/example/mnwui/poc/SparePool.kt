@@ -16,16 +16,21 @@ class SparePool(private val context: Context, private val scope: CoroutineScope,
 
     val warmCount get() = spares.count { it.state == PooledWebView.State.WARM }
 
-    /** A warm spare if one is ready (a hit); otherwise one is created and awaited (a miss). */
-    suspend fun take(): Pair<PooledWebView, Boolean> {
+    /**
+     * A warm spare if one is ready (a hit); otherwise one is created and awaited (a miss).
+     * All WebViews in an app share one renderer process, so loading the next spare while the taken
+     * one renders slows that render down. Pass `replenishNow = false` and call [replenish] once the
+     * screen has been pushed.
+     */
+    suspend fun take(replenishNow: Boolean = true): Pair<PooledWebView, Boolean> {
         spares.firstOrNull { it.state == PooledWebView.State.WARM }?.let {
             spares.remove(it)
-            replenish()
+            if (replenishNow) replenish()
             return it to true
         }
         val spare = spares.firstOrNull { it.state == PooledWebView.State.LOADING } ?: make()
         spares.remove(spare)
-        replenish()
+        if (replenishNow) replenish()
         spare.waitUntilWarm()
         return spare to false
     }

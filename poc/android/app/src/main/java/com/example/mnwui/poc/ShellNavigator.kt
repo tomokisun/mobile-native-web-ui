@@ -76,11 +76,11 @@ class ShellNavigator(
         pushing = true
         try {
             val received = Metrics.now()
-            val (pooled, hit) = pool.take()
+            val (pooled, hit) = pool.take(replenishNow = false)
             val screen = Screen(context, url, this)
             pooled.callHandler = this
             pool.park(pooled)
-            stack.lastOrNull()?.let { top -> scope.launch { top.captureBeforeCovered() } }
+            val covered = stack.lastOrNull()
 
             // Race `ready` against the timeout; whichever comes first starts the push.
             val render = scope.async { pooled.render(url) }
@@ -90,6 +90,10 @@ class ShellNavigator(
             screen.attach(pooled, rendered = readyResult != null)
             val pushAt = Metrics.now()
             animatePush(screen)
+            // Deferred until the push is under way: the snapshot draws on the main thread and the next
+            // spare loads on the shared renderer, and either would delay the render above.
+            covered?.captureBeforeCovered()
+            pool.replenish()
 
             Metrics.mark(
                 "push",
