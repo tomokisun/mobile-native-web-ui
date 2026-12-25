@@ -17,12 +17,19 @@ final class AccessibilityTests: DemoTestCase {
     func testA11Y03_auditPasses() throws {
         launch()
         expect(element("トートバッグ 1"))
-        try app.performAccessibilityAudit()
+        try audit()
         openItem("トートバッグ 1")
-        try app.performAccessibilityAudit()
+        try audit()
         openLab("UIキット")
         expect(bar("UIキット"))
-        try app.performAccessibilityAudit()
+        try audit()
+    }
+
+    private func audit() throws {
+        try app.performAccessibilityAudit { issue in
+            print("=== audit issue: \(issue.compactDescription) \(issue.element?.debugDescription.prefix(300) ?? "no element")")
+            return false
+        }
     }
 
     func testA11Y04_hiddenScreensAreNotInTree() {
