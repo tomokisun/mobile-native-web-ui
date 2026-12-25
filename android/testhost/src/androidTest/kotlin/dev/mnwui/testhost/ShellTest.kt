@@ -13,6 +13,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.appbar.MaterialToolbar
 import dev.mnwui.shell.ScreenPhase
 import dev.mnwui.shell.ShellStatus
@@ -114,12 +115,13 @@ class ShellTest {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         val location = IntArray(2).also { onMain { _ -> web.getLocationOnScreen(it) } }
         val screen = automation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
-        val colors = (0 until web.height step 7).flatMap { y -> (40 until web.width step 11).map { x -> screen.getPixel(location[0] + x, location[1] + y) } }.toSet().size
+        val colors = (0 until minOf(web.height, screen.height - location[1]) step 7).flatMap { y -> (40 until web.width step 11).map { x -> screen.getPixel(location[0] + x, location[1] + y) } }.toSet().size
+        val space = onMain { activity -> findAll(activity.shell.view) { it is SwipeRefreshLayout && it.isShown }.last().height }
         val state = "frames ${js("return window.frames_")}, page ${js("return innerWidth + 'x' + innerHeight + '@' + devicePixelRatio")}, " +
-            "view ${web.width}x${web.height}, colors $colors, readable ${readable(automation.rootInActiveWindow, label)}"
+            "view ${web.width}x${web.height} at ${location[1]} of $space, colors $colors, readable ${readable(automation.rootInActiveWindow, label)}"
         val metrics = onMain { activity -> activity.metrics.takeLast(12).joinToString("\n") { "${it.name} ${it.fields}" } }
         val height = (js("return innerHeight * devicePixelRatio") as Number).toDouble()
-        assertTrue("$state\n$metrics", colors > 3 && kotlin.math.abs(height - web.height) < 4 && readable(automation.rootInActiveWindow, label))
+        assertTrue("$state\n$metrics", web.height == space && colors > 3 && kotlin.math.abs(height - web.height) < 4 && readable(automation.rootInActiveWindow, label))
     }
 
     private fun readable(node: AccessibilityNodeInfo?, label: String): Boolean =
