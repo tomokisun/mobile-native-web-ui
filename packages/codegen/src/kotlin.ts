@@ -47,18 +47,21 @@ function write(f: Field): string {
     : `        json.put("${f.name}", ${value(f.name)})`;
 }
 
+// Event classes can share a name with their payload, such as ScreenState.
+const qualified = (type: string) => `dev.mnwui.contract.${type}`;
+
 function eventClass(name: string, summary: string, events: Event[], direction: 'encode' | 'decode'): string {
   const base = direction === 'encode' ? `sealed class ${name}(val topic: String, val payload: JSONObject)` : `sealed class ${name}`;
   const cases = events.map((e) => {
     const parent = direction === 'encode' ? `${name}("${e.topic}", ${e.empty ? 'JSONObject()' : 'value.toJson()'})` : `${name}()`;
-    return `${doc(e.doc, '    ')}    ${e.empty ? `class ${pascal(e.topic)}` : `class ${pascal(e.topic)}(val value: ${e.payload})`} : ${parent}`;
+    return `${doc(e.doc, '    ')}    ${e.empty ? `class ${pascal(e.topic)}` : `class ${pascal(e.topic)}(val value: ${qualified(e.payload)})`} : ${parent}`;
   }).join('\n');
   const decode = direction === 'encode' ? '' : `
 
     companion object {
         /** Null for topics this shell does not know. */
         fun fromJson(topic: String, payload: JSONObject): ${name}? = when (topic) {
-${events.map((e) => `            "${e.topic}" -> ${pascal(e.topic)}(${e.empty ? '' : `${e.payload}.fromJson(payload)`})`).join('\n')}
+${events.map((e) => `            "${e.topic}" -> ${pascal(e.topic)}(${e.empty ? '' : `${qualified(e.payload)}.fromJson(payload)`})`).join('\n')}
             else -> null
         }
     }`;
@@ -108,7 +111,8 @@ ${c.nativeModules.map((m) => `    var ${m.key}: ${m.name},`).join('\n')}
     suspend fun dispatch(method: String, params: JSONObject, screen: ScreenHandle): JSONObject? {
         when (method) {
 ${c.nativeModules.flatMap((m) => m.methods.map((x) => {
-    const call = `${m.key}.${x.name}(${[x.params && `${x.params}.fromJson(params)`, 'screen'].filter(Boolean).join(', ')})`;
+    // `screen` is both a module and the caller.
+    const call = `this.${m.key}.${x.name}(${[x.params && `${x.params}.fromJson(params)`, 'screen'].filter(Boolean).join(', ')})`;
     return `            "${m.key}.${x.name}" -> ${x.result ? `return ${call}.toJson()` : call}`;
   })).join('\n')}
             else -> throw BridgeException("not_found", method)

@@ -1,0 +1,50 @@
+import WebKit
+
+/// What every WebView of the shell shares: origin, assets, handshake and metrics.
+@MainActor
+final class WebEnvironment {
+    let origin: WebOrigin
+    let assets: AssetSchemeHandler
+    let metrics: Metrics
+    var openExternal: (URL) -> Void = { _ in }
+    private let handshake: WKUserScript
+
+    init(webDirectory: URL, devServer: URL?, metrics: Metrics) {
+        origin = devServer.map(WebOrigin.init(url:)) ?? .bundle
+        assets = AssetSchemeHandler(root: webDirectory)
+        self.metrics = metrics
+        let info = ShellInfo(
+            platform: .ios,
+            sdkVersion: Shell.version,
+            appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0",
+            osVersion: UIDevice.current.systemVersion,
+            capabilities: ContractCapabilities.versions
+        )
+        let json = (try? JSONSerialization.data(withJSONObject: info.json)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        handshake = WKUserScript(source: "window.__MNWUI_SHELL__ = \(json);", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+    }
+
+    /// The defaults from docs/architecture.md (iOSのWKWebView設定).
+    func makeWebView(bridge: Bridge, frame: CGRect) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.setURLSchemeHandler(assets, forURLScheme: WebOrigin.scheme)
+        configuration.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: Bridge.handlerName)
+        configuration.userContentController.addUserScript(handshake)
+        configuration.dataDetectorTypes = []
+        configuration.allowsInlineMediaPlayback = true
+
+        let webView = WKWebView(frame: frame, configuration: configuration)
+        webView.isOpaque = false
+        webView.backgroundColor = .clear
+        webView.scrollView.backgroundColor = .clear
+        // Bars inset the scroll view, as they do for a native list.
+        webView.scrollView.contentInsetAdjustmentBehavior = .always
+        webView.allowsLinkPreview = false
+        webView.allowsBackForwardNavigationGestures = false
+        #if DEBUG
+        webView.isInspectable = true
+        #endif
+        bridge.webView = webView
+        return webView
+    }
+}
