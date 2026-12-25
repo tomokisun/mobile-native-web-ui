@@ -26,7 +26,7 @@ run() {
   xcodebuild test-without-building -project MNWUIDemo.xcodeproj -scheme MNWUIDemo -destination "id=$UDID" \
     -derivedDataPath DerivedData -parallel-testing-enabled NO -resultBundlePath "results/$name.xcresult" "$@" \
     > "results/$name.log" 2>&1 || STATUS=1
-  grep -E "error:|audit issue|Test Case.*(passed|failed)|Executed" "results/$name.log" | sort -u
+  grep -E "error:|audit issue|measured:|Test Case.*(passed|failed)|Executed" "results/$name.log" | sort -u
   sed -n '/^=== screen at failure/,/^=== end of screen/p' "results/$name.log" > "results/$name-screens.txt"
   echo "::group::$name: screens at failure"; cat "results/$name-screens.txt"; echo "::endgroup::"
   xcrun xcresulttool get test-results tests --path "results/$name.xcresult" > "results/$name.json"

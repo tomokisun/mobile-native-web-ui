@@ -79,6 +79,30 @@ final class WebFeelTests: DemoTestCase {
         XCTAssertLessThan(abs(before - during), 0.3, "looks like the default tap highlight")
     }
 
+    func testWEB06_pressedRowIsTheOneUnderTheFinger() {
+        // Both measurements matter, also when the first one is off.
+        continueAfterFailure = true
+        launch()
+        openLab("タッチの位置")
+        expect(bar("タッチの位置"))
+        press(row: 3)
+        scrollDown()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let middle = app.frame.midY
+        press(row: (4...40).first { element("行\($0)").frame.minY > middle } ?? 40)
+    }
+
+    private func press(row number: Int) {
+        let row = element("行\(number)")
+        expect(row)
+        row.press(forDuration: 0.6)
+        let measured = text(containing: "対象=")
+        eventually("nothing was measured") { measured.exists }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        print("measured: WEB06 行\(number) \(row.frame): \(measured.label)")
+        XCTAssertTrue(measured.label.hasPrefix("対象=行\(number) 座標=行\(number) 押下=行\(number) "), "row \(number) at \(row.frame): \(measured.label)")
+    }
+
     func testWEB07_followsDarkMode() throws {
         let device = XCUIDevice.shared
         device.appearance = .light
