@@ -60,7 +60,8 @@ final class BarTests: DemoTestCase {
         launch()
         let first = element("トートバッグ 1")
         expect(first)
-        first.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+        first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
         expect(element("更新 1回"))
         eventually("refresh indicator did not end") { !self.app.activityIndicators.firstMatch.exists }
     }
