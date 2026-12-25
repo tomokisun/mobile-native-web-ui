@@ -124,6 +124,8 @@ class MainActivity : ComponentActivity() {
 }
 ```
 
+`Application.onCreate` で `Shell.prewarm(this)` を呼ぶと、WebViewの重い起動処理が裏のスレッドで進みます。
+
 テーマは `Theme.Material3` の系統を使います。OSに終了させられたあとも同じ画面に戻る処理は、Activityの保存状態を使ってSDKが行います。使う機能に応じて、カメラ、位置情報、通知の権限をアプリのマニフェストに書きます。
 
 ## 両OS共通の設定
@@ -152,6 +154,10 @@ class MainActivity : ComponentActivity() {
 | `checkForUpdates()` | Webバンドルの更新をいま確かめる |
 | `debug.killVisibleWebView()` | 表示中のWebViewのプロセスを落とす(開発ビルドのみ) |
 | `debug.simulateMemoryWarning()` | メモリ警告と同じ処理を走らせる(開発ビルドのみ) |
+
+## APIサーバーの設定
+
+画面のオリジンはiOSが `mnwui://app`、Androidが `https://app.mnwui.invalid` です。画面から `fetch` するAPIは、この2つを `Access-Control-Allow-Origin` で許可し、`Authorization` ヘッダーを受け入れてください。Cookieは使いません。
 
 ## 計測イベント
 

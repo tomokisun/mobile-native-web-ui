@@ -275,7 +275,7 @@ input, textarea, select { font-size: max(16px, 1rem); } /* フォーカス時の
 
 - `isOpaque = false` にして背景色をネイティブ画面とそろえ、遷移時の白いチラつきを防ぐ
 - `allowsLinkPreview = false`、`allowsBackForwardNavigationGestures = false`(戻るはネイティブのスタックで行う)
-- バーに隠れる領域はiOS 26の `obscuredContentInsets` で伝える
+- バーに隠れる領域は `scrollView` の自動インセット(`contentInsetAdjustmentBehavior = .always`)で伝える。大きいタイトルの折りたたみとタブバーがOS標準のまま動き、iOS 17から同じ挙動になるため、iOS 26の `obscuredContentInsets` は使わない
 - `webViewWebContentProcessDidTerminate` を実装して自動復帰する
 - `isInspectable` は開発ビルドだけ有効にする
 - キーボード上の「前へ・次へ・完了」バーを消す方法は非公開APIに触れやすいため、PoCで方針を決める
