@@ -84,6 +84,9 @@ final class WebViewLifetimeTests: DemoTestCase {
     /// The CI script records this run and checks every frame (see tools/frames.py).
     func testWVW07_transitionsForRecording() {
         launch()
+        expect(element("トートバッグ 1"))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        print("WVW07 begin \(Date().timeIntervalSince1970)")
         for name in ["トートバッグ 1", "ノート 2"] {
             openItem(name)
             goBack()
@@ -95,5 +98,6 @@ final class WebViewLifetimeTests: DemoTestCase {
         expect(bar("ラボ"))
         openTab("商品")
         expect(bar("商品"))
+        print("WVW07 end \(Date().timeIntervalSince1970)")
     }
 }

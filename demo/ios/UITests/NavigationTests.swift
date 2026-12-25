@@ -187,20 +187,21 @@ final class NavigationTests: DemoTestCase {
         expect(bar("ラボ"))
     }
 
-    func testNAV18_unknownRouteShowsError() {
+    func testNAV18_unknownRouteKeepsScreenUsable() throws {
         launch()
         openLab("存在しない画面")
-        expect(app.staticTexts["画面を開けません"])
-        goBack()
-        expect(bar("ラボ"))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertEqual(try shellState().url, "/lab")
+        tap("ナビバー")
+        expect(bar("ナビバー"))
     }
 
     func testNAV19_deepLinkOpensScreenColdAndWarm() {
         app = XCUIApplication()
-        app.launchArguments = ["-demoDebugServer", "YES", "-demoReset", "YES"]
-        app.open(URL(string: "mnwuidemo://app/items/7")!)
+        app.launchArguments = arguments(reset: true)
+        app.open(URL(string: "mnwuidemo://items/7")!)
         expect(bar("ノート 7"), timeout: 20, "cold start:")
-        app.open(URL(string: "mnwuidemo://app/items/8")!)
+        app.open(URL(string: "mnwuidemo://items/8")!)
         expect(bar("デスクライト 8"), "while running:")
     }
 }

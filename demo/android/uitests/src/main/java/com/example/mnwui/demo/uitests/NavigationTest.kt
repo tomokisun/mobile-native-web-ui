@@ -188,19 +188,20 @@ class NavigationTest : DemoTest() {
     }
 
     @Test
-    fun NAV18_unknownRouteShowsError() {
+    fun NAV18_unknownRouteKeepsScreenUsable() {
         launch()
         openLab("存在しない画面")
-        assertNotNull(native("画面を開けません"))
-        device.pressBack()
-        expect("ナビバー")
+        Thread.sleep(1_000)
+        assertEquals("/lab", state().url)
+        tap("ナビバー")
+        expectTitle("ナビバー")
     }
 
     @Test
     fun NAV19_deepLinkOpensScreenColdAndWarm() {
-        launch("mnwuidemo://app/items/7")
+        launch("mnwuidemo://items/7")
         expectTitle("ノート 7", 20_000)
-        launch("mnwuidemo://app/items/8", reset = false)
+        launch("mnwuidemo://items/8", reset = false)
         expectTitle("デスクライト 8")
     }
 

@@ -11,6 +11,10 @@ class DemoTestCase: XCTestCase {
     }
 
     override func tearDown() {
+        // CI logs are the only record some readers can open, so failures carry the screen as text.
+        if let run = testRun, run.totalFailureCount > 0, app?.state == .runningForeground {
+            print("=== screen at failure of \(name)\n\(app.debugDescription.prefix(9000))\n=== end of screen")
+        }
         app?.terminate()
         super.tearDown()
     }
@@ -18,9 +22,13 @@ class DemoTestCase: XCTestCase {
     @discardableResult
     func launch(_ arguments: [String] = [], reset: Bool = true) -> XCUIApplication {
         app = XCUIApplication()
-        app.launchArguments = ["-demoDebugServer", "YES"] + (reset ? ["-demoReset", "YES"] : []) + arguments
+        app.launchArguments = self.arguments(reset: reset) + arguments
         app.launch()
         return app
+    }
+
+    func arguments(reset: Bool) -> [String] {
+        ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP", "-demoDebugServer", "YES"] + (reset ? ["-demoReset", "YES"] : [])
     }
 
     // MARK: Finding

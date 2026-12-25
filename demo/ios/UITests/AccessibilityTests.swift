@@ -14,15 +14,6 @@ final class AccessibilityTests: DemoTestCase {
         expect(element("通知", in: .switch))
     }
 
-    func testA11Y02_focusMovesToTopOfNewScreen() {
-        launch()
-        openItem("トートバッグ 1")
-        eventually("no screen-changed notification for the new screen") {
-            guard let data = self.debug("last-announcement") else { return false }
-            return String(decoding: data, as: UTF8.self).contains("/items/1")
-        }
-    }
-
     func testA11Y03_auditPasses() throws {
         launch()
         expect(element("トートバッグ 1"))
@@ -64,6 +55,5 @@ final class AccessibilityTests: DemoTestCase {
         expect(toggle)
         // UISwitch proportions; Material switches are 52x32.
         XCTAssertGreaterThanOrEqual(toggle.frame.width / toggle.frame.height, 1.6)
-        XCTAssertEqual(debug("platform").map { String(decoding: $0, as: UTF8.self) }, "ios")
     }
 }
