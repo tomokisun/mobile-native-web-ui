@@ -1,0 +1,80 @@
+package com.example.mnwui.demo.uitests
+
+import org.junit.Test
+
+class StateTest : DemoTest() {
+    @Test
+    fun STA01_storeReachesOtherLiveScreens() {
+        launch()
+        openTab("アカウント")
+        expect("カート 0点")
+        openTab("商品")
+        openItem("トートバッグ 1")
+        tap("カートに入れる")
+        openTab("アカウント")
+        expect("カート 1点")
+    }
+
+    @Test
+    fun STA02_queryUpdateReachesList() {
+        launch()
+        openItem("トートバッグ 1")
+        tap("お気に入り")
+        device.pressBack()
+        expect("トートバッグ 1 お気に入り")
+    }
+
+    @Test
+    fun STA03_secureStorageSurvivesRelaunch() {
+        launch()
+        openTab("アカウント")
+        expect("安全な保存 なし")
+        tap("安全な保存")
+        expect("安全な保存 合言葉")
+        stop()
+        launch(reset = false)
+        openTab("アカウント")
+        expect("安全な保存 合言葉")
+    }
+
+    @Test
+    fun STA04_loginAndTokenAndLogout() {
+        launch()
+        openTab("アカウント")
+        tap("アクセストークン")
+        expect("アクセストークン 取得できません")
+        tap("ログイン")
+        expect("ログイン中")
+        tap("アクセストークン")
+        expect("アクセストークン 取得できました")
+        tap("ログアウト")
+        expect("ログアウト中")
+    }
+
+    @Test
+    fun LIF01_showAndHideFireOncePerTransition() {
+        launch()
+        openLab("ライフサイクル")
+        expect("表示 1回")
+        expect("非表示 0回")
+        tap("商品1へ")
+        expectTitle("トートバッグ 1")
+        device.pressBack()
+        expect("表示 2回")
+        expect("非表示 1回")
+    }
+
+    @Test
+    fun LIF02_backgroundAndForegroundReachWeb() {
+        launch()
+        openLab("ライフサイクル")
+        expect("復帰 0回")
+        device.pressHome()
+        Thread.sleep(2_000)
+        launch(reset = false)
+        expect("背面 1回")
+        expect("復帰 1回")
+        tap("商品1へ")
+        expectTitle("トートバッグ 1")
+    }
+}
