@@ -1,7 +1,7 @@
 {
   "question": "Androidの連続タップでreadyが間に合わないのは、閉じた画面のWebViewの破棄と重なるためか。破棄しない場合を上限とし、1秒後に破棄する案と比べる",
   "primary": "burst100.tapToPush",
-  "rounds": 6,
+  "rounds": 7,
   "shards": {
     "ios": 0,
     "android": 3

@@ -1,14 +1,23 @@
 diff --git a/android/mnwui/src/main/kotlin/dev/mnwui/web/ScreenWebView.kt b/android/mnwui/src/main/kotlin/dev/mnwui/web/ScreenWebView.kt
-index 2eddbd0..7e05b0e 100644
+index 2eddbd0..53c1bea 100644
 --- a/android/mnwui/src/main/kotlin/dev/mnwui/web/ScreenWebView.kt
 +++ b/android/mnwui/src/main/kotlin/dev/mnwui/web/ScreenWebView.kt
-@@ -91,7 +91,8 @@ internal class ScreenWebView(
+@@ -4,6 +4,8 @@ import android.content.Context
+ import android.graphics.Bitmap
+ import android.graphics.Canvas
+ import android.net.Uri
++import android.os.Handler
++import android.os.Looper
+ import android.view.ViewGroup
+ import android.webkit.RenderProcessGoneDetail
+ import android.webkit.WebResourceError
+@@ -91,7 +93,8 @@ internal class ScreenWebView(
          warm.complete(Unit)
          bridge.close()
          (webView.parent as? ViewGroup)?.removeView(webView)
 -        webView.destroy()
 +        // Destroying it keeps the main thread and the shared renderer busy, just when the user may open the next screen.
-+        webView.postDelayed(webView::destroy, 1_000)
++        Handler(Looper.getMainLooper()).postDelayed(webView::destroy, 1_000)
      }
  
      private fun terminated() {
