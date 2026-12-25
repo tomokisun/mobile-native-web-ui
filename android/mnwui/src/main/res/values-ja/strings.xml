@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mnwui_error_title">表示できません</string>
+    <string name="mnwui_error_message">通信状況を確認して、もう一度お試しください。</string>
+    <string name="mnwui_retry">再試行</string>
+    <string name="mnwui_cancel">キャンセル</string>
+    <string name="mnwui_close">閉じる</string>
+    <string name="mnwui_back">戻る</string>
+</resources>

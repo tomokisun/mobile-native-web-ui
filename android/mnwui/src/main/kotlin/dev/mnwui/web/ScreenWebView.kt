@@ -1,0 +1,138 @@
+package dev.mnwui.web
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.net.Uri
+import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import dev.mnwui.contract.BridgeException
+import dev.mnwui.contract.WebEvent
+import dev.mnwui.contract.WebScreenModuleCalls
+import dev.mnwui.shell.Metrics
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import org.json.JSONObject
+
+/** Where a WebView that shows a screen sends its calls and events. */
+internal interface ScreenWebViewOwner {
+    suspend fun onCall(method: String, params: JSONObject): JSONObject?
+    fun onEvent(event: WebEvent)
+    fun onTerminated()
+}
+
+/** A WebView with the web runtime loaded. It shows at most one screen in its life. */
+internal class ScreenWebView(
+    activity: Context,
+    scope: CoroutineScope,
+    private val environment: WebEnvironment,
+    private val openExternal: (Uri) -> Unit,
+    private var onSpareTerminated: ((ScreenWebView) -> Unit)?,
+) : Bridge.Delegate {
+    enum class State { Loading, Warm, Claimed, Terminated }
+
+    companion object {
+        private var nextId = 0
+    }
+
+    val id = ++nextId
+    var state = State.Loading
+        private set
+    var owner: ScreenWebViewOwner? = null
+    val bridge = Bridge(scope)
+    val calls = WebScreenModuleCalls(bridge)
+    private val createdAt = Metrics.now()
+    private val warm = CompletableDeferred<Unit>()
+
+    val webView: WebView = environment.makeWebView(activity, bridge)
+
+    init {
+        bridge.delegate = this
+        webView.webViewClient = Client()
+        webView.loadUrl(environment.entry)
+    }
+
+    /** Hands the WebView to a screen. */
+    fun claim() {
+        check(state == State.Warm)
+        state = State.Claimed
+        onSpareTerminated = null
+    }
+
+    /** Returns once the runtime is evaluated, or once the renderer has died. */
+    suspend fun awaitWarm() = warm.await()
+
+    fun snapshot(): Bitmap? {
+        if (webView.width == 0 || webView.height == 0) return null
+        return Bitmap.createBitmap(webView.width, webView.height, Bitmap.Config.ARGB_8888).also { bitmap ->
+            val canvas = Canvas(bitmap)
+            canvas.translate(-webView.scrollX.toFloat(), -webView.scrollY.toFloat())
+            webView.draw(canvas)
+        }
+    }
+
+    fun dispose() {
+        state = State.Terminated
+        owner = null
+        onSpareTerminated = null
+        warm.complete(Unit)
+        bridge.close()
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        webView.destroy()
+    }
+
+    private fun terminated() {
+        if (state == State.Terminated) return
+        state = State.Terminated
+        environment.metrics.mark("webview.terminated", "wv" to id)
+        warm.complete(Unit)
+        owner?.onTerminated() ?: onSpareTerminated?.invoke(this)
+    }
+
+    override suspend fun onCall(method: String, params: JSONObject): JSONObject? {
+        val owner = owner ?: throw BridgeException("no_screen", "the WebView is not showing a screen")
+        return owner.onCall(method, params)
+    }
+
+    override fun onEvent(topic: String, payload: JSONObject) {
+        val event = runCatching { WebEvent.fromJson(topic, payload) }.getOrNull() ?: return
+        when (event) {
+            is WebEvent.RuntimeReady -> if (state == State.Loading) {
+                state = State.Warm
+                environment.metrics.mark("webview.warm", "wv" to id, "ms" to Metrics.now() - createdAt)
+                warm.complete(Unit)
+            }
+            is WebEvent.AppMark -> environment.metrics.mark(event.value.name, "wv" to id, "data" to event.value.data, at = event.value.at)
+            is WebEvent.RuntimeError ->
+                environment.metrics.mark("runtime.error", "wv" to id, "message" to event.value.message, "stack" to event.value.stack)
+            else -> owner?.onEvent(event)
+        }
+    }
+
+    private inner class Client : WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = environment.intercept(request.url)
+
+        /** The runtime page is the only document; everything else opens outside. */
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (!request.isForMainFrame || request.url.toString().startsWith(environment.entry)) return false
+            openExternal(request.url)
+            return true
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (!request.isForMainFrame) return
+            environment.metrics.mark("webview.loadFailed", "wv" to id, "message" to error.description.toString())
+            terminated()
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            terminated()
+            return true
+        }
+    }
+}

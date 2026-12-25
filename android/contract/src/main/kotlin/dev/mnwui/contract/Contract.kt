@@ -1487,7 +1487,7 @@ data class ShellInfo(
 }
 
 data class ManifestRoute(
-    /** `/items/:id`, or `/docs/*` to match the rest of the path. */
+    /** `/items/:id`. A last segment of `*` matches the rest of the path. */
     val pattern: String,
     val presentation: Presentation,
     val options: ScreenOptions? = null,
@@ -1559,6 +1559,8 @@ data class Manifest(
     val bundleVersion: String,
     /** Shells older than this must not load the bundle. */
     val minShellVersion: String,
+    /** Epoch milliseconds. Shells ignore updates older than the bundle inside the app. */
+    val builtAt: Double? = null,
     val tabs: List<ManifestTab>,
     val routes: List<ManifestRoute>,
 ) {
@@ -1567,6 +1569,7 @@ data class Manifest(
         json.put("version", version)
         json.put("bundleVersion", bundleVersion)
         json.put("minShellVersion", minShellVersion)
+        builtAt?.let { json.put("builtAt", it) }
         json.put("tabs", JSONArray(tabs.map { it.toJson() }))
         json.put("routes", JSONArray(routes.map { it.toJson() }))
         return json
@@ -1579,8 +1582,115 @@ data class Manifest(
                 version = JsonField.read(json, "version", JsonField::int),
                 bundleVersion = JsonField.read(json, "bundleVersion", JsonField::string),
                 minShellVersion = JsonField.read(json, "minShellVersion", JsonField::string),
+                builtAt = JsonField.readOrNull(json, "builtAt", JsonField::double),
                 tabs = JsonField.list(json, "tabs", ManifestTab::fromJson),
                 routes = JsonField.list(json, "routes", ManifestRoute::fromJson),
+            )
+        }
+    }
+}
+
+/** What `mnwui-release` publishes. A shell takes the first release it is eligible for. */
+data class ReleaseFeed(
+    val releases: List<SignedRelease>,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("releases", JSONArray(releases.map { it.toJson() }))
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): ReleaseFeed {
+            val json = JsonField.record(value)
+            return ReleaseFeed(
+                releases = JsonField.list(json, "releases", SignedRelease::fromJson),
+            )
+        }
+    }
+}
+
+data class SignedRelease(
+    /** Base64 of the UTF-8 JSON of a `Release`. */
+    val payload: String,
+    /** Base64 of the DER ECDSA (P-256, SHA-256) signature over the decoded payload. */
+    val signature: String,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("payload", payload)
+        json.put("signature", signature)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): SignedRelease {
+            val json = JsonField.record(value)
+            return SignedRelease(
+                payload = JsonField.read(json, "payload", JsonField::string),
+                signature = JsonField.read(json, "signature", JsonField::string),
+            )
+        }
+    }
+}
+
+data class Release(
+    val version: Int,
+    val bundleVersion: String,
+    val minShellVersion: String,
+    /** Epoch milliseconds. Only releases newer than the running bundle are installed. */
+    val createdAt: Double,
+    /** Share of devices that get the release, 0 to 1. */
+    val rollout: Double,
+    val files: List<ReleaseFile>,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("version", version)
+        json.put("bundleVersion", bundleVersion)
+        json.put("minShellVersion", minShellVersion)
+        json.put("createdAt", createdAt)
+        json.put("rollout", rollout)
+        json.put("files", JSONArray(files.map { it.toJson() }))
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): Release {
+            val json = JsonField.record(value)
+            return Release(
+                version = JsonField.read(json, "version", JsonField::int),
+                bundleVersion = JsonField.read(json, "bundleVersion", JsonField::string),
+                minShellVersion = JsonField.read(json, "minShellVersion", JsonField::string),
+                createdAt = JsonField.read(json, "createdAt", JsonField::double),
+                rollout = JsonField.read(json, "rollout", JsonField::double),
+                files = JsonField.list(json, "files", ReleaseFile::fromJson),
+            )
+        }
+    }
+}
+
+/** Served as `files/<sha256>` next to the feed. */
+data class ReleaseFile(
+    val path: String,
+    val sha256: String,
+    val size: Int,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("path", path)
+        json.put("sha256", sha256)
+        json.put("size", size)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): ReleaseFile {
+            val json = JsonField.record(value)
+            return ReleaseFile(
+                path = JsonField.read(json, "path", JsonField::string),
+                sha256 = JsonField.read(json, "sha256", JsonField::string),
+                size = JsonField.read(json, "size", JsonField::int),
             )
         }
     }
@@ -1677,43 +1787,43 @@ class NativeModuleSet(
 ) {
     suspend fun dispatch(method: String, params: JSONObject, screen: ScreenHandle): JSONObject? {
         when (method) {
-            "navigation.push" -> return navigation.push(OpenParams.fromJson(params), screen).toJson()
-            "navigation.present" -> return navigation.present(OpenParams.fromJson(params), screen).toJson()
-            "navigation.replace" -> return navigation.replace(ReplaceParams.fromJson(params), screen).toJson()
-            "navigation.pop" -> navigation.pop(CloseParams.fromJson(params), screen)
-            "navigation.popToRoot" -> navigation.popToRoot(screen)
-            "navigation.dismiss" -> navigation.dismiss(CloseParams.fromJson(params), screen)
-            "navigation.setResult" -> navigation.setResult(CloseParams.fromJson(params), screen)
-            "navigation.switchTab" -> navigation.switchTab(SwitchTabParams.fromJson(params), screen)
-            "navigation.setBackGuard" -> navigation.setBackGuard(BackGuardParams.fromJson(params), screen)
-            "screen.setOptions" -> screen.setOptions(ScreenOptions.fromJson(params), screen)
-            "ui.alert" -> return ui.alert(AlertParams.fromJson(params), screen).toJson()
-            "ui.actionSheet" -> return ui.actionSheet(MenuParams.fromJson(params), screen).toJson()
-            "ui.menu" -> return ui.menu(MenuParams.fromJson(params), screen).toJson()
-            "ui.datePicker" -> return ui.datePicker(DatePickerParams.fromJson(params), screen).toJson()
-            "ui.toast" -> ui.toast(ToastParams.fromJson(params), screen)
-            "haptics.impact" -> haptics.impact(ImpactParams.fromJson(params), screen)
-            "haptics.selection" -> haptics.selection(screen)
-            "haptics.notification" -> haptics.notification(NotificationFeedbackParams.fromJson(params), screen)
-            "session.getAccessToken" -> return session.getAccessToken(AccessTokenParams.fromJson(params), screen).toJson()
-            "session.login" -> return session.login(screen).toJson()
-            "session.logout" -> session.logout(screen)
-            "store.get" -> return store.get(StoreKeyParams.fromJson(params), screen).toJson()
-            "store.set" -> store.set(StoreSetParams.fromJson(params), screen)
-            "store.getQuery" -> return store.getQuery(QueryHashParams.fromJson(params), screen).toJson()
-            "store.setQuery" -> store.setQuery(QueryEntry.fromJson(params), screen)
-            "store.invalidateQueries" -> store.invalidateQueries(QueryInvalidateParams.fromJson(params), screen)
-            "storage.get" -> return storage.get(StorageKeyParams.fromJson(params), screen).toJson()
-            "storage.set" -> storage.set(StorageSetParams.fromJson(params), screen)
-            "storage.remove" -> storage.remove(StorageKeyParams.fromJson(params), screen)
-            "device.share" -> return device.share(ShareParams.fromJson(params), screen).toJson()
-            "device.pickImage" -> return device.pickImage(PickImageParams.fromJson(params), screen).toJson()
-            "device.getPosition" -> return device.getPosition(screen).toJson()
-            "device.authenticate" -> return device.authenticate(AuthenticateParams.fromJson(params), screen).toJson()
-            "device.getPermission" -> return device.getPermission(PermissionParams.fromJson(params), screen).toJson()
-            "device.requestPermission" -> return device.requestPermission(PermissionParams.fromJson(params), screen).toJson()
-            "app.openExternal" -> app.openExternal(OpenUrlParams.fromJson(params), screen)
-            "app.openSettings" -> app.openSettings(screen)
+            "navigation.push" -> return this.navigation.push(OpenParams.fromJson(params), screen).toJson()
+            "navigation.present" -> return this.navigation.present(OpenParams.fromJson(params), screen).toJson()
+            "navigation.replace" -> return this.navigation.replace(ReplaceParams.fromJson(params), screen).toJson()
+            "navigation.pop" -> this.navigation.pop(CloseParams.fromJson(params), screen)
+            "navigation.popToRoot" -> this.navigation.popToRoot(screen)
+            "navigation.dismiss" -> this.navigation.dismiss(CloseParams.fromJson(params), screen)
+            "navigation.setResult" -> this.navigation.setResult(CloseParams.fromJson(params), screen)
+            "navigation.switchTab" -> this.navigation.switchTab(SwitchTabParams.fromJson(params), screen)
+            "navigation.setBackGuard" -> this.navigation.setBackGuard(BackGuardParams.fromJson(params), screen)
+            "screen.setOptions" -> this.screen.setOptions(ScreenOptions.fromJson(params), screen)
+            "ui.alert" -> return this.ui.alert(AlertParams.fromJson(params), screen).toJson()
+            "ui.actionSheet" -> return this.ui.actionSheet(MenuParams.fromJson(params), screen).toJson()
+            "ui.menu" -> return this.ui.menu(MenuParams.fromJson(params), screen).toJson()
+            "ui.datePicker" -> return this.ui.datePicker(DatePickerParams.fromJson(params), screen).toJson()
+            "ui.toast" -> this.ui.toast(ToastParams.fromJson(params), screen)
+            "haptics.impact" -> this.haptics.impact(ImpactParams.fromJson(params), screen)
+            "haptics.selection" -> this.haptics.selection(screen)
+            "haptics.notification" -> this.haptics.notification(NotificationFeedbackParams.fromJson(params), screen)
+            "session.getAccessToken" -> return this.session.getAccessToken(AccessTokenParams.fromJson(params), screen).toJson()
+            "session.login" -> return this.session.login(screen).toJson()
+            "session.logout" -> this.session.logout(screen)
+            "store.get" -> return this.store.get(StoreKeyParams.fromJson(params), screen).toJson()
+            "store.set" -> this.store.set(StoreSetParams.fromJson(params), screen)
+            "store.getQuery" -> return this.store.getQuery(QueryHashParams.fromJson(params), screen).toJson()
+            "store.setQuery" -> this.store.setQuery(QueryEntry.fromJson(params), screen)
+            "store.invalidateQueries" -> this.store.invalidateQueries(QueryInvalidateParams.fromJson(params), screen)
+            "storage.get" -> return this.storage.get(StorageKeyParams.fromJson(params), screen).toJson()
+            "storage.set" -> this.storage.set(StorageSetParams.fromJson(params), screen)
+            "storage.remove" -> this.storage.remove(StorageKeyParams.fromJson(params), screen)
+            "device.share" -> return this.device.share(ShareParams.fromJson(params), screen).toJson()
+            "device.pickImage" -> return this.device.pickImage(PickImageParams.fromJson(params), screen).toJson()
+            "device.getPosition" -> return this.device.getPosition(screen).toJson()
+            "device.authenticate" -> return this.device.authenticate(AuthenticateParams.fromJson(params), screen).toJson()
+            "device.getPermission" -> return this.device.getPermission(PermissionParams.fromJson(params), screen).toJson()
+            "device.requestPermission" -> return this.device.requestPermission(PermissionParams.fromJson(params), screen).toJson()
+            "app.openExternal" -> this.app.openExternal(OpenUrlParams.fromJson(params), screen)
+            "app.openSettings" -> this.app.openSettings(screen)
             else -> throw BridgeException("not_found", method)
         }
         return null
@@ -1743,42 +1853,42 @@ sealed class NativeEvent(val topic: String, val payload: JSONObject) {
     /** The transition finished and assistive technology focus belongs to this screen. */
     class ScreenFocus : NativeEvent("screen.focus", JSONObject())
     class ScreenBlur : NativeEvent("screen.blur", JSONObject())
-    class ScreenButtonPress(val value: ButtonPressPayload) : NativeEvent("screen.buttonPress", value.toJson())
-    class NavigationResult(val value: NavigationResultPayload) : NativeEvent("navigation.result", value.toJson())
-    class AppState(val value: AppStatePayload) : NativeEvent("app.state", value.toJson())
+    class ScreenButtonPress(val value: dev.mnwui.contract.ButtonPressPayload) : NativeEvent("screen.buttonPress", value.toJson())
+    class NavigationResult(val value: dev.mnwui.contract.NavigationResultPayload) : NativeEvent("navigation.result", value.toJson())
+    class AppState(val value: dev.mnwui.contract.AppStatePayload) : NativeEvent("app.state", value.toJson())
     class AppMemoryWarning : NativeEvent("app.memoryWarning", JSONObject())
     /** Sent to the visible screen after the shell opened the link. */
-    class AppDeepLink(val value: DeepLinkPayload) : NativeEvent("app.deepLink", value.toJson())
-    class SessionChanged(val value: SessionResult) : NativeEvent("session.changed", value.toJson())
-    class StoreChanged(val value: StoreSetParams) : NativeEvent("store.changed", value.toJson())
-    class StoreQueryChanged(val value: QueryChangedPayload) : NativeEvent("store.queryChanged", value.toJson())
-    class StoreQueriesInvalidated(val value: QueryInvalidateParams) : NativeEvent("store.queriesInvalidated", value.toJson())
+    class AppDeepLink(val value: dev.mnwui.contract.DeepLinkPayload) : NativeEvent("app.deepLink", value.toJson())
+    class SessionChanged(val value: dev.mnwui.contract.SessionResult) : NativeEvent("session.changed", value.toJson())
+    class StoreChanged(val value: dev.mnwui.contract.StoreSetParams) : NativeEvent("store.changed", value.toJson())
+    class StoreQueryChanged(val value: dev.mnwui.contract.QueryChangedPayload) : NativeEvent("store.queryChanged", value.toJson())
+    class StoreQueriesInvalidated(val value: dev.mnwui.contract.QueryInvalidateParams) : NativeEvent("store.queriesInvalidated", value.toJson())
 }
 
 /** Web → native events. */
 sealed class WebEvent {
     /** React, the SDK and the app's shared chunks are evaluated; the WebView can take a screen. */
-    class RuntimeReady(val value: RuntimeReadyPayload) : WebEvent()
-    class RuntimeError(val value: RuntimeErrorPayload) : WebEvent()
+    class RuntimeReady(val value: dev.mnwui.contract.RuntimeReadyPayload) : WebEvent()
+    class RuntimeError(val value: dev.mnwui.contract.RuntimeErrorPayload) : WebEvent()
     /** The screen drew its own skeleton while the loader runs; the shell hides its spinner. */
     class ScreenFallback : WebEvent()
-    class ScreenReady(val value: RenderResult) : WebEvent()
+    class ScreenReady(val value: dev.mnwui.contract.RenderResult) : WebEvent()
     /** A component threw after `screen.ready`. The shell shows its error view with a retry button. */
-    class ScreenFailed(val value: RuntimeErrorPayload) : WebEvent()
+    class ScreenFailed(val value: dev.mnwui.contract.RuntimeErrorPayload) : WebEvent()
     /** Sent when scrolling or input settles, so a killed process can be restored. */
-    class ScreenState(val value: ScreenState) : WebEvent()
-    class AppMark(val value: MarkPayload) : WebEvent()
+    class ScreenState(val value: dev.mnwui.contract.ScreenState) : WebEvent()
+    class AppMark(val value: dev.mnwui.contract.MarkPayload) : WebEvent()
 
     companion object {
         /** Null for topics this shell does not know. */
         fun fromJson(topic: String, payload: JSONObject): WebEvent? = when (topic) {
-            "runtime.ready" -> RuntimeReady(RuntimeReadyPayload.fromJson(payload))
-            "runtime.error" -> RuntimeError(RuntimeErrorPayload.fromJson(payload))
+            "runtime.ready" -> RuntimeReady(dev.mnwui.contract.RuntimeReadyPayload.fromJson(payload))
+            "runtime.error" -> RuntimeError(dev.mnwui.contract.RuntimeErrorPayload.fromJson(payload))
             "screen.fallback" -> ScreenFallback()
-            "screen.ready" -> ScreenReady(RenderResult.fromJson(payload))
-            "screen.failed" -> ScreenFailed(RuntimeErrorPayload.fromJson(payload))
-            "screen.state" -> ScreenState(ScreenState.fromJson(payload))
-            "app.mark" -> AppMark(MarkPayload.fromJson(payload))
+            "screen.ready" -> ScreenReady(dev.mnwui.contract.RenderResult.fromJson(payload))
+            "screen.failed" -> ScreenFailed(dev.mnwui.contract.RuntimeErrorPayload.fromJson(payload))
+            "screen.state" -> ScreenState(dev.mnwui.contract.ScreenState.fromJson(payload))
+            "app.mark" -> AppMark(dev.mnwui.contract.MarkPayload.fromJson(payload))
             else -> null
         }
     }

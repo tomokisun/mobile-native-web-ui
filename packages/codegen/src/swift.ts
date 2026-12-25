@@ -111,7 +111,8 @@ ${c.nativeModules.map((m) => `        self.${m.key} = ${m.key}`).join('\n')}
     func dispatch(_ method: String, _ params: [String: Any], from screen: ScreenHandle) async throws -> [String: Any]? {
         switch method {
 ${c.nativeModules.flatMap((m) => m.methods.map((x) => {
-    const call = `try await ${m.key}.${ident(x.name)}(${[x.params && `${x.params}(json: params)`, 'from: screen'].filter(Boolean).join(', ')})`;
+    // `screen` is both a module and the caller.
+    const call = `try await self.${m.key}.${ident(x.name)}(${[x.params && `${x.params}(json: params)`, 'from: screen'].filter(Boolean).join(', ')})`;
     return `        case "${m.key}.${x.name}":\n            ${x.result ? `return ${call}.json` : `${call}\n            return nil`}`;
   })).join('\n')}
         default:

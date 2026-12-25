@@ -1,0 +1,89 @@
+import UIKit
+
+/// Issues access tokens and runs the app's login flow.
+@MainActor
+public protocol SessionProvider: AnyObject {
+    /// `AccessToken()` when logged out.
+    func accessToken(forceRefresh: Bool) async throws -> AccessToken
+    /// Returns whether the user is logged in afterwards.
+    func login(from viewController: UIViewController) async throws -> Bool
+    func logout() async throws
+}
+
+/// Text the shell shows itself. Defaults follow the device language (Japanese or English).
+public struct ShellStrings {
+    public var errorTitle: String
+    public var errorMessage: String
+    public var retry: String
+    public var cancel: String
+    public var done: String
+
+    public init(errorTitle: String, errorMessage: String, retry: String, cancel: String, done: String) {
+        self.errorTitle = errorTitle
+        self.errorMessage = errorMessage
+        self.retry = retry
+        self.cancel = cancel
+        self.done = done
+    }
+
+    public static var standard: ShellStrings {
+        Locale.preferredLanguages.first?.hasPrefix("ja") == true
+            ? ShellStrings(errorTitle: "表示できません", errorMessage: "通信状況を確認して、もう一度お試しください。", retry: "再試行", cancel: "キャンセル", done: "完了")
+            : ShellStrings(errorTitle: "Can’t Load", errorMessage: "Check your connection and try again.", retry: "Try Again", cancel: "Cancel", done: "Done")
+    }
+}
+
+/// What a native replacement for a web screen gets.
+@MainActor
+public struct NativeScreenContext {
+    public let screen: ScreenHandle
+    public let params: [String: String]
+    public let shell: Shell
+}
+
+/// Where signed web bundles come from. Publish them with `mnwui-release`.
+public struct UpdateConfiguration {
+    /// Address of `release.json`.
+    public var url: URL
+    /// The key printed by `mnwui-release keygen`.
+    public var publicKey: String
+    /// Checks run after launch and when the app returns to the foreground, at most this often.
+    public var checkInterval: Duration
+
+    public init(url: URL, publicKey: String, checkInterval: Duration = .seconds(3600)) {
+        self.url = url
+        self.publicKey = publicKey
+        self.checkInterval = checkInterval
+    }
+}
+
+public struct ShellConfiguration {
+    /// The Vite build output, with `mnwui.json` in it.
+    public var webDirectory: URL
+    /// Replaces `mnwui.json`.
+    public var manifest: Manifest?
+    /// Loads the web app from a Vite dev server instead of the bundle.
+    public var devServer: URL?
+    /// Resolves relative URLs of `external` routes.
+    public var externalBaseURL: URL?
+    /// The push starts after this long even if the screen has not reported ready.
+    public var readyTimeout: Duration = .milliseconds(150)
+    /// Screens from the top of each stack that keep their WebView.
+    public var liveWindow = 2
+    /// WebViews waiting with the runtime evaluated.
+    public var spareCount = 1
+    /// Without it the app only runs the bundle it ships with.
+    public var updates: UpdateConfiguration?
+    public var session: SessionProvider?
+    /// Native screens by the `native` name in the manifest.
+    public var nativeScreens: [String: @MainActor (NativeScreenContext) -> UIViewController] = [:]
+    /// Replaces or wraps bridge modules.
+    public var configureModules: (@MainActor (inout NativeModuleSet) -> Void)?
+    public var onMetric: ((ShellMetric) -> Void)?
+    public var strings = ShellStrings.standard
+    public var tintColor: UIColor?
+
+    public init(webDirectory: URL) {
+        self.webDirectory = webDirectory
+    }
+}

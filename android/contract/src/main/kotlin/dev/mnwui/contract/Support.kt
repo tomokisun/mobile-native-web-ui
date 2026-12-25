@@ -1,0 +1,50 @@
+package dev.mnwui.contract
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A failure that crosses the bridge with a machine-readable code. */
+class BridgeException(val code: String, override val message: String) : Exception(message)
+
+/** One entry on a native stack, drawn by the web or natively. */
+interface ScreenHandle {
+    val id: String
+    val url: String
+}
+
+/** Sends a native → web call and returns the result object (empty when there is none). */
+interface WebCaller {
+    suspend fun call(module: String, method: String, params: JSONObject): JSONObject
+}
+
+/** Field access shared by the generated types. */
+internal object JsonField {
+    private fun invalid(key: String): Nothing = throw BridgeException("bad_params", "missing or invalid field: $key")
+
+    private fun present(json: JSONObject, key: String): Any? = json.opt(key).takeUnless { it == null || it == JSONObject.NULL }
+
+    fun string(value: Any): String = value as? String ?: invalid("string")
+    fun double(value: Any): Double = (value as? Number)?.toDouble() ?: invalid("number")
+    fun int(value: Any): Int = (value as? Number)?.toInt() ?: invalid("integer")
+    fun boolean(value: Any): Boolean = value as? Boolean ?: invalid("boolean")
+    fun record(value: Any): JSONObject = value as? JSONObject ?: invalid("object")
+
+    fun json(json: JSONObject, key: String): Any? = present(json, key)
+
+    fun <T> readOrNull(json: JSONObject, key: String, reader: (Any) -> T): T? = present(json, key)?.let {
+        try {
+            reader(it)
+        } catch (error: BridgeException) {
+            throw BridgeException(error.code, "$key: ${error.message}")
+        }
+    }
+
+    fun <T : Any> read(json: JSONObject, key: String, reader: (Any) -> T): T = readOrNull(json, key, reader) ?: invalid(key)
+
+    fun <T> listOrNull(json: JSONObject, key: String, reader: (Any) -> T): List<T>? = readOrNull(json, key) { value ->
+        val array = value as? JSONArray ?: invalid(key)
+        List(array.length()) { reader(array.get(it)) }
+    }
+
+    fun <T> list(json: JSONObject, key: String, reader: (Any) -> T): List<T> = listOrNull(json, key, reader) ?: invalid(key)
+}

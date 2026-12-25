@@ -1,0 +1,123 @@
+import WebKit
+
+/// A WKWebView with the web runtime loaded. It shows at most one screen in its life.
+@MainActor
+final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
+    enum State { case loading, warm, claimed, terminated }
+
+    private static var nextID = 0
+
+    let id: Int
+    let webView: WKWebView
+    let bridge: Bridge
+    private(set) var state = State.loading
+    private(set) var bundleVersion: String?
+
+    /// The screen this WebView was given to. Calls and events go there.
+    weak var screen: WebScreenController?
+    var onTerminate: ((ScreenWebView) -> Void)?
+
+    private let environment: WebEnvironment
+    private let createdAt = Metrics.now()
+    private var warmWaiters: [CheckedContinuation<Void, Never>] = []
+
+    init(environment: WebEnvironment, frame: CGRect) {
+        Self.nextID += 1
+        id = Self.nextID
+        self.environment = environment
+        bridge = Bridge(allowedOrigin: environment.origin)
+        webView = environment.makeWebView(bridge: bridge, frame: frame)
+        super.init()
+        bridge.delegate = self
+        webView.navigationDelegate = self
+        webView.load(URLRequest(url: environment.origin.entry))
+    }
+
+    var calls: WebScreenModuleCalls { WebScreenModuleCalls(bridge: bridge) }
+
+    func claim() {
+        if state == .warm { state = .claimed }
+    }
+
+    /// Returns once the runtime is evaluated, or once the process has died.
+    func waitUntilWarm() async {
+        guard state == .loading else { return }
+        await withCheckedContinuation { warmWaiters.append($0) }
+    }
+
+    func snapshot() async -> UIImage? {
+        await withCheckedContinuation { continuation in
+            webView.takeSnapshot(with: nil) { image, _ in continuation.resume(returning: image) }
+        }
+    }
+
+    /// Also breaks the retain cycle WKUserContentController holds on the bridge.
+    func dispose() {
+        state = .terminated
+        onTerminate = nil
+        resumeWaiters()
+        webView.configuration.userContentController.removeAllScriptMessageHandlers()
+        webView.navigationDelegate = nil
+        webView.stopLoading()
+        webView.removeFromSuperview()
+    }
+
+    private func resumeWaiters() {
+        let waiters = warmWaiters
+        warmWaiters = []
+        waiters.forEach { $0.resume() }
+    }
+
+    private func terminated() {
+        guard state != .terminated else { return }
+        state = .terminated
+        environment.metrics.mark("webview.terminated", ["wv": id])
+        resumeWaiters()
+        onTerminate?(self)
+    }
+
+    // MARK: BridgeDelegate
+
+    func bridge(_ bridge: Bridge, call method: String, params: [String: Any]) async throws -> [String: Any]? {
+        guard let screen else { throw BridgeError(code: "no_screen", message: "the WebView is not showing a screen") }
+        return try await screen.handleCall(method, params)
+    }
+
+    func bridge(_ bridge: Bridge, event topic: String, payload: [String: Any]) {
+        guard let event = try? WebEvent(topic: topic, payload: payload) else { return }
+        switch event {
+        case .runtimeReady(let ready):
+            guard state == .loading else { return }
+            state = .warm
+            bundleVersion = ready.bundleVersion
+            environment.metrics.mark("webview.warm", ["wv": id, "ms": Metrics.now() - createdAt])
+            resumeWaiters()
+        case .appMark(let mark):
+            environment.metrics.mark(mark.name, ["wv": id, "data": mark.data ?? NSNull()], at: mark.at)
+        case .runtimeError(let error):
+            environment.metrics.mark("runtime.error", ["wv": id, "message": error.message, "stack": error.stack ?? ""])
+        default:
+            screen?.handleEvent(event)
+        }
+    }
+
+    // MARK: WKNavigationDelegate
+
+    /// The runtime page is the only document; everything else opens outside.
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        guard let url = action.request.url else { return .cancel }
+        if action.targetFrame?.isMainFrame == false { return .allow }
+        if environment.origin.contains(url), action.targetFrame != nil { return .allow }
+        environment.openExternal(url)
+        return .cancel
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        environment.metrics.mark("webview.loadFailed", ["wv": id, "message": error.localizedDescription])
+        terminated()
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        terminated()
+    }
+}

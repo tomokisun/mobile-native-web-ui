@@ -1,0 +1,69 @@
+package dev.mnwui.shell
+
+import android.content.Context
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
+import dev.mnwui.contract.NativeEvent
+import dev.mnwui.contract.Presentation
+import dev.mnwui.contract.ScreenHandle
+import dev.mnwui.contract.ScreenOptions
+import org.json.JSONObject
+
+/** One entry on a native stack. */
+internal abstract class Screen(
+    context: Context,
+    override val id: String,
+    override val url: String,
+    val presentation: Presentation,
+    /** The screen that receives the result when this one closes. */
+    val openerId: String?,
+    private val staticOptions: ScreenOptions,
+) : ScreenHandle {
+    val layout = ScreenLayout(context)
+    var stack: ScreenStack? = null
+    var result: Any? = null
+    var guarded = false
+        set(value) {
+            field = value
+            stack?.backStateChanged()
+        }
+    var navigation = ScreenLayout.Navigation.None
+        set(value) {
+            field = value
+            layout.apply(options, value)
+        }
+    private var dynamicOptions: ScreenOptions? = null
+
+    abstract val phase: ScreenPhase
+
+    val options: ScreenOptions get() = dynamicOptions?.let(staticOptions::merging) ?: staticOptions
+
+    open fun setOptions(next: ScreenOptions) {
+        dynamicOptions = dynamicOptions?.merging(next) ?: next
+        layout.apply(options, navigation)
+        stack?.optionsChanged(this)
+    }
+
+    /** Sends an event now, or as soon as the screen is drawn. Native screens ignore events. */
+    open fun deliver(event: NativeEvent) {}
+    open suspend fun confirmBack(): Boolean = true
+
+    /** The screen left the stack for good. */
+    open fun close() {}
+}
+
+internal class NativeScreen(
+    context: Context, id: String, url: String, presentation: Presentation, openerId: String?, options: ScreenOptions,
+) : Screen(context, id, url, presentation, openerId, options) {
+    override val phase = ScreenPhase.Native
+
+    fun setContent(view: View) = layout.body.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+}
+
+internal fun ScreenOptions.merging(other: ScreenOptions): ScreenOptions {
+    val merged = toJson()
+    val next: JSONObject = other.toJson()
+    next.keys().forEach { merged.put(it, next.get(it)) }
+    return ScreenOptions.fromJson(merged)
+}

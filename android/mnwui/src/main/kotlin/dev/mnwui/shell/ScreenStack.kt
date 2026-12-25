@@ -1,0 +1,216 @@
+package dev.mnwui.shell
+
+import android.content.Context
+import android.graphics.Outline
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewOutlineProvider
+import android.view.animation.PathInterpolator
+import android.widget.FrameLayout
+import androidx.activity.BackEventCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
+import dev.mnwui.contract.NativeEvent
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+
+/** A native stack of screens: one per tab, one per modal. */
+internal class ScreenStack(context: Context, private val shell: Shell) : FrameLayout(context) {
+    private val screens = mutableListOf<Screen>()
+    val entries: List<Screen> get() = screens
+    val top: Screen? get() = screens.lastOrNull()
+
+    /** True while the next screen is being prepared; more taps are ignored until it is pushed. */
+    var isOpening = false
+    private var isAnimating = false
+
+    /** The modal this stack is in, if any. */
+    var modal: ModalView? = null
+
+    /** Whether the user is looking at this stack; screens get their lifecycle events from it. */
+    var isActive = false
+        set(value) {
+            if (field == value) return
+            field = value
+            val events = if (value) listOf(NativeEvent.ScreenAppear(), NativeEvent.ScreenFocus()) else listOf(NativeEvent.ScreenBlur(), NativeEvent.ScreenDisappear())
+            events.forEach { top?.deliver(it) }
+        }
+
+    /** A modal on top takes the focus but leaves the screen in view. */
+    var isCovered = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (isActive) top?.deliver(if (value) NativeEvent.ScreenBlur() else NativeEvent.ScreenFocus())
+        }
+
+    private val shift = 96 * resources.displayMetrics.density
+    private val density = resources.displayMetrics.density
+
+    fun setInitial(initial: List<Screen>) {
+        initial.forEach(::attach)
+        settle()
+    }
+
+    private fun attach(screen: Screen) {
+        screens += screen
+        screen.stack = this
+        screen.layout.onNavigate = { shell.onNavigateUp(screen) }
+        screen.navigation = when {
+            screens.size > 1 -> ScreenLayout.Navigation.Back
+            modal != null -> ScreenLayout.Navigation.Close
+            else -> ScreenLayout.Navigation.None
+        }
+        addView(screen.layout, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        (screen as? WebScreen)?.installWebView()
+    }
+
+    suspend fun push(screen: Screen) {
+        val below = top
+        attach(screen)
+        shell.layoutChanged()
+        if (isActive) {
+            below?.deliver(NativeEvent.ScreenBlur())
+            screen.deliver(NativeEvent.ScreenAppear())
+        }
+        if (below != null) {
+            screen.layout.translationX = shift
+            screen.layout.alpha = 0f
+            below.layout.animate().translationX(-shift).setDuration(OPEN_MS).setInterpolator(EMPHASIZED).start()
+            animate(screen.layout, OPEN_MS) { it.translationX(0f).alpha(1f) }
+        }
+        settle()
+        if (isActive) {
+            below?.deliver(NativeEvent.ScreenDisappear())
+            screen.deliver(NativeEvent.ScreenFocus())
+        }
+    }
+
+    suspend fun pop() = popTo(screens.size - 2)
+
+    suspend fun popToRoot() = popTo(0)
+
+    private suspend fun popTo(index: Int) {
+        if (index < 0 || index >= screens.lastIndex || isAnimating) return
+        val leaving = screens.subList(index + 1, screens.size).toList()
+        val last = leaving.last()
+        val next = screens[index]
+        next.layout.isVisible = true
+        // Screens in between would show through while the top one fades.
+        leaving.dropLast(1).forEach { it.layout.isVisible = false }
+        if (next.layout.translationX == 0f) next.layout.translationX = -shift
+        if (isActive) {
+            last.deliver(NativeEvent.ScreenBlur())
+            next.deliver(NativeEvent.ScreenAppear())
+        }
+        next.layout.animate().translationX(0f).setDuration(CLOSE_MS).setInterpolator(EMPHASIZED).start()
+        animate(last.layout, CLOSE_MS) { it.translationX(last.layout.translationX + shift).alpha(0f) }
+        screens.removeAll(leaving)
+        leaving.forEach { removeView(it.layout) }
+        settle()
+        if (isActive) next.deliver(NativeEvent.ScreenFocus())
+        shell.onClosed(leaving.reversed())
+    }
+
+    fun replaceTop(next: Screen) {
+        val old = screens.removeAt(screens.lastIndex)
+        attach(next)
+        removeView(old.layout)
+        old.close()
+        settle()
+        if (isActive) {
+            next.deliver(NativeEvent.ScreenAppear())
+            next.deliver(NativeEvent.ScreenFocus())
+        }
+    }
+
+    private fun settle() {
+        screens.forEachIndexed { index, screen ->
+            val covered = index < screens.lastIndex
+            screen.layout.apply {
+                // The screen below stays drawn so the back gesture shows it at once.
+                isVisible = index >= screens.size - 2
+                translationX = 0f
+                alpha = 1f
+                resetPreview(this)
+                importantForAccessibility =
+                    if (covered) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            }
+        }
+        // TalkBack announces the new screen and moves its focus to the top.
+        top?.let { ViewCompat.setAccessibilityPaneTitle(it.layout, it.options.title) }
+        shell.stackChanged()
+    }
+
+    fun optionsChanged(screen: Screen) {
+        if (screen !== top) return
+        ViewCompat.setAccessibilityPaneTitle(screen.layout, screen.options.title)
+        shell.layoutChanged()
+    }
+
+    fun backStateChanged() = shell.backStateChanged()
+
+    // region Predictive back
+
+    /** Follows the gesture with the Material preview: the top screen shrinks and the one below comes in. */
+    fun previewBack(event: BackEventCompat) {
+        if (screens.size < 2 || isAnimating) return
+        val layout = screens.last().layout
+        val direction = if (event.swipeEdge == BackEventCompat.EDGE_LEFT) 1 else -1
+        val scale = 1 - 0.1f * event.progress
+        layout.scaleX = scale
+        layout.scaleY = scale
+        layout.translationX = direction * event.progress * (width * 0.05f - 8 * density).coerceAtLeast(0f)
+        layout.outlineProvider = RoundedOutline(event.progress * 28 * density)
+        layout.clipToOutline = true
+        screens[screens.size - 2].layout.translationX = -shift * (1 - event.progress)
+    }
+
+    fun cancelPreview() {
+        if (screens.size < 2) return
+        val layout = screens.last().layout
+        layout.animate().translationX(0f).scaleX(1f).scaleY(1f).setDuration(CLOSE_MS).withEndAction { resetPreview(layout) }.start()
+        screens[screens.size - 2].layout.animate().translationX(0f).setDuration(CLOSE_MS).start()
+    }
+
+    private fun resetPreview(layout: View) {
+        layout.scaleX = 1f
+        layout.scaleY = 1f
+        layout.clipToOutline = false
+        layout.outlineProvider = ViewOutlineProvider.BACKGROUND
+    }
+
+    private class RoundedOutline(private val radius: Float) : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, radius)
+    }
+
+    // endregion
+
+    private suspend fun animate(view: View, duration: Long, configure: (android.view.ViewPropertyAnimator) -> android.view.ViewPropertyAnimator) {
+        isAnimating = true
+        try {
+            view.awaitAnimation(duration, configure)
+        } finally {
+            isAnimating = false
+        }
+    }
+
+    companion object {
+        const val OPEN_MS = 400L
+        const val CLOSE_MS = 250L
+        val EMPHASIZED = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
+    }
+}
+
+internal suspend fun View.awaitAnimation(duration: Long, configure: (android.view.ViewPropertyAnimator) -> android.view.ViewPropertyAnimator) =
+    suspendCancellableCoroutine { continuation ->
+        val animator = configure(animate()).setDuration(duration).setInterpolator(ScreenStack.EMPHASIZED)
+        // Runs when the animation is cancelled too, unlike withEndAction.
+        animator.setListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) {
+                animator.setListener(null)
+                if (continuation.isActive) continuation.resume(Unit)
+            }
+        })
+        animator.start()
+    }
