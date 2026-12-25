@@ -39,6 +39,7 @@ import dev.mnwui.contract.ScreenHandle
 import dev.mnwui.contract.ShareParams
 import dev.mnwui.contract.ShareResult
 import dev.mnwui.shell.Shell
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -56,10 +57,15 @@ internal class ShellDevice(private val shell: Shell) : DeviceModule {
     private val activity get() = shell.activity
     private val asked by lazy { activity.getSharedPreferences("dev.mnwui.permissions", Context.MODE_PRIVATE) }
 
-    private suspend fun <I, O> launch(contract: ActivityResultContract<I, O>, input: I): O = suspendCancellableCoroutine { continuation ->
-        val launcher = activity.activityResultRegistry.register(UUID.randomUUID().toString(), contract) { continuation.finish(it) }
-        continuation.invokeOnCancellation { launcher.unregister() }
-        launcher.launch(input)
+    private suspend fun <I, O> launch(contract: ActivityResultContract<I, O>, input: I): O {
+        val result = CompletableDeferred<O>()
+        val launcher = activity.activityResultRegistry.register(UUID.randomUUID().toString(), contract) { result.complete(it) }
+        try {
+            launcher.launch(input)
+            return result.await()
+        } finally {
+            launcher.unregister()
+        }
     }
 
     override suspend fun share(params: ShareParams, screen: ScreenHandle): ShareResult {

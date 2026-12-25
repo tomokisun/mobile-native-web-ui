@@ -8,6 +8,7 @@ final class ShellUI: UiModule {
 
     func alert(_ params: AlertParams, from screen: ScreenHandle) async -> ChoiceResult {
         await withCheckedContinuation { continuation in
+            let answer = Answer(continuation, otherwise: ChoiceResult())
             let alert = UIAlertController(title: params.title, message: params.message, preferredStyle: .alert)
             for button in params.buttons {
                 let style: UIAlertAction.Style = switch button.style {
@@ -15,11 +16,11 @@ final class ShellUI: UiModule {
                 case .destructive: .destructive
                 case .default, nil: .default
                 }
-                alert.addAction(UIAlertAction(title: button.title, style: style) { _ in continuation.resume(returning: ChoiceResult(id: button.id)) })
+                alert.addAction(UIAlertAction(title: button.title, style: style) { _ in answer.send(ChoiceResult(id: button.id)) })
             }
             // An alert without buttons could never be closed.
             if params.buttons.isEmpty {
-                alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in continuation.resume(returning: ChoiceResult()) })
+                alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in answer.send(ChoiceResult()) })
             }
             shell.topViewController.present(alert, animated: true)
         }
@@ -27,16 +28,17 @@ final class ShellUI: UiModule {
 
     func actionSheet(_ params: MenuParams, from screen: ScreenHandle) async -> ChoiceResult {
         await withCheckedContinuation { continuation in
+            let answer = Answer(continuation, otherwise: ChoiceResult())
             let sheet = UIAlertController(title: params.title, message: params.message, preferredStyle: .actionSheet)
             for item in params.items {
                 let action = UIAlertAction(title: item.title, style: item.destructive == true ? .destructive : .default) { _ in
-                    continuation.resume(returning: ChoiceResult(id: item.id))
+                    answer.send(ChoiceResult(id: item.id))
                 }
                 action.isEnabled = item.disabled != true
                 sheet.addAction(action)
             }
             sheet.addAction(UIAlertAction(title: shell.configuration.strings.cancel, style: .cancel) { _ in
-                continuation.resume(returning: ChoiceResult())
+                answer.send(ChoiceResult())
             })
             if let popover = sheet.popoverPresentationController {
                 let source = webView(of: screen) ?? shell.topViewController.view!
@@ -64,8 +66,9 @@ final class ShellUI: UiModule {
 
     func datePicker(_ params: DatePickerParams, from screen: ScreenHandle) async -> DatePickerResult {
         await withCheckedContinuation { continuation in
+            let answer = Answer(continuation, otherwise: DatePickerResult())
             let picker = DatePickerController(params: params, strings: shell.configuration.strings) { date in
-                continuation.resume(returning: DatePickerResult(value: date.map { $0.timeIntervalSince1970 * 1000 }))
+                answer.send(DatePickerResult(value: date.map { $0.timeIntervalSince1970 * 1000 }))
             }
             let sheet = UINavigationController(rootViewController: picker)
             sheet.sheetPresentationController?.detents = [.medium()]
@@ -97,6 +100,25 @@ final class ShellUI: UiModule {
     private func frame(_ rect: Rect, in view: UIView) -> CGRect {
         let inset = (view as? WKWebView)?.scrollView.adjustedContentInset ?? .zero
         return CGRect(x: rect.x + inset.left, y: rect.y + inset.top, width: rect.width, height: rect.height)
+    }
+}
+
+/// Answers the web once. When the dialog goes away unanswered, for example because the tab
+/// changed under it, the last reference to this goes with it and the web gets `otherwise`.
+private final class Answer<Value> {
+    private var continuation: CheckedContinuation<Value, Never>?
+    private let otherwise: Value
+
+    init(_ continuation: CheckedContinuation<Value, Never>, otherwise: Value) {
+        self.continuation = continuation
+        self.otherwise = otherwise
+    }
+
+    deinit { continuation?.resume(returning: otherwise) }
+
+    func send(_ value: Value) {
+        continuation?.resume(returning: value)
+        continuation = nil
     }
 }
 

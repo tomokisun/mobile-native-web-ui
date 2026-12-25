@@ -5,7 +5,10 @@ import android.content.res.Configuration
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.Drawable
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.Menu
@@ -186,6 +189,7 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
     }
 
     private fun fillItem(item: MenuItem, button: BarButton, child: BridgeMenuItem) {
+        item.title = child.menuTitle(this)
         item.icon = Icons.find(context, null, child.systemIcon)
         item.isEnabled = child.disabled != true
         item.isCheckable = child.checked != null
@@ -226,4 +230,11 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
         val hex = if (night) options.backgroundColorDark ?: options.backgroundColor else options.backgroundColor ?: options.backgroundColorDark
         return hex?.let { runCatching { Color.parseColor(it) }.getOrNull() } ?: MaterialColors.getColor(this, android.R.attr.colorBackground)
     }
+}
+
+/** Popup menus have no style for destructive items, so the title carries the colour. */
+internal fun BridgeMenuItem.menuTitle(view: View): CharSequence {
+    if (destructive != true) return title
+    val color = ForegroundColorSpan(MaterialColors.getColor(view, AppCompatR.attr.colorError))
+    return SpannableString(title).apply { setSpan(color, 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
 }
