@@ -18,11 +18,23 @@ jobs:
       shards: ${{ steps.plan.outputs.shards }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - id: plan
-        run: echo "shards=$(jq -c '[range(1; .shards + 1)]' bench/experiment.json)" >> "$GITHUB_OUTPUT"
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Merging main into a branch also "changes" the experiment; only a commit of the branch itself starts one.
+          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE=origin/main
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ -z "$(git log --format=%h "$BEFORE..HEAD" ^origin/main -- bench/experiment.json)" ]; then
+            echo "shards=[]" >> "$GITHUB_OUTPUT"
+          else
+            echo "shards=$(jq -c '[range(1; .shards + 1)]' bench/experiment.json)" >> "$GITHUB_OUTPUT"
+          fi
 
   measure:
     needs: plan
+    if: ${{ needs.plan.outputs.shards != '[]' }}
     runs-on: macos-26
     timeout-minutes: 90
     strategy:
@@ -70,7 +82,7 @@ jobs:
 
   compare:
     needs: measure
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.measure.result != 'skipped' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
