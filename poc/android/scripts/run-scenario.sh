@@ -43,3 +43,4 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat results/summary.md >> "$GITHUB_ST
 echo "::group::metrics-latest.csv"; cat results/metrics-latest.csv; echo "::endgroup::"
 echo "::group::host-memory.csv"; cat results/host-memory.csv; echo "::endgroup::"
 echo "::group::logcat errors"; grep -E " E " results/logcat.txt | tail -50 || true; echo "::endgroup::"
+python3 ../tools/summarize.py results/metrics-latest.csv --check > /dev/null
