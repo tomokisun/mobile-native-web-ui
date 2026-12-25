@@ -25,7 +25,14 @@ import java.io.File
 import java.util.UUID
 
 /** What every WebView of the shell shares: origin, assets, handshake and metrics. */
-internal class WebEnvironment(private val context: Context, webAssets: String, devServer: String?, val metrics: Metrics) {
+internal class WebEnvironment(
+    private val context: Context,
+    webAssets: String,
+    /** A downloaded bundle that replaces the one in the assets. */
+    webDirectory: File?,
+    devServer: String?,
+    val metrics: Metrics,
+) {
     companion object {
         const val FILES_PATH = "/__mnwui/files/"
         private const val HOST = "app.mnwui.invalid"
@@ -39,11 +46,15 @@ internal class WebEnvironment(private val context: Context, webAssets: String, d
     }
 
     // The bundle sits at the root of the origin, so `/` and `/assets/…` resolve like on a server.
-    private val bundle = WebViewAssetLoader.AssetsPathHandler(context)
+    private val bundle: (String) -> WebResourceResponse? = run {
+        if (webDirectory != null) return@run WebViewAssetLoader.InternalStoragePathHandler(context, webDirectory)::handle
+        val assets = WebViewAssetLoader.AssetsPathHandler(context)
+        ({ path -> assets.handle("$webAssets/$path") })
+    }
     private val loader = WebViewAssetLoader.Builder()
         .setDomain(HOST)
         .addPathHandler(FILES_PATH, WebViewAssetLoader.InternalStoragePathHandler(context, filesDirectory))
-        .addPathHandler("/") { path -> bundle.handle("$webAssets/${path.ifEmpty { "index.html" }}") }
+        .addPathHandler("/") { path -> bundle(path.ifEmpty { "index.html" }) }
         .build()
 
     private val handshake: String = run {

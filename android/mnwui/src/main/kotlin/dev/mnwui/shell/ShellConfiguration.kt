@@ -24,6 +24,16 @@ class NativeScreenContext internal constructor(
     val shell: Shell,
 )
 
+/** Where signed web bundles come from. Publish them with `mnwui-release`. */
+class UpdateConfiguration(
+    /** Address of `release.json`. */
+    val url: String,
+    /** The key printed by `mnwui-release keygen`. */
+    val publicKey: String,
+    /** Checks run after launch and when the app returns to the foreground, at most this often. */
+    val checkIntervalMs: Long = 3_600_000,
+)
+
 class ShellConfiguration(
     /** The Vite build output inside `assets/`, with `mnwui.json` in it. */
     val webAssets: String = "web",
@@ -39,6 +49,8 @@ class ShellConfiguration(
     val liveWindow: Int = 2,
     /** WebViews waiting with the runtime evaluated. */
     val spareCount: Int = 1,
+    /** Without it the app only runs the bundle it ships with. */
+    val updates: UpdateConfiguration? = null,
     val session: SessionProvider? = null,
     /** Native screens by the `native` name in the manifest. The shell draws the bar above them. */
     val nativeScreens: Map<String, (NativeScreenContext) -> View> = emptyMap(),

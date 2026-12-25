@@ -23,13 +23,17 @@ public final class Shell: NSObject {
     private var screens: [String: ScreenHandle] = [:]
     private var rewarm: Task<Void, Never>?
     private let launchedAt = Metrics.now()
+    private let updater: BundleUpdater?
+    private var lastUpdateCheck: ContinuousClock.Instant?
 
     public init(configuration: ShellConfiguration) {
         self.configuration = configuration
         metrics = Metrics(handler: configuration.onMetric)
-        manifest = configuration.manifest ?? Self.readManifest(configuration.webDirectory)
+        let (updater, webDirectory) = Self.launchBundle(configuration)
+        self.updater = updater
+        manifest = configuration.manifest ?? Self.readManifest(webDirectory)
         routes = RouteTable(routes: manifest.routes)
-        environment = WebEnvironment(webDirectory: configuration.webDirectory, devServer: configuration.devServer, metrics: metrics)
+        environment = WebEnvironment(webDirectory: webDirectory, devServer: configuration.devServer, metrics: metrics)
         pool = SparePool(environment: environment, capacity: configuration.spareCount)
 
         let tabs = manifest.tabs
@@ -76,6 +80,58 @@ public final class Shell: NSObject {
         Task {
             _ = await first.waitUntilSettled(timeout: .seconds(60))
             metrics.mark("launch.firstReady", ["ms": Metrics.now() - launchedAt, "url": first.handle.url])
+            if first.phase == .ready { updater?.confirm() }
+            checkForUpdatesIfDue()
+        }
+    }
+
+    // MARK: Updates
+
+    /// Downloads a newer web bundle now. It runs from the next cold start.
+    @discardableResult
+    public func checkForUpdates() async throws -> UpdateResult {
+        guard let updater else { return .upToDate }
+        lastUpdateCheck = .now
+        do {
+            let result = try await updater.check()
+            metrics.mark("update", ["result": result.rawValue])
+            return result
+        } catch {
+            metrics.mark("update", ["error": "\(error)"])
+            throw error
+        }
+    }
+
+    private func checkForUpdatesIfDue() {
+        guard let updates = configuration.updates, lastUpdateCheck.map({ .now - $0 >= updates.checkInterval }) ?? true else { return }
+        Task { try? await checkForUpdates() }
+    }
+
+    private static var launchedBundles: [URL: (BundleUpdater, URL)] = [:]
+
+    /// The bundle is picked once per process, so a second shell never runs another version.
+    private static func launchBundle(_ configuration: ShellConfiguration) -> (BundleUpdater?, URL) {
+        let embedded = configuration.webDirectory
+        guard let updates = configuration.updates, configuration.devServer == nil else { return (nil, embedded) }
+        if let launched = launchedBundles[updates.url] { return launched }
+        let session = URLSession(configuration: .ephemeral)
+        let base = updates.url.deletingLastPathComponent()
+        do {
+            let updater = try BundleUpdater(
+                directory: .applicationSupportDirectory.appending(path: "mnwui", directoryHint: .isDirectory),
+                publicKey: updates.publicKey, shellVersion: version, embedded: embedded,
+                embeddedBuiltAt: readManifest(embedded).builtAt ?? 0
+            ) { path in
+                let url = path == BundleUpdater.feed ? updates.url : base.appending(path: path)
+                let (data, response) = try await session.data(from: url)
+                if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 { throw UpdateError.http(status) }
+                return data
+            }
+            let launched = (updater, updater.launch() ?? embedded)
+            launchedBundles[updates.url] = launched
+            return launched
+        } catch {
+            fatalError("MNWUI: updates.publicKey is not a key from `mnwui-release keygen`: \(error)")
         }
     }
 
@@ -350,6 +406,8 @@ public final class Shell: NSObject {
         for (name, state) in states {
             observe(name) { $0.broadcast(.appState(AppStatePayload(state: state)), except: nil) }
         }
+        // The first check waits for the first screen.
+        observe(UIApplication.didBecomeActiveNotification) { if $0.lastUpdateCheck != nil { $0.checkForUpdatesIfDue() } }
         observe(UIApplication.didReceiveMemoryWarningNotification) { $0.handleMemoryWarning() }
     }
 

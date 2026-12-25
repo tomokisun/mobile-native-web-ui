@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -38,6 +39,7 @@ import dev.mnwui.contract.ScreenState
 import dev.mnwui.contract.SessionResult
 import dev.mnwui.core.RouteTable
 import dev.mnwui.core.SharedStore
+import dev.mnwui.core.UpdateResult
 import dev.mnwui.modules.defaultModules
 import dev.mnwui.web.SparePool
 import dev.mnwui.web.WebEnvironment
@@ -79,8 +81,9 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     internal val scope = MainScope()
     internal val metrics = Metrics(configuration.onMetric)
-    internal val manifest: Manifest = configuration.manifest ?: readManifest()
-    internal val environment = WebEnvironment(activity.applicationContext, configuration.webAssets, configuration.devServer, metrics)
+    private val updates = configuration.updates.takeIf { configuration.devServer == null }?.let { BundleUpdates.of(activity, configuration.webAssets, it) }
+    internal val manifest: Manifest = configuration.manifest ?: updates?.directory?.let(::readManifest) ?: readManifest(activity, configuration.webAssets)
+    internal val environment = WebEnvironment(activity.applicationContext, configuration.webAssets, updates?.directory, configuration.devServer, metrics)
     internal val pool = SparePool(activity, scope, environment, configuration.spareCount, ::openExternal)
     internal val modules: NativeModuleSet = defaultModules(this).also(configuration.configureModules)
 
@@ -151,9 +154,30 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         scope.launch {
             first.awaitSettled(FIRST_SCREEN_MS)
             metrics.mark("launch.firstReady", "ms" to Metrics.now() - launchedAt, "url" to first.url)
+            if (first.phase == ScreenPhase.Ready) updates?.confirm()
+            checkForUpdatesIfDue()
         }
     }
 
+    // region Updates
+
+    /** Downloads a newer web bundle now. It runs from the next cold start. */
+    suspend fun checkForUpdates(): UpdateResult {
+        val updates = updates ?: return UpdateResult.UpToDate
+        updates.checkedAt = SystemClock.elapsedRealtime()
+        return runCatching { updates.updater.check() }
+            .onSuccess { metrics.mark("update", "result" to it.name) }
+            .onFailure { metrics.mark("update", "error" to it.toString()) }
+            .getOrThrow()
+    }
+
+    private fun checkForUpdatesIfDue() {
+        val interval = configuration.updates?.checkIntervalMs ?: return
+        val checkedAt = updates?.checkedAt
+        if (checkedAt == null || SystemClock.elapsedRealtime() - checkedAt >= interval) scope.launch { runCatching { checkForUpdates() } }
+    }
+
+    // endregion
     // region Public navigation
 
     /** Opens a URL the way the route manifest says. Use it for deep links and notifications. */
@@ -478,7 +502,12 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     private fun observeActivity() {
         activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onResume(owner: LifecycleOwner) = report(AppState.Active)
+            override fun onResume(owner: LifecycleOwner) {
+                report(AppState.Active)
+                // The first check waits for the first screen.
+                if (updates?.checkedAt != null) checkForUpdatesIfDue()
+            }
+
             override fun onPause(owner: LifecycleOwner) = report(AppState.Inactive)
             override fun onStop(owner: LifecycleOwner) = report(AppState.Background)
             override fun onDestroy(owner: LifecycleOwner) = destroy()
@@ -541,11 +570,6 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         } catch (_: ActivityNotFoundException) {
             throw BridgeException("unavailable", "no app opens $url")
         }
-    }
-
-    private fun readManifest(): Manifest {
-        val text = activity.assets.open("${configuration.webAssets}/mnwui.json").bufferedReader().use { it.readText() }
-        return Manifest.fromJson(JSONObject(text))
     }
 }
 
