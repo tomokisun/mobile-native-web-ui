@@ -233,6 +233,22 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/")
     }
 
+    func testUnknownURLShowsAnErrorScreen() async throws {
+        try await start()
+        shell.open(URL(string: "app:///nowhere")!)
+        try await wait("failed") { shell.status.visibleURL == "/nowhere" && shell.visibleScreen?.phase == .failed }
+        try await wait("transition") { shell.visibleScreen?.transitionCoordinator == nil }
+        stack.popViewController(animated: true)
+        try await waitVisible("/")
+    }
+
+    func testKeyboardHasNoFormBar() async throws {
+        try await start()
+        let contentView = shell.visibleScreen?.webView?.webView.scrollView.subviews.first { "\(type(of: $0))" == "WKContentView" }
+        XCTAssertNotNil(contentView)
+        XCTAssertNil(contentView?.inputAccessoryView)
+    }
+
     func testBridgeRejectsOtherOrigins() {
         let origin = WebOrigin.bundle
         XCTAssertTrue(origin.contains(URL(string: "mnwui://app/assets/a.js")!))

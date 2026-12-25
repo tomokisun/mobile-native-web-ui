@@ -198,6 +198,14 @@ class ShellTest {
     }
 
     @Test
+    fun unknownUrlShowsAnErrorScreen() {
+        open("/nowhere")
+        waitFor("failed") { status().screens.last { it.isVisible }.let { it.url == "/nowhere" && it.phase == ScreenPhase.Failed } }
+        Espresso.pressBack()
+        waitVisible("/")
+    }
+
+    @Test
     fun sharedStateReachesLiveScreens() {
         tap("アイテム 1")
         waitVisible("/items/1")
