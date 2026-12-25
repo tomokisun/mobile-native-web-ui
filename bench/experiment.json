@@ -1,30 +1,31 @@
 {
-  "question": "スナップショットをpushが終わってから撮ると、撮らない場合と同じ速さになるか",
-  "primary": "push.tapToPush",
-  "rounds": 6,
+  "question": "readyを1フレーム早く返すと、次の画面の画素が見えるのも早いか。2枚目のWebViewを1枚目の後に起動すると、最初の画面は早く出るか",
+  "primary": {
+    "one": "push.tapToPainted",
+    "after": "launch.firstReady"
+  },
+  "rounds": 14,
   "shards": {
-    "ios": 0,
-    "android": 3
+    "ios": 2,
+    "android": 0
   },
   "sections": [
-    "push",
-    "burst",
-    "restore"
+    "push"
   ],
   "variants": [
     {
-      "name": "before",
-      "ref": "cfd60d5"
+      "name": "two",
+      "ref": "b24ef92",
+      "patch": "patches/two-frames.patch"
+    },
+    {
+      "name": "one",
+      "ref": "b24ef92"
     },
     {
       "name": "after",
-      "ref": "cfd60d5",
-      "patch": "patches/android-snapshot-after-push.patch"
-    },
-    {
-      "name": "nosnap",
-      "ref": "cfd60d5",
-      "patch": "patches/android-no-snapshot.patch"
+      "ref": "b24ef92",
+      "patch": "patches/ios-refill-after-miss.patch"
     }
   ]
 }
