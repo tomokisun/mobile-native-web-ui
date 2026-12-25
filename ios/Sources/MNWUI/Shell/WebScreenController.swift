@@ -17,6 +17,11 @@ final class WebScreenController: UIViewController {
 
     private(set) var state: ScreenState?
     private var coverSnapshot: UIImage?
+    /// Distance scrolled from the top while on screen. Off screen the bars, and with them
+    /// `window.scrollY`, come out different.
+    private var coveredScroll: CGFloat?
+    /// Set when the WebView was restored off screen, until the screen comes back into view.
+    private var restoredScroll: CGFloat?
     private var wantsLive = true
     private var generation = 0
     private var crashes: [Date] = []
@@ -71,8 +76,19 @@ final class WebScreenController: UIViewController {
         deliver(.screenAppear)
     }
 
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        // The bars are in place now, so the same distance from the top lands on the same content.
+        if let restoredScroll, let scrollView = webView?.webView.scrollView {
+            view.layoutIfNeeded()
+            scrollView.contentOffset.y = restoredScroll - scrollView.adjustedContentInset.top
+        }
+        restoredScroll = nil
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        coveredScroll = nil
         shell.focusVisibleScreen()
         // VoiceOver starts at the top of the new screen, as after any native push.
         UIAccessibility.post(notification: .screenChanged, argument: nil)
@@ -80,6 +96,9 @@ final class WebScreenController: UIViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        if phase == .ready, let scrollView = webView?.webView.scrollView {
+            coveredScroll = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
+        }
         shell.blur(self)
     }
 
@@ -112,7 +131,7 @@ final class WebScreenController: UIViewController {
                 screenId: handle.id, url: handle.url, presentation: handle.presentation, state: state, store: shell.store.values
             ))
             guard generation == current else { return }
-            finish(phase: .ready)
+            finish(phase: .ready, restoring: restoring)
             shell.metrics.mark(restoring ? "screen.restore" : "screen.render", [
                 "url": handle.url, "wv": taken.id, "hit": hit, "ms": Metrics.now() - started, "frameVia": result.frameVia.rawValue,
             ])
@@ -130,11 +149,12 @@ final class WebScreenController: UIViewController {
         if isViewLoaded { installWebView() } else { shell.pool.park(taken) }
     }
 
-    private func finish(phase next: Phase) {
+    private func finish(phase next: Phase, restoring: Bool = false) {
         phase = next
         updateSpinner()
         if next == .ready {
             snapshotView.image = nil
+            if restoring, viewIfLoaded?.window == nil { restoredScroll = state.map { CGFloat($0.scrollY) } }
             applyScrollOptions()
             let events = handle.pendingEvents
             handle.pendingEvents = []
@@ -198,6 +218,7 @@ final class WebScreenController: UIViewController {
         guard !wantsLive, phase == .ready, webView === current else { return }
         snapshotView.image = coverSnapshot
         coverSnapshot = nil
+        if let coveredScroll { state?.scrollY = coveredScroll }
         phase = .hibernated
         detach()
         shell.metrics.mark("screen.hibernate", ["url": handle.url, "wv": current.id])
