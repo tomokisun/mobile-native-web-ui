@@ -17,13 +17,13 @@ final class DebugServer {
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: 8788)
         parameters.allowLocalEndpointReuse = true
         let listener = try NWListener(using: parameters)
-        listener.newConnectionHandler = { [weak self] connection in
+        listener.newConnectionHandler = { [answer] connection in
             connection.start(queue: .main)
             connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { data, _, _, _ in
                 let request = String(decoding: data ?? Data(), as: UTF8.self)
                 let path = request.split(separator: " ").dropFirst().first ?? "/"
                 Task { @MainActor in
-                    let body = await self?.answer(String(path.dropFirst()))
+                    let body = await answer(String(path.dropFirst()))
                     let text = body ?? "unknown command"
                     let head = "HTTP/1.1 \(body == nil ? "404 Not Found" : "200 OK")\r\nContent-Length: \(text.utf8.count)\r\nConnection: close\r\n\r\n"
                     connection.send(content: Data((head + text).utf8), completion: .contentProcessed { _ in connection.cancel() })

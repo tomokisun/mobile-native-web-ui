@@ -2,7 +2,7 @@ import XCTest
 
 /// Launches the demo app and finds elements by what a user (or VoiceOver) perceives, never by DOM details.
 class DemoTestCase: XCTestCase {
-    private(set) var app: XCUIApplication!
+    var app: XCUIApplication!
 
     override func setUp() {
         super.setUp()
