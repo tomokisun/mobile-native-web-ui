@@ -473,9 +473,15 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             selected = index
             return showSelectedTab()
         }
+        // A hidden stack has no size to draw in, so the next tab is drawn in place, under the current one.
+        stacks.forEachIndexed { other, stack -> stack.isVisible = other == selected || other == index }
+        if (index != selected) {
+            stacks[index].translationZ = -1f
+            stacks[index].importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
         tabChange = scope.launch {
             screen.setWantsLive(true)
-            screen.awaitSettled(configuration.readyTimeoutMs)
+            if (screen.awaitSettled(configuration.readyTimeoutMs)) screen.awaitDrawn()
             selected = index
             showSelectedTab()
         }
@@ -506,6 +512,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private fun showSelectedTab() {
         stacks.forEachIndexed { index, stack ->
             stack.isVisible = index == selected
+            stack.translationZ = 0f
+            stack.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             stack.isActive = index == selected && modals.isEmpty()
         }
         layoutChanged()
