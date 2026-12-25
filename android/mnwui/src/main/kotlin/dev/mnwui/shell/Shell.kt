@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -116,6 +117,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private val trimCallbacks = TrimCallbacks()
 
     private val content = FrameLayout(activity)
+    private val main = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val overlay = FrameLayout(activity)
     private val tabBar: BottomNavigationView? = if (manifest.tabs.isEmpty()) null else BottomNavigationView(activity)
 
@@ -149,7 +151,6 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             Bundle().apply { putString("state", saveState().toString()) }
         }
 
-        val main = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         main.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         tabBar?.let {
             main.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -479,6 +480,12 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
                 if (screen !is WebScreen) return@forEachIndexed
                 if (active) screen.setWantsLive(depth < configuration.liveWindow) else if (depth > 0) screen.setWantsLive(false)
             }
+        }
+        // TalkBack must not wander behind a modal.
+        val layers = listOf(main) + modals
+        layers.forEach {
+            it.importantForAccessibility =
+                if (it === layers.last()) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
         backStateChanged()
         metrics.mark("stack", "depth" to topStack.entries.size, "live" to status.liveWebViews, "spares" to pool.warmCount)
