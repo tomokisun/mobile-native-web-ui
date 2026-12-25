@@ -126,7 +126,7 @@ class MainActivity : ComponentActivity() {
 
 `Application.onCreate` で `Shell.prewarm(this)` を呼ぶと、WebViewの重い起動処理が裏のスレッドで進みます。
 
-テーマは `Theme.Material3` の系統を使います。OSに終了させられたあとも同じ画面に戻る処理は、Activityの保存状態を使ってSDKが行います。使う機能に応じて、カメラ、位置情報、通知の権限をアプリのマニフェストに書きます。
+テーマは `Theme.Material3` の系統を使います。OSに終了させられたあとも同じ画面に戻る処理は、Activityの保存状態を使ってSDKが行います。保存する量には上限があり、超えたときは画面の並びだけを戻します。大きなデータは `useScreenState` に入れず、クエリか共有状態に置いてください。使う機能に応じて、カメラ、位置情報、通知の権限をアプリのマニフェストに書きます。
 
 ## 両OS共通の設定
 
@@ -136,7 +136,8 @@ class MainActivity : ComponentActivity() {
 |---|---|---|
 | `manifest` | `mnwui.json` | ルートとタブの差し替え |
 | `devServer` | なし | 開発ビルドで読み込むVite開発サーバーのURL |
-| `readyTimeout` | 150ms | readyを待つ上限 |
+| `externalBaseURL`(Androidは `externalBaseUrl`) | なし | `external` のルートを開くときの前半のURL。`/help` なら `https://example.com` を補う |
+| `readyTimeout`(Androidは `readyTimeoutMs`) | 150ms | readyを待つ上限 |
 | `liveWindow` | 2 | 各スタックで生かしておく画面数 |
 | `spareCount` | 1 | 待機させる予備WebViewの数 |
 | `updates` | なし | Webバンドルの更新の配信元と公開鍵(後述) |
@@ -144,6 +145,10 @@ class MainActivity : ComponentActivity() {
 | `nativeScreens` | 空 | `native` の名前からネイティブ画面を作る関数 |
 | `configureModules` | なし | ブリッジのモジュールの差し替え |
 | `onMetric` | なし | 計測イベントの受け取り |
+
+シェルが出す文言(エラー画面、再試行、キャンセル)は端末の言語に合わせて日本語か英語になります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。
+
+強調色は、ネイティブの部品はiOSの `tintColor` とAndroidのテーマ、Webの部品はCSSの `--mnwui-tint` で変えます。
 
 | `Shell` | 役割 |
 |---|---|
