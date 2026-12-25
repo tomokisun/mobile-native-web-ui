@@ -22,11 +22,13 @@ public final class Shell: NSObject {
     private var stacks: [StackController] = []
     private var screens: [String: ScreenHandle] = [:]
     private var rewarm: Task<Void, Never>?
+    private weak var focused: WebScreenController?
     private let launchedAt = Metrics.now()
     private let updater: BundleUpdater?
     private var lastUpdateCheck: ContinuousClock.Instant?
 
-    public init(configuration: ShellConfiguration) {
+    /// - Parameter activity: The scene's `stateRestorationActivity`, to come back to the same screens.
+    public init(configuration: ShellConfiguration, restoring activity: NSUserActivity? = nil) {
         self.configuration = configuration
         metrics = Metrics(handler: configuration.onMetric)
         let (updater, webDirectory) = Self.launchBundle(configuration)
@@ -48,8 +50,11 @@ public final class Shell: NSObject {
         environment.openExternal = { [weak self] in self?.openExternal($0) }
         store.broadcast = { [weak self] event, origin in self?.broadcast(event, except: origin) }
 
-        stacks = (tabs.isEmpty ? ["/"] : tabs.map(\.url)).map { url in
-            StackController(root: makeScreen(url: url, presentation: .tabRoot, openerID: nil), shell: self)
+        let roots = tabs.isEmpty ? ["/"] : tabs.map(\.url)
+        let saved = SavedStacks(activity: activity).flatMap { $0.stacks.count == roots.count ? $0 : nil }
+        stacks = roots.enumerated().map { index, url in
+            let screens = saved?.stacks[index].map(restore) ?? []
+            return StackController(screens: screens.isEmpty ? [makeScreen(url: url, presentation: .tabRoot, openerID: nil)] : screens, shell: self)
         }
         if let controller {
             for (stack, tab) in zip(stacks, tabs) {
@@ -61,6 +66,7 @@ public final class Shell: NSObject {
             }
             controller.viewControllers = stacks
             controller.delegate = self
+            if let saved, tabs.indices.contains(saved.tab) { controller.selectedIndex = saved.tab }
         } else {
             container.addChild(stacks[0])
             stacks[0].view.frame = container.view.bounds
@@ -76,13 +82,30 @@ public final class Shell: NSObject {
         if let tint = configuration.tintColor { window.tintColor = tint }
         pool.start(in: window)
         applyLiveWindow()
-        guard let first = currentStack.screens.first else { return }
+        guard let first = currentStack.topViewController as? WebScreenController else { return }
         Task {
             _ = await first.waitUntilSettled(timeout: .seconds(60))
             metrics.mark("launch.firstReady", ["ms": Metrics.now() - launchedAt, "url": first.handle.url])
             if first.phase == .ready { updater?.confirm() }
             checkForUpdatesIfDue()
         }
+    }
+
+    // MARK: State restoration
+
+    /// Return this from the scene delegate's `stateRestorationActivity(for:)`. Modals are not kept.
+    public var stateRestorationActivity: NSUserActivity {
+        SavedStacks(tab: tabController?.selectedIndex ?? 0, stacks: stacks.map { stack in
+            stack.viewControllers.compactMap { controller in
+                controller.screenHandle.map {
+                    .init(id: $0.id, url: $0.url, presentation: $0.presentation, openerID: $0.openerID, state: (controller as? WebScreenController)?.state)
+                }
+            }
+        }).activity
+    }
+
+    private func restore(_ saved: SavedStacks.Screen) -> UIViewController {
+        makeScreen(url: saved.url, presentation: saved.presentation, openerID: saved.openerID, id: saved.id, state: saved.state)
     }
 
     // MARK: Updates
@@ -234,7 +257,7 @@ public final class Shell: NSObject {
         return OpenResult(screenId: controller.screenHandle?.id)
     }
 
-    private func makeScreen(url: String, presentation: Presentation, openerID: String?, id: String = UUID().uuidString) -> UIViewController {
+    private func makeScreen(url: String, presentation: Presentation, openerID: String?, id: String = UUID().uuidString, state: ScreenState? = nil) -> UIViewController {
         let match = routes.match(url)
         let handle = ScreenHandle(id: id, url: url, presentation: presentation, openerID: openerID)
         screens[id] = handle
@@ -243,11 +266,11 @@ public final class Shell: NSObject {
             controller.screenHandle = handle
             return controller
         }
-        return WebScreenController(handle: handle, options: match?.route.options ?? ScreenOptions(), shell: self)
+        return WebScreenController(handle: handle, options: match?.route.options ?? ScreenOptions(), shell: self, restored: state)
     }
 
     private func present(_ controller: UIViewController, as presentation: Presentation) {
-        let stack = StackController(root: controller, shell: self)
+        let stack = StackController(screens: [controller], shell: self)
         stack.modalPresentationStyle = .pageSheet
         if controller.navigationItem.leftBarButtonItems?.isEmpty != false {
             controller.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self, weak stack] _ in
@@ -259,6 +282,8 @@ public final class Shell: NSObject {
         }
         stack.presentationController?.delegate = stack
         if presentation == .sheet { stack.applyDetents() }
+        // UIKit does not tell the covered screen, because the sheet leaves part of it in view.
+        if let focused { blur(focused) }
         topViewController.present(stack, animated: true) { [weak self] in self?.applyLiveWindow() }
     }
 
@@ -291,6 +316,7 @@ public final class Shell: NSObject {
     func didDismiss(_ stack: StackController) {
         didClose(stack.viewControllers)
         applyLiveWindow()
+        focusVisibleScreen()
     }
 
     func didClose(_ controllers: [UIViewController]) {
@@ -389,6 +415,21 @@ public final class Shell: NSObject {
             try? await Task.sleep(for: .seconds(10))
             if !Task.isCancelled { self?.pool.replenish() }
         }
+    }
+
+    // MARK: Focus
+
+    func focusVisibleScreen() {
+        guard let screen = visibleScreen, screen !== focused, screen.viewIfLoaded?.window != nil else { return }
+        if let focused { blur(focused) }
+        focused = screen
+        screen.deliver(.screenFocus)
+    }
+
+    func blur(_ screen: WebScreenController) {
+        guard screen === focused else { return }
+        focused = nil
+        screen.deliver(.screenBlur)
     }
 
     // MARK: Events

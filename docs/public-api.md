@@ -98,6 +98,19 @@ window.makeKeyAndVisible()
 shell.start(in: window)
 ```
 
+OSに終了させられたあと同じ画面に戻すには、シーンの復元に状態を渡します。モーダルは復元しません。
+
+```swift
+func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+    let shell = Shell(configuration: configuration, restoring: session.stateRestorationActivity)
+    // …
+}
+
+func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? { shell.stateRestorationActivity }
+```
+
+使う機能に応じて `Info.plist` に `NSCameraUsageDescription`、`NSLocationWhenInUseUsageDescription`、`NSFaceIDUsageDescription` を書きます。
+
 ## Android
 
 ```kotlin
@@ -110,6 +123,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 ```
+
+テーマは `Theme.Material3` の系統を使います。OSに終了させられたあとも同じ画面に戻る処理は、Activityの保存状態を使ってSDKが行います。使う機能に応じて、カメラ、位置情報、通知の権限をアプリのマニフェストに書きます。
 
 ## 両OS共通の設定
 
@@ -151,6 +166,7 @@ class MainActivity : ComponentActivity() {
 | `webview.terminated` | `wv` | WebViewのプロセスが終了した |
 | `webview.loadFailed` | `wv`, `message` | ページを読めなかった |
 | `runtime.error` | `wv`, `message`, `stack` | JavaScriptで捕まえられなかったエラー |
+| `screen.render`, `screen.restore` | `url`, `wv`, `hit`, `ms`, `frameVia` | 画面を描いた、または休眠や終了から描き直した |
 | `screen.hibernate` | `url`, `wv` | 画面を休眠させた |
 | `screen.recover` | `url`, `crashes` | 終了したWebViewを作り直した |
 | `screen.failed` | `url`, `message` | エラー画面を出した |

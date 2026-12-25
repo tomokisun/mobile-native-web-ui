@@ -15,7 +15,7 @@ final class WebScreenController: UIViewController {
     /// False once the screen left its stack for good.
     private(set) var isOpen = true
 
-    private var state: ScreenState?
+    private(set) var state: ScreenState?
     private var coverSnapshot: UIImage?
     private var wantsLive = true
     private var generation = 0
@@ -29,10 +29,13 @@ final class WebScreenController: UIViewController {
 
     var options: ScreenOptions { dynamicOptions.map(staticOptions.merging) ?? staticOptions }
 
-    init(handle: ScreenHandle, options: ScreenOptions, shell: Shell) {
+    /// With `restored`, the screen starts hibernated and draws that state once it is needed.
+    init(handle: ScreenHandle, options: ScreenOptions, shell: Shell, restored: ScreenState? = nil) {
         self.handle = handle
         self.shell = shell
         staticOptions = options
+        state = restored
+        phase = restored == nil ? .idle : .hibernated
         super.init(nibName: nil, bundle: nil)
         screenHandle = handle
         // UIKit reads this once, when the screen is pushed.
@@ -70,14 +73,14 @@ final class WebScreenController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        deliver(.screenFocus)
+        shell.focusVisibleScreen()
         // VoiceOver starts at the top of the new screen, as after any native push.
         UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        deliver(.screenBlur)
+        shell.blur(self)
     }
 
     override func viewDidDisappear(_ animated: Bool) {

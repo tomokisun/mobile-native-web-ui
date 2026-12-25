@@ -153,6 +153,17 @@ class ShellTest {
     }
 
     @Test
+    fun sheetTakesTheFocusOfTheScreenBelow() {
+        open("/items/3")
+        waitVisible("/items/3")
+        open("/pick")
+        waitVisible("/pick")
+        tap("b")
+        waitVisible("/items/3")
+        waitFor("focus again") { text("#log") == "appear focus blur focus" }
+    }
+
+    @Test
     fun backGuardAsksTheWeb() {
         open("/edit")
         waitVisible("/edit")

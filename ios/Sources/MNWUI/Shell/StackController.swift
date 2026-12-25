@@ -8,11 +8,11 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
     /// True while the next screen is being prepared; more taps are ignored until it is pushed.
     var isOpening = false
 
-    init(root: UIViewController, shell: Shell) {
+    init(screens: [UIViewController], shell: Shell) {
         self.shell = shell
-        known = [root]
+        known = screens
         super.init(nibName: nil, bundle: nil)
-        viewControllers = [root]
+        viewControllers = screens
         delegate = self
         navigationBar.prefersLargeTitles = true
     }
