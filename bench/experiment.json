@@ -1,26 +1,27 @@
 {
-  "question": "push前にメインスレッドで撮るスナップショットは、タップからpushまでをどれだけ遅らせているか。撮らない場合を上限として測る",
-  "primary": "push.tapToPush",
+  "question": "余分な予備を数秒残すと、連続して開閉した後のプロセス数とメモリは、使い回しをしない場合の水準に戻るか。連続タップの効果は保たれるか",
+  "primary": {
+    "trim": "burst100.tapToPush",
+    "quiet": "burst100.tapToPush"
+  },
   "rounds": 8,
   "shards": {
-    "ios": 0,
-    "android": 3
+    "ios": 2,
+    "android": 0
   },
-  "sections": [
-    "push",
-    "list",
-    "burst",
-    "restore"
-  ],
   "variants": [
     {
-      "name": "late",
-      "ref": "2b4dc32"
+      "name": "dispose",
+      "ref": "2c81869",
+      "patch": "patches/ios-no-reuse.patch"
     },
     {
-      "name": "nosnap",
-      "ref": "2b4dc32",
-      "patch": "patches/android-no-snapshot.patch"
+      "name": "trim",
+      "ref": "f435ed5"
+    },
+    {
+      "name": "quiet",
+      "ref": "2c81869"
     }
   ]
 }
