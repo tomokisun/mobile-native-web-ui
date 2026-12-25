@@ -1,0 +1,67 @@
+// @vitest-environment node
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import react from '@vitejs/plugin-react';
+import { build } from 'vite';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mnwui } from '../src/index.ts';
+import { readScreenMeta } from '../src/screenMeta.ts';
+
+describe('readScreenMeta', () => {
+  it('reads literals and top-level constants', () => {
+    const meta = readScreenMeta(`
+      const T = 'x';
+      export default defineScreen({ route: '/a/:id', presentation: 'sheet', options: { title: T, sheetDetents: ['medium'] as const }, component: C });
+    `, 'a.tsx');
+    expect(meta).toEqual({ pattern: '/a/:id', presentation: 'sheet', options: { title: 'x', sheetDetents: ['medium'] } });
+  });
+
+  it('ignores modules without a screen', () => {
+    expect(readScreenMeta('export default function A() { return null }', 'a.tsx')).toBeUndefined();
+  });
+
+  it('points at values that are not literals', () => {
+    expect(() => readScreenMeta(`export default defineScreen({\n  route: '/a',\n  options: { title: t('x') },\n})`, 'a.tsx'))
+      .toThrow('a.tsx:3: `options.title` must be a literal');
+  });
+});
+
+describe('build', () => {
+  const outDir = mkdtempSync(join(tmpdir(), 'mnwui-'));
+  beforeAll(() => build({
+    root: join(import.meta.dirname, 'fixture'),
+    configFile: false,
+    logLevel: 'error',
+    plugins: [react(), mnwui({
+      bundleVersion: '1.2.3',
+      tabs: [{ id: 'home', title: 'ホーム', url: '/', systemIcon: 'house' }],
+      routes: [{ pattern: '/help/*', presentation: 'external' }],
+    })],
+    build: { outDir, emptyOutDir: true },
+  }));
+  afterAll(() => rmSync(outDir, { recursive: true }));
+
+  it('emits the route manifest', () => {
+    const manifest = JSON.parse(readFileSync(join(outDir, 'mnwui.json'), 'utf8'));
+    expect(manifest).toMatchObject({ version: 1, bundleVersion: '1.2.3', minShellVersion: '0.1.0' });
+    expect(manifest.tabs).toHaveLength(1);
+    expect(manifest.routes).toEqual([
+      { pattern: '/', presentation: 'tab-root', options: { title: 'ホーム', largeTitle: true } },
+      { pattern: '/items/:id', presentation: 'push', options: { rightButtons: [{ id: 'share', systemIcon: 'square.and.arrow.up' }] }, preload: true },
+      { pattern: '/help/*', presentation: 'external' },
+    ]);
+  });
+
+  it('puts the native-feel viewport in the page once', () => {
+    const html = readFileSync(join(outDir, 'index.html'), 'utf8');
+    expect(html.match(/name="viewport"/g)).toHaveLength(1);
+    expect(html).toContain('interactive-widget=resizes-content');
+  });
+
+  it('gives each screen its own chunk', () => {
+    const files = readdirSync(join(outDir, 'assets'));
+    expect(files.some((f) => f.startsWith('home-'))).toBe(true);
+    expect(files.some((f) => f.startsWith('item-'))).toBe(true);
+  });
+});

@@ -1,0 +1,560 @@
+/**
+ * Single source of truth for the bridge between React screens and the native shells.
+ * `npm run generate` turns this file into Swift, Kotlin and the web capability table.
+ *
+ * Rules the generator relies on:
+ * - every object and every string union is a named, exported type;
+ * - a module method takes zero or one parameter object;
+ * - `@version n` on a method is its capability version (default 1). Raise it when
+ *   the shells need new code to honour the method, and guard web callers with `supports()`.
+ */
+
+export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+
+// ---------------------------------------------------------------------------
+// Screens
+// ---------------------------------------------------------------------------
+
+export type Presentation = 'push' | 'modal' | 'sheet' | 'tab-root' | 'external';
+export type SheetDetent = 'medium' | 'large';
+export type BarButtonStyle = 'plain' | 'prominent' | 'destructive';
+
+export interface BarButton {
+  id: string;
+  title?: string;
+  /** SF Symbol name. Android maps the common ones to bundled icons. */
+  systemIcon?: string;
+  /** Drawable resource name that overrides the mapping on Android. */
+  androidIcon?: string;
+  accessibilityLabel?: string;
+  style?: BarButtonStyle;
+  disabled?: boolean;
+  /** Opens a native menu instead of sending a press for the button itself. */
+  menu?: MenuItem[];
+}
+
+export interface MenuItem {
+  id: string;
+  title: string;
+  systemIcon?: string;
+  destructive?: boolean;
+  disabled?: boolean;
+  checked?: boolean;
+}
+
+export interface ScreenOptions {
+  title?: string;
+  largeTitle?: boolean;
+  headerShown?: boolean;
+  tabBarHidden?: boolean;
+  /** Title of the back button on the screen pushed over this one (iOS). */
+  backTitle?: string;
+  leftButtons?: BarButton[];
+  rightButtons?: BarButton[];
+  pullToRefresh?: boolean;
+  /** Overscroll at the edges. Defaults to the platform behaviour. */
+  bounces?: boolean;
+  /** `#rrggbb` shown behind the WebView. Defaults to the system background. */
+  backgroundColor?: string;
+  backgroundColorDark?: string;
+  sheetDetents?: SheetDetent[];
+  sheetGrabber?: boolean;
+}
+
+/** Everything the shell keeps to rebuild a screen after hibernation or a process kill. */
+export interface ScreenState {
+  scrollY: number;
+  /** Values written through `useScreenState`. */
+  values: Record<string, Json>;
+  /** Form controls keyed by `name` or `id`. */
+  fields: Record<string, Json>;
+}
+
+export interface RenderParams {
+  screenId: string;
+  url: string;
+  presentation: Presentation;
+  /** Present when the screen is being restored. */
+  state?: ScreenState;
+  /** Shared state at render time, so the first frame needs no round trip. */
+  store: Record<string, Json>;
+}
+
+export type FrameSource = 'raf' | 'timeout';
+
+export interface RenderResult {
+  url: string;
+  receivedAt: number;
+  committedAt: number;
+  readyAt: number;
+  frameVia: FrameSource;
+}
+
+// ---------------------------------------------------------------------------
+// Web → native calls
+// ---------------------------------------------------------------------------
+
+export interface OpenParams {
+  url: string;
+  /** Overrides the presentation in the route manifest. */
+  presentation?: Presentation;
+  /** Epoch milliseconds of the tap, for the tap-to-push metric. */
+  tappedAt?: number;
+}
+
+export interface OpenResult {
+  /** Absent when the URL opened outside the stack (external browser, tab switch). */
+  screenId?: string;
+}
+
+export interface ReplaceParams {
+  url: string;
+}
+
+export interface CloseParams {
+  /** Delivered to the opener as `navigation.result`. */
+  result?: Json;
+}
+
+export interface SwitchTabParams {
+  id: string;
+}
+
+export interface BackGuardParams {
+  enabled: boolean;
+}
+
+export interface NavigationModule {
+  /** Opens a URL the way the route manifest says. */
+  push(params: OpenParams): OpenResult;
+  /** Opens a URL modally; `presentation` defaults to `modal` unless the manifest says `sheet`. */
+  present(params: OpenParams): OpenResult;
+  /** Swaps the current screen without animation. */
+  replace(params: ReplaceParams): OpenResult;
+  /** Goes back one screen. Closes the modal when called on its first screen. */
+  pop(params: CloseParams): void;
+  popToRoot(): void;
+  /** Closes the whole modal or sheet the screen is in. */
+  dismiss(params: CloseParams): void;
+  /** Stores a result that is delivered however the screen ends up closing. */
+  setResult(params: CloseParams): void;
+  switchTab(params: SwitchTabParams): void;
+  /** While enabled, the shell asks `screen.confirmBack` before leaving the screen. */
+  setBackGuard(params: BackGuardParams): void;
+}
+
+export interface ScreenModule {
+  /** Merges over the static options from the route manifest. */
+  setOptions(params: ScreenOptions): void;
+}
+
+export type AlertButtonStyle = 'default' | 'cancel' | 'destructive';
+
+export interface AlertButton {
+  id: string;
+  title: string;
+  style?: AlertButtonStyle;
+}
+
+export interface AlertParams {
+  title?: string;
+  message?: string;
+  buttons: AlertButton[];
+}
+
+export interface ChoiceResult {
+  /** Absent when dismissed without a choice. */
+  id?: string;
+}
+
+/** CSS pixels relative to the viewport. */
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface MenuParams {
+  title?: string;
+  message?: string;
+  items: MenuItem[];
+  /** The control the menu belongs to. */
+  anchor?: Rect;
+}
+
+export type DatePickerMode = 'date' | 'time' | 'datetime';
+
+export interface DatePickerParams {
+  mode: DatePickerMode;
+  title?: string;
+  /** Epoch milliseconds. */
+  value?: number;
+  min?: number;
+  max?: number;
+}
+
+export interface DatePickerResult {
+  /** Epoch milliseconds. Absent when cancelled. */
+  value?: number;
+}
+
+export type ToastDuration = 'short' | 'long';
+
+export interface ToastParams {
+  message: string;
+  duration?: ToastDuration;
+}
+
+export interface UiModule {
+  alert(params: AlertParams): ChoiceResult;
+  actionSheet(params: MenuParams): ChoiceResult;
+  menu(params: MenuParams): ChoiceResult;
+  datePicker(params: DatePickerParams): DatePickerResult;
+  toast(params: ToastParams): void;
+}
+
+export type ImpactStyle = 'light' | 'medium' | 'heavy' | 'soft' | 'rigid';
+export type NotificationFeedback = 'success' | 'warning' | 'error';
+
+export interface ImpactParams {
+  style: ImpactStyle;
+}
+
+export interface NotificationFeedbackParams {
+  type: NotificationFeedback;
+}
+
+export interface HapticsModule {
+  impact(params: ImpactParams): void;
+  selection(): void;
+  notification(params: NotificationFeedbackParams): void;
+}
+
+export interface AccessTokenParams {
+  /** Skip the cached token, for example after a 401. */
+  forceRefresh?: boolean;
+}
+
+export interface AccessToken {
+  /** Absent when logged out. */
+  token?: string;
+  /** Epoch milliseconds. */
+  expiresAt?: number;
+}
+
+export interface SessionResult {
+  loggedIn: boolean;
+}
+
+export interface SessionModule {
+  getAccessToken(params: AccessTokenParams): AccessToken;
+  /** Runs the login flow the app registered with the shell. */
+  login(): SessionResult;
+  logout(): void;
+}
+
+export interface StoreKeyParams {
+  key: string;
+}
+
+export interface StoreValue {
+  value: Json;
+}
+
+export interface StoreSetParams {
+  key: string;
+  value: Json;
+}
+
+export interface QueryHashParams {
+  hash: string;
+}
+
+/** A cached server response. `data` is JSON text so the shells never parse it. */
+export interface QueryEntry {
+  hash: string;
+  data: string;
+  updatedAt: number;
+}
+
+export interface QueryLookup {
+  entry?: QueryEntry;
+}
+
+export interface QueryInvalidateParams {
+  /** JSON text of a query key prefix. */
+  keyPrefix: string;
+}
+
+export interface StoreModule {
+  get(params: StoreKeyParams): StoreValue;
+  /** `null` removes the key. Every other live screen receives `store.changed`. */
+  set(params: StoreSetParams): void;
+  getQuery(params: QueryHashParams): QueryLookup;
+  /** Other live screens receive `store.queryChanged` and pull the data only if they show it. */
+  setQuery(params: QueryEntry): void;
+  invalidateQueries(params: QueryInvalidateParams): void;
+}
+
+export interface StorageKeyParams {
+  key: string;
+}
+
+export interface StorageValue {
+  value?: string;
+}
+
+export interface StorageSetParams {
+  key: string;
+  value: string;
+}
+
+export interface StorageModule {
+  get(params: StorageKeyParams): StorageValue;
+  set(params: StorageSetParams): void;
+  remove(params: StorageKeyParams): void;
+}
+
+export interface ShareParams {
+  title?: string;
+  text?: string;
+  url?: string;
+}
+
+export interface ShareResult {
+  completed: boolean;
+}
+
+export type ImageSource = 'camera' | 'library';
+
+export interface PickImageParams {
+  source: ImageSource;
+  multiple?: boolean;
+  /** Longest edge in pixels after resizing. */
+  maxSize?: number;
+}
+
+export interface PickedImage {
+  /** Same-origin URL served by the shell until the app restarts. */
+  url: string;
+  width: number;
+  height: number;
+}
+
+export interface PickImageResult {
+  images: PickedImage[];
+}
+
+export interface Position {
+  latitude: number;
+  longitude: number;
+  /** Metres. */
+  accuracy: number;
+  timestamp: number;
+}
+
+export interface AuthenticateParams {
+  reason: string;
+}
+
+export interface AuthenticateResult {
+  success: boolean;
+}
+
+export type PermissionName = 'camera' | 'location' | 'notifications';
+export type PermissionStatus = 'granted' | 'denied' | 'undetermined';
+
+export interface PermissionParams {
+  name: PermissionName;
+}
+
+export interface PermissionResult {
+  status: PermissionStatus;
+}
+
+export interface DeviceModule {
+  share(params: ShareParams): ShareResult;
+  pickImage(params: PickImageParams): PickImageResult;
+  getPosition(): Position;
+  /** Biometrics, falling back to the device passcode. */
+  authenticate(params: AuthenticateParams): AuthenticateResult;
+  getPermission(params: PermissionParams): PermissionResult;
+  requestPermission(params: PermissionParams): PermissionResult;
+}
+
+export interface OpenUrlParams {
+  url: string;
+}
+
+export interface AppModule {
+  /** In-app browser: SFSafariViewController or Custom Tabs. */
+  openExternal(params: OpenUrlParams): void;
+  openSettings(): void;
+}
+
+/** Everything a screen can call on the shell. */
+export interface NativeModules {
+  navigation: NavigationModule;
+  screen: ScreenModule;
+  ui: UiModule;
+  haptics: HapticsModule;
+  session: SessionModule;
+  store: StoreModule;
+  storage: StorageModule;
+  device: DeviceModule;
+  app: AppModule;
+}
+
+// ---------------------------------------------------------------------------
+// Native → web calls
+// ---------------------------------------------------------------------------
+
+export interface ConfirmBackResult {
+  allow: boolean;
+}
+
+export interface WebScreenModule {
+  render(params: RenderParams): RenderResult;
+  captureState(): ScreenState;
+  confirmBack(): ConfirmBackResult;
+  /** Pull-to-refresh. The native spinner stops when this resolves. */
+  refresh(): void;
+}
+
+/** Everything the shell can call on a WebView. */
+export interface WebModules {
+  screen: WebScreenModule;
+}
+
+// ---------------------------------------------------------------------------
+// Events
+// ---------------------------------------------------------------------------
+
+export interface EmptyPayload {}
+
+export interface ButtonPressPayload {
+  id: string;
+  /** Set when an item of the button's menu was chosen. */
+  menuItemId?: string;
+}
+
+export interface NavigationResultPayload {
+  /** The screen that closed. */
+  screenId: string;
+  url: string;
+  result?: Json;
+}
+
+export type AppState = 'active' | 'inactive' | 'background';
+
+export interface AppStatePayload {
+  state: AppState;
+}
+
+export interface DeepLinkPayload {
+  url: string;
+}
+
+export interface QueryChangedPayload {
+  hash: string;
+  updatedAt: number;
+}
+
+export interface NativeEvents {
+  'screen.appear': EmptyPayload;
+  'screen.disappear': EmptyPayload;
+  /** The transition finished and assistive technology focus belongs to this screen. */
+  'screen.focus': EmptyPayload;
+  'screen.blur': EmptyPayload;
+  'screen.buttonPress': ButtonPressPayload;
+  'navigation.result': NavigationResultPayload;
+  'app.state': AppStatePayload;
+  'app.memoryWarning': EmptyPayload;
+  /** Sent to the visible screen after the shell opened the link. */
+  'app.deepLink': DeepLinkPayload;
+  'session.changed': SessionResult;
+  'store.changed': StoreSetParams;
+  'store.queryChanged': QueryChangedPayload;
+  'store.queriesInvalidated': QueryInvalidateParams;
+}
+
+export interface RuntimeReadyPayload {
+  at: number;
+  bundleVersion: string;
+}
+
+export interface RuntimeErrorPayload {
+  message: string;
+  stack?: string;
+}
+
+export interface MarkPayload {
+  name: string;
+  at: number;
+  data?: Json;
+}
+
+export interface WebEvents {
+  /** React, the SDK and the app's shared chunks are evaluated; the WebView can take a screen. */
+  'runtime.ready': RuntimeReadyPayload;
+  'runtime.error': RuntimeErrorPayload;
+  /** The screen drew its own skeleton while the loader runs; the shell hides its spinner. */
+  'screen.fallback': EmptyPayload;
+  'screen.ready': RenderResult;
+  /** A component threw after `screen.ready`. The shell shows its error view with a retry button. */
+  'screen.failed': RuntimeErrorPayload;
+  /** Sent when scrolling or input settles, so a killed process can be restored. */
+  'screen.state': ScreenState;
+  'app.mark': MarkPayload;
+}
+
+// ---------------------------------------------------------------------------
+// Handshake
+// ---------------------------------------------------------------------------
+
+export type PlatformName = 'ios' | 'android' | 'browser';
+
+/** Injected as `window.__MNWUI_SHELL__` before any page script runs. */
+export interface ShellInfo {
+  platform: PlatformName;
+  sdkVersion: string;
+  appVersion: string;
+  osVersion: string;
+  /** Capability versions, for example `ui.datePicker: 1`. */
+  capabilities: Record<string, Json>;
+}
+
+// ---------------------------------------------------------------------------
+// Route manifest (`mnwui.json`)
+// ---------------------------------------------------------------------------
+
+export interface ManifestRoute {
+  /** `/items/:id`, or `/docs/*` to match the rest of the path. */
+  pattern: string;
+  presentation: Presentation;
+  options?: ScreenOptions;
+  /** Evaluate this route's chunk in spare WebViews. */
+  preload?: boolean;
+  /** Native screen name. Shells that registered it draw the route natively. */
+  native?: string;
+}
+
+export interface ManifestTab {
+  id: string;
+  title: string;
+  url: string;
+  systemIcon?: string;
+  selectedSystemIcon?: string;
+  androidIcon?: string;
+}
+
+export interface Manifest {
+  /** @int */
+  version: number;
+  bundleVersion: string;
+  /** Shells older than this must not load the bundle. */
+  minShellVersion: string;
+  tabs: ManifestTab[];
+  routes: ManifestRoute[];
+}

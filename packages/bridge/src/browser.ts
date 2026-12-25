@@ -1,0 +1,178 @@
+import { receive } from './bridge.ts';
+import type { AccessToken, BarButton, Json, NativeEvents, ScreenOptions, StoreSetParams } from './contract.ts';
+import type { NativeTopic } from './envelope.ts';
+import { installHandlers } from './testing.ts';
+
+export interface BrowserShellOptions {
+  /** Static options for a path, normally from the route table. */
+  optionsFor?: (path: string) => ScreenOptions | undefined;
+  accessToken?: () => AccessToken | Promise<AccessToken>;
+}
+
+const send = <T extends NativeTopic>(topic: T, payload: NativeEvents[T]) => void receive({ v: 1, kind: 'event', topic, payload });
+const STORE = 'mnwui.store';
+const RESULT = 'mnwui.result';
+
+/**
+ * Stands in for the native shell in a plain browser, so screens can be developed and
+ * tested without a device. Every navigation is a page load: one screen, one JS context,
+ * as in the app.
+ */
+export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOptions = {}): { store: Record<string, Json> } {
+  const store = readJson<Record<string, Json>>(localStorage, STORE) ?? {};
+  let current: ScreenOptions = optionsFor?.(location.pathname) ?? {};
+  let guarded = false;
+  const bar = createBar();
+  const draw = () => drawBar(bar, current, back);
+  draw();
+
+  async function back(): Promise<void> {
+    if (guarded) {
+      const reply = await receive({ v: 1, kind: 'call', id: 'browser', module: 'screen', method: 'confirmBack', params: {} });
+      if (reply?.ok && !(reply.value as { allow: boolean }).allow) return;
+    }
+    if (history.length > 1) history.back();
+    else location.assign('/');
+  }
+  const open = (url: string) => { location.assign(url); return {}; };
+  const close = (result?: Json) => {
+    if (result !== undefined) setResult(result);
+    if (history.length > 1) history.back();
+  };
+  const setResult = (result?: Json) =>
+    sessionStorage.setItem(RESULT, JSON.stringify({ screenId: 'browser', url: location.pathname + location.search, result }));
+
+  // The opener is a fresh page after history.back(), so its result waits in sessionStorage.
+  const result = readJson<NativeEvents['navigation.result']>(sessionStorage, RESULT);
+  if (result && result.url !== location.pathname + location.search) {
+    sessionStorage.removeItem(RESULT);
+    setTimeout(() => send('navigation.result', result));
+  }
+
+  addEventListener('storage', (event) => {
+    if (event.key !== STORE) return;
+    const next = readJson<Record<string, Json>>(localStorage, STORE) ?? {};
+    for (const key of new Set([...Object.keys(store), ...Object.keys(next)])) {
+      if (JSON.stringify(store[key]) === JSON.stringify(next[key])) continue;
+      store[key] = next[key] ?? null;
+      send('store.changed', { key, value: store[key] } satisfies StoreSetParams);
+    }
+  });
+  document.addEventListener('visibilitychange', () => send('app.state', { state: document.hidden ? 'background' : 'active' }));
+
+  installHandlers({
+    navigation: {
+      push: ({ url }) => open(url),
+      present: ({ url }) => open(url),
+      replace: ({ url }) => { location.replace(url); return {}; },
+      pop: ({ result }) => close(result),
+      dismiss: ({ result }) => close(result),
+      popToRoot: () => void open('/'),
+      setResult: ({ result }) => setResult(result),
+      setBackGuard: ({ enabled }) => { guarded = enabled; },
+    },
+    screen: { setOptions: (options) => { current = { ...current, ...options }; draw(); } },
+    ui: {
+      alert: ({ title, message, buttons }) => {
+        const text = [title, message].filter(Boolean).join('\n\n');
+        const cancel = buttons.find((b) => b.style === 'cancel');
+        if (buttons.length < 2) { alert(text); return { id: buttons[0]?.id }; }
+        return { id: confirm(text) ? buttons.find((b) => b !== cancel)?.id : cancel?.id };
+      },
+      actionSheet: choose,
+      menu: choose,
+      datePicker: ({ title, value }) => {
+        const text = prompt(title ?? '日付', new Date(value ?? Date.now()).toISOString());
+        const time = text ? Date.parse(text) : NaN;
+        return Number.isNaN(time) ? {} : { value: time };
+      },
+      toast: ({ message }) => console.info(`[toast] ${message}`),
+    },
+    session: {
+      getAccessToken: () => accessToken?.() ?? {},
+      login: () => { send('session.changed', { loggedIn: true }); return { loggedIn: true }; },
+      logout: () => send('session.changed', { loggedIn: false }),
+    },
+    store: {
+      get: ({ key }) => ({ value: store[key] ?? null }),
+      set: ({ key, value }) => {
+        if (value === null) delete store[key]; else store[key] = value;
+        localStorage.setItem(STORE, JSON.stringify(store));
+      },
+      getQuery: () => ({}),
+    },
+    storage: {
+      get: ({ key }) => ({ value: localStorage.getItem(`mnwui.storage.${key}`) ?? undefined }),
+      set: ({ key, value }) => localStorage.setItem(`mnwui.storage.${key}`, value),
+      remove: ({ key }) => localStorage.removeItem(`mnwui.storage.${key}`),
+    },
+    device: {
+      share: async (params) => {
+        if (navigator.share) return navigator.share(params).then(() => ({ completed: true }), () => ({ completed: false }));
+        await navigator.clipboard?.writeText(params.url ?? params.text ?? '');
+        return { completed: true };
+      },
+      pickImage: async ({ multiple }) => ({ images: await pickFiles(multiple ?? false) }),
+      getPosition: () => new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(
+        ({ coords, timestamp }) => resolve({ latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy, timestamp }),
+        (error) => reject(new Error(error.message)),
+      )),
+      authenticate: ({ reason }) => ({ success: confirm(reason) }),
+      getPermission: () => ({ status: 'granted' }),
+      requestPermission: () => ({ status: 'granted' }),
+    },
+    app: { openExternal: ({ url }) => void window.open(url, '_blank', 'noopener') },
+  });
+  return { store };
+}
+
+function choose({ title, items }: { title?: string; items: { id: string; title: string; disabled?: boolean }[] }) {
+  const enabled = items.filter((i) => !i.disabled);
+  const answer = prompt([title, ...enabled.map((item, i) => `${i + 1}. ${item.title}`)].filter(Boolean).join('\n'));
+  return { id: enabled[Number(answer) - 1]?.id };
+}
+
+function pickFiles(multiple: boolean): Promise<{ url: string; width: number; height: number }[]> {
+  return new Promise((resolve) => {
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple });
+    input.oncancel = () => resolve([]);
+    input.onchange = async () => resolve(await Promise.all([...(input.files ?? [])].map(async (file) => {
+      const { width, height } = await createImageBitmap(file);
+      return { url: URL.createObjectURL(file), width, height };
+    })));
+    input.click();
+  });
+}
+
+function readJson<T>(storage: Storage, key: string): T | undefined {
+  try { return JSON.parse(storage.getItem(key) ?? 'null') ?? undefined; } catch { return undefined; }
+}
+
+function createBar(): HTMLElement {
+  const bar = document.createElement('header');
+  bar.dataset.mnwuiBrowserBar = '';
+  bar.style.cssText = 'position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;'
+    + 'background:Canvas;color:CanvasText;border-bottom:1px solid color-mix(in srgb,CanvasText 15%,transparent)';
+  document.body.prepend(bar);
+  return bar;
+}
+
+function drawBar(bar: HTMLElement, options: ScreenOptions, back: () => void): void {
+  bar.hidden = options.headerShown === false;
+  bar.style.display = bar.hidden ? 'none' : 'flex';
+  document.title = options.title ?? '';
+  const button = (label: string, onClick: () => void, disabled = false) => {
+    const el = Object.assign(document.createElement('button'), { type: 'button', textContent: label, onclick: onClick, disabled });
+    el.style.cssText = 'font:inherit;border:0;background:none;color:LinkText';
+    return el;
+  };
+  const press = (b: BarButton) => () => {
+    const menuItemId = b.menu && choose({ title: b.title, items: b.menu }).id;
+    if (!b.menu || menuItemId) send('screen.buttonPress', { id: b.id, menuItemId });
+  };
+  const buttons = (list: BarButton[] = []) =>
+    list.map((b) => button(b.title ?? b.accessibilityLabel ?? b.systemIcon ?? b.id, press(b), b.disabled));
+  const title = Object.assign(document.createElement('strong'), { textContent: options.title ?? '' });
+  title.style.cssText = 'flex:1;text-align:center';
+  bar.replaceChildren(button('‹', back), ...buttons(options.leftButtons), title, ...buttons(options.rightButtons));
+}

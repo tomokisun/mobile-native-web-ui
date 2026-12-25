@@ -1,0 +1,27 @@
+name: Web SDK
+
+on:
+  push:
+    branches: [main]
+    paths: &paths ['packages/**', 'package.json', 'package-lock.json', 'ios/Sources/MNWUI/Generated/**', 'android/contract/**', '.github/workflows/web.yml']
+  pull_request:
+    paths: *paths
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run generate:check
+      - run: npm run typecheck
+      - run: npm test
