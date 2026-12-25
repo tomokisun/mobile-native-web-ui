@@ -54,6 +54,8 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         val render = events.first { it.name == "screen.render" }.fields
         val ends = listOf(
             "open" to page.getDouble("opened"),
+            "html" to page.optDouble("html").takeIf { it > 0 },
+            "script" to page.optDouble("script").takeIf { it > 0 },
             "evaluate" to page.getDouble("evaluated"),
             "warm" to events.first { it.name == "webview.warm" }.at,
             "request" to render["receivedAt"] as? Double,
@@ -63,7 +65,7 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         )
         var from = createdAt
         for ((step, end) in ends) {
-            if (end == null) return
+            if (end == null) continue
             add("launch.step.$step", end - from)
             from = end
         }
