@@ -176,3 +176,9 @@ it('starts from the shared state and follows it', async () => {
   await act(async () => document.querySelector('button')!.click());
   expect(shell.calls.at(-1)).toEqual({ method: 'store.set', params: { key: 'cart', value: 6 } });
 });
+
+it('lets WebKit count the bars on iOS', async () => {
+  document.head.innerHTML = '<meta name="viewport" content="width=device-width, viewport-fit=cover, interactive-widget=resizes-content">';
+  await start(defineScreen({ route: '/items/:id', component: () => null }));
+  expect(document.querySelector<HTMLMetaElement>('meta[name=viewport]')!.content).toBe('width=device-width, interactive-widget=resizes-content');
+});
