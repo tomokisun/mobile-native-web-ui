@@ -208,6 +208,16 @@ class ShellTest {
         }
     }
 
+    private fun dragToClose(from: Float, to: Float) {
+        val seen = followSheet()
+        drag(from, to)
+        try {
+            waitVisible("/")
+        } catch (error: AssertionError) {
+            throw AssertionError("dragged from $from to $to: ${onMain { "$seen, height ${it.shell.view.height}" }}\n${error.message}")
+        }
+    }
+
     @Test
     fun sheetFollowsTheFingerAndCloses() {
         val top = { onMain { activity ->
@@ -221,21 +231,13 @@ class ShellTest {
         drag(medium + 0.15f, 0.1f)
         SystemClock.sleep(800)
         assertTrue("page drag opens the sheet: $medium to ${top()}", top() < medium - 0.2f)
-        val seen = followSheet()
-        val from = top()
-        drag(from, 0.9f)
-        try {
-            waitVisible("/")
-        } catch (error: AssertionError) {
-            throw AssertionError("dragged from $from: ${onMain { seen.toString() }}, bar now at ${top()}", error)
-        }
+        dragToClose(top(), 0.9f)
         assertEquals(2, status().screens.size)
 
         open("/pick")
         waitVisible("/pick")
         SystemClock.sleep(600)
-        drag(top() + 0.15f, 0.95f)
-        waitVisible("/")
+        dragToClose(top() + 0.15f, 0.95f)
         assertEquals(2, status().screens.size)
     }
 
