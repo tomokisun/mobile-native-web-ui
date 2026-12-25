@@ -20,7 +20,10 @@ class MainActivity : ComponentActivity() {
         shell = Shell(
             this,
             ShellConfiguration(
-                nativeScreens = mapOf("about" to { context -> about = context; TextView(context.shell.activity).apply { text = "native about" } }),
+                nativeScreens = mapOf("about" to { context ->
+                    about = context
+                    TextView(context.shell.activity).apply { text = "native about" }
+                }),
                 onMetric = { metrics += it },
             ),
         )

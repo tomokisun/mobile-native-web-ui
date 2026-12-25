@@ -8,7 +8,6 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.Button
 import androidx.core.view.children
-import androidx.lifecycle.lifecycleScope
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,6 +15,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.material.appbar.MaterialToolbar
 import dev.mnwui.shell.ScreenPhase
 import dev.mnwui.shell.ShellStatus
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.junit.After
@@ -318,7 +318,7 @@ class ShellTest {
         onMain { activity ->
             val about = activity.about!!
             // The next screen is pushed after 150 ms, while the opener is still sliding away.
-            activity.lifecycleScope.launch { activity.shell.open("/slow?delay=1000", about.screen) }
+            MainScope().launch { activity.shell.open("/slow?delay=1000", about.screen) }
             activity.shell.close(about.screen)
         }
         SystemClock.sleep(1_500)
