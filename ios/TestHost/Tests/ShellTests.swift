@@ -22,13 +22,13 @@ final class ShellTests: XCTestCase {
     private func start(_ customize: (inout ShellConfiguration) -> Void = { _ in }) async throws {
         try await wait("scene") { SceneDelegate.shared != nil }
         shell = SceneDelegate.shared.startShell(customize)
-        // The simulator sometimes takes 40 s to launch a WebContent process.
-        try await wait("first screen", seconds: 120) { self.shell.status.screens.first?.phase == .ready }
+        try await wait("first screen") { self.shell.status.screens.first?.phase == .ready }
     }
 
     // MARK: Helpers
 
-    private func wait(_ what: String, seconds: Double = 20, line: UInt = #line, _ condition: () async throws -> Bool) async throws {
+    /// A busy simulator can take 40 s to launch a WebContent process.
+    private func wait(_ what: String, seconds: Double = 60, line: UInt = #line, _ condition: () async throws -> Bool) async throws {
         let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
             if try await condition() { return }
