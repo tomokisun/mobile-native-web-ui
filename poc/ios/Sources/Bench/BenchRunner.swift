@@ -50,6 +50,8 @@ final class BenchRunner {
             await pooled.waitUntilWarm()
             let warmAt = Metrics.now()
             add("warm.total", warmAt - pooled.createdAt)
+            // Should stay 0: otherwise push.paintedRate cannot tell a blank WebView from a drawn one.
+            add("warm.paintedRate", Self.paintedLayers(in: pooled) > 0 ? 1 : 0)
             if let page = pooled.pageStartedAt {
                 add("warm.process", page - pooled.createdAt)
                 add("warm.page", warmAt - page)
@@ -90,7 +92,7 @@ final class BenchRunner {
             let started = Metrics.now()
             async let refill: Void = waitForSpareAfterPush(started: started)
             await navigator.push(url: "/detail/\(i)?delay=0", tappedAt: started)
-            let painted = Self.paintedLayers(in: navigator.navigationController.topViewController as? ScreenViewController)
+            let painted = Self.paintedLayers(in: (navigator.navigationController.topViewController as? ScreenViewController)?.live)
             add("push.paintedRate", painted > 0 ? 1 : 0)
             let frames = FrameMonitor()
             await settle(600)
@@ -148,11 +150,11 @@ final class BenchRunner {
     // MARK: Helpers
 
     /// Layers of the screen's WebView that already hold pixels. Zero means the push would start blank.
-    private static func paintedLayers(in screen: ScreenViewController?) -> Int {
+    private static func paintedLayers(in pooled: PooledWebView?) -> Int {
         func count(_ layer: CALayer) -> Int {
             (layer.contents == nil ? 0 : 1) + (layer.sublayers ?? []).reduce(0) { $0 + count($1) }
         }
-        return (screen?.live?.webView).map { count($0.layer) } ?? 0
+        return (pooled?.webView).map { count($0.layer) } ?? 0
     }
 
     private func addRender(_ name: String, _ result: [String: Any]) {

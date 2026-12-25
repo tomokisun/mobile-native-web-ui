@@ -14,7 +14,7 @@ from statistics import mean, median
 
 HIGHER_IS_BETTER = {'push.readyRate', 'push.paintedRate', 'burst100.hitRate', 'burst300.hitRate', 'burst500.hitRate'}
 # Rates and near-zero values have no meaningful ratio; they are compared as differences.
-ABSOLUTE = HIGHER_IS_BETTER | {'push.lateFrameMs', 'memory.idle.processes', 'memory.deep.processes'}
+ABSOLUTE = HIGHER_IS_BETTER | {'warm.paintedRate', 'push.lateFrameMs', 'memory.idle.processes', 'memory.deep.processes'}
 MIN_EFFECT = 0.01
 
 
