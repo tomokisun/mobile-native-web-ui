@@ -91,7 +91,9 @@ poc/
 | OS | iOS 26系 | Android 16系、WebView M14x |
 | ビルド | Release構成、デバッガ非接続 | release、デバッガ非接続 |
 
-計測値は `poc/results/` に端末名と日付つきのCSVで残します。
+計測値は端末名と日付つきのCSVで残し、まとめを `docs/results/` に置きます。
+
+- [2026-12-25 iOSシミュレータ](results/2026-12-25-ios-simulator.md)
 
 ## ゲート(Phase 1へ進む条件)
 
