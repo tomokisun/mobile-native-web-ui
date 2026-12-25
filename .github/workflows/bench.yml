@@ -7,10 +7,6 @@ on:
     paths: ['bench/experiment.json']
   workflow_dispatch:
 
-concurrency:
-  group: bench-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   plan:
     runs-on: ubuntu-latest
