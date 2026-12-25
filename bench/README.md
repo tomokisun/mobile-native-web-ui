@@ -37,6 +37,7 @@
 | 項目 | 意味 | シミュレータでの扱い |
 |---|---|---|
 | `launch.firstReady` | プロセス開始から最初の画面のreadyまで | 変更前後の比較に使う |
+| `launch.main` / `.webViewCreated` / `.warm` | その途中の時刻。アプリの起動処理 / 最初のWebViewの生成 / 最初の `runtime.ready` まで | 変更前後の比較に使う |
 | `warm.total` | WebViewの生成から `runtime.ready` まで | 変更前後の比較に使う |
 | `warm.process` / `warm.page` | そのうち、ページの読み込み開始前 / 開始後 | 変更前後の比較に使う |
 | `render.list.commit` / `.present` | 200行の一覧の描画 / コミットからreadyまで | 変更前後の比較に使う |

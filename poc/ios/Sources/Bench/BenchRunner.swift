@@ -21,7 +21,12 @@ final class BenchRunner {
     }
 
     func run() async {
-        if let started = Self.processStart() { add("launch.firstReady", firstReadyAt - started) }
+        if let started = Self.processStart() {
+            add("launch.firstReady", firstReadyAt - started)
+            for (metric, mark) in [("launch.main", "app.launch"), ("launch.webViewCreated", "webview.create"), ("launch.warm", "webview.warm")] {
+                if let first = Metrics.shared.marks.first(where: { $0.name == mark }) { add(metric, first.at - started) }
+            }
+        }
         await waitForSpare()
         await settle(500)
         await checkpoint("idle")
