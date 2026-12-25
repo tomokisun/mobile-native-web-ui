@@ -1,0 +1,12 @@
+{
+  "name": "@mnwui/bridge",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./contract": "./src/contract.ts",
+    "./browser": "./src/browser.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "sideEffects": false
+}

@@ -1,0 +1,20 @@
+{
+  "patterns": ["/", "/items/:id", "/items/new", "/items/:id/reviews", "/docs/*", "/docs/:page", "/users/:user/posts/:post", "/商品/:id"],
+  "cases": [
+    { "path": "/", "pattern": "/", "params": {} },
+    { "path": "/items/42", "pattern": "/items/:id", "params": { "id": "42" } },
+    { "path": "/items/42/", "pattern": "/items/:id", "params": { "id": "42" } },
+    { "path": "/items/new", "pattern": "/items/new", "params": {} },
+    { "path": "/items/42/reviews", "pattern": "/items/:id/reviews", "params": { "id": "42" } },
+    { "path": "/items/a%20b", "pattern": "/items/:id", "params": { "id": "a b" } },
+    { "path": "/items/%E3%81%82", "pattern": "/items/:id", "params": { "id": "あ" } },
+    { "path": "/items/%zz", "pattern": "/items/:id", "params": { "id": "%zz" } },
+    { "path": "/docs/intro", "pattern": "/docs/:page", "params": { "page": "intro" } },
+    { "path": "/docs/guide/setup", "pattern": "/docs/*", "params": { "*": "guide/setup" } },
+    { "path": "/docs", "pattern": "/docs/*", "params": { "*": "" } },
+    { "path": "/users/u1/posts/p2", "pattern": "/users/:user/posts/:post", "params": { "user": "u1", "post": "p2" } },
+    { "path": "/%E5%95%86%E5%93%81/7", "pattern": "/商品/:id", "params": { "id": "7" } },
+    { "path": "/items", "pattern": null, "params": {} },
+    { "path": "/nothing/here", "pattern": null, "params": {} }
+  ]
+}

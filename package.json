@@ -1,0 +1,24 @@
+{
+  "name": "mobile-native-web-ui",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "demo/*"
+  ],
+  "scripts": {
+    "generate": "node packages/codegen/src/cli.ts",
+    "generate:check": "node packages/codegen/src/cli.ts --check",
+    "typecheck": "tsc -p packages/tsconfig.json",
+    "test": "vitest run --config packages/vitest.config.ts"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^22.20.8",
+    "happy-dom": "^21.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
