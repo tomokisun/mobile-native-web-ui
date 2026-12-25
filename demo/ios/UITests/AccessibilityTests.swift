@@ -4,7 +4,8 @@ final class AccessibilityTests: DemoTestCase {
     func testA11Y01_rolesAndNames() {
         launch()
         openItem("トートバッグ 1")
-        expect(element("お気に入り", in: .button))
+        // Buttons with a pressed state are switches to VoiceOver.
+        expect(element("お気に入り", in: .switch))
         expect(element("次の商品", in: .button))
         expect(element("メーカーのサイト", in: .link))
         expect(element("メモ", in: .textField))
@@ -33,9 +34,11 @@ final class AccessibilityTests: DemoTestCase {
     }
 
     func testA11Y04_hiddenScreensAreNotInTree() {
+        // WebKit nests three web view elements for every page.
+        let onePage = 3
         launch()
         openItem("トートバッグ 1")
-        eventually("a covered or spare WebView is exposed") { self.app.webViews.count == 1 }
+        eventually("a covered or spare WebView is exposed") { self.app.webViews.count == onePage }
         XCTAssertFalse(element("ノート 2").exists)
     }
 
