@@ -30,6 +30,12 @@ def judge(frame, theme):
     return None
 
 
+def sketch(frame):
+    """The judged area as text, so the log shows what a bad frame looked like."""
+    rows = range(int(HEIGHT * TOP), int(HEIGHT * BOTTOM), 3)
+    return "\n".join("    " + "".join(" .:-=+*#%@"[p * 9 // 255] for p in frame[y * WIDTH:(y + 1) * WIDTH]) for y in rows)
+
+
 def read_frames(path, start, end):
     command = ["ffmpeg", "-v", "error", "-ss", str(start), "-to", str(end), "-i", path,
                "-vf", f"fps={FPS},scale={WIDTH}:{HEIGHT}:flags=area,format=gray", "-f", "rawvideo", "-"]
@@ -50,18 +56,21 @@ def main():
     parser.add_argument("--name", required=True)
     args = parser.parse_args()
 
-    count, bad = 0, []
+    count, bad, sketches, previous = 0, [], [], None
     for index, frame in enumerate(read_frames(args.video, args.start, args.end)):
         count += 1
         reason = judge(frame, args.theme)
         if reason:
             bad.append(f"{args.start + index / FPS:.2f}s {reason}")
+            if reason != previous and len(sketches) < 5:
+                sketches.append(f"{bad[-1]}\n{sketch(frame)}")
+        previous = reason
     # A recording that ends early must not pass by having nothing to judge.
     expected = (args.end - args.start) * FPS
     if count < expected * 0.9:
         bad.append(f"only {count} of {expected:.0f} frames were recorded")
 
-    print(f"{args.name}: {count} frames, {len(bad)} problems", *bad[:20], sep="\n  ")
+    print(f"{args.name}: {count} frames, {len(bad)} problems", *bad[:20], *sketches, sep="\n  ")
     failure = f"<failure message={quoteattr('; '.join(bad[:20]))}/>" if bad else ""
     with open(args.junit, "w", encoding="utf-8") as out:
         out.write(f"<testsuite><testcase name={quoteattr('WVW07_frames_' + args.name)}>{failure}</testcase></testsuite>\n")
