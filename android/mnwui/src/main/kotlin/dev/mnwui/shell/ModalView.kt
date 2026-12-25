@@ -79,10 +79,6 @@ internal class ModalView(context: Context, private val shell: Shell, val stack: 
         lockChanged()
     }
 
-    private companion object {
-        const val SCRIM_ALPHA = 0.32f
-    }
-
     suspend fun close() {
         if (isClosing) return
         isClosing = true
@@ -129,5 +125,9 @@ internal class ModalView(context: Context, private val shell: Shell, val stack: 
             }
             return super.dispatchTouchEvent(event)
         }
+    }
+
+    private companion object {
+        const val SCRIM_ALPHA = 0.32f
     }
 }

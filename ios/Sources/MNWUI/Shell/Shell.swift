@@ -84,10 +84,10 @@ public final class Shell: NSObject {
         if let tint = configuration.tintColor { window.tintColor = tint }
         pool.start(in: window)
         applyLiveWindow()
+        // The window is on screen by then, which UIKit needs to present anything.
+        Task { restoreModals() }
         guard let first = currentStack.topViewController as? WebScreenController else { return }
         Task {
-            // The window is on screen by now, which UIKit needs to present anything.
-            restoreModals()
             _ = await first.waitUntilSettled(timeout: .seconds(60))
             metrics.mark("launch.firstReady", ["ms": Metrics.now() - launchedAt, "url": first.handle.url])
             if first.phase == .ready { updater?.confirm() }
