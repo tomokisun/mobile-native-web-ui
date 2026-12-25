@@ -168,7 +168,8 @@ final class BundleUpdaterTests: XCTestCase {
     func testReadsWhatTheCliSigned() async throws {
         let fixture = Bundle(for: Self.self).url(forResource: "release", withExtension: nil)!
         let publicKey = try String(contentsOf: fixture.appending(path: "public-key.txt"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
-        let make = { [directory] in
+        let directory = directory
+        let make = {
             try BundleUpdater(directory: directory, publicKey: publicKey, shellVersion: "0.1.0", embedded: fixture.appending(path: "none"), embeddedBuiltAt: 0) {
                 try Data(contentsOf: fixture.appending(path: $0))
             }

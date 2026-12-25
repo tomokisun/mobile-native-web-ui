@@ -98,7 +98,7 @@ public final class Shell: NSObject {
         SavedStacks(tab: tabController?.selectedIndex ?? 0, stacks: stacks.map { stack in
             stack.viewControllers.compactMap { controller in
                 controller.screenHandle.map {
-                    .init(id: $0.id, url: $0.url, presentation: $0.presentation, openerID: $0.openerID, state: (controller as? WebScreenController)?.state)
+                    SavedStacks.Screen(id: $0.id, url: $0.url, presentation: $0.presentation, openerID: $0.openerID, state: (controller as? WebScreenController)?.state)
                 }
             }
         }).activity
@@ -126,7 +126,7 @@ public final class Shell: NSObject {
     }
 
     private func checkForUpdatesIfDue() {
-        guard let updates = configuration.updates, lastUpdateCheck.map({ .now - $0 >= updates.checkInterval }) ?? true else { return }
+        guard let updates = configuration.updates, lastUpdateCheck.map({ $0.duration(to: .now) >= updates.checkInterval }) ?? true else { return }
         Task { try? await checkForUpdates() }
     }
 
