@@ -9,4 +9,5 @@ input, textarea, select, button { font: inherit; color: inherit; }
 input, textarea, select { font-size: max(16px, 1em); }
 a { color: inherit; text-decoration: none; }
 img { -webkit-user-drag: none; }
-#root { padding-bottom: env(safe-area-inset-bottom); }
+/* Android sets the variable to the height of a large title. */
+#root { padding-top: var(--mnwui-top-inset, 0px); padding-bottom: env(safe-area-inset-bottom); }
