@@ -1,0 +1,125 @@
+import XCTest
+
+final class WebFeelTests: DemoTestCase {
+    /// Edit menus and callouts are native, so any of them means the page felt like a web page.
+    private var selectionMenu: XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label IN {'コピー', 'Copy', '調べる', 'Look Up'}")).firstMatch
+    }
+
+    func testWEB01_longPressOnControlsDoesNotSelect() {
+        launch()
+        openLab("文字とジェスチャー")
+        for label in ["選択できない見出し", "押した回数 0", "選択できない段落です。"] {
+            let target = element(label)
+            expect(target)
+            target.press(forDuration: 1.2)
+            XCTAssertFalse(selectionMenu.waitForExistence(timeout: 1), "menu after long press on \(label)")
+        }
+    }
+
+    func testWEB02_selectableTextCanBeSelected() {
+        launch()
+        openLab("文字とジェスチャー")
+        text(containing: "選択できる本文です").press(forDuration: 1.2)
+        expect(selectionMenu, timeout: 5)
+    }
+
+    func testWEB03_doubleTapAndPinchDoNotZoom() {
+        launch()
+        openLab("文字とジェスチャー")
+        let heading = element("選択できない見出し")
+        expect(heading)
+        let before = heading.frame
+        heading.doubleTap()
+        app.webViews.firstMatch.pinch(withScale: 2, velocity: 2)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertEqual(heading.frame, before)
+    }
+
+    func testWEB04_focusDoesNotZoom() {
+        launch()
+        openLab("入力フォーム")
+        let field = element("氏名", in: .textField)
+        expect(field)
+        let width = field.frame.width
+        field.tap()
+        expect(app.keyboards.firstMatch)
+        XCTAssertEqual(field.frame.width, width, accuracy: 1)
+    }
+
+    func testWEB05_longPressOnLinkShowsNothing() {
+        launch()
+        openLab("文字とジェスチャー")
+        let link = element("商品1へのリンク")
+        expect(link)
+        link.press(forDuration: 1.5)
+        XCTAssertFalse(selectionMenu.waitForExistence(timeout: 1))
+        XCTAssertFalse(app.collectionViews.buttons.firstMatch.exists, "context menu opened")
+    }
+
+    func testWEB06_rowShowsPressedState() throws {
+        launch()
+        openTab("ラボ")
+        let row = element("ナビバー")
+        expect(row)
+        let screen = app.frame
+        // Right half of the row, away from the text.
+        let area = CGRect(x: 0.6, y: (row.frame.minY + 6) / screen.height, width: 0.2, height: (row.frame.height - 12) / screen.height)
+        let before = try Pixels(XCUIScreen.main.screenshot()).meanLuminance(in: area)
+        var pressed: XCUIScreenshot?
+        let captured = expectation(description: "screenshot")
+        DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) {
+            pressed = XCUIScreen.main.screenshot()
+            captured.fulfill()
+        }
+        row.press(forDuration: 3)
+        wait(for: [captured], timeout: 10)
+        let during = try Pixels(XCTUnwrap(pressed)).meanLuminance(in: area)
+        XCTAssertGreaterThan(abs(before - during), 0.02, "no pressed state")
+        XCTAssertLessThan(abs(before - during), 0.3, "looks like the default tap highlight")
+    }
+
+    func testWEB07_followsDarkMode() throws {
+        let device = XCUIDevice.shared
+        device.appearance = .light
+        defer { device.appearance = .light }
+        launch()
+        expect(element("トートバッグ 1"))
+        let content = CGRect(x: 0.6, y: 0.4, width: 0.1, height: 0.3)
+        XCTAssertGreaterThan(try Pixels(XCUIScreen.main.screenshot()).meanLuminance(in: content), 0.8)
+        device.appearance = .dark
+        eventually("page stayed light") {
+            ((try? Pixels(XCUIScreen.main.screenshot()).meanLuminance(in: content)) ?? 1) < 0.2
+        }
+        openItem("トートバッグ 1")
+        XCTAssertLessThan(try Pixels(XCUIScreen.main.screenshot()).meanLuminance(in: CGRect(x: 0.9, y: 0.4, width: 0.08, height: 0.3)), 0.3)
+    }
+
+    func testWEB08_largestTextGrowsWithoutOverflow() {
+        launch()
+        openLab("文字とジェスチャー")
+        let normal = element("選択できない段落です。")
+        expect(normal)
+        let height = normal.frame.height
+        app.terminate()
+
+        launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        openLab("文字とジェスチャー")
+        let large = element("選択できない段落です。")
+        expect(large)
+        XCTAssertGreaterThan(large.frame.height, height * 1.5)
+        for item in app.webViews.staticTexts.allElementsBoundByIndex where item.exists {
+            XCTAssertLessThanOrEqual(item.frame.maxX, app.frame.width + 1, "overflows: \(item.label)")
+        }
+    }
+
+    func testWEB09_pageDoesNotMoveSideways() {
+        launch()
+        openLab("文字とジェスチャー")
+        let heading = element("選択できない見出し")
+        expect(heading)
+        let x = heading.frame.minX
+        app.webViews.firstMatch.swipeLeft()
+        XCTAssertEqual(heading.frame.minX, x, accuracy: 0.5)
+    }
+}

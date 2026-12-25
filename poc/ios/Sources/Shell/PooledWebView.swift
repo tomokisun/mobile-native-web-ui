@@ -10,6 +10,8 @@ final class PooledWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
     let bridge = Bridge()
     private(set) var state: State = .loading
     let createdAt = Metrics.now()
+    /// When the page's navigation started, on the native clock: splits warm-up into process launch and page load.
+    private(set) var pageStartedAt: Double?
 
     /// Called when the runtime posts `runtime.ready`.
     var onWarm: ((PooledWebView) -> Void)?
@@ -72,6 +74,7 @@ final class PooledWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
         switch topic {
         case "runtime.ready":
             state = .warm
+            pageStartedAt = payload["timeOrigin"] as? Double
             Metrics.shared.mark("webview.warm", ["wv": id, "ms": Metrics.now() - createdAt])
             onWarm?(self)
             warmWaiters.forEach { $0.resume() }

@@ -1,0 +1,8 @@
+/* Layout only. Platform defaults (selection, zoom, fonts, highlight) must come from the SDK. */
+.page { padding: 16px; }
+.page h1 { font-size: 1.6rem; margin: 0 0 8px; }
+.price { font-weight: 600; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.page input, .page textarea { box-sizing: border-box; width: 100%; padding: 10px; margin: 8px 0; }
+.result { padding: 12px 16px; margin: 0; }
+.form .spacer { height: 60vh; }

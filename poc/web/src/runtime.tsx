@@ -1,5 +1,6 @@
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
+import { registerBench } from './bench';
 import { emit, handle } from './bridge';
 import { matchRoute } from './router';
 import { now } from './navigation';
@@ -51,5 +52,6 @@ async function render({ url, state }: RenderParams): Promise<RenderResult> {
 export function startRuntime() {
   handle('screen', 'render', render);
   handle('screen', 'captureState', (): ScreenState => ({ ...screenState, scrollY: window.scrollY }));
-  emit('runtime.ready', { at: now() });
+  registerBench();
+  emit('runtime.ready', { at: now(), timeOrigin: performance.timeOrigin });
 }
