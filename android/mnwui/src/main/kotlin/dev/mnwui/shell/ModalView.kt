@@ -36,8 +36,9 @@ internal class ModalView(context: Context, private val shell: Shell, val stack: 
         container.addView(stack, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
-    suspend fun open(options: ScreenOptions) {
+    suspend fun open(options: ScreenOptions, animated: Boolean) {
         if (behavior == null) {
+            if (!animated) return
             container.translationY = shell.view.height.toFloat()
             container.awaitAnimation(ScreenStack.OPEN_MS) { it.translationY(0f) }
             return
@@ -59,20 +60,27 @@ internal class ModalView(context: Context, private val shell: Shell, val stack: 
         behavior.expandedOffset = (56 * density).toInt()
         behavior.peekHeight = shell.view.height / 2
         behavior.skipCollapsed = !hasMedium
-        behavior.state = BottomSheetBehavior.STATE_HIDDEN
+        val opened = if (hasMedium) BottomSheetBehavior.STATE_COLLAPSED else BottomSheetBehavior.STATE_EXPANDED
+        behavior.state = if (animated) BottomSheetBehavior.STATE_HIDDEN else opened
         behavior.addBottomSheetCallback(object : BottomSheetBehavior.BottomSheetCallback() {
             override fun onSlide(sheet: View, offset: Float) = Unit
             override fun onStateChanged(sheet: View, state: Int) {
                 // A half-expanded stop between the two detents is not part of the contract.
-                if (state == BottomSheetBehavior.STATE_HALF_EXPANDED) {
-                    behavior.state = if (hasMedium) BottomSheetBehavior.STATE_COLLAPSED else BottomSheetBehavior.STATE_EXPANDED
-                }
+                if (state == BottomSheetBehavior.STATE_HALF_EXPANDED) behavior.state = opened
                 if (state == BottomSheetBehavior.STATE_HIDDEN && !isClosing) onSwipedAway()
             }
         })
-        post { behavior.state = if (hasMedium) BottomSheetBehavior.STATE_COLLAPSED else BottomSheetBehavior.STATE_EXPANDED }
-        scrim.awaitAnimation(ScreenStack.CLOSE_MS) { it.alpha(0.32f) }
+        if (animated) {
+            post { behavior.state = opened }
+            scrim.awaitAnimation(ScreenStack.CLOSE_MS) { it.alpha(SCRIM_ALPHA) }
+        } else {
+            scrim.alpha = SCRIM_ALPHA
+        }
         lockChanged()
+    }
+
+    private companion object {
+        const val SCRIM_ALPHA = 0.32f
     }
 
     suspend fun close() {
