@@ -68,9 +68,13 @@ class NativeFeatureTest : DemoTest() {
     @Test
     fun NTV05_toastAppearsAndLeaves() {
         openNative()
-        tap("トースト")
-        assertNotNull(native("保存しました"))
-        eventually("toast stayed") { native("保存しました", 0) == null }
+        val row = expect("トースト")
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        // Toasts are not in the view hierarchy; they announce themselves and have a window of their own.
+        automation.executeAndWaitForEvent({ row.click() }, { event -> event.text.any { it.toString() == "保存しました" } }, 10_000)
+        fun shown() = device.executeShellCommand("dumpsys window windows").contains(Regex("Window #\\d+ Window\\{\\S+ \\S+ Toast"))
+        eventually("no toast window") { shown() }
+        eventually("toast stayed") { !shown() }
     }
 
     @Test
