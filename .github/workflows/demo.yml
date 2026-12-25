@@ -1,0 +1,54 @@
+name: Demo
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: demo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test demo/tools/coverage.test.mjs
+      - run: python3 demo/tools/frames_test.py
+
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate Xcode project
+        working-directory: demo/ios
+        run: brew install xcodegen && xcodegen
+      - name: Build app and UI tests
+        working-directory: demo/ios
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project MNWUIDemo.xcodeproj -scheme MNWUIDemo \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning:|BUILD"
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build app and UI tests
+        working-directory: demo/android
+        run: ./gradlew --no-daemon :app:assembleDebug :uitests:assembleDebug
