@@ -1,16 +1,16 @@
 diff --git a/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt b/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt
-index a0f0dd6..090c003 100644
+index 778e36e..15be0f8 100644
 --- a/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt
 +++ b/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt
-@@ -290,6 +290,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
-             if (presentation == Presentation.Modal || presentation == Presentation.Sheet) present(screen, presentation) else stack.push(screen)
+@@ -299,6 +299,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
+             if (presentation == Presentation.Modal || presentation == Presentation.Sheet) present(listOf(screen), presentation) else stack.push(screen)
          } finally {
              stack.isOpening = false
 +            replenishSpares()
          }
          return OpenResult(screen.id)
      }
-@@ -311,6 +312,11 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
+@@ -320,6 +321,11 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
          return screen
      }
  
@@ -21,12 +21,12 @@ index a0f0dd6..090c003 100644
 +
      internal fun webScreen(id: String): WebScreen? = screens[id] as? WebScreen
  
-     private suspend fun present(screen: Screen, presentation: Presentation) {
+     private suspend fun restoreModals(saved: JSONArray) {
 diff --git a/android/mnwui/src/main/kotlin/dev/mnwui/shell/WebScreen.kt b/android/mnwui/src/main/kotlin/dev/mnwui/shell/WebScreen.kt
-index 478f8c9..c5e8086 100644
+index dfbdd5a..0169176 100644
 --- a/android/mnwui/src/main/kotlin/dev/mnwui/shell/WebScreen.kt
 +++ b/android/mnwui/src/main/kotlin/dev/mnwui/shell/WebScreen.kt
-@@ -113,6 +113,8 @@ internal class WebScreen(
+@@ -120,6 +120,8 @@ internal class WebScreen(
              throw error
          } catch (error: Exception) {
              if (generation == current) fail((error as? BridgeException)?.let { "${it.code}: ${it.message}" } ?: error.toString())
@@ -36,10 +36,10 @@ index 478f8c9..c5e8086 100644
      }
  
 diff --git a/android/mnwui/src/main/kotlin/dev/mnwui/web/SparePool.kt b/android/mnwui/src/main/kotlin/dev/mnwui/web/SparePool.kt
-index af255ab..5f580a0 100644
+index c251f6b..b87cad9 100644
 --- a/android/mnwui/src/main/kotlin/dev/mnwui/web/SparePool.kt
 +++ b/android/mnwui/src/main/kotlin/dev/mnwui/web/SparePool.kt
-@@ -31,16 +31,18 @@ internal class SparePool(
+@@ -31,17 +31,19 @@ internal class SparePool(
      val count get() = spares.size
      val warmCount get() = spares.count { it.state == ScreenWebView.State.Warm }
  
@@ -53,6 +53,7 @@ index af255ab..5f580a0 100644
          spares.firstOrNull { it.state == ScreenWebView.State.Warm }?.let {
              spares.remove(it)
              it.claim()
+             failures = 0
 -            replenish()
              return it to true
          }
