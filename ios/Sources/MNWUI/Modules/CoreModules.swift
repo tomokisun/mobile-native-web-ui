@@ -46,7 +46,7 @@ final class ShellScreen: ScreenModule {
 
 final class ShellSession: SessionModule {
     private unowned let shell: Shell
-    private var refreshing: Task<AccessToken, Error>?
+    private var refreshing: (task: Task<AccessToken, Error>, forced: Bool)?
     init(shell: Shell) { self.shell = shell }
 
     private var provider: SessionProvider {
@@ -58,13 +58,14 @@ final class ShellSession: SessionModule {
         }
     }
 
-    /// Screens that ask at the same time share one request.
+    /// Screens that ask at the same time share one request. After a 401 only a forced one will do.
     func getAccessToken(_ params: AccessTokenParams, from screen: ScreenHandle) async throws -> AccessToken {
-        if let refreshing { return try await refreshing.value }
+        let force = params.forceRefresh ?? false
+        if let refreshing, refreshing.forced || !force { return try await refreshing.task.value }
         let provider = try provider
-        let task = Task { try await provider.accessToken(forceRefresh: params.forceRefresh ?? false) }
-        refreshing = task
-        defer { refreshing = nil }
+        let task = Task { try await provider.accessToken(forceRefresh: force) }
+        refreshing = (task, force)
+        defer { if refreshing?.task == task { refreshing = nil } }
         return try await task.value
     }
 

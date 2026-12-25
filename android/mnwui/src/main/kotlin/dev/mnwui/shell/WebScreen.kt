@@ -68,6 +68,9 @@ internal class WebScreen(
         visibility = View.GONE
     }
     private var errorView: View? = null
+
+    /** SwipeRefreshLayout only ever lays out its first child, so WebViews come and go in here. */
+    private val webViewHost = FrameLayout(context)
     private val refresher = SwipeRefreshLayout(context).apply {
         isEnabled = false
         setOnRefreshListener(::refresh)
@@ -75,6 +78,7 @@ internal class WebScreen(
     }
 
     init {
+        refresher.addView(webViewHost, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         layout.body.addView(snapshotView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         layout.body.addView(refresher, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         layout.body.addView(spinner, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
@@ -143,9 +147,9 @@ internal class WebScreen(
     /** Moves the WebView from the parking layer into the screen, once the screen is on a stack. */
     fun installWebView() {
         val content = webView?.webView ?: return
-        if (content.parent === refresher) return
+        if (content.parent === webViewHost) return
         (content.parent as? ViewGroup)?.removeView(content)
-        refresher.addView(content, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        webViewHost.addView(content, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         content.setOnScrollChangeListener { _, _, y, _, _ -> layout.onScroll(y) }
         layout.onScroll(content.scrollY)
         applyScrollOptions()

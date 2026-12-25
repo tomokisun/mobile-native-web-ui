@@ -8,6 +8,17 @@ import XCTest
 final class ShellTests: XCTestCase {
     private var shell: Shell!
 
+    private static var isWebKitUp = false
+
+    /// The first WebKit process on a fresh simulator can take longer than any screen should.
+    override func setUp() async throws {
+        guard !Self.isWebKitUp else { return }
+        let webView = WKWebView()
+        webView.loadHTMLString("<p>up</p>", baseURL: nil)
+        try await wait("WebKit", seconds: 120) { try await webView.evaluateJavaScript("document.readyState") as? String == "complete" }
+        Self.isWebKitUp = true
+    }
+
     private func start(_ customize: (inout ShellConfiguration) -> Void = { _ in }) async throws {
         try await wait("scene") { SceneDelegate.shared != nil }
         shell = SceneDelegate.shared.startShell(customize)
@@ -124,8 +135,7 @@ final class ShellTests: XCTestCase {
         shell.open(URL(string: "app:///items/5")!)
         try await waitVisible("/items/5")
         _ = try await js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true }))")
-        try await wait("state") { shell.visibleScreen?.state != nil }
-        try await Task.sleep(for: .milliseconds(500))
+        try await wait("state") { shell.visibleScreen?.state?.fields["memo"] as? String == "kept" }
         let activity = shell.stateRestorationActivity
         shell = SceneDelegate.shared.startShell(restoring: activity)
         try await waitVisible("/items/5")
@@ -133,6 +143,71 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(memo, "kept")
         stack.popViewController(animated: true)
         try await waitVisible("/")
+    }
+
+    func testRestoredShellShowsTheOpenModal() async throws {
+        try await start()
+        shell.open(URL(string: "app:///items/5")!)
+        try await waitVisible("/items/5")
+        shell.open(URL(string: "app:///pick")!)
+        try await waitVisible("/pick")
+        let activity = shell.stateRestorationActivity
+        shell = SceneDelegate.shared.startShell(restoring: activity)
+        try await waitVisible("/pick")
+        XCTAssertEqual(shell.status.screens.count, 4)
+        try await tap("a")
+        try await waitVisible("/items/5")
+    }
+
+    func testClosingTwiceClosesOneScreen() async throws {
+        try await start()
+        shell.open(URL(string: "app:///items/1")!)
+        try await waitVisible("/items/1")
+        shell.open(URL(string: "app:///items/2")!)
+        try await waitVisible("/items/2")
+        let screen = try XCTUnwrap(shell.visibleScreen?.handle)
+        shell.close(screen)
+        shell.close(screen)
+        try await waitVisible("/items/1")
+        XCTAssertEqual(stack.viewControllers.count, 2)
+    }
+
+    func testLeavingWhileTheNextScreenLoadsStaysOnTheScreenBelow() async throws {
+        try await start { $0.readyTimeout = .seconds(5) }
+        shell.open(URL(string: "app:///items/1")!)
+        try await waitVisible("/items/1")
+        let opener = try XCTUnwrap(shell.visibleScreen?.handle)
+        let opening = Task { try await shell.open("/slow?delay=1500", from: opener) }
+        try await Task.sleep(for: .milliseconds(200))
+        shell.close(opener)
+        let result = try await opening.value
+        XCTAssertNil(result.screenId)
+        try await waitVisible("/")
+        XCTAssertEqual(shell.status.screens.count, 2)
+    }
+
+    func testAlertClosedByATabSwitchAnswersTheWeb() async throws {
+        try await start()
+        let screen = try XCTUnwrap(shell.visibleScreen?.handle)
+        let answer = Task { try await shell.modules.ui.alert(AlertParams(title: "確認", buttons: [AlertButton(id: "ok", title: "OK")]), from: screen) }
+        try await wait("alert") { shell.topViewController is UIAlertController }
+        try await Task.sleep(for: .milliseconds(500))
+        try shell.selectTab(id: shell.manifest.tabs[1].id)
+        let result = try await answer.value
+        XCTAssertNil(result.id)
+        try await waitVisible("/settings")
+    }
+
+    func testForcedTokenRefreshDoesNotJoinAnUnforcedOne() async throws {
+        let session = SlowSession()
+        try await start { $0.session = session }
+        let screen = try XCTUnwrap(shell.visibleScreen?.handle)
+        let token = { (force: Bool) in Task { try await self.shell.modules.session.getAccessToken(AccessTokenParams(forceRefresh: force), from: screen).token } }
+        let requests = [token(false), token(false), token(true), token(true)]
+        var tokens: [String?] = []
+        for request in requests { tokens.append(try await request.value) }
+        XCTAssertEqual(tokens, ["cached", "cached", "fresh", "fresh"])
+        XCTAssertEqual(session.calls, [false, true])
     }
 
     func testBackGuardAsksTheWeb() async throws {
@@ -267,4 +342,18 @@ final class ShellTests: XCTestCase {
         XCTAssertFalse(origin.contains(URL(string: "https://app/")!))
         XCTAssertFalse(origin.contains(URL(string: "mnwui://evil/")!))
     }
+}
+
+@MainActor
+private final class SlowSession: SessionProvider {
+    private(set) var calls: [Bool] = []
+
+    func accessToken(forceRefresh: Bool) async throws -> AccessToken {
+        calls.append(forceRefresh)
+        try await Task.sleep(for: .milliseconds(300))
+        return AccessToken(token: forceRefresh ? "fresh" : "cached")
+    }
+
+    func login(from viewController: UIViewController) async throws -> Bool { true }
+    func logout() async throws {}
 }

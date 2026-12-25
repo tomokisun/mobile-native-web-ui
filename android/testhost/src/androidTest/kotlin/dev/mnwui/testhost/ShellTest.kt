@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
 import android.widget.Button
 import androidx.core.view.children
@@ -12,9 +13,12 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.appbar.MaterialToolbar
 import dev.mnwui.shell.ScreenPhase
 import dev.mnwui.shell.ShellStatus
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -102,6 +106,28 @@ class ShellTest {
     private fun toolbar(activity: MainActivity) =
         findAll(activity.shell.view) { it is MaterialToolbar && it.isShown }.last() as MaterialToolbar
 
+    /** The page fits its view, its pixels are on the screen and TalkBack can read it. */
+    private fun assertDrawn(label: String) {
+        SystemClock.sleep(1_000)
+        js("window.frames_ = 0; const step = () => { window.frames_++; requestAnimationFrame(step); }; step()")
+        SystemClock.sleep(500)
+        val web = onMain { webView(it) }
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val location = IntArray(2).also { onMain { _ -> web.getLocationOnScreen(it) } }
+        val screen = automation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        val colors = (0 until minOf(web.height, screen.height - location[1]) step 7).flatMap { y -> (40 until web.width step 11).map { x -> screen.getPixel(location[0] + x, location[1] + y) } }.toSet().size
+        val space = onMain { activity -> findAll(activity.shell.view) { it is SwipeRefreshLayout && it.isShown }.last().height }
+        val state = "frames ${js("return window.frames_")}, page ${js("return innerWidth + 'x' + innerHeight + '@' + devicePixelRatio")}, " +
+            "view ${web.width}x${web.height} at ${location[1]} of $space, colors $colors, readable ${readable(automation.rootInActiveWindow, label)}"
+        val metrics = onMain { activity -> activity.metrics.takeLast(12).joinToString("\n") { "${it.name} ${it.fields}" } }
+        val height = (js("return innerHeight * devicePixelRatio") as Number).toDouble()
+        assertTrue("$state\n$metrics", web.height == space && colors > 3 && kotlin.math.abs(height - web.height) < 4 && readable(automation.rootInActiveWindow, label))
+    }
+
+    private fun readable(node: AccessibilityNodeInfo?, label: String): Boolean =
+        node != null && (node.text?.contains(label) == true || node.contentDescription?.contains(label) == true ||
+            (0 until node.childCount).any { readable(node.getChild(it), label) })
+
     private fun screenshot(name: String) {
         SystemClock.sleep(300)
         val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
@@ -146,8 +172,11 @@ class ShellTest {
         waitVisible("/pick")
         SystemClock.sleep(600)
         screenshot("sheet")
+        val below = onMain { it.shell.view.getChildAt(1) }
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, below.importantForAccessibility)
         tap("b")
         waitVisible("/")
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, below.importantForAccessibility)
         waitFor("result") { text("#picked") == "b" }
         assertEquals("b", text("#awaited"))
         assertEquals(2, status().screens.size)
@@ -286,6 +315,40 @@ class ShellTest {
         waitFor("hibernation") { status().liveWebViews == 1 }
         Espresso.pressBack()
         waitVisible("/")
+        assertDrawn("アイテム 3")
+    }
+
+    @Test
+    fun recreatedActivityShowsTheOpenModal() {
+        open("/items/5")
+        waitVisible("/items/5")
+        open("/pick")
+        waitVisible("/pick")
+        scenario.recreate()
+        waitVisible("/pick")
+        assertEquals(4, status().screens.size)
+        screenshot("recreated-sheet")
+        tap("a")
+        waitVisible("/items/5")
+        waitFor("focus again") { text("#log")?.endsWith("blur focus") == true }
+    }
+
+    @Test
+    fun leavingWhileTheNextScreenLoadsStaysOnTheScreenBelow() {
+        open("/settings")
+        waitVisible("/settings")
+        open("/about")
+        waitFor("native screen") { status().screens.last { it.isVisible }.phase == ScreenPhase.Native }
+        SystemClock.sleep(600)
+        onMain { activity ->
+            val about = activity.about!!
+            // The next screen is pushed after 150 ms, while the opener is still sliding away.
+            MainScope().launch { activity.shell.open("/slow?delay=1000", about.screen) }
+            activity.shell.close(about.screen)
+        }
+        SystemClock.sleep(1_500)
+        waitVisible("/settings")
+        assertEquals(2, status().screens.size)
     }
 
     @Test
