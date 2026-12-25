@@ -31,6 +31,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.FileInputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -183,6 +184,38 @@ class ShellTest {
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, below.importantForAccessibility)
         waitFor("result") { text("#picked") == "b" }
         assertEquals("b", text("#awaited"))
+        assertEquals(2, status().screens.size)
+    }
+
+    /** Drags a finger, in fractions of the screen. */
+    private fun drag(from: Float, to: Float) {
+        val (width, height) = onMain { it.shell.view.width to it.shell.view.height }
+        val command = "input swipe ${width / 2} ${(height * from).toInt()} ${width / 2} ${(height * to).toInt()} 600"
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).use { FileInputStream(it.fileDescriptor).readBytes() }
+    }
+
+    @Test
+    fun sheetFollowsTheFingerAndCloses() {
+        val top = { onMain { activity ->
+            val bar = toolbar(activity)
+            (IntArray(2).also(bar::getLocationOnScreen)[1] + bar.height / 2f) / activity.shell.view.height
+        } }
+        open("/pick")
+        waitVisible("/pick")
+        SystemClock.sleep(600)
+        val medium = top()
+        drag(medium + 0.15f, 0.1f)
+        SystemClock.sleep(800)
+        assertTrue("page drag opens the sheet: $medium to ${top()}", top() < medium - 0.2f)
+        drag(top(), 0.9f)
+        waitVisible("/")
+        assertEquals(2, status().screens.size)
+
+        open("/pick")
+        waitVisible("/pick")
+        SystemClock.sleep(600)
+        drag(top() + 0.15f, 0.95f)
+        waitVisible("/")
         assertEquals(2, status().screens.size)
     }
 

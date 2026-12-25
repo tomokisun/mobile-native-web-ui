@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Color
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import androidx.coordinatorlayout.widget.CoordinatorLayout
@@ -25,8 +24,8 @@ internal class ModalView(context: Context, private val shell: Shell, val stack: 
         alpha = 0f
         setOnClickListener { requestClose() }
     }
-    private val container = SheetContainer(context)
-    private val behavior = if (isSheet) BottomSheetBehavior<View>() else null
+    private val container = FrameLayout(context)
+    private val behavior = if (isSheet) SheetBehavior() else null
     private var isClosing = false
 
     init {
@@ -99,31 +98,28 @@ internal class ModalView(context: Context, private val shell: Shell, val stack: 
     }
 
     /**
-     * WebView is not a nested scrolling child, so the sheet would take every drag. It gets one
-     * only when it is not fully open, or when the page is at its top and the finger moves down.
+     * WebView is not a nested scrolling child, so the sheet would take every drag on it. It gets
+     * one only when it is not fully open, or when the page is at its top and the finger moves down.
      */
-    private inner class SheetContainer(context: Context) : FrameLayout(context) {
+    private inner class SheetBehavior : BottomSheetBehavior<View>() {
         private var startY = 0f
-        private val slop = ViewConfiguration.get(context).scaledTouchSlop
+        private var isOnPage = false
 
-        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-            val behavior = behavior ?: return super.dispatchTouchEvent(event)
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    startY = event.rawY
-                    parent.requestDisallowInterceptTouchEvent(true)
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val distance = event.rawY - startY
-                    val webView = (stack.top as? WebScreen)?.webView?.webView
-                    val atTop = webView?.canScrollVertically(-1) != true
-                    val expanded = behavior.state == BottomSheetBehavior.STATE_EXPANDED
-                    if (kotlin.math.abs(distance) > slop) {
-                        parent.requestDisallowInterceptTouchEvent(!(atTop && (distance > 0 || !expanded)))
-                    }
-                }
+        override fun onInterceptTouchEvent(parent: CoordinatorLayout, child: View, event: MotionEvent): Boolean {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                startY = event.y
+                val page = (stack.top as? WebScreen)?.webView?.webView
+                isOnPage = page != null && parent.isPointInChildBounds(page, event.x.toInt(), event.y.toInt())
+            } else if (event.actionMasked == MotionEvent.ACTION_MOVE && isOnPage && !movesSheet(event.y - startY)) {
+                return false
             }
-            return super.dispatchTouchEvent(event)
+            return super.onInterceptTouchEvent(parent, child, event)
+        }
+
+        private fun movesSheet(distance: Float): Boolean {
+            val screen = stack.top as? WebScreen ?: return true
+            if (screen.webView?.webView?.canScrollVertically(-1) == true) return false
+            return state != STATE_EXPANDED || (distance > 0 && screen.options.pullToRefresh != true)
         }
     }
 

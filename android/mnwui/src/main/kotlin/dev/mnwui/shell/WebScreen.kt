@@ -73,6 +73,8 @@ internal class WebScreen(
     private val webViewHost = FrameLayout(context)
     private val refresher = SwipeRefreshLayout(context).apply {
         isEnabled = false
+        // A sheet would take this for its scrolling child and leave every drag on the page to it.
+        isNestedScrollingEnabled = false
         setOnRefreshListener(::refresh)
         setOnChildScrollUpCallback { _, _ -> webView?.webView?.canScrollVertically(-1) == true }
     }
