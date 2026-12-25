@@ -94,6 +94,7 @@ poc/
 計測値は端末名と日付つきのCSVで残し、まとめを `docs/results/` に置きます。
 
 - [2026-12-25 iOSシミュレータ](results/2026-12-25-ios-simulator.md)
+- [2026-12-25 Androidエミュレータ](results/2026-12-25-android-emulator.md)
 
 ## ゲート(Phase 1へ進む条件)
 
