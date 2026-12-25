@@ -34,10 +34,7 @@ final class ShellNavigation: NavigationModule {
 
     func setBackGuard(_ params: BackGuardParams, from screen: ScreenHandle) {
         screen.guarded = params.enabled
-        guard let controller = screen.viewController else { return }
-        if let stack = controller.navigationController as? StackController {
-            stack.guardChanged(for: controller, enabled: params.enabled)
-        }
+        (screen.viewController?.navigationController as? StackController)?.applyGuard()
     }
 }
 

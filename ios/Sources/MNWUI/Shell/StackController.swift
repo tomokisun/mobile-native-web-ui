@@ -33,6 +33,7 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
 
     func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
         setNavigationBarHidden((viewController as? WebScreenController)?.options.headerShown == false, animated: animated)
+        applyGuard()
     }
 
     func navigationController(_ navigationController: UINavigationController, didShow viewController: UIViewController, animated: Bool) {
@@ -43,6 +44,7 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
     func settle() {
         let closed = known.filter { !viewControllers.contains($0) }
         known = viewControllers
+        applyGuard()
         shell.didClose(closed)
         shell.applyLiveWindow()
     }
@@ -63,15 +65,14 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
 
     // MARK: Back guard
 
-    func guardChanged(for screen: UIViewController, enabled: Bool) {
-        screen.navigationItem.backAction = enabled
+    /// Runs on every change of the stack too, because screens usually set their guard before they are pushed.
+    func applyGuard() {
+        guard let screen = topViewController else { return }
+        let guarded = screen.screenHandle?.guarded == true
+        screen.navigationItem.backAction = guarded
             ? UIAction { [weak self, weak screen] _ in self?.leaveIfAllowed(screen) }
             : nil
-        updateDismissalLock()
-        if #available(iOS 26, *) { interactiveContentPopGestureRecognizer?.isEnabled = !enabled }
-    }
-
-    private func updateDismissalLock() {
+        if #available(iOS 26, *) { interactiveContentPopGestureRecognizer?.isEnabled = !guarded }
         isModalInPresentation = viewControllers.contains { $0.screenHandle?.guarded == true }
     }
 
