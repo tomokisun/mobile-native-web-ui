@@ -31,9 +31,9 @@ function LabBridge() {
       <p role="status" className="result">{error}</p>
       <List>
         <List.Row onPress={callMissing}>存在しないメソッドを呼ぶ</List.Row>
-        <List.Row>日付ピッカー {answer('ui.datePicker')}</List.Row>
-        <List.Row>日付ピッカー v99 {answer('ui.datePicker', 99)}</List.Row>
-        <List.Row>未知の機能 {answer('ui.hologram')}</List.Row>
+        <List.Row>{`日付ピッカー ${answer('ui.datePicker')}`}</List.Row>
+        <List.Row>{`日付ピッカー v99 ${answer('ui.datePicker', 99)}`}</List.Row>
+        <List.Row>{`未知の機能 ${answer('ui.hologram')}`}</List.Row>
         <List.Row detail={foreign} onPress={() => setEmbedded(true)}>外部ページを埋め込む</List.Row>
       </List>
       {embedded && <iframe title="外部ページ" src="http://127.0.0.1:8787/" />}

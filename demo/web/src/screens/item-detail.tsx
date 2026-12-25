@@ -41,12 +41,12 @@ function ItemDetail() {
   return (
     <article className="page">
       <h1>{item.name}</h1>
-      <p className="price">{item.price}円</p>
+      <p className="price">{`${item.price}円`}</p>
       <div className="actions">
         <Button variant="tinted" aria-pressed={item.liked} onClick={() => void like()}>お気に入り</Button>
         <Button onClick={() => void setCart(cart + 1)}>カートに入れる</Button>
       </div>
-      <p role="status">カート {cart}点</p>
+      <p role="status">{`カート ${cart}点`}</p>
       <input aria-label="メモ" placeholder="メモ" value={memo} onChange={(e) => setMemo(e.target.value)} />
       <p className="selectable">{item.description}</p>
       <List>
