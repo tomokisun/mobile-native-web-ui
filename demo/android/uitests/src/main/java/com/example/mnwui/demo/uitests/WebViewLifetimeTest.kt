@@ -92,13 +92,14 @@ class WebViewLifetimeTest : DemoTest() {
         type("keep")
         closeKeyboard()
         debug("kill-renderer")
+        // Until the page is gone, its last picture would pass for the restored one.
+        eventually("the page did not go down") { state().live == 0 }
+        eventually("the page was not started again", 30_000) { state().live >= 1 }
         eventually("screen did not come back with its input", 15_000) { memo().text == "keep" }
         expectTitle("トートバッグ 1")
         scroll(Direction.UP, 1f)
         tap("カートに入れる")
         expect("カート 1点")
-        // The first look may have met the page before it went down.
-        assertEquals("keep", memo().text)
     }
 
     @Test
