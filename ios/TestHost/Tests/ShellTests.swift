@@ -86,10 +86,14 @@ final class ShellTests: XCTestCase {
 
         _ = try await js("document.querySelector('[name=memo]').value = 'hello'; window.scrollTo(0, 300)")
         // The app keeps the position it knows, and the page reports its own scroll late.
-        try await wait("scrolled") {
-            let scrollView = shell.visibleScreen!.webView!.webView.scrollView
-            return abs(scrollView.contentOffset.y + scrollView.adjustedContentInset.top - 300) < 2
+        let page = shell.visibleScreen!.webView!.webView.scrollView
+        var seen: [String] = []
+        for _ in 0..<40 where abs(page.contentOffset.y + page.adjustedContentInset.top - 300) >= 2 {
+            let position = "offset \(page.contentOffset.y) inset \(page.adjustedContentInset.top) height \(page.contentSize.height) web \(try await js("return scrollY + '/' + visualViewport.offsetTop + '/' + document.documentElement.scrollHeight") ?? "-")"
+            if seen.last != position { seen.append(position) }
+            try await Task.sleep(for: .milliseconds(100))
         }
+        XCTAssertEqual(page.contentOffset.y + page.adjustedContentInset.top, 300, accuracy: 2, "\(seen)")
         try await tap("次へ")
         try await waitVisible("/items/31")
         try await tap("次へ")
