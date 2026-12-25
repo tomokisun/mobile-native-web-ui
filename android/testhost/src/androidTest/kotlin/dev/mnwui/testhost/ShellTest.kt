@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
+import android.widget.Button
 import androidx.core.view.children
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
@@ -215,6 +216,28 @@ class ShellTest {
         Espresso.pressBack()
         waitVisible("/")
         waitFor("other screen") { text("#cart") == "1" }
+    }
+
+    @Test
+    fun largeTitleCollapsesWhileScrolling() {
+        // Null while the toolbar is empty and the large title shows below it.
+        fun barTitle() = onMain { toolbar(it).title?.toString() }
+        assertEquals(null, barTitle())
+        val top = (js("return document.querySelector('#root').firstElementChild.getBoundingClientRect().top") as Number).toDouble()
+        assertTrue("content starts at $top", top > 50)
+        js("window.scrollTo(0, 400)")
+        waitFor("collapsed") { barTitle() == "ホーム" }
+        js("window.scrollTo(0, 0)")
+        waitFor("expanded") { barTitle() == null }
+    }
+
+    @Test
+    fun leftButtonShowsItsTitle() {
+        open("/settings")
+        waitVisible("/settings")
+        val button = onMain { activity -> findAll(activity.shell.view) { it is Button && it.isShown && it.text.toString() == "編集" }.single() }
+        onMain { button.performClick() }
+        waitFor("press") { js("return document.querySelector('[role=switch]').checked") == true }
     }
 
     @Test
