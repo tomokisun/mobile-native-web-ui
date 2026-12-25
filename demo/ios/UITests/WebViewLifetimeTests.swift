@@ -94,8 +94,8 @@ final class WebViewLifetimeTests: DemoTestCase {
         }
         openItem("トートバッグ 1")
         swipeBack()
-        openTab("ラボ")
-        expect(bar("ラボ"))
+        openTab("アカウント")
+        expect(bar("アカウント"))
         openTab("商品")
         expect(bar("商品"))
         print("WVW07 end \(Date().timeIntervalSince1970)")

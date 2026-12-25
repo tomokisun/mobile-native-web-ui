@@ -54,7 +54,7 @@ class WebViewLifetimeTest : DemoTest() {
         openItem("トートバッグ 1")
         memo().click()
         type("keep")
-        device.pressBack()
+        closeKeyboard()
         scroll(Direction.DOWN, 0.4f)
         Thread.sleep(1_000)
         val offset = expect("次の商品").visibleBounds.top
@@ -90,7 +90,7 @@ class WebViewLifetimeTest : DemoTest() {
         openItem("トートバッグ 1")
         memo().click()
         type("keep")
-        device.pressBack()
+        closeKeyboard()
         debug("kill-renderer")
         eventually("screen did not come back with its input", 15_000) { memo().text == "keep" }
         expectTitle("トートバッグ 1")
@@ -126,8 +126,8 @@ class WebViewLifetimeTest : DemoTest() {
         }
         openItem("トートバッグ 1")
         swipeBack()
-        openTab("ラボ")
-        expect("ナビバー")
+        openTab("アカウント")
+        expect("安全な保存")
         openTab("商品")
         expect("トートバッグ 1")
         Log.i("WVW07", "end ${seconds()}")
