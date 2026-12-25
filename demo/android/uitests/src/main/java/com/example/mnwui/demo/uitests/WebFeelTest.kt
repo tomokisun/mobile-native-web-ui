@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WebFeelTest : DemoTest() {
-    private val selectionMenu = By.text(Pattern.compile("コピー|Copy|すべて選択|Select all"))
+    private val selectionMenu = By.desc(Pattern.compile("コピー|Copy|すべて選択|Select all"))
 
     @After
     fun restoreSettings() {
