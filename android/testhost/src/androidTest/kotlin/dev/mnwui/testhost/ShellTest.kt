@@ -319,6 +319,17 @@ class ShellTest {
     }
 
     @Test
+    fun hugeStateIsDroppedInsteadOfCrashing() {
+        open("/items/5")
+        waitVisible("/items/5")
+        js("const m = document.querySelector('[name=memo]'); m.value = 'x'.repeat(1_500_000); m.dispatchEvent(new Event('input', { bubbles: true }))")
+        SystemClock.sleep(1_500)
+        scenario.recreate()
+        waitVisible("/items/5")
+        assertEquals("", js("return document.querySelector('[name=memo]').value"))
+    }
+
+    @Test
     fun recreatedActivityShowsTheOpenModal() {
         open("/items/5")
         waitVisible("/items/5")
