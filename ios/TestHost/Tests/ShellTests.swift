@@ -1,5 +1,6 @@
 @testable import MNWUI
 @testable import TestHost
+import WebKit
 import XCTest
 
 /// Drives the real shell and WebViews with the bundle in integration/web.
@@ -22,7 +23,7 @@ final class ShellTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(30))
         }
         let status = SceneDelegate.shared == nil || shell == nil ? "-" : "\(shell.status)"
-        XCTFail("timed out: \(what)\n\(status)\n\(SceneDelegate.shared.metrics.suffix(12).map { "\($0.name) \($0.fields)" }.joined(separator: "\n"))", line: line)
+        XCTFail("timed out: \(what) at \(Int(Metrics.now()) % 1_000_000)\n\(status)\n\(SceneDelegate.shared.metrics.suffix(12).map { "\(Int($0.at) % 1_000_000) \($0.name) \($0.fields)" }.joined(separator: "\n"))", line: line)
         throw BridgeError(code: "timeout", message: what)
     }
 
@@ -148,13 +149,12 @@ final class ShellTests: XCTestCase {
 
     func testSlowScreenIsPushedOnTimeout() async throws {
         try await start()
-        let started = Date()
-        shell.open(URL(string: "app:///slow?delay=1500")!)
-        try await wait("pushed") { shell.status.visibleURL == "/slow?delay=1500" }
-        XCTAssertLessThan(Date().timeIntervalSince(started), 1.2)
-        XCTAssertEqual(shell.visibleScreen?.phase, .loading)
-        XCTAssertEqual(SceneDelegate.shared.metrics.last { $0.name == "push" }?.fields["via"] as? String, "timeout")
-        try await waitVisible("/slow?delay=1500")
+        let url = "/slow?delay=1500"
+        shell.open(URL(string: "app://\(url)")!)
+        try await waitVisible(url)
+        let metrics = SceneDelegate.shared.metrics.filter { $0.fields["url"] as? String == url }
+        XCTAssertEqual(metrics.map(\.name), ["push", "screen.render"])
+        XCTAssertEqual(metrics.first?.fields["via"] as? String, "timeout")
         let content = try await text("#slow")
         XCTAssertEqual(content, "done")
     }
@@ -231,6 +231,34 @@ final class ShellTests: XCTestCase {
         try await wait("hibernation") { shell.status.liveWebViews == 1 }
         stack.popViewController(animated: true)
         try await waitVisible("/")
+    }
+
+    func testUnknownURLShowsAnErrorScreen() async throws {
+        try await start()
+        shell.open(URL(string: "app:///nowhere")!)
+        try await wait("failed") { shell.status.visibleURL == "/nowhere" && shell.visibleScreen?.phase == .failed }
+        try await wait("transition") { shell.visibleScreen?.transitionCoordinator == nil }
+        stack.popViewController(animated: true)
+        try await waitVisible("/")
+    }
+
+    func testKeyboardHasNoFormBar() async throws {
+        try await start()
+        let contentView = shell.visibleScreen?.webView?.webView.scrollView.subviews.first { "\(type(of: $0))" == "WKContentView" }
+        XCTAssertNotNil(contentView)
+        XCTAssertNil(contentView?.inputAccessoryView)
+    }
+
+    func testOnlyTheVisibleScreenScrollsToTheTop() async throws {
+        try await start()
+        try await tap("アイテム 1")
+        try await waitVisible("/items/1")
+        try await wait("a spare") { shell.status.warmSpareWebViews == 1 }
+        func scrollViews(_ view: UIView) -> [UIScrollView] {
+            ((view as? WKWebView)?.scrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
+        }
+        let asking = scrollViews(SceneDelegate.shared.window!).filter(\.scrollsToTop)
+        XCTAssertEqual(asking, [shell.visibleScreen!.webView!.webView.scrollView])
     }
 
     func testBridgeRejectsOtherOrigins() {

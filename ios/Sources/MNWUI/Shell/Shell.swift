@@ -209,15 +209,13 @@ public final class Shell: NSObject {
 
     func open(_ params: OpenParams, from opener: ScreenHandle?, forcePresent: Bool) async throws -> OpenResult {
         let received = Metrics.now()
-        let match = routes.match(params.url)
-        if match == nil || Self.isAbsolute(params.url) {
-            guard let url = URL(string: params.url), Self.isAbsolute(params.url) else {
-                throw BridgeError(code: "route_not_found", message: params.url)
-            }
+        if Self.isAbsolute(params.url) {
+            guard let url = URL(string: params.url) else { throw BridgeError(code: "bad_params", message: "not a URL: \(params.url)") }
             openExternal(url)
             return OpenResult()
         }
-        var presentation = params.presentation ?? match!.route.presentation
+        // A URL without a route opens too, and shows the error screen the user can go back from.
+        var presentation = params.presentation ?? routes.match(params.url)?.route.presentation ?? .push
         if forcePresent, presentation == .push || presentation == .tabRoot { presentation = .modal }
 
         if presentation == .external {
@@ -332,7 +330,6 @@ public final class Shell: NSObject {
         guard let stack = screen.viewController?.navigationController as? StackController, stack.topViewController === screen.viewController else {
             throw BridgeError(code: "not_visible", message: "only the top screen can be replaced")
         }
-        guard routes.match(url) != nil else { throw BridgeError(code: "route_not_found", message: url) }
         // Keeping the id means the opener still gets the result of whatever ends up closing.
         let next = makeScreen(url: url, presentation: screen.presentation, openerID: screen.openerID, id: screen.id)
         if let web = next as? WebScreenController {

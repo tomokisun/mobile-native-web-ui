@@ -248,14 +248,12 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     internal suspend fun open(params: OpenParams, opener: ScreenHandle?, forcePresent: Boolean): OpenResult {
         val received = Metrics.now()
-        val absolute = ABSOLUTE.matches(params.url)
-        val match = if (absolute) null else routes.match(params.url)
-        if (match == null) {
-            if (!absolute) throw BridgeException("route_not_found", params.url)
+        if (ABSOLUTE.matches(params.url)) {
             openExternal(Uri.parse(params.url))
             return OpenResult()
         }
-        var presentation = params.presentation ?: match.route.presentation
+        // A URL without a route opens too, and shows the error screen the user can go back from.
+        var presentation = params.presentation ?: routes.match(params.url)?.route?.presentation ?: Presentation.Push
         if (forcePresent && (presentation == Presentation.Push || presentation == Presentation.TabRoot)) presentation = Presentation.Modal
 
         if (presentation == Presentation.External) {
@@ -397,7 +395,6 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     internal suspend fun replace(screen: Screen, url: String): OpenResult {
         val stack = screen.stack
         if (stack == null || stack.top !== screen) throw BridgeException("not_visible", "only the top screen can be replaced")
-        if (routes.match(url) == null) throw BridgeException("route_not_found", url)
         // Keeping the id means the opener still gets the result of whatever ends up closing.
         val next = makeScreen(url, screen.presentation, screen.openerId, screen.id)
         if (next is WebScreen) {
