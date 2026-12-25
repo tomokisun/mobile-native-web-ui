@@ -115,6 +115,41 @@ final class ShellTests: XCTestCase {
         XCTAssertTrue(log?.hasPrefix("appear focus blur disappear") == true, log ?? "nil")
     }
 
+    /// The page fits the screen without the bars, so off screen there is nothing to scroll.
+    func testShortPageKeepsItsPosition() async throws {
+        try await start()
+        shell.open(URL(string: "app:///short")!)
+        try await waitVisible("/short")
+        let position = { () -> CGFloat in
+            let scrollView = self.shell.visibleScreen!.webView!.webView.scrollView
+            return scrollView.contentOffset.y + scrollView.adjustedContentInset.top
+        }
+        _ = try await js("window.scrollTo(0, 60)")
+        try await wait("scrolled") { abs(position() - 60) < 2 }
+        try await tap("次へ")
+        try await waitVisible("/items/1")
+        try await Task.sleep(for: .milliseconds(500))
+        stack.popViewController(animated: true)
+        try await waitVisible("/short")
+        try await Task.sleep(for: .milliseconds(1_000))
+        XCTAssertEqual(position(), 60, accuracy: 2, "covered")
+
+        try await tap("次へ")
+        try await waitVisible("/items/1")
+        try await tap("次へ")
+        try await waitVisible("/items/11")
+        try await wait("hibernation") { shell.status.hibernatedScreens == 2 }
+        stack.popViewController(animated: true)
+        try await waitVisible("/items/1")
+        try await wait("restored below") { shell.status.screens.first { $0.url == "/short" }?.phase == .ready }
+        stack.popViewController(animated: true)
+        try await waitVisible("/short")
+        try await Task.sleep(for: .milliseconds(1_000))
+        XCTAssertEqual(position(), 60, accuracy: 2, "hibernated")
+        let scroll = try await js("return window.scrollY") as? Double
+        XCTAssertEqual(scroll ?? 0, 60, accuracy: 2)
+    }
+
     func testPagesStartBelowTheBar() async throws {
         try await start()
         try await waitAtTop("/", minimumBar: 90)
