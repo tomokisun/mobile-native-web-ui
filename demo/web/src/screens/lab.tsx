@@ -20,6 +20,7 @@ const ROWS: [label: string, url: string][] = [
   ['ネイティブ画面', '/lab/native-screen'],
   ['存在しない画面', '/missing'],
   ['アカウントへ', '/account'],
+  ['タッチの位置', '/lab/touch'],
 ];
 
 function Lab() {
