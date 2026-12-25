@@ -152,6 +152,7 @@ class ShellTest {
         val root = "const r = document.getElementById('root');"
         val steps = listOf(
             step("cache") { automation.clearCache() },
+            step("time") { SystemClock.sleep(3_000) },
             step("text change") { js("document.body.append('x')") },
             step("child list") { js("$root const e = document.createElement('p'); e.textContent = 'y'; r.append(e); setTimeout(() => e.remove(), 200)") },
             step("role") { js("$root r.setAttribute('role', 'main'); setTimeout(() => r.removeAttribute('role'), 200)") },
@@ -166,7 +167,7 @@ class ShellTest {
     }
 
     private fun outline(node: AccessibilityNodeInfo?, depth: Int = 0): String =
-        if (node == null) "" else "${" ".repeat(depth)}${node.className} ${node.text ?: ""} ${node.contentDescription ?: ""} ${node.isVisibleToUser}\n" +
+        if (node == null) "" else "${" ".repeat(depth)}${node.className} ${node.text ?: ""} ${node.contentDescription ?: ""} ${node.extras.getCharSequence("AccessibilityNodeInfo.chromeRole") ?: ""} ${node.isVisibleToUser}\n" +
             (0 until node.childCount).joinToString("") { outline(node.getChild(it), depth + 1) }
 
     private fun readable(node: AccessibilityNodeInfo?, label: String): Boolean =

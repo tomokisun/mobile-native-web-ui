@@ -72,6 +72,8 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
         val below = top
         attach(screen)
         shell.layoutChanged()
+        // Going back during the animation must not leave the app.
+        shell.backStateChanged()
         if (isActive) {
             below?.deliver(NativeEvent.ScreenBlur())
             screen.deliver(NativeEvent.ScreenAppear())

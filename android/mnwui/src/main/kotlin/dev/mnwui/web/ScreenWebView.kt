@@ -39,6 +39,13 @@ internal class ScreenWebView(
 
     companion object {
         private var nextId = 0
+        private const val TOUCH_ROOT = """(() => {
+            const child = document.createElement('span');
+            child.textContent = '.';
+            child.style.cssText = 'position:absolute;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
+            document.getElementById('root').append(child);
+            setTimeout(() => child.remove(), 150);
+        })()"""
     }
 
     val id = ++nextId
@@ -92,18 +99,13 @@ internal class ScreenWebView(
     }
 
     /**
-     * Now and then Chromium builds a tree in which `#root` is empty and never fills it, so TalkBack
-     * finds nothing on the page. Another role makes it build that part again. The second time is
-     * for a tree that was not there yet the first time.
+     * Chromium remembers the children of a node once it was read, until it reports a change of
+     * that node. Now and then it reads `#root` before its children are there and drops the report,
+     * so TalkBack finds an empty page. A child that comes and goes makes it report again. The
+     * second time is for a tree that was not complete the first time.
      */
     private fun rebuildAccessibilityTree() {
-        for (delay in listOf(500L, 2_500L)) {
-            webView.postDelayed({
-                if (state == State.Claimed) {
-                    webView.evaluateJavascript("(r => r.role === 'main' ? r.removeAttribute('role') : r.setAttribute('role', 'main'))(document.getElementById('root'))", null)
-                }
-            }, delay)
-        }
+        for (delay in listOf(500L, 2_500L)) webView.postDelayed({ if (state == State.Claimed) webView.evaluateJavascript(TOUCH_ROOT, null) }, delay)
     }
 
     /** Room above the content, in CSS pixels. Returns once the page has it, or has died. */
