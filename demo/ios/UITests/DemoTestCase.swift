@@ -82,9 +82,31 @@ class DemoTestCase: XCTestCase {
     func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let target = element(label)
         expect(target, file: file, line: line)
-        for _ in 0..<8 where !target.isHittable { app.swipeUp(velocity: .slow) }
-        XCTAssertTrue(target.isHittable, "not hittable: \(label)", file: file, line: line)
+        for _ in 0..<8 where !isUncovered(target) { scrollDown() }
+        XCTAssertTrue(isUncovered(target), "not hittable: \(label)", file: file, line: line)
         target.tap()
+    }
+
+    /// Where the tab bar or the keyboard starts.
+    private var visibleBottom: CGFloat {
+        [app.keyboards.firstMatch, app.tabBars.firstMatch].filter { $0.exists && $0.isHittable }.map(\.frame.minY).min() ?? app.frame.maxY
+    }
+
+    /// `isHittable` is also true for page content that lies under the translucent tab bar.
+    private func isUncovered(_ target: XCUIElement) -> Bool { target.isHittable && target.frame.midY < visibleBottom }
+
+    /// Drags inside the page, clear of the bars and the keyboard.
+    func scrollDown() {
+        let bottom = visibleBottom / app.frame.height
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: bottom - 0.08))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)))
+    }
+
+    /// Dragging the page into the keyboard closes it, as in native apps.
+    func closeKeyboard(file: StaticString = #filePath, line: UInt = #line) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+        expectGone(app.keyboards.firstMatch, file: file, line: line)
     }
 
     func openTab(_ name: String) { app.tabBars.buttons[name].tap() }
