@@ -24,8 +24,12 @@ object Metrics {
 
     fun mark(name: String, vararg fields: Pair<String, Any?>) = mark(name, fields.toMap())
 
-    fun mark(name: String, fields: Map<String, Any?>) {
-        val all = fields + ("footprintMB" to footprintMB())
+    /**
+     * Debug.getPss() walks /proc smaps and can block the main thread for ~100ms with WebViews
+     * loaded, so memory is sampled only for marks that ask for it ([withMemory]).
+     */
+    fun mark(name: String, fields: Map<String, Any?>, withMemory: Boolean = false) {
+        val all = if (withMemory) fields + ("footprintMB" to footprintMB()) else fields
         marks += Mark(now(), name, all)
         Trace.beginSection("mark:$name"); Trace.endSection()
         Log.d(TAG, "$name $all")

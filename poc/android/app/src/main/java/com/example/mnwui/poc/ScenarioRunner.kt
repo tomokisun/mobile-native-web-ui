@@ -72,7 +72,11 @@ class ScenarioRunner(private val navigator: ShellNavigator, private val outDir: 
             runCatching { pooled.render("/list?n=200") }
             held += pooled
             delay(3000)
-            Metrics.mark("q1.sample", "count" to count, "terminated" to held.count { it.state == PooledWebView.State.TERMINATED })
+            Metrics.mark(
+                "q1.sample",
+                mapOf("count" to count, "terminated" to held.count { it.state == PooledWebView.State.TERMINATED }),
+                withMemory = true,
+            )
         }
         held.forEach { it.dispose() }
     }
