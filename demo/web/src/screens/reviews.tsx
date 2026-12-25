@@ -1,15 +1,17 @@
-import { defineScreen, List, useLoaderData } from '@mnwui/react';
-import { api, type Review } from '../api';
+import { defineScreen, List, useLoaderData, type LoaderArgs } from '@mnwui/react';
+import { api } from '../api';
+
+const loader = ({ params, query }: LoaderArgs) => api.listReviews(Number(params.id), Number(query.get('delay') ?? 0));
 
 export default defineScreen({
   route: '/items/:id/reviews',
   presentation: 'push',
   options: { title: 'レビュー' },
-  loader: ({ params, search }) => api.listReviews(Number(params.id), Number(search.delay ?? 0)),
+  loader,
   component: Reviews,
 });
 
 function Reviews() {
-  const reviews = useLoaderData<Review[]>();
+  const reviews = useLoaderData<typeof loader>();
   return <List>{reviews.map((r) => <List.Row key={r.id} detail={r.author}>{r.body}</List.Row>)}</List>;
 }

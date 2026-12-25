@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { defineScreen, Link } from '@mnwui/react';
+import { Button, defineScreen, Link } from '@mnwui/react';
 
 export default defineScreen({
   route: '/lab/text',
@@ -13,7 +13,7 @@ function LabText() {
   return (
     <article className="page">
       <h1>選択できない見出し</h1>
-      <button onClick={() => setTaps(taps + 1)}>押した回数 {taps}</button>
+      <Button onClick={() => setTaps(taps + 1)}>押した回数 {taps}</Button>
       <p>選択できない段落です。</p>
       <p className="selectable">選択できる本文です。長押しすると選択できます。</p>
       <p><Link to="/items/1">商品1へのリンク</Link></p>

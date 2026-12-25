@@ -1,4 +1,4 @@
-import { defineScreen, List, useNavigation } from '@mnwui/react';
+import { defineScreen, List } from '@mnwui/react';
 
 export default defineScreen({
   route: '/lab',
@@ -23,6 +23,5 @@ const ROWS: [label: string, url: string][] = [
 ];
 
 function Lab() {
-  const nav = useNavigation();
-  return <List>{ROWS.map(([label, url]) => <List.Row key={url} onPress={() => nav.push(url)}>{label}</List.Row>)}</List>;
+  return <List>{ROWS.map(([label, url]) => <List.Row key={url} to={url}>{label}</List.Row>)}</List>;
 }

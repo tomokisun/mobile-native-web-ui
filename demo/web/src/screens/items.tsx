@@ -1,27 +1,35 @@
-import { defineScreen, useLoaderData, useNavigation, useRefresh, useScreenOptions, List } from '@mnwui/react';
-import { api, type Item } from '../api';
+import { useState } from 'react';
+import { defineScreen, List, query, queryClient, useAppState, useLoaderData, useNavigation, useScreenOptions } from '@mnwui/react';
+import { api } from '../api';
+
+const loader = () => query(['items'], () => api.listItems());
 
 export default defineScreen({
-  route: '/items',
+  route: '/',
   presentation: 'tab-root',
-  options: { title: '商品', largeTitle: true, pullToRefresh: true },
-  loader: ({ query }) => query(['items'], () => api.listItems()),
+  options: { title: '商品', largeTitle: true },
+  loader,
   component: Items,
 });
 
 function Items() {
-  const items = useLoaderData<Item[]>();
+  const items = useLoaderData<typeof loader>();
   const nav = useNavigation();
-  const refreshCount = useRefresh();
+  const [stockOnly] = useAppState('filter.stockOnly', false);
+  const [refreshed, setRefreshed] = useState(0);
   useScreenOptions({
-    rightButtons: [{ id: 'filter', title: '絞り込み', systemIcon: 'line.3.horizontal.decrease', onPress: () => nav.push('/filter') }],
-  }, []);
+    rightButtons: [{ id: 'filter', title: '絞り込み', onPress: () => void nav.push('/filter') }],
+    onRefresh: async () => {
+      await queryClient.refetchQueries({ queryKey: ['items'] });
+      setRefreshed((n) => n + 1);
+    },
+  });
 
   return (
     <List>
-      {refreshCount > 0 && <List.Row>更新 {refreshCount}回</List.Row>}
-      {items.map((item) => (
-        <List.Row key={item.id} detail={item.liked ? 'お気に入り' : `${item.price}円`} onPress={() => nav.push(`/items/${item.id}`)}>
+      {refreshed > 0 && <List.Row>更新 {refreshed}回</List.Row>}
+      {items.filter((item) => !stockOnly || item.inStock).map((item) => (
+        <List.Row key={item.id} detail={item.liked ? 'お気に入り' : `${item.price}円`} onPress={() => void nav.push(`/items/${item.id}`)}>
           {item.name}
         </List.Row>
       ))}

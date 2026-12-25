@@ -10,25 +10,26 @@ export default defineScreen({
 
 function ReviewForm() {
   const nav = useNavigation();
-  const { ui } = useNative();
-  const [rating, setRating] = useState(3);
+  const native = useNative();
+  const [rating, setRating] = useState('3');
   const [comment, setComment] = useState('');
+  const [sent, setSent] = useState(false);
+
+  const confirmDiscard = async () =>
+    (await native.alert({
+      title: '入力を破棄しますか？',
+      buttons: [{ id: 'keep', title: '編集を続ける', style: 'cancel' }, { id: 'discard', title: '破棄', style: 'destructive' }],
+    })) === 'discard';
 
   useScreenOptions({
-    leftButtons: [{ id: 'close', title: '閉じる', onPress: () => nav.dismiss() }],
-    rightButtons: [{ id: 'send', title: '送信', disabled: comment === '', onPress: () => nav.dismiss({ rating }) }],
-    beforeLeave: comment === '' ? undefined : async () => {
-      const answer = await ui.alert({
-        title: '入力を破棄しますか？',
-        buttons: [{ id: 'keep', title: '編集を続ける', style: 'cancel' }, { id: 'discard', title: '破棄', style: 'destructive' }],
-      });
-      return answer === 'discard';
-    },
-  }, [rating, comment]);
+    leftButtons: [{ id: 'close', title: '閉じる', onPress: () => void nav.dismiss() }],
+    rightButtons: [{ id: 'send', title: '送信', style: 'prominent', disabled: comment === '', onPress: () => { setSent(true); void nav.dismiss({ rating }); } }],
+    onBack: comment === '' || sent ? undefined : confirmDiscard,
+  });
 
   return (
     <form className="page" onSubmit={(e) => e.preventDefault()}>
-      <SegmentedControl label="点数" options={[1, 2, 3, 4, 5].map((n) => ({ value: n, label: `${n}点` }))} value={rating} onChange={setRating} />
+      <SegmentedControl label="点数" options={['1', '2', '3', '4', '5'].map((n) => ({ value: n, label: `${n}点` }))} value={rating} onChange={setRating} />
       <textarea aria-label="コメント" placeholder="コメント" rows={5} value={comment} onChange={(e) => setComment(e.target.value)} />
     </form>
   );

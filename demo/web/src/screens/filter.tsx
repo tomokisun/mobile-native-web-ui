@@ -1,4 +1,4 @@
-import { defineScreen, List, Switch, useStore } from '@mnwui/react';
+import { defineScreen, List, Switch, useAppState } from '@mnwui/react';
 
 export default defineScreen({
   route: '/filter',
@@ -8,7 +8,7 @@ export default defineScreen({
 });
 
 function Filter() {
-  const [stockOnly, setStockOnly] = useStore('filter.stockOnly', false);
+  const [stockOnly, setStockOnly] = useAppState('filter.stockOnly', false);
   return (
     <List>
       <List.Row accessory={<Switch label="在庫あり" checked={stockOnly} onChange={setStockOnly} />}>在庫あり</List.Row>

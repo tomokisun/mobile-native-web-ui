@@ -1,4 +1,4 @@
-export type Item = { id: number; name: string; price: number; description: string; liked: boolean };
+export type Item = { id: number; name: string; price: number; description: string; inStock: boolean; liked: boolean };
 export type Review = { id: number; author: string; body: string };
 
 const NAMES = ['マグカップ', 'トートバッグ', 'ノート', 'デスクライト', 'ブランケット'];
@@ -9,6 +9,7 @@ const makeItem = (id: number): Item => ({
   name: `${NAMES[id % NAMES.length]} ${id}`,
   price: 800 + (id * 370) % 9000,
   description: '毎日の暮らしで長く使えるように、素材と形を見直しました。'.repeat(4),
+  inStock: id % 3 !== 0,
   liked: false,
 });
 

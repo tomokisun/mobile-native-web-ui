@@ -21,7 +21,7 @@ function LabKit() {
         <List.Row accessory={<Switch label="通知" checked={on} onChange={setOn} />}>通知</List.Row>
       </List>
       <SegmentedControl label="サイズ" options={['S', 'M', 'L'].map((v) => ({ value: v, label: v }))} value={size} onChange={setSize} />
-      <SearchField label="果物を検索" value={text} onChange={setText} />
+      <SearchField placeholder="果物を検索" value={text} onChange={setText} />
       {hits.length > 0 ? <List>{hits.map((f) => <List.Row key={f}>{f}</List.Row>)}</List> : <EmptyState title="見つかりません" />}
     </>
   );

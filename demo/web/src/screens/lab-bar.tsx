@@ -15,7 +15,7 @@ function LabBar() {
   useScreenOptions({
     title: count === 0 ? 'ナビバー' : `${count}回`,
     rightButtons: hidden ? [] : [{ id: 'add', title: '追加', disabled, onPress: () => setCount((c) => c + 1) }],
-  }, [count, disabled, hidden]);
+  });
   return (
     <List>
       <List.Row accessory={<Switch label="ボタンを無効にする" checked={disabled} onChange={setDisabled} />}>ボタンを無効にする</List.Row>
