@@ -4,7 +4,8 @@
   "type": "module",
   "workspaces": [
     "packages/*",
-    "demo/*"
+    "demo/*",
+    "integration/*"
   ],
   "scripts": {
     "generate": "node packages/codegen/src/cli.ts",
