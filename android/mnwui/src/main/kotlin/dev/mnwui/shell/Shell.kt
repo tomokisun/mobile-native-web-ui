@@ -18,6 +18,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -117,6 +119,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private val modals = mutableListOf<ModalView>()
     private var selected = 0
     private val savedModals: JSONArray?
+    private var isKeyboardShown = false
     private var rewarm: Job? = null
     private val trimCallbacks = TrimCallbacks()
 
@@ -160,6 +163,12 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         tabBar?.let {
             main.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             fillTabBar(it)
+        }
+        // Runs before the screens get the same insets.
+        ViewCompat.setOnApplyWindowInsetsListener(main) { _, insets ->
+            isKeyboardShown = insets.isVisible(WindowInsetsCompat.Type.ime())
+            applyTabBar()
+            insets
         }
         val fill = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
         view.addView(pool.parking, FrameLayout.LayoutParams(fill))
@@ -515,12 +524,17 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     /** Applies options that affect more than the screen itself. */
     internal fun layoutChanged() {
+        if (tabBar == null || view.childCount == 0) return
+        applyTabBar()
+        view.requestApplyInsets()
+    }
+
+    private fun applyTabBar() {
         val bar = tabBar ?: return
-        if (view.childCount == 0) return
-        val shown = currentStack.top?.options?.tabBarHidden != true
+        // The keyboard would push the bar up and leave little room for the screen.
+        val shown = !isKeyboardShown && currentStack.top?.options?.tabBarHidden != true
         bar.isVisible = shown
         stacks.flatMap { it.entries }.forEach { it.layout.bottomIsCovered = shown }
-        view.requestApplyInsets()
     }
 
     internal fun handleMemoryWarning() {

@@ -8,6 +8,9 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
 import android.widget.Button
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.children
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
@@ -15,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import dev.mnwui.shell.ScreenPhase
 import dev.mnwui.shell.ShellStatus
 import kotlinx.coroutines.MainScope
@@ -258,6 +262,36 @@ class ShellTest {
         waitFor("collapsed") { barTitle() == "ホーム" }
         js("window.scrollTo(0, 0)")
         waitFor("expanded") { barTitle() == null }
+    }
+
+    @Test
+    fun keyboardTakesThePlaceOfTheTabBar() {
+        open("/items/5")
+        waitVisible("/items/5")
+        val density = onMain { it.resources.displayMetrics.density }
+        val keyboard = (300 * density).toInt()
+        val bars = Insets.of(0, (24 * density).toInt(), 0, (24 * density).toInt())
+        fun show(height: Int) = onMain { activity ->
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.systemBars(), bars)
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, height))
+                .setVisible(WindowInsetsCompat.Type.ime(), height > 0)
+                .build()
+            ViewCompat.dispatchApplyWindowInsets(activity.shell.view, insets)
+        }
+        fun tabBarShown() = onMain { activity -> findAll(activity.shell.view) { it is BottomNavigationView && it.isShown }.isNotEmpty() }
+        fun below() = onMain { activity ->
+            val web = webView(activity)
+            val top = IntArray(2).also(web::getLocationInWindow)[1] - IntArray(2).also(activity.shell.view::getLocationInWindow)[1]
+            activity.shell.view.height - top - web.height
+        }
+        val before = below()
+        show(keyboard)
+        waitFor("room above the keyboard") { below() == keyboard && !tabBarShown() }
+        show(0)
+        waitFor("the tab bar") { tabBarShown() && below() in 1 until keyboard }
+        onMain { it.shell.view.requestApplyInsets() }
+        waitFor("the same layout") { below() == before }
     }
 
     @Test
