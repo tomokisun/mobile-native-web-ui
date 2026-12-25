@@ -52,7 +52,9 @@ jobs:
         run: npm ci && npm run build -w @mnwui/demo-web
       - name: Generate Xcode project
         working-directory: demo/ios
-        run: (which xcodegen || brew install xcodegen) > /dev/null && xcodegen
+        run: |
+          for tool in xcodegen ffmpeg; do which $tool || brew install $tool; done > /dev/null
+          xcodegen
       - name: Run UI tests on a simulator
         run: demo/ios/run-tests.sh
       - name: Check every item
