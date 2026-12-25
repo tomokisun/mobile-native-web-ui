@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Launches the demo app and finds elements by what a user (or VoiceOver) perceives, never by DOM details.
