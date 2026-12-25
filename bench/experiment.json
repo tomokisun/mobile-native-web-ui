@@ -1,12 +1,13 @@
 {
-  "question": "readyを1フレーム早める、入口のJSとCSSをHTMLに埋め込む、戻った画面のWebViewを予備に回す。それぞれ効くか",
-  "primary": { "ready": "push.tapToPush", "inline": "warm.page", "recycle": "burst300.hitRate" },
+  "question": "取り込む2つ(readyを1フレーム早める、WebViewを予備に戻す)に副作用がないか。さらに全WebViewを1プロセスにまとめると予備の準備とメモリはどれだけ減るか",
+  "primary": { "adopted": "burst300.tapToPush", "shared": "warm.total" },
   "rounds": 8,
   "shards": 2,
+  "sections": "warm,push,burst,restore",
+  "scale": 2,
   "variants": [
-    { "name": "base", "ref": "HEAD" },
-    { "name": "ready", "ref": "HEAD", "patch": "patches/ready-one-frame.patch" },
-    { "name": "inline", "ref": "HEAD", "patch": "patches/inline-entry.patch" },
-    { "name": "recycle", "ref": "HEAD", "patch": "patches/recycle.patch" }
+    { "name": "base", "ref": "a8c608f368f7fc17acc9596560bcc51c925d15c6" },
+    { "name": "adopted", "ref": "820f983a96f9b466dcdacd49ec4b52f5346bc030" },
+    { "name": "shared", "ref": "820f983a96f9b466dcdacd49ec4b52f5346bc030", "patch": "patches/shared-process.patch" }
   ]
 }
