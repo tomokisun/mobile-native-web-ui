@@ -11,7 +11,7 @@ final class UpdateTests: DemoTestCase {
 
     private func expectBundle(_ version: String, file: StaticString = #filePath, line: UInt = #line) {
         openTab("アカウント")
-        expect(element("バンドル \(version)"), file: file, line: line)
+        expect(element(version), file: file, line: line)
     }
 
     /// The shell also checks by itself at launch, and then a second check finds nothing newer.
