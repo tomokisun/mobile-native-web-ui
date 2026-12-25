@@ -1,6 +1,7 @@
 package com.example.mnwui.demo.uitests
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The CI script serves demo/releases on port 8790 (see tools/make-releases.mjs). */
@@ -12,6 +13,12 @@ class UpdateTest : DemoTest() {
         extras = mapOf("demoUpdateURL" to "$server/$release/release.json", "demoUpdateKey" to get("$server/public-key.txt")),
     )
 
+    /** The shell also checks by itself at launch, and then a second check finds nothing newer. */
+    private fun install() {
+        val result = debug("check-updates")
+        assertTrue(result, result == "Installed" || result == "UpToDate")
+    }
+
     private fun expectBundle(version: String) {
         openTab("アカウント")
         expect("バンドル $version")
@@ -21,7 +28,7 @@ class UpdateTest : DemoTest() {
     fun OTA01_updateRunsFromNextColdStartOnly() {
         launchUpdatingFrom("good", reset = true)
         expectBundle("1.0.0")
-        assertEquals("Installed", debug("check-updates"))
+        install()
         openTab("商品")
         openItem("トートバッグ 1")
         assertEquals("1.0.0", state().bundle)
@@ -53,7 +60,7 @@ class UpdateTest : DemoTest() {
     fun OTA04_bundleThatCannotStartIsRolledBack() {
         launchUpdatingFrom("broken", reset = true)
         expectBundle("1.0.0")
-        assertEquals("Installed", debug("check-updates"))
+        install()
         repeat(2) {
             stop()
             launchUpdatingFrom("broken", reset = false)

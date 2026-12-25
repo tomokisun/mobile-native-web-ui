@@ -14,12 +14,18 @@ final class UpdateTests: DemoTestCase {
         expect(element("バンドル \(version)"), file: file, line: line)
     }
 
+    /// The shell also checks by itself at launch, and then a second check finds nothing newer.
+    private func install() {
+        let result = checkForUpdates()
+        XCTAssertTrue(["installed", "upToDate"].contains(result), result)
+    }
+
     private func checkForUpdates() -> String { debug("check-updates").map { String(decoding: $0, as: UTF8.self) } ?? "" }
 
     func testOTA01_updateRunsFromNextColdStartOnly() throws {
         try launch(updatingFrom: "good", reset: true)
         expectBundle("1.0.0")
-        XCTAssertEqual(checkForUpdates(), "installed")
+        install()
         openTab("商品")
         openItem("トートバッグ 1")
         XCTAssertEqual(try shellState().bundle, "1.0.0")
@@ -45,7 +51,7 @@ final class UpdateTests: DemoTestCase {
     func testOTA04_bundleThatCannotStartIsRolledBack() throws {
         try launch(updatingFrom: "broken", reset: true)
         expectBundle("1.0.0")
-        XCTAssertEqual(checkForUpdates(), "installed")
+        install()
         for _ in 0..<2 {
             app.terminate()
             try launch(updatingFrom: "broken", reset: false)
