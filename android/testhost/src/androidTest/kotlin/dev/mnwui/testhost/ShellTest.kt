@@ -8,6 +8,9 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
 import android.widget.Button
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.children
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
@@ -15,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import dev.mnwui.shell.ScreenPhase
 import dev.mnwui.shell.ShellStatus
 import kotlinx.coroutines.MainScope
@@ -262,6 +266,37 @@ class ShellTest {
         waitFor("collapsed") { barTitle() == "ホーム" }
         js("window.scrollTo(0, 0)")
         waitFor("expanded") { barTitle() == null }
+    }
+
+    @Test
+    fun keyboardTakesThePlaceOfTheTabBar() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("settings put secure show_ime_with_hard_keyboard 1").close()
+        open("/items/5")
+        waitVisible("/items/5")
+        val ime = WindowInsetsCompat.Type.ime()
+        fun keyboard() = onMain { ViewCompat.getRootWindowInsets(it.shell.view)?.getInsets(ime)?.bottom ?: 0 }
+        fun tabBarShown() = onMain { activity -> findAll(activity.shell.view) { it is BottomNavigationView && it.isShown }.isNotEmpty() }
+        /** Everything between the end of the page and the bottom of the screen. */
+        fun below() = onMain { activity ->
+            val web = webView(activity)
+            val top = IntArray(2).also(web::getLocationInWindow)[1] - IntArray(2).also(activity.shell.view::getLocationInWindow)[1]
+            activity.shell.view.height - top - web.height
+        }
+        fun expect(what: String, condition: () -> Boolean) = try {
+            waitFor(what, 15_000, condition)
+        } catch (error: AssertionError) {
+            throw AssertionError("$what: keyboard ${keyboard()}, below ${below()}, tab bar ${tabBarShown()}", error)
+        }
+        val before = below()
+        js("document.querySelector('[name=memo]').focus()")
+        onMain { activity ->
+            webView(activity).requestFocus()
+            WindowInsetsControllerCompat(activity.window, webView(activity)).show(ime)
+        }
+        expect("the page ends where the keyboard starts") { keyboard() > 0 && below() == keyboard() && !tabBarShown() }
+        screenshot("keyboard")
+        onMain { WindowInsetsControllerCompat(it.window, webView(it)).hide(ime) }
+        expect("the tab bar is back") { keyboard() == 0 && below() == before && tabBarShown() }
     }
 
     @Test

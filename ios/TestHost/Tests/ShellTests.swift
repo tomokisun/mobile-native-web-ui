@@ -106,6 +106,30 @@ final class ShellTests: XCTestCase {
         XCTAssertTrue(log?.hasPrefix("appear focus blur disappear") == true, log ?? "nil")
     }
 
+    func testPagesStartBelowTheBar() async throws {
+        try await start()
+        try await waitAtTop("/", minimumBar: 90)
+        for url in ["/items/1", "/slow?delay=800", "/items/2"] {
+            shell.open(URL(string: "app://\(url)")!)
+            try await waitVisible(url)
+            try await waitAtTop(url, minimumBar: 40)
+        }
+        try shell.selectTab(id: shell.manifest.tabs[1].id)
+        try await waitVisible("/settings")
+        try await waitAtTop("/settings", minimumBar: 90)
+    }
+
+    /// Holds for a while, because WebKit reports its scroll position late.
+    private func waitAtTop(_ url: String, minimumBar: CGFloat, line: UInt = #line) async throws {
+        try await Task.sleep(for: .milliseconds(700))
+        let scrollView = try XCTUnwrap(shell.visibleScreen?.webView?.webView.scrollView)
+        let bar = stack.navigationBar.frame
+        let state = "\(url): offset \(scrollView.contentOffset.y), inset \(scrollView.adjustedContentInset.top), bar \(bar)"
+        XCTAssertEqual(scrollView.contentOffset.y, -scrollView.adjustedContentInset.top, accuracy: 1, state, line: line)
+        XCTAssertEqual(scrollView.adjustedContentInset.top, bar.maxY, accuracy: 1, state, line: line)
+        XCTAssertGreaterThan(bar.height, minimumBar, state, line: line)
+    }
+
     func testSheetReturnsItsResult() async throws {
         try await start()
         try await tap("選ぶ")
