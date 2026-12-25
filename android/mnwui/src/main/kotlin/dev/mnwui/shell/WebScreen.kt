@@ -166,8 +166,8 @@ internal class WebScreen(
         if (live) load() else if (phase == ScreenPhase.Ready) shell.scope.launch { hibernate() }
     }
 
-    /** Taken while still on screen, because a covered WebView may stop drawing. */
-    fun prepareToBeCovered() {
+    /** For when it hibernates. By then it is too deep in the stack to draw. */
+    fun saveSnapshot() {
         if (phase == ScreenPhase.Ready) coverSnapshot = webView?.snapshot()
     }
 

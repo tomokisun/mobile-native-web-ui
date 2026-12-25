@@ -295,7 +295,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             val hit = pool.warmCount > 0
             screen = makeScreen(params.url, presentation, opener?.id)
             (screen as? WebScreen)?.load()
-            (topStack.top as? WebScreen)?.prepareToBeCovered()
+            val below = topStack.top as? WebScreen
             val inTime = (screen as? WebScreen)?.awaitSettled(configuration.readyTimeoutMs) ?: true
             // The user may have left the opener while its next screen was being drawn.
             if (opener is Screen && (opener.isLeaving || opener.id !in screens)) {
@@ -309,6 +309,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
                 "tapToPush" to (params.tappedAt?.let { startedAt - it } ?: -1.0), "nativeToPush" to startedAt - received,
             )
             if (presentation == Presentation.Modal || presentation == Presentation.Sheet) present(listOf(screen), presentation) else stack.push(screen)
+            // Drawing it blocks the main thread, so not while the user waits for the next screen.
+            below?.saveSnapshot()
         } finally {
             stack.isOpening = false
             replenishSpares()
