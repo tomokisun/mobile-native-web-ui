@@ -178,7 +178,8 @@ abstract class DemoTest {
     protected fun tap(label: String) {
         repeat(8) {
             val target = find(label, if (it == 0) 10_000 else 500)
-            if (target != null && target.visibleBounds.height() > 8) return target.click()
+            // The page may redraw between finding a row and pressing it.
+            if (runCatching { target!!.visibleBounds.height() > 8 && target.click().let { true } }.getOrDefault(false)) return
             scroll(Direction.DOWN, 0.4f)
         }
         fail("could not tap: $label")
