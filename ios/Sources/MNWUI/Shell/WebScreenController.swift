@@ -22,6 +22,9 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     private var coveredScroll: CGFloat?
     /// Set when the WebView was restored off screen, until the screen comes back into view.
     private var restoredScroll: CGFloat?
+    /// The position a restored page keeps until it has settled on screen or a finger takes over.
+    private var heldScroll: CGFloat?
+    private var isHolding = false
     /// The page starts at its top and the user has not touched it yet.
     private var startsAtTop = true
     private var isMovingToTop = false
@@ -82,17 +85,25 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         // The bars are in place now, so the same distance from the top lands on the same content.
-        if let restoredScroll, let scrollView = webView?.webView.scrollView {
+        if let restoredScroll, restoredScroll > 0 {
+            heldScroll = restoredScroll
             view.layoutIfNeeded()
-            scrollView.contentOffset.y = restoredScroll - scrollView.adjustedContentInset.top
         }
         restoredScroll = nil
-        keepAtTop()
+        keepPosition()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         coveredScroll = nil
+        if heldScroll != nil {
+            Task {
+                // WebKit answers the new bars some frames later.
+                try? await Task.sleep(for: .milliseconds(500))
+                keepPosition()
+                heldScroll = nil
+            }
+        }
         shell.focusVisibleScreen()
         // VoiceOver starts at the top of the new screen, as after any native push.
         UIAccessibility.post(notification: .screenChanged, argument: nil)
@@ -214,9 +225,29 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         if scrollView.contentOffset.y > top, scrollView.contentOffset.y <= 0 { scrollView.contentOffset.y = top }
     }
 
-    func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) { keepAtTop() }
-    func scrollViewDidScroll(_ scrollView: UIScrollView) { keepAtTop() }
-    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { startsAtTop = false }
+    /// Without the bars a short page fits its view, so WebKit moves it to the top while it is
+    /// restored off screen, and tells so when the page is back.
+    private func holdScroll() {
+        guard let heldScroll, !isHolding, viewIfLoaded?.window != nil, let scrollView = webView?.webView.scrollView, !scrollView.isDragging else { return }
+        isHolding = true
+        defer { isHolding = false }
+        let inset = scrollView.adjustedContentInset
+        let end = max(-inset.top, scrollView.contentSize.height + inset.bottom - scrollView.bounds.height)
+        let position = min(heldScroll - inset.top, end)
+        if abs(scrollView.contentOffset.y - position) > 0.5 { scrollView.contentOffset.y = position }
+    }
+
+    private func keepPosition() {
+        holdScroll()
+        keepAtTop()
+    }
+
+    func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) { keepPosition() }
+    func scrollViewDidScroll(_ scrollView: UIScrollView) { keepPosition() }
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        startsAtTop = false
+        heldScroll = nil
+    }
 
     // MARK: Live window
 
