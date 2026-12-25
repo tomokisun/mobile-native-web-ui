@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Summarize a Phase 0 scenario run as Markdown.
 
-usage: summarize.py metrics.csv [host-memory.csv]
-metrics.csv comes from the iOS PoC (Metrics.exportCSV); host-memory.csv is
-"at_ms,pid,rss_kb" rows sampled on the simulator host for WebContent processes.
+usage: summarize.py metrics.csv [host-memory.csv] [--title TITLE]
+metrics.csv comes from the iOS or Android PoC (Metrics export); host-memory.csv is
+"at_ms,pid,kb" rows for the WebView content processes: WebContent RSS sampled on the
+simulator host (iOS), or renderer PSS from dumpsys meminfo (Android).
 """
+import argparse
 import csv
-import sys
 from collections import defaultdict
 
 
@@ -30,9 +31,9 @@ def num(row, key):
         return float('nan')
 
 
-def main(metrics_path, host_path=None):
+def main(metrics_path, host_path=None, title="Phase 0 simulator run"):
     rows = list(csv.DictReader(open(metrics_path)))
-    out = ["# Phase 0 simulator run", "", "値はミリ秒、P50 / P75 / P95。シミュレータの値は実機の参考にとどまる。", ""]
+    out = [f"# {title}", "", "値はミリ秒、P50 / P75 / P95。シミュレータとエミュレータの値は実機の参考にとどまる。", ""]
 
     phase, case = None, None
     q2, q4_restore, q1 = [], [], []
@@ -69,7 +70,7 @@ def main(metrics_path, host_path=None):
         for r in csv.reader(open(host_path)):
             if len(r) == 3 and r[0].isdigit():
                 host[int(r[0])][r[1]] = int(r[2])
-    out += ["| 枚数 | アプリ footprint MB | WebContent RSS合計 MB | WebContentプロセス数 |", "|---|---|---|---|"]
+    out += ["| 枚数 | アプリ MB | WebViewプロセス合計 MB | WebViewプロセス数 |", "|---|---|---|---|"]
     for at, count, app_mb in q1:
         near = min(host, key=lambda t: abs(t - at)) if host else None
         procs = host[near] if near is not None and abs(near - at) < 3000 else {}
@@ -79,4 +80,9 @@ def main(metrics_path, host_path=None):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:3])
+    parser = argparse.ArgumentParser()
+    parser.add_argument('metrics')
+    parser.add_argument('host', nargs='?')
+    parser.add_argument('--title', default='Phase 0 simulator run')
+    args = parser.parse_args()
+    main(args.metrics, args.host, args.title)
