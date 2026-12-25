@@ -12,7 +12,7 @@ class BarTest : DemoTest() {
         launch()
         openLab("ナビバー")
         expectTitle("ナビバー")
-        native("追加")!!.click()
+        tapNative("追加")
         expectTitle("1回")
     }
 
@@ -20,7 +20,7 @@ class BarTest : DemoTest() {
     fun BAR02_buttonsReachWebAndCanBeDisabledOrRemoved() {
         launch()
         openLab("ナビバー")
-        native("追加")!!.click()
+        tapNative("追加")
         expectTitle("1回")
         expectSwitch("ボタンを無効にする").click()
         eventually("button is still enabled") { !native("追加", 0)!!.isEnabled }

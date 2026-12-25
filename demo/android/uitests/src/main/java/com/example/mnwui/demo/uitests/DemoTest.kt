@@ -198,7 +198,17 @@ abstract class DemoTest {
         return found!!
     }
 
-    protected fun openTab(name: String) = native(name) { it.visibleCenter.y > height / 2 }!!.click()
+    protected fun openTab(name: String) = tapNative(name) { it.visibleCenter.y > height / 2 }
+
+    protected fun tapNative(text: String, where: (UiObject2) -> Boolean = { true }) {
+        // Bars are rebuilt when the keyboard or a screen moves, which can happen between finding and pressing.
+        repeat(3) {
+            val target = native(text, where = where)
+            assertNotNull("no native control: $text", target)
+            if (runCatching { target!!.click() }.isSuccess) return
+        }
+        fail("could not tap: $text")
+    }
 
     protected fun openLab(row: String) {
         openTab("ラボ")

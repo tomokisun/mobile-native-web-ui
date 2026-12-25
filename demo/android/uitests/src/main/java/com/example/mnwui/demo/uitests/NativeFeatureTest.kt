@@ -36,7 +36,7 @@ class NativeFeatureTest : DemoTest() {
         openNative()
         tap("アラート")
         assertNotNull(native("続けますか？"))
-        native("続ける")!!.click()
+        tapNative("続ける")
         expectContaining("結果 ok")
     }
 
@@ -44,7 +44,7 @@ class NativeFeatureTest : DemoTest() {
     fun NTV02_actionSheetReturnsChoiceAndCancel() {
         openNative()
         tap("アクションシート")
-        native("選択肢B")!!.click()
+        tapNative("選択肢B")
         expectContaining("結果 b")
         tap("アクションシート")
         assertNotNull(native("選択肢B"))
@@ -56,7 +56,7 @@ class NativeFeatureTest : DemoTest() {
     fun NTV03_menuReturnsChoice() {
         openNative()
         tap("メニュー")
-        native("選択肢A")!!.click()
+        tapNative("選択肢A")
         expectContaining("結果 a")
     }
 

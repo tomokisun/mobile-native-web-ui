@@ -84,7 +84,7 @@ class NavigationTest : DemoTest() {
         openItem("トートバッグ 1")
         tap("評価する")
         expectTitle("評価")
-        native("閉じる")!!.click()
+        tapNative("閉じる")
         eventually("modal is still open") { native("評価", 0) == null }
         tap("カートに入れる")
         expect("カート 1点")
@@ -93,7 +93,7 @@ class NavigationTest : DemoTest() {
     @Test
     fun NAV10_sheetDismissesByDraggingDown() {
         launch()
-        native("絞り込み")!!.click()
+        tapNative("絞り込み")
         expect("在庫あり")
         Thread.sleep(1_000)
         val from = expectTitle("絞り込み").visibleCenter
@@ -111,7 +111,7 @@ class NavigationTest : DemoTest() {
         tap("5点")
         device.findObjects(By.clazz("android.widget.EditText")).last().click()
         type("good")
-        native("送信")!!.click()
+        tapNative("送信")
         expect("評価する 5点")
     }
 
@@ -123,8 +123,8 @@ class NavigationTest : DemoTest() {
         expectTitle("評価")
         device.findObjects(By.clazz("android.widget.EditText")).last().click()
         type("draft")
-        native("閉じる")!!.click()
-        native("編集を続ける")!!.click()
+        tapNative("閉じる")
+        tapNative("編集を続ける")
         assertEquals("draft", device.wait(Until.findObject(By.clazz("android.widget.EditText").focused(true)), 5_000)?.text)
         closeKeyboard()
         swipeBack()
