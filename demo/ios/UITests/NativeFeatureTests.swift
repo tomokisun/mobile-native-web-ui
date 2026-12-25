@@ -94,7 +94,8 @@ final class NativeFeatureTests: DemoTestCase {
         tap("写真")
         let photo = app.images.matching(NSPredicate(format: "identifier BEGINSWITH 'PXGGridLayout'")).firstMatch
         expect(photo, timeout: 30)
-        photo.tap()
+        // The grid reports its cells as not hittable, so tap the place instead of the element.
+        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         expectResult("写真を受け取りました")
     }
 
