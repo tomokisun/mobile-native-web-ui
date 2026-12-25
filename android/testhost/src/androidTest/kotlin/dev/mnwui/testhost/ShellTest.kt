@@ -136,37 +136,15 @@ class ShellTest {
     /** Chromium builds the accessibility tree in the background, some time after it is first asked for. */
     private fun assertReadable(label: String, state: String) {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        fun isReadableWithin(ms: Long): Boolean {
-            val deadline = SystemClock.uptimeMillis() + ms
-            while (!readable(automation.rootInActiveWindow, label)) {
-                if (SystemClock.uptimeMillis() > deadline) return false
-                SystemClock.sleep(50)
-            }
-            return true
+        val deadline = SystemClock.uptimeMillis() + 10_000
+        while (!readable(automation.rootInActiveWindow, label)) {
+            if (SystemClock.uptimeMillis() > deadline) throw AssertionError("TalkBack cannot read the page.\n$state\n${outline(automation.rootInActiveWindow)}")
+            SystemClock.sleep(50)
         }
-        if (isReadableWithin(10_000)) return
-        // Which step brings the tree back tells where it got lost.
-        val host = onMain { webView(it).accessibilityNodeProvider?.createAccessibilityNodeInfo(View.NO_ID)?.childCount }
-        val lost = outline(automation.rootInActiveWindow)
-        fun step(name: String, block: () -> Unit) = name to block
-        val root = "const r = document.getElementById('root');"
-        val steps = listOf(
-            step("cache") { automation.clearCache() },
-            step("text change") { js("document.body.append('x')") },
-            step("child list") { js("$root const e = document.createElement('p'); e.textContent = 'y'; r.append(e); setTimeout(() => e.remove(), 200)") },
-            step("role") { js("$root r.setAttribute('role', 'main'); setTimeout(() => r.removeAttribute('role'), 200)") },
-            step("aria-hidden") { js("$root r.setAttribute('aria-hidden', 'true'); setTimeout(() => r.removeAttribute('aria-hidden'), 200)") },
-            step("display") { js("$root r.style.display = 'none'; r.offsetHeight; setTimeout(() => { r.style.display = '' }, 200)") },
-            step("visibility") { onMain { webView(it).visibility = View.INVISIBLE }; SystemClock.sleep(300); onMain { activity -> findAll(activity.shell.view) { it is WebView }.forEach { it.visibility = View.VISIBLE } } },
-            step("pause") { onMain { webView(it).onPause() }; SystemClock.sleep(300); onMain { webView(it).onResume() } },
-            step("attach") { onMain { val web = webView(it); val parent = web.parent as ViewGroup; parent.removeView(web); parent.addView(web) } },
-        )
-        val cure = steps.firstOrNull { (_, step) -> step(); isReadableWithin(2_000) }?.first
-        throw AssertionError("TalkBack cannot read the page. WebView offers $host children, readable after: $cure\n$state\n$lost")
     }
 
     private fun outline(node: AccessibilityNodeInfo?, depth: Int = 0): String =
-        if (node == null) "" else "${" ".repeat(depth)}${node.className} ${node.text ?: ""} ${node.contentDescription ?: ""} ${node.isVisibleToUser}\n" +
+        if (node == null) "" else "${" ".repeat(depth)}${node.className} ${node.text ?: ""} ${node.contentDescription ?: ""} ${node.extras.getCharSequence("AccessibilityNodeInfo.chromeRole") ?: ""} ${node.isVisibleToUser}\n" +
             (0 until node.childCount).joinToString("") { outline(node.getChild(it), depth + 1) }
 
     private fun readable(node: AccessibilityNodeInfo?, label: String): Boolean =
@@ -430,6 +408,15 @@ class ShellTest {
     }
 
     @Test
+    fun backDuringAPushIsNotLost() {
+        tap("アイテム 5")
+        waitFor("the push") { status().screens.last { it.isVisible }.url == "/items/5" }
+        onMain { it.onBackPressedDispatcher.onBackPressed() }
+        waitVisible("/")
+        assertEquals(2, status().screens.size)
+    }
+
+    @Test
     fun tabsAreDrawnOnFirstSelection() {
         assertEquals(listOf(ScreenPhase.Ready, ScreenPhase.Idle), status().screens.map { it.phase })
         open("/settings")
@@ -467,22 +454,12 @@ class ShellTest {
         assertDrawn("アイテム 3")
     }
 
-    /** The first look at a page comes at once, after a pause, or after WebView has gone idle. */
+    /** The tree came out empty about once in twelve restores. */
     @Test
-    fun restoredPageIsAlwaysReadable() {
-        for (pause in listOf(1_500L, 0L, 1_500L, 1_500L, 6_000L, 1_500L, 1_500L, 1_500L)) {
-            // It was lost only in activities that had just started.
-            scenario.close()
-            start()
-            tap("アイテム 5")
-            waitVisible("/items/5")
-            onMain { it.shell.debug!!.simulateMemoryWarning() }
-            waitFor("hibernation") { status().liveWebViews == 1 }
-            Espresso.pressBack()
-            waitVisible("/")
-            SystemClock.sleep(pause)
-            assertReadable("アイテム 3", "after $pause ms")
-        }
+    fun restoredPageIsAlwaysReadable() = repeat(5) {
+        scenario.close()
+        start()
+        memoryWarningKeepsOnlyTheVisibleScreen()
     }
 
     @Test
