@@ -1,4 +1,4 @@
-import { List, Switch, defineScreen, useAppState, useNative } from '@mnwui/react';
+import { List, Switch, defineScreen, useAppState, useNative, useScreenOptions } from '@mnwui/react';
 
 export default defineScreen({
   route: '/settings',
@@ -7,6 +7,7 @@ export default defineScreen({
   component: () => {
     const native = useNative();
     const [on, setOn] = useAppState('on', false);
+    useScreenOptions({ leftButtons: [{ id: 'edit', title: '編集', onPress: () => void setOn(true) }] });
     const [cart] = useAppState('cart', 0);
     return (
       <List>

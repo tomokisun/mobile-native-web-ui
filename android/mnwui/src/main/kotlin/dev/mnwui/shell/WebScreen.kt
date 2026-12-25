@@ -78,6 +78,7 @@ internal class WebScreen(
         layout.body.addView(snapshotView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         layout.body.addView(refresher, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         layout.body.addView(spinner, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
+        layout.onTopInsetChanged = { shell.scope.launch { applyTopInset() } }
         layout.onButton = { button, item -> deliver(NativeEvent.ScreenButtonPress(ButtonPressPayload(button, item))) }
     }
 
@@ -101,6 +102,8 @@ internal class WebScreen(
             val (taken, hit) = shell.pool.take()
             if (!isOpen || generation != current) return shell.pool.release(taken)
             adopt(taken)
+            if (layout.topInset > 0) applyTopInset()
+            if (generation != current) return
             val result = taken.calls.render(RenderParams(id, url, presentation, state, shell.store.snapshot()))
             if (generation != current) return
             finish(ScreenPhase.Ready)
@@ -143,7 +146,8 @@ internal class WebScreen(
         if (content.parent === refresher) return
         (content.parent as? ViewGroup)?.removeView(content)
         refresher.addView(content, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        content.setOnScrollChangeListener { _, _, y, _, _ -> layout.setLifted(y > 0) }
+        content.setOnScrollChangeListener { _, _, y, _, _ -> layout.onScroll(y) }
+        layout.onScroll(content.scrollY)
         applyScrollOptions()
         layout.requestApplyInsets()
     }
@@ -227,6 +231,14 @@ internal class WebScreen(
         val current = webView
         if (!guarded || phase != ScreenPhase.Ready || current == null) return true
         return runCatching { current.calls.confirmBack().allow }.getOrDefault(true)
+    }
+
+    /** Makes room for the large title. */
+    private suspend fun applyTopInset() {
+        val inset = layout.topInset
+        val density = context.resources.displayMetrics.density
+        refresher.setProgressViewOffset(true, inset, inset + (64 * density).toInt())
+        webView?.setTopInset(inset / density)
     }
 
     // endregion
