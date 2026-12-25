@@ -28,6 +28,7 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         add("launch.scene", createdAt - started)
         add("launch.warm", events.first { it.name == "webview.warm" }.at - started)
         add("launch.firstReady", ready.at - started)
+        add("launch.sdk", ready.at - createdAt)
         waitForSpare()
         delay(500)
         checkpoint("idle")
@@ -35,6 +36,7 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         if (runs("list")) repeat(8 * scale) { list() }
         if (runs("burst")) repeat(scale) { for (interval in listOf(100L, 300L, 500L)) burst(6, interval) }
         if (runs("restore")) repeat(scale) { restore() }
+        if (runs("store")) repeat(scale) { store() }
         if (runs("bridge")) repeat(5 * scale) { bridge() }
         if (runs("soak")) {
             repeat(scale) { burst(50, 60, keeps = false) }
@@ -105,10 +107,30 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         }
     }
 
+    /** The same push with little and with much shared state, which every new screen receives. */
+    private suspend fun store() {
+        for (name in listOf("store.small", "store.large")) {
+            shell.store["rows"] = if (name == "store.large") rows() else null
+            repeat(8) { i ->
+                waitForSpare()
+                delay(400)
+                val tapped = now()
+                val before = events.size
+                shell.open("/items/$i", null)
+                record(name, tapped, before)
+                delay(400)
+                back()
+            }
+        }
+        shell.store["rows"] = null
+    }
+
+    private fun rows() = JSONArray(List(1000) { JSONObject(mapOf("id" to it, "title" to "アイテム $it", "price" to it * 100)) })
+
     private suspend fun bridge() {
         waitForSpare()
         shell.store["small"] = 1
-        shell.store["large"] = JSONArray(List(1000) { JSONObject(mapOf("id" to it, "title" to "アイテム $it", "price" to it * 100)) })
+        shell.store["large"] = rows()
         val before = events.size
         shell.open("/bridge", null)
         event("bridge.done", before)

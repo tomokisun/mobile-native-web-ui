@@ -40,8 +40,9 @@ final class SparePool {
             return (spare, true)
         }
         let spare = spares.isEmpty ? make() : spares.removeFirst()
-        replenish()
         await spare.waitUntilWarm()
+        // Not earlier: launching two processes at once slows down the one a screen waits for.
+        replenish()
         guard spare.state == .warm else {
             spare.dispose()
             throw BridgeError(code: "webview_unavailable", message: "the web runtime did not start")
