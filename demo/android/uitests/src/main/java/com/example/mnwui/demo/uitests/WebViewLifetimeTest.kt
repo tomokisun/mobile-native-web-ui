@@ -97,6 +97,8 @@ class WebViewLifetimeTest : DemoTest() {
         scroll(Direction.UP, 1f)
         tap("カートに入れる")
         expect("カート 1点")
+        // The first look may have met the page before it went down.
+        assertEquals("keep", memo().text)
     }
 
     @Test

@@ -136,6 +136,7 @@ abstract class DemoTest {
     }
 
     private fun describeScreen(): String = buildString {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
         appendLine("state: " + runCatching { debug("state") }.getOrElse { it.toString() })
         appendLine("ink: " + runCatching { Pixels().inkRatio(0.0, 0.2, 1.0, 0.6) }.getOrNull())
         var left = 70
@@ -160,12 +161,15 @@ abstract class DemoTest {
             appendLine("window ${root.packageName}")
             visit(root, " ")
         }
+        appendLine(runCatching { Pixels.dataUrl() }.getOrElse { it.toString() })
     }
 
     // Acting
 
     protected fun scroll(direction: Direction, percent: Float = 0.6f) {
-        device.findObject(By.clazz("android.webkit.WebView")).apply { setGestureMargin(width / 6) }.scroll(direction, percent)
+        val web = device.wait(Until.findObject(By.clazz("android.webkit.WebView")), 10_000)
+        assertNotNull("no WebView to scroll", web)
+        web.apply { setGestureMargin(width / 6) }.scroll(direction, percent)
     }
 
     protected fun reveal(label: String) {
