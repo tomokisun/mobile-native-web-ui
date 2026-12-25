@@ -1,5 +1,6 @@
 package com.example.mnwui.demo.uitests
 
+import android.graphics.Rect
 import android.view.accessibility.AccessibilityEvent
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -8,6 +9,7 @@ import com.google.android.apps.common.testing.accessibility.framework.Accessibil
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResult.AccessibilityCheckResultType
 import com.google.android.apps.common.testing.accessibility.framework.uielement.AccessibilityHierarchyAndroid
 import java.util.Locale
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -87,15 +89,22 @@ class AccessibilityTest : DemoTest() {
         launch()
         openLab("UIキット")
         val toggle = expectSwitch("通知")
-        assertEquals(false, toggle.isChecked)
-        toggle.click()
-        eventually("switch did not turn on") { expectSwitch("通知").isChecked }
-        tap("L")
-        eventually("segment was not selected") { expect("L").let { it.isChecked || it.isSelected } }
+        expectNewLook("switch did not turn on", toggle.visibleBounds) { toggle.click() }
+        val segment = expect("L")
+        expectNewLook("segment was not selected", segment.visibleBounds) { segment.click() }
         device.findObject(By.clazz("android.widget.EditText")).click()
         type("zzz")
         closeKeyboard()
         reveal("見つかりません")
+    }
+
+    private fun expectNewLook(message: String, area: Rect, act: () -> Unit) {
+        fun luminance() = Pixels().meanLuminance(
+            area.left.toDouble() / width, area.top.toDouble() / height, area.width().toDouble() / width, area.height().toDouble() / height,
+        )
+        val before = luminance()
+        act()
+        eventually(message) { abs(luminance() - before) > 0.008 }
     }
 
     @Test

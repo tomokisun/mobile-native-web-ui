@@ -145,6 +145,7 @@ abstract class DemoTest {
             val flags = listOfNotNull(
                 "hidden".takeIf { !node.isVisibleToUser }, "disabled".takeIf { !node.isEnabled },
                 "checkable".takeIf { node.isCheckable }, "checked".takeIf { node.isChecked }, "focused".takeIf { node.isFocused },
+                node.stateDescription?.let { "state=$it" }, node.extras.getCharSequence("AccessibilityNodeInfo.roleDescription")?.let { "role=$it" },
             ).joinToString(" ")
             val shown = label.isNotEmpty() || node.isCheckable || node.className == "android.webkit.WebView"
             if (shown) {
