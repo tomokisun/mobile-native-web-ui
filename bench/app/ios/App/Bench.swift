@@ -67,9 +67,11 @@ final class Bench {
         let frames = FrameMonitor()
         await settle(600)
         add("push.lateFrameMs", frames.stop())
-        let warm = await event("webview.warm", after: before)
-        add("pool.refill", warm.at - tapped)
-        add("warm.total", warm.fields["ms"] as? Double ?? -1)
+        await waitForSpare()
+        // No WebView got warm when the pool still had another spare.
+        let warm = events[before...].first { $0.name == "webview.warm" }
+        add("pool.refill", warm.map { $0.at - tapped } ?? 0)
+        if let warm, warm.fields["reused"] as? Bool != true { add("warm.total", warm.fields["ms"] as? Double ?? -1) }
         stack.popToRootViewController(animated: false)
     }
 
