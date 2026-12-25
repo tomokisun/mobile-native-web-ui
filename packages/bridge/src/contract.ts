@@ -530,7 +530,7 @@ export interface ShellInfo {
 // ---------------------------------------------------------------------------
 
 export interface ManifestRoute {
-  /** `/items/:id`, or `/docs/*` to match the rest of the path. */
+  /** `/items/:id`. A last segment of `*` matches the rest of the path. */
   pattern: string;
   presentation: Presentation;
   options?: ScreenOptions;
