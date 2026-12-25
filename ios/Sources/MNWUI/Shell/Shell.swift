@@ -178,7 +178,9 @@ public final class Shell: NSObject {
     /// Closes a native screen, delivering `result` to the screen that opened it.
     public func close(_ screen: ScreenHandle, result: Any? = nil) {
         if let result { screen.result = result }
-        guard let controller = screen.viewController, let stack = controller.navigationController as? StackController else { return }
+        // Only the top screen can close, so closing twice never takes the screen below with it.
+        guard let controller = screen.viewController, let stack = controller.navigationController as? StackController,
+              stack.topViewController === controller else { return }
         if stack.viewControllers.first === controller { dismiss(stack) } else { stack.popViewController(animated: true) }
     }
 
