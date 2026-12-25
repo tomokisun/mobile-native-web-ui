@@ -21,7 +21,11 @@ class NativeFeatureTest : DemoTest() {
     private fun press(pattern: String, timeout: Long = 15_000) {
         val button = device.wait(Until.findObject(By.text(Pattern.compile(pattern))), timeout)
         assertNotNull("no button: $pattern", button)
+        // System dialogs drop taps while they are still opening.
+        device.waitForIdle()
         button.click()
+        val text = By.text(Pattern.compile(pattern))
+        if (!device.wait(Until.gone(text), 3_000)) device.findObject(text)?.click()
     }
 
     private fun revoke(vararg permissions: String) =
