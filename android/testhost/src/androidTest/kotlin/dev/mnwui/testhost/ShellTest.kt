@@ -8,9 +8,9 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
 import android.widget.Button
-import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.children
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
@@ -266,32 +266,33 @@ class ShellTest {
 
     @Test
     fun keyboardTakesThePlaceOfTheTabBar() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("settings put secure show_ime_with_hard_keyboard 1").close()
         open("/items/5")
         waitVisible("/items/5")
-        val density = onMain { it.resources.displayMetrics.density }
-        val keyboard = (300 * density).toInt()
-        val bars = Insets.of(0, (24 * density).toInt(), 0, (24 * density).toInt())
-        fun show(height: Int) = onMain { activity ->
-            val insets = WindowInsetsCompat.Builder()
-                .setInsets(WindowInsetsCompat.Type.systemBars(), bars)
-                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, height))
-                .setVisible(WindowInsetsCompat.Type.ime(), height > 0)
-                .build()
-            ViewCompat.dispatchApplyWindowInsets(activity.shell.view, insets)
-        }
+        val ime = WindowInsetsCompat.Type.ime()
+        fun keyboard() = onMain { ViewCompat.getRootWindowInsets(it.shell.view)?.getInsets(ime)?.bottom ?: 0 }
         fun tabBarShown() = onMain { activity -> findAll(activity.shell.view) { it is BottomNavigationView && it.isShown }.isNotEmpty() }
+        /** Everything between the end of the page and the bottom of the screen. */
         fun below() = onMain { activity ->
             val web = webView(activity)
             val top = IntArray(2).also(web::getLocationInWindow)[1] - IntArray(2).also(activity.shell.view::getLocationInWindow)[1]
             activity.shell.view.height - top - web.height
         }
+        fun expect(what: String, condition: () -> Boolean) = try {
+            waitFor(what, 15_000, condition)
+        } catch (error: AssertionError) {
+            throw AssertionError("$what: keyboard ${keyboard()}, below ${below()}, tab bar ${tabBarShown()}", error)
+        }
         val before = below()
-        show(keyboard)
-        waitFor("room above the keyboard") { below() == keyboard && !tabBarShown() }
-        show(0)
-        waitFor("the tab bar") { tabBarShown() && below() in 1 until keyboard }
-        onMain { it.shell.view.requestApplyInsets() }
-        waitFor("the same layout") { below() == before }
+        js("document.querySelector('[name=memo]').focus()")
+        onMain { activity ->
+            webView(activity).requestFocus()
+            WindowInsetsControllerCompat(activity.window, webView(activity)).show(ime)
+        }
+        expect("the page ends where the keyboard starts") { keyboard() > 0 && below() == keyboard() && !tabBarShown() }
+        screenshot("keyboard")
+        onMain { WindowInsetsControllerCompat(it.window, webView(it)).hide(ime) }
+        expect("the tab bar is back") { keyboard() == 0 && below() == before && tabBarShown() }
     }
 
     @Test
