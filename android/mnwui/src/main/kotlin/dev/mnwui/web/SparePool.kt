@@ -36,6 +36,7 @@ internal class SparePool(
         spares.firstOrNull { it.state == ScreenWebView.State.Warm }?.let {
             spares.remove(it)
             it.claim()
+            failures = 0
             replenish()
             return it to true
         }

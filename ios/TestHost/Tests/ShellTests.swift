@@ -1,5 +1,6 @@
 @testable import MNWUI
 @testable import TestHost
+import WebKit
 import XCTest
 
 /// Drives the real shell and WebViews with the bundle in integration/web.
@@ -247,6 +248,18 @@ final class ShellTests: XCTestCase {
         let contentView = shell.visibleScreen?.webView?.webView.scrollView.subviews.first { "\(type(of: $0))" == "WKContentView" }
         XCTAssertNotNil(contentView)
         XCTAssertNil(contentView?.inputAccessoryView)
+    }
+
+    func testOnlyTheVisibleScreenScrollsToTheTop() async throws {
+        try await start()
+        try await tap("アイテム 1")
+        try await waitVisible("/items/1")
+        try await wait("a spare") { shell.status.warmSpareWebViews == 1 }
+        func scrollViews(_ view: UIView) -> [UIScrollView] {
+            ((view as? WKWebView)?.scrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
+        }
+        let asking = scrollViews(SceneDelegate.shared.window!).filter(\.scrollsToTop)
+        XCTAssertEqual(asking, [shell.visibleScreen!.webView!.webView.scrollView])
     }
 
     func testBridgeRejectsOtherOrigins() {
