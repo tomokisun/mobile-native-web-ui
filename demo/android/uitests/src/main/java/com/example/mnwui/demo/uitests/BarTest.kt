@@ -22,9 +22,9 @@ class BarTest : DemoTest() {
         openLab("ナビバー")
         native("追加")!!.click()
         expectTitle("1回")
-        expect("ボタンを無効にする").click()
+        findSwitch("ボタンを無効にする")!!.click()
         eventually("button is still enabled") { !native("追加", 0)!!.isEnabled }
-        expect("ボタンを消す").click()
+        findSwitch("ボタンを消す")!!.click()
         eventually("button is still there") { native("追加", 0) == null }
     }
 

@@ -26,7 +26,7 @@ class AccessibilityTest : DemoTest() {
         assertEquals("android.widget.Button", expect("次の商品").className)
         assertNotNull(device.findObject(By.clazz("android.widget.EditText")))
         openLab("UIキット")
-        assertNotNull(device.wait(Until.findObject(By.clazz("android.widget.Switch")), 10_000))
+        assertEquals("android.widget.Switch", findSwitch("通知")?.className)
     }
 
     @Test
@@ -72,7 +72,10 @@ class AccessibilityTest : DemoTest() {
     fun A11Y04_hiddenScreensAreNotInTree() {
         launch()
         openItem("トートバッグ 1")
-        eventually("a covered or spare WebView is exposed") { device.findObjects(By.clazz("android.webkit.WebView")).size == 1 }
+        eventually("a covered or spare WebView is exposed") { 
+            // The page inside a WebView reports the same class as the WebView.
+            device.findObjects(By.clazz("android.webkit.WebView").hasAncestor(By.clazz("android.webkit.WebView"))).size == 1
+         }
         assertNull(find("ノート 2", 0))
     }
 
@@ -80,10 +83,10 @@ class AccessibilityTest : DemoTest() {
     fun KIT01_componentsWork() {
         launch()
         openLab("UIキット")
-        val toggle = device.wait(Until.findObject(By.clazz("android.widget.Switch")), 10_000)
+        val toggle = findSwitch("通知")!!
         assertEquals(false, toggle.isChecked)
         toggle.click()
-        eventually("switch did not turn on") { device.findObject(By.clazz("android.widget.Switch")).isChecked }
+        eventually("switch did not turn on") { findSwitch("通知")!!.isChecked }
         tap("L")
         eventually("segment was not selected") { expect("L").let { it.isChecked || it.isSelected } }
         device.findObject(By.clazz("android.widget.EditText")).click()
@@ -95,7 +98,7 @@ class AccessibilityTest : DemoTest() {
     fun KIT02_usesAndroidStyle() {
         launch()
         openLab("UIキット")
-        val toggle = device.wait(Until.findObject(By.clazz("android.widget.Switch")), 10_000).visibleBounds
+        val toggle = findSwitch("通知")!!.visibleBounds
         // Material switches are 52x32; UISwitch is wider in proportion.
         assertEquals(52.0 / 32.0, toggle.width().toDouble() / toggle.height(), 0.1)
     }
