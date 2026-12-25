@@ -1,30 +1,28 @@
 {
-  "question": "push前のスナップショットをGPUのコピーに替えると、撮らない場合との差をどこまで埋められるか",
-  "primary": "push.tapToPush",
-  "rounds": 6,
-  "shards": {
-    "ios": 0,
-    "android": 3
+  "question": "余分な予備を数秒残すと、連続して開閉した後のプロセス数とメモリは使い回しをしない場合の水準に戻るか。連続タップの効果は保たれるか。2枚目を後から起動すると最初の画面は早く出るか",
+  "primary": {
+    "quiet": "burst100.tapToPush",
+    "after": "launch.firstReady"
   },
-  "sections": [
-    "push",
-    "burst",
-    "restore"
-  ],
+  "rounds": 8,
+  "shards": {
+    "ios": 2,
+    "android": 0
+  },
   "variants": [
     {
-      "name": "draw",
-      "ref": "736e4b0"
+      "name": "dispose",
+      "ref": "4266c03",
+      "patch": "patches/ios-no-reuse.patch"
     },
     {
-      "name": "copy",
-      "ref": "736e4b0",
-      "patch": "patches/android-pixel-copy.patch"
+      "name": "quiet",
+      "ref": "4266c03"
     },
     {
-      "name": "nosnap",
-      "ref": "736e4b0",
-      "patch": "patches/android-no-snapshot.patch"
+      "name": "after",
+      "ref": "4266c03",
+      "patch": "patches/ios-refill-after-miss.patch"
     }
   ]
 }
