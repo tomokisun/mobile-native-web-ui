@@ -34,6 +34,7 @@ final class Bench {
             add("launch.scene", sceneAt - started)
             if let warm = events.first(where: { $0.name == "webview.warm" }) { add("launch.warm", warm.at - started) }
             add("launch.firstReady", ready.at - started)
+            add("launch.sdk", ready.at - sceneAt)
         }
         await waitForSpare()
         await settle(500)
@@ -42,6 +43,7 @@ final class Bench {
         if runs("list") { for _ in 0..<8 * scale { await list() } }
         if runs("burst") { for _ in 0..<scale { for interval in [100, 300, 500] { await burst(6, interval: interval) } } }
         if runs("restore") { for _ in 0..<scale { await restore() } }
+        if runs("store") { for _ in 0..<scale { await store() } }
         if runs("bridge") { for _ in 0..<5 * scale { await bridge() } }
         if runs("soak") {
             for _ in 0..<scale { await burst(50, interval: 60, record: false) }
@@ -127,11 +129,30 @@ final class Bench {
         }
     }
 
+    /// The same push with little and with much shared state, which every new screen receives.
+    private func store() async {
+        for name in ["store.small", "store.large"] {
+            shell.store["rows"] = name == "store.large" ? rows : nil
+            for i in 0..<8 {
+                await waitForSpare()
+                await settle(400)
+                let tapped = Self.now(), before = events.count
+                await open("/items/\(i)")
+                record(push: name, since: tapped, after: before)
+                await settle(400)
+                stack.popToRootViewController(animated: false)
+            }
+        }
+        shell.store["rows"] = nil
+    }
+
+    private var rows: [[String: Any]] { (0..<1000).map { ["id": $0, "title": "アイテム \($0)", "price": $0 * 100] } }
+
     private func bridge() async {
         await waitForSpare()
         await open("/bridge")
         shell.store["small"] = 1
-        shell.store["large"] = (0..<1000).map { ["id": $0, "title": "アイテム \($0)", "price": $0 * 100] as [String: Any] }
+        shell.store["large"] = rows
         let before = events.count
         await settle(300)
         stack.popToRootViewController(animated: false)
