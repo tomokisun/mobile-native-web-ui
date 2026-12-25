@@ -1,4 +1,6 @@
-export * from './bridge.ts';
+export {
+  call, emit, handle, hasTransport, installShell, isNative, native, now, on, receive, shell, supports,
+} from './bridge.ts';
 export type * from './contract.ts';
 export { BridgeError } from './envelope.ts';
 export type { Envelope, NativeClient, NativeTopic, ResultEnvelope, WebTopic } from './envelope.ts';

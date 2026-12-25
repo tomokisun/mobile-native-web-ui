@@ -28,6 +28,12 @@ export function installShell(next: { info: ShellInfo; transport: Transport }): v
   transport = next.transport;
 }
 
+/** Forgets every subscription, as a new WebView would. For tests. */
+export function resetBridge(): void {
+  listeners.clear();
+  handlers.clear();
+}
+
 /** Whether the shell implements a capability at `version` or newer. */
 export function supports(capability: Capability | (string & {}), version = 1): boolean {
   const have = info.capabilities[capability];
