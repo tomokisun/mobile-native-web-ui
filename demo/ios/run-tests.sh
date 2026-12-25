@@ -79,8 +79,12 @@ for theme in light dark; do
   RECORDER=$!
   until grep -q "Recording started" results/record.log; do sleep 0.1; done
   STARTED=$(python3 -c 'import time; print(time.time())')
+  # Only changes are recorded, so make one now: it pins the start of the file to this moment.
+  xcrun simctl status_bar "$UDID" override --time "$([ "$theme" = dark ] && echo 9:42 || echo 9:41)"
   run "transitions-$theme" "-only-testing:$RECORDED"
+  STOPPED=$(python3 -c 'import time; print(time.time())')
   kill -INT $RECORDER; wait $RECORDER
+  echo "recording: $(python3 -c "print(round($STOPPED - $STARTED, 1))")s by the clock, $(ffprobe -v error -show_entries format=start_time,duration -of csv=p=0 "results/$theme.mp4") in the file"
   at() { sed -n "s/^.*WVW07 $1 \([0-9.]*\).*/\1/p" "results/transitions-$theme.log" | head -1; }
   python3 ../tools/frames.py "results/$theme.mp4" --theme "$theme" --name "ios_$theme" --junit "results/frames-$theme.xml" \
     --start "$(python3 -c "print($(at begin) - $STARTED)")" --end "$(python3 -c "print($(at end) - $STARTED)")" || STATUS=1
