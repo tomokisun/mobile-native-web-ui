@@ -21,6 +21,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewOutcomeReceiver
@@ -299,6 +300,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             if (presentation == Presentation.Modal || presentation == Presentation.Sheet) present(listOf(screen), presentation) else stack.push(screen)
         } finally {
             stack.isOpening = false
+            replenishSpares()
         }
         return OpenResult(screen.id)
     }
@@ -318,6 +320,13 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         }
         screens[id] = screen
         return screen
+    }
+
+    /** Refills the pool, unless a screen is on its way in; [open] calls this again once it arrived. */
+    internal fun replenishSpares() {
+        // Closing the shell ends draws in progress, and those come here too.
+        if (activity.lifecycle.currentState == Lifecycle.State.DESTROYED) return
+        if (allStacks.none { it.isOpening }) pool.replenish()
     }
 
     internal fun webScreen(id: String): WebScreen? = screens[id] as? WebScreen

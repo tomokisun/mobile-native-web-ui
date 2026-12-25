@@ -120,6 +120,8 @@ internal class WebScreen(
             throw error
         } catch (error: Exception) {
             if (generation == current) fail((error as? BridgeException)?.let { "${it.code}: ${it.message}" } ?: error.toString())
+        } finally {
+            shell.replenishSpares()
         }
     }
 
