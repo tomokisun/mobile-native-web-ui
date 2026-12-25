@@ -44,17 +44,25 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build the web bundle
+        run: npm ci && npm run build -w @mnwui/demo-web
       - name: Generate Xcode project
         working-directory: demo/ios
-        run: brew install xcodegen && xcodegen
-      - name: Build app and UI tests
-        working-directory: demo/ios
-        run: |
-          set -o pipefail
-          xcodebuild build-for-testing \
-            -project MNWUIDemo.xcodeproj -scheme MNWUIDemo \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning:|BUILD"
+        run: (which xcodegen || brew install xcodegen) > /dev/null && xcodegen
+      - name: Run UI tests on a simulator
+        run: demo/ios/run-tests.sh
+      - name: Check every item
+        if: always()
+        run: node demo/tools/coverage.mjs ios demo/ios/results/*.json demo/ios/results/*.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo-ios
+          path: demo/ios/results
 
   android:
     runs-on: ubuntu-latest

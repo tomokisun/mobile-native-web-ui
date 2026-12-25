@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Builds the demo and runs its UI tests on a simulator. Results land in demo/ios/results:
+# one JSON per xcodebuild run, one JUnit file per checked recording.
+set -uo pipefail
+cd "$(dirname "$0")"
+rm -rf results && mkdir -p results
+STATUS=0
+
+UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
+xcrun simctl boot "$UDID" || true
+
+xcodebuild build-for-testing -project MNWUIDemo.xcodeproj -scheme MNWUIDemo -destination "id=$UDID" \
+  -derivedDataPath DerivedData > results/build.log 2>&1 || { grep -E "error:" results/build.log | sort -u; tail -20 results/build.log; exit 1; }
+xcrun simctl bootstatus "$UDID" -b > /dev/null
+# Hardware keyboards hide the software one, which the keyboard items need.
+defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+
+# run <name> <xcodebuild test selection>...
+run() {
+  local name=$1; shift
+  xcodebuild test-without-building -project MNWUIDemo.xcodeproj -scheme MNWUIDemo -destination "id=$UDID" \
+    -derivedDataPath DerivedData -parallel-testing-enabled NO -resultBundlePath "results/$name.xcresult" "$@" \
+    > "results/$name.log" 2>&1 || STATUS=1
+  grep -E "error:|Test Case.*(passed|failed)|Executed" "results/$name.log" | sort -u
+  sed -n '/^=== screen at failure/,/^=== end of screen/p' "results/$name.log" > "results/$name-screens.txt"
+  echo "::group::$name: screens at failure"; cat "results/$name-screens.txt"; echo "::endgroup::"
+  xcrun xcresulttool get test-results tests --path "results/$name.xcresult" > "results/$name.json"
+}
+
+OFFLINE=MNWUIDemoUITests/OfflineTests/testOFF01_opensWithoutNetwork
+RECORDED=MNWUIDemoUITests/WebViewLifetimeTests/testWVW07_transitionsForRecording
+
+run main "-skip-testing:$OFFLINE" "-skip-testing:$RECORDED"
+
+# The simulator follows the host's proxy settings, so a dead proxy takes it offline.
+SERVICE=$(networksetup -listallnetworkservices | sed -n 2p)
+proxy() { sudo networksetup -setwebproxystate "$SERVICE" "$1"; sudo networksetup -setsecurewebproxystate "$SERVICE" "$1"; }
+sudo networksetup -setwebproxy "$SERVICE" 127.0.0.1 9
+sudo networksetup -setsecurewebproxy "$SERVICE" 127.0.0.1 9
+trap 'proxy off' EXIT
+run offline "-only-testing:$OFFLINE"
+proxy off
+trap - EXIT
+
+for theme in light dark; do
+  xcrun simctl ui "$UDID" appearance "$theme"
+  xcrun simctl io "$UDID" recordVideo --codec h264 --force "results/$theme.mp4" 2> results/record.log &
+  RECORDER=$!
+  until grep -q "Recording started" results/record.log; do sleep 0.1; done
+  STARTED=$(python3 -c 'import time; print(time.time())')
+  run "transitions-$theme" "-only-testing:$RECORDED"
+  kill -INT $RECORDER; wait $RECORDER
+  at() { sed -n "s/^.*WVW07 $1 \([0-9.]*\).*/\1/p" "results/transitions-$theme.log" | head -1; }
+  python3 ../tools/frames.py "results/$theme.mp4" --theme "$theme" --name "ios_$theme" --junit "results/frames-$theme.xml" \
+    --start "$(python3 -c "print($(at begin) - $STARTED)")" --end "$(python3 -c "print($(at end) - $STARTED)")" || STATUS=1
+done
+xcrun simctl ui "$UDID" appearance light
+exit $STATUS
