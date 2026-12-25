@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs the release APK on the running emulator, runs the Phase 0 scenarios,
 # samples WebView renderer memory with dumpsys, and summarizes the results.
+# Works for the CI emulator and for a phone connected over USB (one adb device at a time).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -16,7 +17,7 @@ adb logcat -c || true
 # Q1: renderer processes (sandboxed_process) are sampled as "at_ms,pid,pss_kb".
 (
   while true; do
-    now=$(date +%s%3N)
+    now=$(python3 -c 'import time; print(int(time.time() * 1000))') # BSD date has no %3N
     adb shell dumpsys meminfo 2>/dev/null \
       | sed -n 's/^ *\([0-9,]*\)K: .*sandboxed_process[^ ]* (pid \([0-9]*\).*/\1 \2/p' \
       | tr -d ',' | awk -v t="$now" '{print t","$2","$1}' >> results/host-memory.csv || true
@@ -38,7 +39,7 @@ adb exec-out screencap -p > results/final.png || true
 adb logcat -d -s MNWUIMetrics:D AndroidRuntime:E chromium:E > results/logcat.txt || true
 adb shell test -f "$DEVICE_DIR/scenario-done"
 
-python3 ../tools/summarize.py results/metrics-latest.csv results/host-memory.csv --title "Phase 0 Android emulator run" | tee results/summary.md
+python3 ../tools/summarize.py results/metrics-latest.csv results/host-memory.csv --title "${TITLE:-Phase 0 Android emulator run}" | tee results/summary.md
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat results/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
 echo "::group::metrics-latest.csv"; cat results/metrics-latest.csv; echo "::endgroup::"
 echo "::group::host-memory.csv"; cat results/host-memory.csv; echo "::endgroup::"

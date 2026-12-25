@@ -17,6 +17,7 @@ import dev.mnwui.contract.WebScreenModuleCalls
 import dev.mnwui.shell.Metrics
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /** Where a WebView that shows a screen sends its calls and events. */
@@ -74,6 +75,13 @@ internal class ScreenWebView(
             canvas.translate(-webView.scrollX.toFloat(), -webView.scrollY.toFloat())
             webView.draw(canvas)
         }
+    }
+
+    /** Room above the content, in CSS pixels. Returns once the page has it, or has died. */
+    suspend fun setTopInset(inset: Float) {
+        val done = CompletableDeferred<Unit>()
+        webView.evaluateJavascript("document.documentElement.style.setProperty('--mnwui-top-inset', '${inset}px')") { done.complete(Unit) }
+        withTimeoutOrNull(500) { done.await() }
     }
 
     fun dispose() {

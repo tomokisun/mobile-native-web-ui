@@ -20,6 +20,7 @@ public final class Shell: NSObject {
     private let routes: RouteTable
     private let tabController: UITabBarController?
     private var stacks: [StackController] = []
+    private var savedModals: [[SavedStacks.Screen]] = []
     private var screens: [String: ScreenHandle] = [:]
     private var rewarm: Task<Void, Never>?
     private weak var focused: WebScreenController?
@@ -52,6 +53,7 @@ public final class Shell: NSObject {
 
         let roots = tabs.isEmpty ? ["/"] : tabs.map(\.url)
         let saved = SavedStacks(activity: activity).flatMap { $0.stacks.count == roots.count ? $0 : nil }
+        savedModals = saved?.modals ?? []
         stacks = roots.enumerated().map { index, url in
             let screens = saved?.stacks[index].map(restore) ?? []
             return StackController(screens: screens.isEmpty ? [makeScreen(url: url, presentation: .tabRoot, openerID: nil)] : screens, shell: self)
@@ -82,6 +84,8 @@ public final class Shell: NSObject {
         if let tint = configuration.tintColor { window.tintColor = tint }
         pool.start(in: window)
         applyLiveWindow()
+        // The window is on screen by then, which UIKit needs to present anything.
+        Task { restoreModals() }
         guard let first = currentStack.topViewController as? WebScreenController else { return }
         Task {
             _ = await first.waitUntilSettled(timeout: .seconds(60))
@@ -93,15 +97,24 @@ public final class Shell: NSObject {
 
     // MARK: State restoration
 
-    /// Return this from the scene delegate's `stateRestorationActivity(for:)`. Modals are not kept.
+    /// Return this from the scene delegate's `stateRestorationActivity(for:)`.
     public var stateRestorationActivity: NSUserActivity {
-        SavedStacks(tab: tabController?.selectedIndex ?? 0, stacks: stacks.map { stack in
-            stack.viewControllers.compactMap { controller in
-                controller.screenHandle.map {
-                    SavedStacks.Screen(id: $0.id, url: $0.url, presentation: $0.presentation, openerID: $0.openerID, state: (controller as? WebScreenController)?.state)
-                }
+        SavedStacks(tab: tabController?.selectedIndex ?? 0, stacks: stacks.map(save), modals: modalStacks.filter { !$0.isBeingDismissed }.map(save)).activity
+    }
+
+    private func save(_ stack: StackController) -> [SavedStacks.Screen] {
+        stack.viewControllers.compactMap { controller in
+            controller.screenHandle.map {
+                SavedStacks.Screen(id: $0.id, url: $0.url, presentation: $0.presentation, openerID: $0.openerID, state: (controller as? WebScreenController)?.state)
             }
-        }).activity
+        }
+    }
+
+    /// Each modal is presented from the one below, once that one is there.
+    private func restoreModals() {
+        guard !savedModals.isEmpty else { return }
+        let saved = savedModals.removeFirst()
+        present(saved.map(restore), as: saved[0].presentation, animated: false) { [weak self] in self?.restoreModals() }
     }
 
     private func restore(_ saved: SavedStacks.Screen) -> UIViewController {
@@ -178,7 +191,9 @@ public final class Shell: NSObject {
     /// Closes a native screen, delivering `result` to the screen that opened it.
     public func close(_ screen: ScreenHandle, result: Any? = nil) {
         if let result { screen.result = result }
-        guard let controller = screen.viewController, let stack = controller.navigationController as? StackController else { return }
+        // Only the top screen can close, so closing twice never takes the screen below with it.
+        guard let controller = screen.viewController, let stack = controller.navigationController as? StackController,
+              stack.topViewController === controller else { return }
         if stack.viewControllers.first === controller { dismiss(stack) } else { stack.popViewController(animated: true) }
     }
 
@@ -209,15 +224,13 @@ public final class Shell: NSObject {
 
     func open(_ params: OpenParams, from opener: ScreenHandle?, forcePresent: Bool) async throws -> OpenResult {
         let received = Metrics.now()
-        let match = routes.match(params.url)
-        if match == nil || Self.isAbsolute(params.url) {
-            guard let url = URL(string: params.url), Self.isAbsolute(params.url) else {
-                throw BridgeError(code: "route_not_found", message: params.url)
-            }
+        if Self.isAbsolute(params.url) {
+            guard let url = URL(string: params.url) else { throw BridgeError(code: "bad_params", message: "not a URL: \(params.url)") }
             openExternal(url)
             return OpenResult()
         }
-        var presentation = params.presentation ?? match!.route.presentation
+        // A URL without a route opens too, and shows the error screen the user can go back from.
+        var presentation = params.presentation ?? routes.match(params.url)?.route.presentation ?? .push
         if forcePresent, presentation == .push || presentation == .tabRoot { presentation = .modal }
 
         if presentation == .external {
@@ -232,7 +245,8 @@ public final class Shell: NSObject {
             return OpenResult()
         }
 
-        let stack = (opener?.viewController?.navigationController as? StackController) ?? topStack
+        let openerStack = opener?.viewController?.navigationController as? StackController
+        let stack = openerStack ?? topStack
         guard !stack.isOpening else { return OpenResult() }
         stack.isOpening = true
         defer { stack.isOpening = false }
@@ -244,10 +258,15 @@ public final class Shell: NSObject {
         screen?.load()
         covered?.prepareToBeCovered()
         let inTime = await screen?.waitUntilSettled(timeout: configuration.readyTimeout) ?? true
+        // The user may have left the opener while its next screen was being drawn.
+        if let opener, let openerStack, openerStack.isBeingDismissed || screens[opener.id] == nil || opener.viewController?.navigationController == nil {
+            didClose([controller])
+            return OpenResult()
+        }
 
         let startedAt = Metrics.now()
         switch presentation {
-        case .modal, .sheet: present(controller, as: presentation)
+        case .modal, .sheet: present([controller], as: presentation)
         default: stack.pushViewController(controller, animated: true)
         }
         metrics.mark("push", [
@@ -269,9 +288,10 @@ public final class Shell: NSObject {
         return WebScreenController(handle: handle, options: match?.route.options ?? ScreenOptions(), shell: self, restored: state)
     }
 
-    private func present(_ controller: UIViewController, as presentation: Presentation) {
-        let stack = StackController(screens: [controller], shell: self)
+    private func present(_ controllers: [UIViewController], as presentation: Presentation, animated: Bool = true, completion: @escaping () -> Void = {}) {
+        let stack = StackController(screens: controllers, shell: self)
         stack.modalPresentationStyle = .pageSheet
+        let controller = controllers[0]
         if controller.navigationItem.leftBarButtonItems?.isEmpty != false {
             controller.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self, weak stack] _ in
                 guard let self, let stack else { return }
@@ -284,7 +304,10 @@ public final class Shell: NSObject {
         if presentation == .sheet { stack.applyDetents() }
         // UIKit does not tell the covered screen, because the sheet leaves part of it in view.
         if let focused { blur(focused) }
-        topViewController.present(stack, animated: true) { [weak self] in self?.applyLiveWindow() }
+        topViewController.present(stack, animated: animated) { [weak self] in
+            self?.applyLiveWindow()
+            completion()
+        }
     }
 
     // MARK: Closing
@@ -332,7 +355,6 @@ public final class Shell: NSObject {
         guard let stack = screen.viewController?.navigationController as? StackController, stack.topViewController === screen.viewController else {
             throw BridgeError(code: "not_visible", message: "only the top screen can be replaced")
         }
-        guard routes.match(url) != nil else { throw BridgeError(code: "route_not_found", message: url) }
         // Keeping the id means the opener still gets the result of whatever ends up closing.
         let next = makeScreen(url: url, presentation: screen.presentation, openerID: screen.openerID, id: screen.id)
         if let web = next as? WebScreenController {

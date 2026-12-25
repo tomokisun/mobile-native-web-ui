@@ -26,6 +26,7 @@ import dev.mnwui.contract.UiModule
 import dev.mnwui.shell.Icons
 import dev.mnwui.shell.Shell
 import dev.mnwui.shell.WebScreen
+import dev.mnwui.shell.menuTitle
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.Calendar
@@ -87,7 +88,7 @@ internal class ShellUi(private val shell: Shell) : UiModule {
                 val popup = PopupMenu(activity, target)
                 popup.setForceShowIcon(true)
                 params.items.forEachIndexed { index, item ->
-                    popup.menu.add(Menu.NONE, index, index, item.title).apply {
+                    popup.menu.add(Menu.NONE, index, index, item.menuTitle(target)).apply {
                         icon = Icons.find(activity, null, item.systemIcon)
                         isEnabled = item.disabled != true
                         isCheckable = item.checked != null

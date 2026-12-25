@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -17,6 +18,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -112,10 +114,12 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private val stacks: List<ScreenStack>
     private val modals = mutableListOf<ModalView>()
     private var selected = 0
+    private val savedModals: JSONArray?
     private var rewarm: Job? = null
     private val trimCallbacks = TrimCallbacks()
 
     private val content = FrameLayout(activity)
+    private val main = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val overlay = FrameLayout(activity)
     private val tabBar: BottomNavigationView? = if (manifest.tabs.isEmpty()) null else BottomNavigationView(activity)
 
@@ -137,6 +141,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         store.broadcast = ::broadcast
 
         val saved = activity.savedStateRegistry.consumeRestoredStateForKey(STATE_KEY)?.getString("state")?.let(::JSONObject)
+        savedModals = saved?.optJSONArray("modals")
         selected = saved?.optInt("tab")?.takeIf { it in manifest.tabs.indices } ?: 0
         val roots = if (manifest.tabs.isEmpty()) listOf("/") else manifest.tabs.map { it.url }
         val savedStacks = saved?.optJSONArray("stacks")?.takeIf { it.length() == roots.size }
@@ -149,7 +154,6 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             Bundle().apply { putString("state", saveState().toString()) }
         }
 
-        val main = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         main.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         tabBar?.let {
             main.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -169,6 +173,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     fun start() {
         pool.replenish()
         showSelectedTab()
+        // Sheets are placed relative to the size of the shell.
+        savedModals?.let { saved -> view.doOnLayout { scope.launch { restoreModals(saved) } } }
         val first = currentStack.top as? WebScreen ?: return
         scope.launch {
             first.awaitSettled(FIRST_SCREEN_MS)
@@ -248,14 +254,12 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     internal suspend fun open(params: OpenParams, opener: ScreenHandle?, forcePresent: Boolean): OpenResult {
         val received = Metrics.now()
-        val absolute = ABSOLUTE.matches(params.url)
-        val match = if (absolute) null else routes.match(params.url)
-        if (match == null) {
-            if (!absolute) throw BridgeException("route_not_found", params.url)
+        if (ABSOLUTE.matches(params.url)) {
             openExternal(Uri.parse(params.url))
             return OpenResult()
         }
-        var presentation = params.presentation ?: match.route.presentation
+        // A URL without a route opens too, and shows the error screen the user can go back from.
+        var presentation = params.presentation ?: routes.match(params.url)?.route?.presentation ?: Presentation.Push
         if (forcePresent && (presentation == Presentation.Push || presentation == Presentation.TabRoot)) presentation = Presentation.Modal
 
         if (presentation == Presentation.External) {
@@ -281,13 +285,18 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             (screen as? WebScreen)?.load()
             (topStack.top as? WebScreen)?.prepareToBeCovered()
             val inTime = (screen as? WebScreen)?.awaitSettled(configuration.readyTimeoutMs) ?: true
+            // The user may have left the opener while its next screen was being drawn.
+            if (opener is Screen && (opener.isLeaving || opener.id !in screens)) {
+                onClosed(listOf(screen))
+                return OpenResult()
+            }
             val startedAt = Metrics.now()
             metrics.mark(
                 "push",
                 "url" to params.url, "presentation" to presentation.wire, "via" to if (inTime) "ready" else "timeout", "spareHit" to hit,
                 "tapToPush" to (params.tappedAt?.let { startedAt - it } ?: -1.0), "nativeToPush" to startedAt - received,
             )
-            if (presentation == Presentation.Modal || presentation == Presentation.Sheet) present(screen, presentation) else stack.push(screen)
+            if (presentation == Presentation.Modal || presentation == Presentation.Sheet) present(listOf(screen), presentation) else stack.push(screen)
         } finally {
             stack.isOpening = false
         }
@@ -313,17 +322,24 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     internal fun webScreen(id: String): WebScreen? = screens[id] as? WebScreen
 
-    private suspend fun present(screen: Screen, presentation: Presentation) {
+    private suspend fun restoreModals(saved: JSONArray) {
+        for (index in 0 until saved.length()) {
+            val screens = restoreStack(saved.getJSONArray(index))
+            present(screens, screens.first().presentation, animated = false)
+        }
+    }
+
+    private suspend fun present(screens: List<Screen>, presentation: Presentation, animated: Boolean = true) {
         val covered = topStack
         val stack = ScreenStack(activity, this)
         val modal = ModalView(activity, this, stack, isSheet = presentation == Presentation.Sheet)
-        stack.setInitial(listOf(screen))
+        stack.setInitial(screens)
         modals += modal
         overlay.addView(modal, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         view.requestApplyInsets()
         covered.isCovered = true
         stackChanged()
-        modal.open(screen.options)
+        modal.open(screens.first().options, animated)
         stack.isActive = true
     }
 
@@ -369,6 +385,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         val index = modals.indexOf(modal)
         if (index < 0) return
         val covering = modals.drop(index + 1)
+        (covering + modal).forEach { closing -> closing.stack.entries.forEach { it.isLeaving = true } }
         covering.forEach { overlay.removeView(it) }
         modal.close()
         (covering.reversed() + modal).forEach(::onModalGone)
@@ -397,7 +414,6 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     internal suspend fun replace(screen: Screen, url: String): OpenResult {
         val stack = screen.stack
         if (stack == null || stack.top !== screen) throw BridgeException("not_visible", "only the top screen can be replaced")
-        if (routes.match(url) == null) throw BridgeException("route_not_found", url)
         // Keeping the id means the opener still gets the result of whatever ends up closing.
         val next = makeScreen(url, screen.presentation, screen.openerId, screen.id)
         if (next is WebScreen) {
@@ -478,6 +494,12 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
                 if (active) screen.setWantsLive(depth < configuration.liveWindow) else if (depth > 0) screen.setWantsLive(false)
             }
         }
+        // TalkBack must not wander behind a modal.
+        val layers = listOf(main) + modals
+        layers.forEach {
+            it.importantForAccessibility =
+                if (it === layers.last()) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
         backStateChanged()
         metrics.mark("stack", "depth" to topStack.entries.size, "live" to status.liveWebViews, "spares" to pool.warmCount)
     }
@@ -555,18 +577,15 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         scope.cancel()
     }
 
-    private fun saveState(): JSONObject = JSONObject().put("tab", selected).put(
-        "stacks",
-        JSONArray(
-            stacks.map { stack ->
-                JSONArray(
-                    stack.entries.map { screen ->
-                        JSONObject().put("url", screen.url).put("id", screen.id).put("opener", screen.openerId)
-                            .put("presentation", screen.presentation.wire).put("state", (screen as? WebScreen)?.state?.toJson())
-                    },
-                )
-            },
-        ),
+    private fun saveState(): JSONObject = JSONObject().put("tab", selected)
+        .put("stacks", JSONArray(stacks.map(::saveStack)))
+        .put("modals", JSONArray(modals.map { saveStack(it.stack) }))
+
+    private fun saveStack(stack: ScreenStack) = JSONArray(
+        stack.entries.map { screen ->
+            JSONObject().put("url", screen.url).put("id", screen.id).put("opener", screen.openerId)
+                .put("presentation", screen.presentation.wire).put("state", (screen as? WebScreen)?.state?.toJson())
+        },
     )
 
     private fun restoreStack(saved: JSONArray): List<Screen> = List(saved.length()) { index ->

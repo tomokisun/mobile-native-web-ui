@@ -14,10 +14,13 @@ struct SavedStacks {
 
     let tab: Int
     let stacks: [[Screen]]
+    /// From the bottom one up. The first screen says whether it is a modal or a sheet.
+    let modals: [[Screen]]
 
-    init(tab: Int, stacks: [[Screen]]) {
+    init(tab: Int, stacks: [[Screen]], modals: [[Screen]]) {
         self.tab = tab
         self.stacks = stacks
+        self.modals = modals
     }
 
     init?(activity: NSUserActivity?) {
@@ -26,11 +29,12 @@ struct SavedStacks {
               let tab = json["tab"] as? Int, let stacks = json["stacks"] as? [[[String: Any]]] else { return nil }
         self.tab = tab
         self.stacks = stacks.map { $0.compactMap(Screen.init(json:)) }
+        modals = (json["modals"] as? [[[String: Any]]] ?? []).map { $0.compactMap(Screen.init(json:)) }.filter { !$0.isEmpty }
     }
 
     var activity: NSUserActivity {
         let activity = NSUserActivity(activityType: Self.activityType)
-        let json: [String: Any] = ["tab": tab, "stacks": stacks.map { $0.map(\.json) }]
+        let json: [String: Any] = ["tab": tab, "stacks": stacks.map { $0.map(\.json) }, "modals": modals.map { $0.map(\.json) }]
         if let data = try? JSONSerialization.data(withJSONObject: json) { activity.addUserInfoEntries(from: ["json": data]) }
         return activity
     }

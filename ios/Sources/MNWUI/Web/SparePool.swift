@@ -34,6 +34,7 @@ final class SparePool {
         if let index = spares.firstIndex(where: { $0.state == .warm }) {
             let spare = spares.remove(at: index)
             spare.claim()
+            failures = 0
             replenish()
             return (spare, true)
         }
@@ -64,6 +65,12 @@ final class SparePool {
     /// Hosts a WebView while it draws a screen that is not on the stack yet.
     func park(_ webView: ScreenWebView) {
         webView.webView.frame = parking.bounds
+        hide(webView)
+    }
+
+    private func hide(_ webView: ScreenWebView) {
+        // The status bar tap only works while a single scroll view in the window asks for it.
+        webView.webView.scrollView.scrollsToTop = false
         parking.addSubview(webView.webView)
     }
 
@@ -95,7 +102,7 @@ final class SparePool {
 
     private func make() -> ScreenWebView {
         let spare = ScreenWebView(environment: environment, frame: parking.bounds)
-        parking.addSubview(spare.webView)
+        hide(spare)
         watch(spare)
         return spare
     }

@@ -108,16 +108,19 @@ internal class ShellHaptics(private val shell: Shell) : HapticsModule {
 
 internal class ShellSession(private val shell: Shell) : SessionModule {
     private var refreshing: Deferred<AccessToken>? = null
+    private var isForced = false
     private val provider: SessionProvider
         get() = shell.configuration.session ?: throw BridgeException("no_session", "ShellConfiguration.session is not set")
 
-    /** Screens that ask at the same time share one request. */
+    /** Screens that ask at the same time share one request. After a 401 only a forced one will do. */
     override suspend fun getAccessToken(params: AccessTokenParams, screen: ScreenHandle): AccessToken {
-        refreshing?.takeIf { it.isActive }?.let { return it.await() }
+        val force = params.forceRefresh ?: false
+        refreshing?.takeIf { it.isActive && (isForced || !force) }?.let { return it.await() }
         val provider = provider
         // MainScope has a SupervisorJob, so a failed refresh reaches only those who await it.
-        val request = shell.scope.async { provider.accessToken(params.forceRefresh ?: false) }
+        val request = shell.scope.async { provider.accessToken(force) }
         refreshing = request
+        isForced = force
         return request.await()
     }
 
