@@ -11,7 +11,7 @@ final class NavigationTests: DemoTestCase {
     func testNAV02_slowLoaderPushesSkeletonFirst() {
         launch()
         openLab("遅い画面")
-        expect(bar("レビュー"), timeout: 1.5, "pushed before the 2s loader finished:")
+        expect(bar("レビュー"), timeout: 1.5, "pushed before the 5s loader finished:")
         XCTAssertFalse(text(containing: "届いてすぐ使い始めました").exists)
         expect(text(containing: "届いてすぐ使い始めました"))
     }
