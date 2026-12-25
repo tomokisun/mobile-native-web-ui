@@ -467,22 +467,14 @@ class ShellTest {
         assertDrawn("アイテム 3")
     }
 
-    /** The first look at a page comes at once, after a pause, or after WebView has gone idle. */
     @Test
     fun restoredPageIsAlwaysReadable() {
-        for (pause in listOf(1_500L, 0L, 1_500L, 1_500L, 6_000L, 1_500L, 1_500L, 1_500L)) {
-            // It was lost only in activities that had just started.
+        val lost = (0 until 20).mapNotNull { round ->
             scenario.close()
             start()
-            tap("アイテム 5")
-            waitVisible("/items/5")
-            onMain { it.shell.debug!!.simulateMemoryWarning() }
-            waitFor("hibernation") { status().liveWebViews == 1 }
-            Espresso.pressBack()
-            waitVisible("/")
-            SystemClock.sleep(pause)
-            assertReadable("アイテム 3", "after $pause ms")
+            runCatching { memoryWarningKeepsOnlyTheVisibleScreen() }.exceptionOrNull()?.let { "round $round: ${it.message}" }
         }
+        assertTrue("${lost.size} of 20\n${lost.joinToString("\n")}", lost.isEmpty())
     }
 
     @Test
