@@ -63,6 +63,13 @@ trap 'kill $SERVER' EXIT
 for theme in light dark; do
   xcrun simctl ui "$UDID" appearance "$theme"
   echo "appearance: $(xcrun simctl ui "$UDID" appearance)"
+  if [ "$theme" = dark ]; then
+    # Tells a simulator that ignores the setting from an app that does.
+    xcrun simctl launch "$UDID" com.apple.Preferences > /dev/null; sleep 5
+    xcrun simctl io "$UDID" screenshot --type=jpeg results/settings.jpg 2> /dev/null; sips -Z 400 results/settings.jpg > /dev/null
+    echo "settings in dark: data:image/jpeg;base64,$(base64 -i results/settings.jpg | tr -d '\n')"
+    xcrun simctl terminate "$UDID" com.apple.Preferences
+  fi
   xcrun simctl io "$UDID" recordVideo --codec h264 --force "results/$theme.mp4" 2> results/record.log &
   RECORDER=$!
   until grep -q "Recording started" results/record.log; do sleep 0.1; done
