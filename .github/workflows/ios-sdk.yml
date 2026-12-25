@@ -35,10 +35,18 @@ jobs:
           xcrun simctl boot "$UDID" &
           mkdir -p screenshots
           export TEST_RUNNER_SCREENSHOT_DIR="$PWD/screenshots"
-          xcodebuild test -project TestHost.xcodeproj -scheme TestHost -destination "id=$UDID" \
-            -derivedDataPath DerivedData -parallel-testing-enabled NO > test.log 2>&1 || STATUS=$?
+          run() {
+            xcodebuild "$1" -project TestHost.xcodeproj -scheme TestHost -destination "id=$UDID" \
+              -derivedDataPath DerivedData -parallel-testing-enabled NO >> test.log 2>&1
+          }
+          # A simulator that is still booting stalls WebKit's processes for seconds.
+          { run build-for-testing && xcrun simctl bootstatus "$UDID" > /dev/null && uptime && run test-without-building; } || STATUS=$?
+          uptime
           grep -E "error:|warning: .*MNWUI|Test Case.*(passed|failed)|Executed|\*\* TEST" test.log | sort -u | head -150 || true
-          if [ "${STATUS:-0}" != 0 ]; then echo "::group::log tail"; tail -80 test.log; echo "::endgroup::"; fi
+          if [ "${STATUS:-0}" != 0 ]; then
+            grep -A16 "timed out:" test.log | head -120 || true
+            echo "::group::log tail"; tail -80 test.log; echo "::endgroup::"
+          fi
           exit "${STATUS:-0}"
       - uses: actions/upload-artifact@v4
         if: always()

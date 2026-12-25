@@ -185,6 +185,7 @@ final class WebScreenController: UIViewController {
         guard let content = webView?.webView else { return }
         content.frame = view.bounds
         content.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        content.scrollView.scrollsToTop = true
         view.insertSubview(content, aboveSubview: snapshotView)
         // Drives large title collapse, scroll edge effects and tap-to-top.
         setContentScrollView(content.scrollView)

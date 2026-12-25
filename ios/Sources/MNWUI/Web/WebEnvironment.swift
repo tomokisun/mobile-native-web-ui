@@ -33,12 +33,13 @@ final class WebEnvironment {
         configuration.dataDetectorTypes = []
         configuration.allowsInlineMediaPlayback = true
 
-        let webView = WKWebView(frame: frame, configuration: configuration)
+        let webView = PlainKeyboardWebView(frame: frame, configuration: configuration)
         webView.isOpaque = false
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
         // Bars inset the scroll view, as they do for a native list.
         webView.scrollView.contentInsetAdjustmentBehavior = .always
+        webView.scrollView.keyboardDismissMode = .interactive
         webView.allowsLinkPreview = false
         webView.allowsBackForwardNavigationGestures = false
         #if DEBUG
@@ -47,4 +48,9 @@ final class WebEnvironment {
         bridge.webView = webView
         return webView
     }
+}
+
+/// Native text fields have no bar with arrows and a check mark above the keyboard.
+private final class PlainKeyboardWebView: WKWebView {
+    override var inputAccessoryView: UIView? { nil }
 }
