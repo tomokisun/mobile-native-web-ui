@@ -59,6 +59,8 @@ internal class ModalView(context: Context, private val shell: Shell, val stack: 
         behavior.expandedOffset = (56 * density).toInt()
         behavior.peekHeight = shell.view.height / 2
         behavior.skipCollapsed = !hasMedium
+        // How far a released sheet would glide decides whether it closes, as on iOS. The default hardly counts speed.
+        behavior.hideFriction = HIDE_FRICTION
         val opened = if (hasMedium) BottomSheetBehavior.STATE_COLLAPSED else BottomSheetBehavior.STATE_EXPANDED
         behavior.state = if (animated) BottomSheetBehavior.STATE_HIDDEN else opened
         behavior.addBottomSheetCallback(object : BottomSheetBehavior.BottomSheetCallback() {
@@ -125,5 +127,6 @@ internal class ModalView(context: Context, private val shell: Shell, val stack: 
 
     private companion object {
         const val SCRIM_ALPHA = 0.32f
+        const val HIDE_FRICTION = 0.5f
     }
 }
