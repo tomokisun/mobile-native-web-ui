@@ -27,6 +27,7 @@
 | `render.list.commit` / `.present` | 200行の一覧の描画 / コミットからreadyまで | 変更前後の比較に使う |
 | `push.tapToPush` | 予備があるときのタップからpush開始まで | 変更前後の比較に使う |
 | `push.readyRate` | pushまでにreadyが間に合った割合 | 変更前後の比較に使う |
+| `push.paintedRate` | push開始の時点でWebViewの画素が届いていた割合。readyを早めたときに白い画面でpushしていないかの歯止め | 変更前後の比較に使う |
 | `pool.refill` | タップから次の予備が用意できるまで | 変更前後の比較に使う |
 | `burstN.hitRate` / `.tapToPush` | 開いてNミリ秒で戻り、次を開くのを繰り返したときの予備ヒット率 / 待ち時間 | 変更前後の比較に使う |
 | `restore.total` | 休眠した画面の復元 | 変更前後の比較に使う |

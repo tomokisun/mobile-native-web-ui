@@ -78,6 +78,8 @@ final class BenchRunner {
             let started = Metrics.now()
             async let refill: Void = waitForSpareAfterPush(started: started)
             await navigator.push(url: "/detail/\(i)?delay=0", tappedAt: started)
+            let painted = Self.paintedLayers(in: navigator.navigationController.topViewController as? ScreenViewController)
+            add("push.paintedRate", painted > 0 ? 1 : 0)
             let frames = FrameMonitor()
             await settle(600)
             add("push.lateFrameMs", frames.stop())
@@ -132,6 +134,14 @@ final class BenchRunner {
     }
 
     // MARK: Helpers
+
+    /// Layers of the screen's WebView that already hold pixels. Zero means the push would start blank.
+    private static func paintedLayers(in screen: ScreenViewController?) -> Int {
+        func count(_ layer: CALayer) -> Int {
+            (layer.contents == nil ? 0 : 1) + (layer.sublayers ?? []).reduce(0) { $0 + count($1) }
+        }
+        return (screen?.live?.webView).map { count($0.layer) } ?? 0
+    }
 
     private func addRender(_ name: String, _ result: [String: Any]) {
         guard let received = result["receivedAt"] as? Double, let committed = result["committedAt"] as? Double,
