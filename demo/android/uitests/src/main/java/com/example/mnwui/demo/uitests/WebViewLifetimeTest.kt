@@ -130,6 +130,8 @@ class WebViewLifetimeTest : DemoTest() {
         }
         openItem("トートバッグ 1")
         swipeBack()
+        // Without a spare the tab may take longer than the shell waits, and then a spinner is right.
+        eventually("no spare for the next tab", 30_000) { state().spares >= 1 }
         openTab("アカウント")
         expect("安全な保存")
         openTab("商品")

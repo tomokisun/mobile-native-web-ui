@@ -98,6 +98,8 @@ final class WebViewLifetimeTests: DemoTestCase {
         }
         openItem("トートバッグ 1")
         swipeBack()
+        // Without a spare the tab may take longer than the shell waits, and then a spinner is right.
+        eventually(timeout: 30, "no spare for the next tab") { ((try? self.shellState())?.spares ?? 0) >= 1 }
         openTab("アカウント")
         expect(bar("アカウント"))
         openTab("商品")
