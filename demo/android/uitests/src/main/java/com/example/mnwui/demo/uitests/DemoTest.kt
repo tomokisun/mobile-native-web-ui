@@ -50,7 +50,7 @@ abstract class DemoTest {
         else Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(APP)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         intent.putExtra("demoDebugServer", true)
-        extras.forEach(intent::putExtra)
+        extras.forEach { (key, value) -> intent.putExtra(key, value) }
         context.startActivity(intent)
         assertTrue("app did not start", device.wait(Until.hasObject(By.pkg(APP)), 20_000))
     }
