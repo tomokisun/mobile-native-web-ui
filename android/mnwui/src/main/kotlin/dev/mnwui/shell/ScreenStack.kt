@@ -36,6 +36,14 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
             events.forEach { top?.deliver(it) }
         }
 
+    /** A modal on top takes the focus but leaves the screen in view. */
+    var isCovered = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (isActive) top?.deliver(if (value) NativeEvent.ScreenBlur() else NativeEvent.ScreenFocus())
+        }
+
     private val shift = 96 * resources.displayMetrics.density
     private val density = resources.displayMetrics.density
 

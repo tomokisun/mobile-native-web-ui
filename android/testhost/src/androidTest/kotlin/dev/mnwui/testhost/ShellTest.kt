@@ -177,10 +177,10 @@ class ShellTest {
     @Test
     fun slowScreenIsPushedOnTimeout() {
         open("/slow?delay=2500")
-        waitFor("pushed", timeoutMs = 2_000) { status().visibleUrl == "/slow?delay=2500" }
-        assertEquals(ScreenPhase.Loading, status().screens.last { it.isVisible }.phase)
-        assertEquals("timeout", onMain { activity -> activity.metrics.last { it.name == "push" }.fields["via"] })
         waitVisible("/slow?delay=2500")
+        val metrics = onMain { activity -> activity.metrics.filter { it.fields["url"] == "/slow?delay=2500" } }
+        assertEquals(listOf("push", "screen.render"), metrics.map { it.name })
+        assertEquals("timeout", metrics.first().fields["via"])
         assertEquals("done", text("#slow"))
     }
 

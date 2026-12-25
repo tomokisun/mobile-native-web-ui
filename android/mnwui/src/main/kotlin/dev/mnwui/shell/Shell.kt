@@ -321,7 +321,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         modals += modal
         overlay.addView(modal, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         view.requestApplyInsets()
-        covered.isActive = false
+        covered.isCovered = true
         stackChanged()
         modal.open(screen.options)
         stack.isActive = true
@@ -379,7 +379,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         modal.stack.isActive = false
         overlay.removeView(modal)
         onClosed(modal.stack.entries.reversed())
-        topStack.isActive = true
+        topStack.isCovered = false
         stackChanged()
     }
 

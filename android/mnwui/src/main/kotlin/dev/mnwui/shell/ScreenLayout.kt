@@ -71,8 +71,6 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
 
     fun apply(options: ScreenOptions, navigation: Navigation) {
         toolbar.title = options.title
-        // TalkBack announces the screen and starts from its top.
-        ViewCompat.setAccessibilityPaneTitle(this, options.title)
         val headerShown = options.headerShown != false
         if (appBar.isVisible != headerShown) {
             appBar.isVisible = headerShown
