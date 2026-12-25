@@ -19,13 +19,19 @@ class DebugCommands(private val shell: Shell) {
 
     private fun state(): String {
         val status = shell.status
+        // Screens are listed tab by tab, so the visible stack starts at the closest root before the visible screen.
+        val upToVisible = status.screens.take(status.screens.indexOfLast { it.isVisible } + 1).map { it.url }
         return JSONObject()
             .put("url", status.visibleUrl ?: "")
-            .put("screens", status.screens.size)
+            .put("depth", upToVisible.size - upToVisible.indexOfLast { it in TAB_ROOTS })
             .put("live", status.liveWebViews)
             .put("spares", status.warmSpareWebViews)
             .put("hibernated", status.hibernatedScreens)
             .put("bundle", status.bundleVersion)
             .toString()
+    }
+
+    private companion object {
+        val TAB_ROOTS = setOf("/", "/lab", "/account")
     }
 }
