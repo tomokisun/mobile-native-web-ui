@@ -109,7 +109,7 @@ class NavigationTest : DemoTest() {
         tap("評価する")
         expectTitle("評価")
         tap("5点")
-        device.findObject(By.clazz("android.widget.EditText")).click()
+        device.findObjects(By.clazz("android.widget.EditText")).last().click()
         type("good")
         native("送信")!!.click()
         expect("評価する 5点")
@@ -121,12 +121,12 @@ class NavigationTest : DemoTest() {
         openItem("トートバッグ 1")
         tap("評価する")
         expectTitle("評価")
-        device.findObject(By.clazz("android.widget.EditText")).click()
+        device.findObjects(By.clazz("android.widget.EditText")).last().click()
         type("draft")
         native("閉じる")!!.click()
         native("編集を続ける")!!.click()
-        assertEquals("draft", device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000).text)
-        hideKeyboard()
+        assertEquals("draft", device.wait(Until.findObject(By.clazz("android.widget.EditText").focused(true)), 5_000)?.text)
+        closeKeyboard()
         swipeBack()
         val discard = native("破棄")
         assertNotNull("back gesture must ask too", discard)
@@ -153,7 +153,7 @@ class NavigationTest : DemoTest() {
         openLab("アカウントへ")
         expect("安全な保存")
         assertEquals("/account", state().url)
-        eventually("tab is not selected") { device.hasObject(By.selected(true).hasDescendant(By.text("アカウント"))) || device.hasObject(By.selected(true).text("アカウント")) }
+        eventually("tab is not selected") { device.hasObject(By.selected(true).desc("アカウント")) }
     }
 
     @Test
@@ -212,10 +212,5 @@ class NavigationTest : DemoTest() {
         expect("トートバッグ 1")
         device.pressBack()
         assertTrue("still in the app", device.wait(Until.gone(By.pkg(APP).depth(0)), 10_000))
-    }
-
-    private fun hideKeyboard() {
-        if (device.executeShellCommand("dumpsys input_method").contains("mInputShown=true")) device.pressBack()
-        Thread.sleep(500)
     }
 }

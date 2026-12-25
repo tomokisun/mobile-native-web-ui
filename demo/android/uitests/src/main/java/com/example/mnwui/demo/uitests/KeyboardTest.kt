@@ -17,7 +17,6 @@ class KeyboardTest : DemoTest() {
         InstrumentationRegistry.getInstrumentation().uiAutomation.windows
             .firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
             ?.let { window -> Rect().also(window::getBoundsInScreen).top }
-    private fun keyboardShown() = device.executeShellCommand("dumpsys input_method").contains("mInputShown=true")
 
     private fun openBottomField(): UiObject2 {
         launch()
@@ -45,9 +44,7 @@ class KeyboardTest : DemoTest() {
         openLab("入力フォーム")
         val before = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 10_000).visibleBounds
         fields().first().click()
-        eventually("keyboard did not open") { keyboardShown() }
-        device.pressBack()
-        eventually("keyboard did not close") { !keyboardShown() }
+        closeKeyboard()
         eventually("layout did not return") { fields().first().visibleBounds == before }
         expectTitle("入力フォーム")
     }

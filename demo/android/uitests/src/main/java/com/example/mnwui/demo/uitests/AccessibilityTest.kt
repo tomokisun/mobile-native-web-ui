@@ -26,7 +26,7 @@ class AccessibilityTest : DemoTest() {
         assertEquals("android.widget.Button", expect("次の商品").className)
         assertNotNull(device.findObject(By.clazz("android.widget.EditText")))
         openLab("UIキット")
-        assertEquals("android.widget.Switch", findSwitch("通知")?.className)
+        expectSwitch("通知")
     }
 
     @Test
@@ -77,28 +77,32 @@ class AccessibilityTest : DemoTest() {
             device.findObjects(By.clazz("android.webkit.WebView").hasAncestor(By.clazz("android.webkit.WebView"))).size == 1
          }
         assertNull(find("ノート 2", 0))
+        tap("評価する")
+        expectTitle("評価")
+        eventually("the screen under a modal is exposed") { find("カートに入れる", 0) == null }
     }
 
     @Test
     fun KIT01_componentsWork() {
         launch()
         openLab("UIキット")
-        val toggle = findSwitch("通知")!!
+        val toggle = expectSwitch("通知")
         assertEquals(false, toggle.isChecked)
         toggle.click()
-        eventually("switch did not turn on") { findSwitch("通知")!!.isChecked }
+        eventually("switch did not turn on") { expectSwitch("通知").isChecked }
         tap("L")
         eventually("segment was not selected") { expect("L").let { it.isChecked || it.isSelected } }
         device.findObject(By.clazz("android.widget.EditText")).click()
         type("zzz")
-        expect("見つかりません")
+        closeKeyboard()
+        reveal("見つかりません")
     }
 
     @Test
     fun KIT02_usesAndroidStyle() {
         launch()
         openLab("UIキット")
-        val toggle = findSwitch("通知")!!.visibleBounds
+        val toggle = expectSwitch("通知").visibleBounds
         // Material switches are 52x32; UISwitch is wider in proportion.
         assertEquals(52.0 / 32.0, toggle.width().toDouble() / toggle.height(), 0.1)
     }

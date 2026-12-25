@@ -77,8 +77,8 @@ abstract class DemoTest {
 
     // Finding. WebView content appears as text or content description depending on the element.
 
-    /** Matches a label exactly, or a row whose label continues with its detail text. */
-    private fun pattern(label: String) = Pattern.compile("^${Pattern.quote(label)}( .*)?$", Pattern.DOTALL)
+    /** Matches a label exactly, or a row whose label continues with its detail text. A row that is not a button runs them together. */
+    private fun pattern(label: String) = Pattern.compile("^${label.split(" ").joinToString("\\s*", transform = Pattern::quote)}( .*)?$", Pattern.DOTALL)
 
     protected fun find(label: String, timeout: Long = 10_000): UiObject2? {
         val deadline = System.currentTimeMillis() + timeout
@@ -110,7 +110,7 @@ abstract class DemoTest {
         val deadline = System.currentTimeMillis() + timeout
         do {
             device.findObjects(By.text(text)).plus(device.findObjects(By.desc(text)))
-                .firstOrNull { !it.isInsideWebView() && where(it) }?.let { return it }
+                .firstOrNull { runCatching { !it.isInsideWebView() && where(it) }.getOrDefault(false) }?.let { return it }
             Thread.sleep(150)
         } while (System.currentTimeMillis() < deadline)
         return null
@@ -137,6 +137,7 @@ abstract class DemoTest {
 
     private fun describeScreen(): String = buildString {
         appendLine("state: " + runCatching { debug("state") }.getOrElse { it.toString() })
+        appendLine("ink: " + runCatching { Pixels().inkRatio(0.0, 0.2, 1.0, 0.6) }.getOrNull())
         var left = 70
         fun visit(node: AccessibilityNodeInfo, indent: String) {
             if (left == 0) return
@@ -166,6 +167,14 @@ abstract class DemoTest {
         device.findObject(By.clazz("android.webkit.WebView")).apply { setGestureMargin(width / 6) }.scroll(direction, percent)
     }
 
+    protected fun reveal(label: String) {
+        repeat(8) {
+            if (find(label, 1_000) != null) return
+            scroll(Direction.DOWN, 0.4f)
+        }
+        fail("not found while scrolling: $label")
+    }
+
     protected fun tap(label: String) {
         repeat(8) {
             val target = find(label, if (it == 0) 10_000 else 500)
@@ -175,10 +184,13 @@ abstract class DemoTest {
         fail("could not tap: $label")
     }
 
-    /** The control itself; its row carries the same label. */
-    protected fun findSwitch(label: String, timeout: Long = 10_000): UiObject2? =
-        device.wait(Until.findObject(By.checkable(true).text(pattern(label)).inWebView()), timeout)
-            ?: device.findObject(By.checkable(true).desc(pattern(label)).inWebView())
+    /** The control itself; its row carries the same label. Chromium reports switches as toggle buttons. */
+    protected fun expectSwitch(label: String): UiObject2 {
+        val control = Pattern.compile("android\\.widget\\.(Switch|ToggleButton)")
+        val found = device.wait(Until.findObject(By.clazz(control).text(label)), 10_000) ?: device.findObject(By.clazz(control).desc(label))
+        assertNotNull("no switch: $label", found)
+        return found!!
+    }
 
     protected fun openTab(name: String) = native(name) { it.visibleCenter.y > height / 2 }!!.click()
 
@@ -205,8 +217,19 @@ abstract class DemoTest {
         else device.swipe(1, y, width * 2 / 3, y, 20)
     }
 
+    /** Fills the focused field. Key events would go through the Japanese keyboard and turn into kana. */
     protected fun type(text: String) {
-        device.executeShellCommand("input text $text")
+        val field = device.wait(Until.findObject(By.clazz("android.widget.EditText").focused(true)), 10_000)
+        assertNotNull("no focused field", field)
+        field.text = text
+    }
+
+    protected fun keyboardShown() = device.executeShellCommand("dumpsys input_method").contains("mInputShown=true")
+
+    protected fun closeKeyboard() {
+        eventually("keyboard did not open") { keyboardShown() }
+        device.pressBack()
+        eventually("keyboard did not close") { !keyboardShown() }
     }
 
     // Debug server of the demo app
