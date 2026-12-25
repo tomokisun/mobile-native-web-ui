@@ -28,6 +28,7 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         add("launch.scene", createdAt - started)
         add("launch.warm", events.first { it.name == "webview.warm" }.at - started)
         add("launch.firstReady", ready.at - started)
+        add("launch.sdk", ready.at - createdAt)
         waitForSpare()
         delay(500)
         checkpoint("idle")

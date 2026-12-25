@@ -34,6 +34,7 @@ final class Bench {
             add("launch.scene", sceneAt - started)
             if let warm = events.first(where: { $0.name == "webview.warm" }) { add("launch.warm", warm.at - started) }
             add("launch.firstReady", ready.at - started)
+            add("launch.sdk", ready.at - sceneAt)
         }
         await waitForSpare()
         await settle(500)
