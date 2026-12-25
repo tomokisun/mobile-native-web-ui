@@ -106,11 +106,11 @@ abstract class DemoTest {
     }
 
     /** Native views only: anything inside a WebView does not count. */
-    protected fun native(text: String, timeout: Long = 10_000): UiObject2? {
+    protected fun native(text: String, timeout: Long = 10_000, where: (UiObject2) -> Boolean = { true }): UiObject2? {
         val deadline = System.currentTimeMillis() + timeout
         do {
             device.findObjects(By.text(text)).plus(device.findObjects(By.desc(text)))
-                .firstOrNull { !it.isInsideWebView() }?.let { return it }
+                .firstOrNull { !it.isInsideWebView() && where(it) }?.let { return it }
             Thread.sleep(150)
         } while (System.currentTimeMillis() < deadline)
         return null
@@ -120,7 +120,8 @@ abstract class DemoTest {
         generateSequence(this) { it.parent }.any { it.className == "android.webkit.WebView" }
 
     protected fun expectTitle(title: String, timeout: Long = 10_000): UiObject2 {
-        val bar = native(title, timeout)
+        // The tab bar may show the same word at the bottom.
+        val bar = native(title, timeout) { it.visibleCenter.y < height / 2 }
         assertNotNull("no native title: $title", bar)
         return bar!!
     }
@@ -179,7 +180,7 @@ abstract class DemoTest {
         device.wait(Until.findObject(By.checkable(true).text(pattern(label)).inWebView()), timeout)
             ?: device.findObject(By.checkable(true).desc(pattern(label)).inWebView())
 
-    protected fun openTab(name: String) = native(name)!!.click()
+    protected fun openTab(name: String) = native(name) { it.visibleCenter.y > height / 2 }!!.click()
 
     protected fun openLab(row: String) {
         openTab("ラボ")
