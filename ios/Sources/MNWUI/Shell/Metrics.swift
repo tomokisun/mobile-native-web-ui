@@ -19,7 +19,7 @@ final class Metrics {
     }
 
     /// Epoch milliseconds, comparable with `performance.timeOrigin + performance.now()`.
-    static func now() -> Double { Date().timeIntervalSince1970 * 1000 }
+    nonisolated static func now() -> Double { Date().timeIntervalSince1970 * 1000 }
 
     func mark(_ name: String, _ fields: [String: Any] = [:], at: Double = Metrics.now()) {
         signposter.emitEvent("mark", "\(name, privacy: .public)")
