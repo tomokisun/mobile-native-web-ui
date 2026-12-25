@@ -8,11 +8,21 @@ settings:
     SWIFT_VERSION: "5.0"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     DEVELOPMENT_LANGUAGE: ja
+packages:
+  MNWUI:
+    path: ../../ios
 targets:
   MNWUIDemo:
     type: application
     platform: iOS
-    sources: [App]
+    sources:
+      - App
+      - path: ../web/dist
+        name: web
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: MNWUI
     info:
       path: App/Info.plist
       properties:
