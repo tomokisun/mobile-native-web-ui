@@ -259,7 +259,7 @@ public final class Shell: NSObject {
         covered?.prepareToBeCovered()
         let inTime = await screen?.waitUntilSettled(timeout: configuration.readyTimeout) ?? true
         // The user may have left the opener while its next screen was being drawn.
-        if let opener, openerStack != nil, screens[opener.id] == nil || opener.viewController?.navigationController == nil {
+        if let opener, let openerStack, openerStack.isBeingDismissed || screens[opener.id] == nil || opener.viewController?.navigationController == nil {
             didClose([controller])
             return OpenResult()
         }

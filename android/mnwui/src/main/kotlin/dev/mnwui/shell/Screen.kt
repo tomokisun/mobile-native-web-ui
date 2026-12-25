@@ -23,6 +23,9 @@ internal abstract class Screen(
     val layout = ScreenLayout(context)
     var stack: ScreenStack? = null
     var result: Any? = null
+
+    /** Set once the closing animation starts. */
+    var isLeaving = false
     var guarded = false
         set(value) {
             field = value

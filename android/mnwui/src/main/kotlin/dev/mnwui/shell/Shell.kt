@@ -286,7 +286,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             (topStack.top as? WebScreen)?.prepareToBeCovered()
             val inTime = (screen as? WebScreen)?.awaitSettled(configuration.readyTimeoutMs) ?: true
             // The user may have left the opener while its next screen was being drawn.
-            if (opener != null && opener.id !in screens) {
+            if (opener is Screen && (opener.isLeaving || opener.id !in screens)) {
                 onClosed(listOf(screen))
                 return OpenResult()
             }
@@ -385,6 +385,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         val index = modals.indexOf(modal)
         if (index < 0) return
         val covering = modals.drop(index + 1)
+        (covering + modal).forEach { closing -> closing.stack.entries.forEach { it.isLeaving = true } }
         covering.forEach { overlay.removeView(it) }
         modal.close()
         (covering.reversed() + modal).forEach(::onModalGone)
