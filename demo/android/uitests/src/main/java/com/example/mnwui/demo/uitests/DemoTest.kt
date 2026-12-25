@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Point
 import android.net.Uri
+import android.graphics.Rect
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -16,11 +18,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.regex.Pattern
 import org.json.JSONObject
-import org.junit.After
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
+import org.junit.Rule
+import org.junit.rules.TestRule
+import org.junit.runners.model.Statement
 
 /** Drives the demo app from a separate process and finds elements by what TalkBack would perceive. */
 abstract class DemoTest {
@@ -28,14 +32,30 @@ abstract class DemoTest {
     protected val width get() = device.displayWidth
     protected val height get() = device.displayHeight
 
+    /** Fails with what was on screen, because the emulator is gone by the time anyone reads the log. */
+    @get:Rule
+    val reportScreen = TestRule { base, _ ->
+        object : Statement() {
+            override fun evaluate() = try {
+                base.evaluate()
+            } catch (failure: Throwable) {
+                throw AssertionError("${failure.message ?: failure}\n${describeScreen()}", failure)
+            } finally {
+                stop()
+            }
+        }
+    }
+
     @Before
     fun wake() {
         device.wakeUp()
         device.setOrientationNatural()
+        device.pressHome()
+        // Leaves out what is hidden from TalkBack, such as covered screens.
+        device.setCompressedLayoutHierarchy(true)
     }
 
-    @After
-    fun stop() {
+    protected fun stop() {
         device.executeShellCommand("am force-stop $APP")
     }
 
@@ -114,6 +134,31 @@ abstract class DemoTest {
         fail(message)
     }
 
+    private fun describeScreen(): String = buildString {
+        appendLine("state: " + runCatching { debug("state") }.getOrElse { it.toString() })
+        var left = 70
+        fun visit(node: AccessibilityNodeInfo, indent: String) {
+            if (left == 0) return
+            val label = listOfNotNull(node.text, node.contentDescription).joinToString(" / ").take(60)
+            val flags = listOfNotNull(
+                "hidden".takeIf { !node.isVisibleToUser }, "disabled".takeIf { !node.isEnabled },
+                "checkable".takeIf { node.isCheckable }, "checked".takeIf { node.isChecked }, "focused".takeIf { node.isFocused },
+            ).joinToString(" ")
+            val shown = label.isNotEmpty() || node.isCheckable || node.className == "android.webkit.WebView"
+            if (shown) {
+                left--
+                appendLine("$indent${node.className?.toString()?.substringAfterLast('.')} \"$label\" ${Rect().also(node::getBoundsInScreen).toShortString()} $flags")
+            }
+            for (index in 0 until node.childCount) node.getChild(index)?.let { visit(it, if (shown) "$indent " else indent) }
+        }
+        InstrumentationRegistry.getInstrumentation().uiAutomation.windows.forEach { window ->
+            val root = window.root ?: return@forEach
+            if (root.packageName == "com.android.systemui") return@forEach
+            appendLine("window ${root.packageName}")
+            visit(root, " ")
+        }
+    }
+
     // Acting
 
     protected fun scroll(direction: Direction, percent: Float = 0.6f) {
@@ -123,12 +168,16 @@ abstract class DemoTest {
     protected fun tap(label: String) {
         repeat(8) {
             val target = find(label, if (it == 0) 10_000 else 500)
-            // Leave room for the tab bar, which can overlap a row that is only partly visible.
-            if (target != null && target.visibleCenter.y < height * 0.86 && target.visibleBounds.height() > 8) return target.click()
+            if (target != null && target.visibleBounds.height() > 8) return target.click()
             scroll(Direction.DOWN, 0.4f)
         }
         fail("could not tap: $label")
     }
+
+    /** The control itself; its row carries the same label. */
+    protected fun findSwitch(label: String, timeout: Long = 10_000): UiObject2? =
+        device.wait(Until.findObject(By.checkable(true).text(pattern(label)).inWebView()), timeout)
+            ?: device.findObject(By.checkable(true).desc(pattern(label)).inWebView())
 
     protected fun openTab(name: String) = native(name)!!.click()
 

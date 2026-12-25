@@ -28,7 +28,10 @@ import sys, xml.etree.ElementTree as ET
 for case in ET.parse(sys.argv[1]).iter('testcase'):
     failure = case.find('failure')
     print(('FAIL ' if failure is not None else 'ok   ') + case.get('name'), case.get('time') + 's')
-    if failure is not None: print('     ' + '\n     '.join((failure.text or '').splitlines()[:8]))
+    if failure is None: continue
+    lines = (failure.text or '').splitlines()
+    trace = next((i for i, line in enumerate(lines) if line.startswith('\tat ')), len(lines))
+    print('     ' + '\n     '.join(lines[:trace] + [line for line in lines[trace:] if '.uitests.' in line][:4]))
 PY
 }
 
@@ -47,5 +50,7 @@ for theme in light dark; do
     --start "$(python3 -c "print($(at begin) - $STARTED)")" --end "$(python3 -c "print($(at end) - $STARTED)")" || STATUS=1
 done
 adb shell cmd uimode night no
-grep -hE "AndroidRuntime|mnwui" results/main-logcat.txt | grep " E " | tail -40
+echo "Crashes and web errors:"
+grep -hE -A14 "FATAL EXCEPTION" results/main-logcat.txt | head -80
+grep -hE "chromium.*(CONSOLE|ERROR)" results/main-logcat.txt | cut -c1-240 | sort -k7 -u | head -30
 exit $STATUS
