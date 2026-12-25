@@ -1,0 +1,40 @@
+diff --git a/android/mnwui/src/main/AndroidManifest.xml b/android/mnwui/src/main/AndroidManifest.xml
+index dfa747f..d25de8b 100644
+--- a/android/mnwui/src/main/AndroidManifest.xml
++++ b/android/mnwui/src/main/AndroidManifest.xml
+@@ -13,5 +13,9 @@
+                 android:name="android.support.FILE_PROVIDER_PATHS"
+                 android:resource="@xml/mnwui_files" />
+         </provider>
++        <provider
++            android:name="dev.mnwui.web.EngineStarter"
++            android:authorities="${applicationId}.mnwui.engine"
++            android:exported="false" />
+     </application>
+ </manifest>
+diff --git a/android/mnwui/src/main/kotlin/dev/mnwui/web/EngineStarter.kt b/android/mnwui/src/main/kotlin/dev/mnwui/web/EngineStarter.kt
+new file mode 100644
+index 0000000..bf1df13
+--- /dev/null
++++ b/android/mnwui/src/main/kotlin/dev/mnwui/web/EngineStarter.kt
+@@ -0,0 +1,20 @@
++package dev.mnwui.web
++
++import android.content.ContentProvider
++import android.content.ContentValues
++import android.net.Uri
++import dev.mnwui.shell.Shell
++
++/** Holds no content. The system creates it before the first activity, which starts the WebView engine as early as possible. */
++internal class EngineStarter : ContentProvider() {
++    override fun onCreate(): Boolean {
++        Shell.prewarm(requireNotNull(context))
++        return true
++    }
++
++    override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?) = null
++    override fun getType(uri: Uri): String? = null
++    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
++    override fun delete(uri: Uri, selection: String?, args: Array<String>?) = 0
++    override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<String>?) = 0
++}

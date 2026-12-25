@@ -1,23 +1,22 @@
 {
-  "question": "同じ版どうしで差が出ないか(SDK版のA/A)。共有状態が1,000行あると、タップからpushはどれだけ延びるか",
-  "primary": "launch.sdk",
-  "rounds": 16,
+  "question": "Androidで、WebViewエンジンの起動をプロセスの開始直後に裏で始めると、最初の画面は早く出るか",
+  "primary": "launch.firstReady",
+  "rounds": 45,
   "shards": {
-    "ios": 1,
-    "android": 1
+    "android": 2
   },
   "sections": [
-    "launch",
-    "store"
+    "launch"
   ],
   "variants": [
     {
-      "name": "a",
-      "ref": "391bdd3"
+      "name": "now",
+      "ref": "052bc12"
     },
     {
-      "name": "b",
-      "ref": "391bdd3"
+      "name": "prewarm",
+      "ref": "052bc12",
+      "patch": "patches/android-prewarm.patch"
     }
   ]
 }
