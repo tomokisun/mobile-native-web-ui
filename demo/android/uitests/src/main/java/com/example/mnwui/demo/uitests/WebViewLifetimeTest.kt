@@ -94,6 +94,7 @@ class WebViewLifetimeTest : DemoTest() {
         debug("kill-renderer")
         eventually("screen did not come back with its input", 15_000) { memo().text == "keep" }
         expectTitle("トートバッグ 1")
+        scroll(Direction.UP, 1f)
         tap("カートに入れる")
         expect("カート 1点")
     }

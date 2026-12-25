@@ -106,7 +106,7 @@ class NativeFeatureTest : DemoTest() {
         resolver.openOutputStream(picture)!!.use { Pixels.capture().compress(Bitmap.CompressFormat.PNG, 100, it) }
         openNative()
         tap("写真")
-        val photo = device.wait(Until.findObject(By.desc(Pattern.compile("(?s).*(写真|Photo|撮影).*")).clickable(true)), 30_000)
+        val photo = device.wait(Until.findObject(By.desc(Pattern.compile("(?s).*(に撮影|Photo taken).*"))), 30_000)
         assertNotNull("no photo in the picker", photo)
         photo.click()
         device.wait(Until.findObject(By.text(Pattern.compile("追加.*|Add.*|完了|Done"))), 3_000)?.click()

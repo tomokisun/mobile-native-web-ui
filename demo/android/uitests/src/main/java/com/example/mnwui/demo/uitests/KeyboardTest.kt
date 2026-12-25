@@ -35,6 +35,7 @@ class KeyboardTest : DemoTest() {
             field.height() > 40 && field.bottom <= keyboardTop()!!
         }
         type("abc")
+        closeKeyboard()
         expect("入力値 abc")
     }
 

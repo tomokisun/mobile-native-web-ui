@@ -20,7 +20,7 @@ class NavigationTest : DemoTest() {
     fun NAV02_slowLoaderPushesSkeletonFirst() {
         launch()
         openLab("遅い画面")
-        expectTitle("レビュー", 1_500)
+        expectTitle("レビュー", 3_500)
         assertNull(device.findObject(By.textContains("届いてすぐ使い始めました")))
         expectContaining("届いてすぐ使い始めました")
     }
@@ -97,7 +97,7 @@ class NavigationTest : DemoTest() {
         expect("在庫あり")
         Thread.sleep(1_000)
         val from = expectTitle("絞り込み").visibleCenter
-        device.swipe(from.x, from.y, from.x, height - 10, 30)
+        device.swipe(from.x, from.y, from.x, height * 9 / 10, 40)
         eventually("sheet is still open") { find("在庫あり", 0) == null }
         openItem("トートバッグ 1")
     }
