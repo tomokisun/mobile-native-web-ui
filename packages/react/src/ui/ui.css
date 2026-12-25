@@ -58,7 +58,9 @@
   }
 }
 
-.mnwui-list { min-height: 100vh; min-height: 100dvh; padding: 8px 0 32px; background: var(--mnwui-background); color: var(--mnwui-label); }
+/* The page takes the list's background, so the list itself is only as tall as its rows. */
+body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-background); }
+.mnwui-list { padding: 8px 0 32px; background: var(--mnwui-background); color: var(--mnwui-label); }
 .mnwui-list-plain { background: none; padding: 0; }
 .mnwui-list > .mnwui-row-item { background: var(--mnwui-surface); }
 .mnwui-section { margin: 0 var(--mnwui-gutter) 24px; }
