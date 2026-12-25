@@ -29,7 +29,7 @@ final class Metrics {
     }
 
     /// Writes all marks to Documents/metrics-<device>-<date>.csv (visible in the Files app).
-    func exportCSV() -> URL? {
+    func exportCSV(named fixedName: String? = nil) -> URL? {
         let keys = Array(Set(marks.flatMap { $0.fields.keys })).sorted()
         var lines = [(["at", "name"] + keys).joined(separator: ",")]
         for mark in marks {
@@ -37,7 +37,7 @@ final class Metrics {
             lines.append(([String(format: "%.3f", mark.at), mark.name] + values).joined(separator: ","))
         }
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let name = "metrics-\(Self.deviceModel())-\(stamp).csv"
+        let name = fixedName ?? "metrics-\(Self.deviceModel())-\(stamp).csv"
         guard let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
         let url = dir.appendingPathComponent(name)
         do {
@@ -47,6 +47,12 @@ final class Metrics {
             logger.error("export failed: \(error.localizedDescription, privacy: .public)")
             return nil
         }
+    }
+
+    /// Tells CI the scenario finished: Documents/scenario-done contains the CSV file name.
+    func writeDoneMarker(csv: URL?) {
+        guard let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        try? (csv?.lastPathComponent ?? "export-failed").write(to: dir.appendingPathComponent("scenario-done"), atomically: true, encoding: .utf8)
     }
 
     /// This app's phys_footprint in MB. WebContent processes are separate and need Instruments.
