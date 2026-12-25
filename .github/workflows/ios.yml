@@ -70,7 +70,10 @@ jobs:
           cp "$DATA"/Documents/*.csv results/ || true
           xcrun simctl io "$UDID" screenshot results/final.png || true
           test -f "$DATA/Documents/scenario-done"
-          python3 ../tools/summarize.py results/metrics-latest.csv results/host-memory.csv | tee results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          python3 ../tools/summarize.py results/metrics-latest.csv results/host-memory.csv | tee results/summary.md | tee -a "$GITHUB_STEP_SUMMARY"
+          # Raw data in the log too, for readers who cannot download artifacts.
+          echo "::group::metrics-latest.csv"; cat results/metrics-latest.csv; echo "::endgroup::"
+          echo "::group::host-memory.csv"; cat results/host-memory.csv; echo "::endgroup::"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
