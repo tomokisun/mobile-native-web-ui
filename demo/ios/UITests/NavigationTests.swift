@@ -166,7 +166,11 @@ final class NavigationTests: DemoTestCase {
         let done = app.buttons.matching(NSPredicate(format: "label IN {'完了', 'Done', '閉じる', 'Close'}")).firstMatch
         expect(done, timeout: 20)
         XCTAssertEqual(app.state, .runningForeground)
-        done.tap()
+        // Safari drops taps while it is still sliding in.
+        for _ in 0..<3 where done.exists {
+            done.tap()
+            _ = done.waitForNonExistence(timeout: 3)
+        }
         expect(bar("トートバッグ 1"))
         XCTAssertEqual(try shellState().url, "/items/1")
     }
