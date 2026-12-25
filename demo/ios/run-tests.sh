@@ -35,6 +35,19 @@ run() {
 OFFLINE=MNWUIDemoUITests/OfflineTests/testOFF01_opensWithoutNetwork
 RECORDED=MNWUIDemoUITests/WebViewLifetimeTests/testWVW07_transitionsForRecording
 
+# When the app cannot even start, say why and stop there.
+run smoke -only-testing:MNWUIDemoUITests/NavigationTests/testNAV01_pushShowsRenderedScreen
+if [ $STATUS != 0 ]; then
+  python3 - <<'PY' || exit 1
+import glob, sys, json, os
+for path in sorted(glob.glob(os.path.expanduser('~/Library/Logs/DiagnosticReports/MNWUIDemo*.ips')))[-1:]:
+    report = json.loads(open(path).read().split('\n', 1)[1])
+    print(report.get('exception'), report.get('termination'), report.get('asi'))
+    for frame in report['threads'][report['faultingThread']]['frames'][:20]: print(' ', frame.get('symbol'), frame.get('sourceFile', ''), frame.get('sourceLine', ''))
+    sys.exit(1)
+PY
+fi
+
 run main "-skip-testing:$OFFLINE" "-skip-testing:$RECORDED"
 
 # The simulator follows the host's proxy settings, so a dead proxy takes it offline.
