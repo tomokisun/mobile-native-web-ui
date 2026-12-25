@@ -20,7 +20,10 @@ final class WebFeelTests: DemoTestCase {
     func testWEB02_selectableTextCanBeSelected() {
         launch()
         openLab("文字とジェスチャー")
-        text(containing: "選択できる本文です").press(forDuration: 1.2)
+        let body = text(containing: "選択できる本文です")
+        body.press(forDuration: 1.2)
+        // Tapping the selection brings up a menu that did not come by itself.
+        if !selectionMenu.waitForExistence(timeout: 5) { body.press(forDuration: 1.2) }
         expect(selectionMenu, timeout: 5)
     }
 
