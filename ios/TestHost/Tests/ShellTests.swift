@@ -85,6 +85,11 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(shell.status.liveWebViews, 2)
 
         _ = try await js("document.querySelector('[name=memo]').value = 'hello'; window.scrollTo(0, 300)")
+        // The app keeps the position it knows, and the page reports its own scroll late.
+        try await wait("scrolled") {
+            let scrollView = shell.visibleScreen!.webView!.webView.scrollView
+            return abs(scrollView.contentOffset.y + scrollView.adjustedContentInset.top - 300) < 2
+        }
         try await tap("次へ")
         try await waitVisible("/items/31")
         try await tap("次へ")
@@ -262,7 +267,10 @@ final class ShellTests: XCTestCase {
         try await start()
         shell.open(URL(string: "app:///broken")!)
         try await wait("failed") { shell.visibleScreen?.phase == .failed }
+        try await wait("pushed") { shell.visibleScreen?.transitionCoordinator == nil }
         try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(shell.visibleScreen?.phase, .failed, "stays failed until the user retries")
+        XCTAssertEqual(SceneDelegate.shared.metrics.filter { $0.name == "screen.failed" && $0.fields["url"] as? String == "/broken" }.count, 1)
         screenshot("error")
         shell.store["fixed"] = true
         shell.visibleScreen?.load()
