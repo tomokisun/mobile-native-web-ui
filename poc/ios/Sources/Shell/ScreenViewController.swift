@@ -71,7 +71,7 @@ final class ScreenViewController: UIViewController {
         snapshotView.image = pendingSnapshot
         pendingSnapshot = nil
         live = nil
-        pooled.dispose()
+        navigator?.pool.recycle(pooled)
         Metrics.shared.mark("screen.hibernate", ["url": url, "wv": pooled.id])
     }
 
@@ -100,6 +100,14 @@ final class ScreenViewController: UIViewController {
         if let dead = live { live = nil; dead.dispose() }
         Metrics.shared.mark("screen.recover", ["url": url])
         await restore()
+    }
+
+    override func didMove(toParent parent: UIViewController?) {
+        super.didMove(toParent: parent)
+        // Popped for good: hand the WebView back instead of letting its process die.
+        guard parent == nil, let pooled = live else { return }
+        live = nil
+        navigator?.pool.recycle(pooled)
     }
 
     private func install(_ webView: UIView) {
