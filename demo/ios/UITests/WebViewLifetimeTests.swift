@@ -32,7 +32,9 @@ final class WebViewLifetimeTests: DemoTestCase {
         let memo = element("メモ", in: .textField)
         memo.tap()
         app.typeText("keep")
-        app.swipeUp()
+        closeKeyboard()
+        scrollDown()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
         let offset = element("次の商品").frame.minY
         tap("次の商品")
         expect(bar("ノート 2"))
@@ -65,6 +67,8 @@ final class WebViewLifetimeTests: DemoTestCase {
         let memo = element("メモ", in: .textField)
         memo.tap()
         app.typeText("keep")
+        // The page hands its state to the shell once typing pauses for a moment.
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
         debug("kill-visible")
         eventually(timeout: 15, "screen did not come back with its input") { memo.exists && memo.value as? String == "keep" }
         expect(bar("トートバッグ 1"))
