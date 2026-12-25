@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  Button, defineScreen, Link, List, query, queryClient, useAppState, useLoaderData, useNavigation, useScreenOptions, useScreenState,
+  Button, defineScreen, invalidateQueries, Link, List, query, queryClient, useAppState, useLoaderData, useNavigation, useScreenOptions, useScreenState,
   type LoaderArgs,
 } from '@mnwui/react';
 import { api, type Item } from '../api';
@@ -28,10 +28,10 @@ function ItemDetail() {
     rightButtons: [{ id: 'share', systemIcon: 'square.and.arrow.up', accessibilityLabel: '共有', onPress: () => void nav.share(item.name) }],
   });
 
-  const like = () => {
-    const update = (i: Item) => (i.id === item.id ? { ...i, liked: !item.liked } : i);
-    queryClient.setQueryData<Item>(['item', String(item.id)], (i) => i && update(i));
-    queryClient.setQueryData<Item[]>(['items'], (list) => list?.map(update));
+  const like = async () => {
+    queryClient.setQueryData<Item>(['item', String(item.id)], { ...item, liked: !item.liked });
+    await api.setLiked(item.id, !item.liked);
+    await invalidateQueries(['items']);
   };
   const review = async () => {
     const result = await nav.present<{ rating: string }>(`/items/${item.id}/review`);
@@ -43,7 +43,7 @@ function ItemDetail() {
       <h1>{item.name}</h1>
       <p className="price">{item.price}円</p>
       <div className="actions">
-        <Button variant="tinted" aria-pressed={item.liked} onClick={like}>お気に入り</Button>
+        <Button variant="tinted" aria-pressed={item.liked} onClick={() => void like()}>お気に入り</Button>
         <Button onClick={() => void setCart(cart + 1)}>カートに入れる</Button>
       </div>
       <p role="status">カート {cart}点</p>
