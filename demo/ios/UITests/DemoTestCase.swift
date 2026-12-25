@@ -14,7 +14,7 @@ class DemoTestCase: XCTestCase {
     override func tearDown() {
         // CI logs are the only record some readers can open, so failures carry the screen as text.
         if let run = testRun, run.totalFailureCount > 0, app?.state == .runningForeground {
-            print("=== screen at failure of \(name)\n\(app.debugDescription.prefix(9000))\n=== end of screen")
+            print("=== screen at failure of \(name)\n\(app.debugDescription.prefix(9000))")
             let picture = XCUIScreen.main.screenshot().image
             let size = CGSize(width: 240, height: 240 * picture.size.height / picture.size.width)
             let format = UIGraphicsImageRendererFormat()
@@ -22,7 +22,7 @@ class DemoTestCase: XCTestCase {
             let small = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.5) { _ in
                 picture.draw(in: CGRect(origin: .zero, size: size))
             }
-            print("data:image/jpeg;base64,\(small.base64EncodedString())")
+            print("data:image/jpeg;base64,\(small.base64EncodedString())\n=== end of screen")
         }
         app?.terminate()
         super.tearDown()
