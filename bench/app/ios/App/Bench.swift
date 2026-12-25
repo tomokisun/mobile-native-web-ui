@@ -59,11 +59,11 @@ final class Bench {
         await waitForSpare()
         await settle(200)
         // Should stay 0: otherwise push.paintedRate cannot tell a blank WebView from a drawn one.
-        for spare in webViews(in: window.subviews[0]) { add("warm.paintedRate", painted(spare.layer) ? 1 : 0) }
+        for spare in webViews(in: window.subviews[0]) { add("warm.paintedRate", painted(spare) ? 1 : 0) }
         let tapped = Self.now(), before = events.count
         await open("/items/\(i)")
         record(push: "push", since: tapped, after: before)
-        add("push.paintedRate", stack.topViewController.map { webViews(in: $0.view) }?.contains { painted($0.layer) } == true ? 1 : 0)
+        add("push.paintedRate", stack.topViewController.map { webViews(in: $0.view) }?.contains(where: painted) == true ? 1 : 0)
         let frames = FrameMonitor()
         await settle(600)
         add("push.lateFrameMs", frames.stop())
@@ -172,8 +172,21 @@ final class Bench {
         (view as? WKWebView).map { [$0] } ?? view.subviews.flatMap(webViews)
     }
 
-    private func painted(_ layer: CALayer) -> Bool {
-        layer.contents != nil || (layer.sublayers ?? []).contains(where: painted)
+    /// More colours than a blank page has.
+    private func painted(_ view: UIView) -> Bool {
+        let width = Int(view.bounds.width / 2), height = Int(view.bounds.height / 2)
+        var pixels = [UInt32](repeating: 0, count: width * height)
+        pixels.withUnsafeMutableBytes { bytes in
+            guard let context = CGContext(
+                data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return }
+            context.scaleBy(x: 0.5, y: 0.5)
+            UIGraphicsPushContext(context)
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
+            UIGraphicsPopContext()
+        }
+        return Set(pixels).count > 3
     }
 
     /// Lets the host measure WebKit process memory: it answers bench-mem-<name> with bench-mem-<name>.ok.
