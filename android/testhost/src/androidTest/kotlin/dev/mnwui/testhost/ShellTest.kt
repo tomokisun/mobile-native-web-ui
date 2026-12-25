@@ -124,11 +124,15 @@ class ShellTest {
         val screen = automation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
         val colors = (0 until minOf(web.height, screen.height - location[1]) step 7).flatMap { y -> (40 until web.width step 11).map { x -> screen.getPixel(location[0] + x, location[1] + y) } }.toSet().size
         val space = onMain { activity -> findAll(activity.shell.view) { it is SwipeRefreshLayout && it.isShown }.last().height }
+        // WebView hands its accessibility tree over some time after the page is drawn.
+        val deadline = SystemClock.uptimeMillis() + 10_000
+        while (!readable(automation.rootInActiveWindow, label) && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(100)
+        val isReadable = readable(automation.rootInActiveWindow, label)
         val state = "frames ${js("return window.frames_")}, page ${js("return innerWidth + 'x' + innerHeight + '@' + devicePixelRatio")}, " +
-            "view ${web.width}x${web.height} at ${location[1]} of $space, colors $colors, readable ${readable(automation.rootInActiveWindow, label)}"
+            "view ${web.width}x${web.height} at ${location[1]} of $space, colors $colors, readable $isReadable"
         val metrics = onMain { activity -> activity.metrics.takeLast(12).joinToString("\n") { "${it.name} ${it.fields}" } }
         val height = (js("return innerHeight * devicePixelRatio") as Number).toDouble()
-        assertTrue("$state\n$metrics", web.height == space && colors > 3 && kotlin.math.abs(height - web.height) < 4 && readable(automation.rootInActiveWindow, label))
+        assertTrue("$state\n$metrics", web.height == space && colors > 3 && kotlin.math.abs(height - web.height) < 4 && isReadable)
     }
 
     private fun readable(node: AccessibilityNodeInfo?, label: String): Boolean =
