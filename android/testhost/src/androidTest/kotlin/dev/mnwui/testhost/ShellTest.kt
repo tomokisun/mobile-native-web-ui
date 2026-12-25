@@ -123,7 +123,7 @@ class ShellTest {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         val location = IntArray(2).also { onMain { _ -> web.getLocationOnScreen(it) } }
         val screen = automation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
-        val colors = (0 until minOf(web.height, screen.height - location[1]) step 7).flatMap { y -> (40 until web.width step 11).map { x -> screen.getPixel(location[0] + x, location[1] + y) } }.toSet().size
+        val colors = colors(screen, web, location)
         val space = onMain { activity -> findAll(activity.shell.view) { it is SwipeRefreshLayout && it.isShown }.last().height }
         val state = "frames ${js("return window.frames_")}, page ${js("return innerWidth + 'x' + innerHeight + '@' + devicePixelRatio")}, " +
             "view ${web.width}x${web.height} at ${location[1]} of $space, colors $colors"
@@ -142,6 +142,9 @@ class ShellTest {
             SystemClock.sleep(50)
         }
     }
+
+    private fun colors(screen: Bitmap, web: WebView, location: IntArray): Int =
+        (0 until minOf(web.height, screen.height - location[1]) step 7).flatMap { y -> (40 until web.width step 11).map { x -> screen.getPixel(location[0] + x, location[1] + y) } }.toSet().size
 
     private fun outline(node: AccessibilityNodeInfo?, depth: Int = 0): String =
         if (node == null) "" else "${" ".repeat(depth)}${node.className} ${node.text ?: ""} ${node.contentDescription ?: ""} ${node.extras.getCharSequence("AccessibilityNodeInfo.chromeRole") ?: ""} ${node.isVisibleToUser}\n" +
@@ -414,6 +417,19 @@ class ShellTest {
         onMain { it.onBackPressedDispatcher.onBackPressed() }
         waitVisible("/")
         assertEquals(2, status().screens.size)
+    }
+
+    @Test
+    fun aNewTabIsDrawnWhenItAppears() {
+        waitFor("a warm spare") { status().warmSpareWebViews > 0 }
+        SystemClock.sleep(500)
+        onMain { activity -> (findAll(activity.shell.view) { it is BottomNavigationView }.single() as BottomNavigationView).selectedItemId = 2 }
+        waitFor("the tab") { status().screens.last { it.isVisible }.url == "/settings" }
+        val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        val web = onMain { webView(it) }
+        val location = IntArray(2).also { onMain { _ -> web.getLocationOnScreen(it) } }
+        assertTrue("colors ${colors(screen, web, location)}", colors(screen, web, location) > 3)
+        waitVisible("/settings")
     }
 
     @Test

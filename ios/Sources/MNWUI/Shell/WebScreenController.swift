@@ -138,6 +138,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             finish(phase: .ready, restoring: restoring)
             shell.metrics.mark(restoring ? "screen.restore" : "screen.render", [
                 "url": handle.url, "wv": taken.id, "hit": hit, "ms": Metrics.now() - started, "frameVia": result.frameVia.rawValue,
+                "receivedAt": result.receivedAt, "committedAt": result.committedAt, "readyAt": result.readyAt,
             ])
             if !wantsLive { await hibernate() }
         } catch {

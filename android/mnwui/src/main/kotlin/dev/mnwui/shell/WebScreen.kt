@@ -11,6 +11,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.webkit.WebView
 import androidx.core.view.isVisible
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.button.MaterialButton
@@ -116,6 +117,7 @@ internal class WebScreen(
             shell.metrics.mark(
                 if (restoring) "screen.restore" else "screen.render",
                 "url" to url, "wv" to taken.id, "hit" to hit, "ms" to Metrics.now() - started, "frameVia" to result.frameVia.wire,
+                "receivedAt" to result.receivedAt, "committedAt" to result.committedAt, "readyAt" to result.readyAt,
             )
             if (!wantsLive) hibernate()
         } catch (error: CancellationException) {
@@ -148,6 +150,19 @@ internal class WebScreen(
 
     /** True when the screen is drawn or has failed within [timeoutMs]. */
     suspend fun awaitSettled(timeoutMs: Long): Boolean = withTimeoutOrNull(timeoutMs) { settled.await() } != null
+
+    /** Returns once the page that is ready is also in the frame on screen, or soon after. */
+    suspend fun awaitDrawn() {
+        val drawn = CompletableDeferred<Unit>()
+        val content = webView?.webView ?: return
+        content.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) {
+                // It is in the next frame, so the one after may show it.
+                content.postOnAnimation { content.postOnAnimation { drawn.complete(Unit) } }
+            }
+        })
+        withTimeoutOrNull(100) { drawn.await() }
+    }
 
     /** Moves the WebView from the parking layer into the screen, once the screen is on a stack. */
     fun installWebView() {
