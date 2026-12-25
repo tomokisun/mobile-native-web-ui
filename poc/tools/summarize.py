@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Summarize a Phase 0 scenario run as Markdown.
 
-usage: summarize.py metrics.csv [host-memory.csv]
-metrics.csv comes from the iOS PoC (Metrics.exportCSV); host-memory.csv is
-"at_ms,pid,rss_kb" rows sampled on the simulator host for WebContent processes.
+usage: summarize.py metrics.csv [host-memory.csv] [--title TITLE]
+metrics.csv comes from the iOS or Android PoC (Metrics export); host-memory.csv is
+"at_ms,pid,kb" rows for the WebView content processes: WebContent RSS sampled on the
+simulator host (iOS), or renderer PSS from dumpsys meminfo (Android).
 """
+import argparse
 import csv
 import sys
 from collections import defaultdict
@@ -30,9 +32,9 @@ def num(row, key):
         return float('nan')
 
 
-def main(metrics_path, host_path=None):
+def main(metrics_path, host_path=None, title="Phase 0 simulator run"):
     rows = list(csv.DictReader(open(metrics_path)))
-    out = ["# Phase 0 simulator run", "", "値はミリ秒、P50 / P75 / P95。シミュレータの値は実機の参考にとどまる。", ""]
+    out = [f"# {title}", "", "値はミリ秒、P50 / P75 / P95。シミュレータとエミュレータの値は実機の参考にとどまる。", ""]
 
     phase, case = None, None
     q2, q4_restore, q1 = [], [], []
@@ -69,7 +71,7 @@ def main(metrics_path, host_path=None):
         for r in csv.reader(open(host_path)):
             if len(r) == 3 and r[0].isdigit():
                 host[int(r[0])][r[1]] = int(r[2])
-    out += ["| 枚数 | アプリ footprint MB | WebContent RSS合計 MB | WebContentプロセス数 |", "|---|---|---|---|"]
+    out += ["| 枚数 | アプリ MB | WebViewプロセス合計 MB | WebViewプロセス数 |", "|---|---|---|---|"]
     for at, count, app_mb in q1:
         near = min(host, key=lambda t: abs(t - at)) if host else None
         procs = host[near] if near is not None and abs(near - at) < 3000 else {}
@@ -77,6 +79,23 @@ def main(metrics_path, host_path=None):
         out.append(f"| {count} | {app_mb:.1f} | {total:.0f} | {len(procs) if procs else '-'} |")
     print("\n".join(out))
 
+    # A run where screens never render still "finishes"; make CI notice.
+    names = [r["name"] for r in rows]
+    problems = []
+    if "screen.ready.web" not in names:
+        problems.append("no screen ever reported ready")
+    if "screen.restore.failed" in names:
+        problems.append(f"{names.count('screen.restore.failed')} restores failed")
+    return problems
+
 
 if __name__ == '__main__':
-    main(*sys.argv[1:3])
+    parser = argparse.ArgumentParser()
+    parser.add_argument('metrics')
+    parser.add_argument('host', nargs='?')
+    parser.add_argument('--title', default='Phase 0 simulator run')
+    parser.add_argument('--check', action='store_true', help='exit 1 when screens failed to render')
+    args = parser.parse_args()
+    problems = main(args.metrics, args.host, args.title)
+    if args.check and problems:
+        sys.exit('scenario check failed: ' + '; '.join(problems))

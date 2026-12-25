@@ -74,6 +74,7 @@ jobs:
           # Raw data in the log too, for readers who cannot download artifacts.
           echo "::group::metrics-latest.csv"; cat results/metrics-latest.csv; echo "::endgroup::"
           echo "::group::host-memory.csv"; cat results/host-memory.csv; echo "::endgroup::"
+          python3 ../tools/summarize.py results/metrics-latest.csv --check > /dev/null
       - uses: actions/upload-artifact@v4
         if: always()
         with:
