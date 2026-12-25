@@ -29,6 +29,7 @@ targets:
         CFBundleDisplayName: MNWUI Demo
         CFBundleShortVersionString: "1.0.0"
         UILaunchScreen: {}
+        NSUserActivityTypes: [dev.mnwui.stacks]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
           UISceneConfigurations:
