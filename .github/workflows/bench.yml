@@ -15,7 +15,8 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
-      shards: ${{ steps.plan.outputs.shards }}
+      ios: ${{ steps.plan.outputs.ios }}
+      android: ${{ steps.plan.outputs.android }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,21 +27,22 @@ jobs:
         run: |
           # Merging main into a branch also "changes" the experiment; only a commit of the branch itself starts one.
           git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE=origin/main
-          if [ "$GITHUB_EVENT_NAME" = push ] && [ -z "$(git log --format=%h "$BEFORE..HEAD" ^origin/main -- bench/experiment.json)" ]; then
-            echo "shards=[]" >> "$GITHUB_OUTPUT"
-          else
-            echo "shards=$(jq -c '[range(1; .shards + 1)]' bench/experiment.json)" >> "$GITHUB_OUTPUT"
-          fi
+          own=true
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ -z "$(git log --format=%h "$BEFORE..HEAD" ^origin/main -- bench/experiment.json)" ]; then own=false; fi
+          for platform in ios android; do
+            jq -r --argjson own $own --arg p $platform \
+              '"\($p)=\(if $own then [range(1; (.shards[$p] // 0) + 1)] else [] end | tojson)"' bench/experiment.json >> "$GITHUB_OUTPUT"
+          done
 
-  measure:
+  ios:
     needs: plan
-    if: ${{ needs.plan.outputs.shards != '[]' }}
+    if: ${{ needs.plan.outputs.ios != '[]' }}
     runs-on: macos-26
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+        shard: ${{ fromJSON(needs.plan.outputs.ios) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,37 +58,86 @@ jobs:
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID"
       - name: Build variants
-        run: |
+        run: &build |
           set -euo pipefail
-          mkdir -p out/sizes
           jq -r '.variants[] | [.name, .ref, .patch // ""] | @tsv' bench/experiment.json | while IFS=$'\t' read -r name ref patch; do
-            bench/build.sh "$name" "$ref" "$PWD/out" "$patch" </dev/null
-            web=out/$name.app/dist
-            jq -n --argjson web "$(find "$web" -type f -exec cat {} + | wc -c)" --argjson gz "$(find "$web" -type f -exec cat {} + | gzip -9 | wc -c)" \
-              --argjson bin "$(wc -c < "out/$name.app/Bench")" \
-              '{"Web資産": $web, "Web資産(gzip)": $gz, "ネイティブ": $bin}' > "out/sizes/$name.json"
+            bench/build.sh "$PLATFORM" "$name" "$ref" "$PWD/out" "$patch" </dev/null
           done
+        env:
+          PLATFORM: ios
       - name: Measure
         run: |
-          set -euo pipefail
           xcrun simctl bootstatus "$UDID" -b > /dev/null
-          python3 bench/run.py "$UDID" out bench/experiment.json "out/shard-${{ matrix.shard }}.json"
-          python3 bench/compare.py "$(jq -r '.variants[0].name' bench/experiment.json)" - "out/shard-${{ matrix.shard }}.json"
+          bench/measure.sh ios "$UDID" ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         with:
-          name: shard-${{ matrix.shard }}
+          name: ios-${{ matrix.shard }}
           path: |
-            out/shard-*.json
+            out/*-shard-*.json
+            out/sizes
+
+  android:
+    needs: plan
+    if: ${{ needs.plan.outputs.android != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.android) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build variants
+        run: *build
+        env:
+          PLATFORM: android
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Measure
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bench/measure.sh android - ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-${{ matrix.shard }}
+          path: |
+            out/*-shard-*.json
             out/sizes
 
   compare:
-    needs: measure
-    if: ${{ !cancelled() && needs.measure.result != 'skipped' }}
+    needs: [ios, android]
+    if: ${{ !cancelled() && (needs.ios.result != 'skipped' || needs.android.result != 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: out
-          merge-multiple: true
-      - run: python3 bench/compare.py "$(jq -r '.variants[0].name' bench/experiment.json)" out/sizes out/shard-*.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: |
+          base=$(jq -r '.variants[0].name' bench/experiment.json)
+          for platform in ios android; do
+            shards=(out/$platform-*/$platform-shard-*.json)
+            [ -e "${shards[0]}" ] || continue
+            echo "# $platform"
+            python3 bench/compare.py "$base" "out/$platform-1/sizes" "${shards[@]}"
+          done | tee -a "$GITHUB_STEP_SUMMARY"

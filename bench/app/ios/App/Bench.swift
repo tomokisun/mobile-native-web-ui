@@ -179,6 +179,7 @@ final class Bench {
     /// Lets the host measure WebKit process memory: it answers bench-mem-<name> with bench-mem-<name>.ok.
     private func checkpoint(_ name: String) async {
         let request = documents.appendingPathComponent("bench-mem-\(name)")
+        try? FileManager.default.removeItem(atPath: request.path + ".ok")
         try? Data().write(to: request)
         for _ in 0..<100 where !FileManager.default.fileExists(atPath: request.path + ".ok") { await settle(100) }
     }
