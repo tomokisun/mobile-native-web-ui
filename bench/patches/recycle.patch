@@ -1,0 +1,127 @@
+diff --git a/poc/ios/Sources/Shell/PooledWebView.swift b/poc/ios/Sources/Shell/PooledWebView.swift
+index a6176b4..c7b6a3c 100644
+--- a/poc/ios/Sources/Shell/PooledWebView.swift
++++ b/poc/ios/Sources/Shell/PooledWebView.swift
+@@ -9,7 +9,7 @@ final class PooledWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
+     let webView: WKWebView
+     let bridge = Bridge()
+     private(set) var state: State = .loading
+-    let createdAt = Metrics.now()
++    private(set) var createdAt = Metrics.now()
+     /// When the page's navigation started, on the native clock: splits warm-up into process launch and page load.
+     private(set) var pageStartedAt: Double?
+ 
+@@ -58,6 +58,18 @@ final class PooledWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
+         }
+     }
+ 
++    /// Loads the runtime again in the same WebContent process: a fresh page without the cost of
++    /// launching a process. Nothing of the previous screen survives the navigation.
++    func reload() {
++        state = .loading
++        createdAt = Metrics.now()
++        callHandler = nil
++        webView.alpha = 1
++        webView.scrollView.contentOffset = .zero
++        Metrics.shared.mark("webview.reload", ["wv": id])
++        webView.load(URLRequest(url: AssetSchemeHandler.entry))
++    }
++
+     func dispose() {
+         WebViewFactory.tearDown(webView)
+         Metrics.shared.mark("webview.dispose", ["wv": id])
+diff --git a/poc/ios/Sources/Shell/ScreenViewController.swift b/poc/ios/Sources/Shell/ScreenViewController.swift
+index c6f8ea4..47e2677 100644
+--- a/poc/ios/Sources/Shell/ScreenViewController.swift
++++ b/poc/ios/Sources/Shell/ScreenViewController.swift
+@@ -71,7 +71,7 @@ final class ScreenViewController: UIViewController {
+         snapshotView.image = pendingSnapshot
+         pendingSnapshot = nil
+         live = nil
+-        pooled.dispose()
++        navigator?.pool.recycle(pooled)
+         Metrics.shared.mark("screen.hibernate", ["url": url, "wv": pooled.id])
+     }
+ 
+@@ -102,6 +102,14 @@ final class ScreenViewController: UIViewController {
+         await restore()
+     }
+ 
++    override func didMove(toParent parent: UIViewController?) {
++        super.didMove(toParent: parent)
++        // Popped for good: hand the WebView back instead of letting its process die.
++        guard parent == nil, let pooled = live else { return }
++        live = nil
++        navigator?.pool.recycle(pooled)
++    }
++
+     private func install(_ webView: UIView) {
+         webView.frame = view.bounds
+         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+diff --git a/poc/ios/Sources/Shell/SparePool.swift b/poc/ios/Sources/Shell/SparePool.swift
+index de14674..0d35ce2 100644
+--- a/poc/ios/Sources/Shell/SparePool.swift
++++ b/poc/ios/Sources/Shell/SparePool.swift
+@@ -23,11 +23,13 @@ final class SparePool {
+     func take() async -> (webView: PooledWebView, hit: Bool) {
+         if let index = spares.firstIndex(where: { $0.state == .warm }) {
+             let spare = spares.remove(at: index)
++            spare.onWarm = nil
+             replenish()
+             return (spare, true)
+         }
+         let spare = spares.first(where: { $0.state == .loading }) ?? make()
+         spares.removeAll { $0 === spare }
++        spare.onWarm = nil
+         replenish()
+         await spare.waitUntilWarm()
+         return (spare, false)
+@@ -36,7 +38,34 @@ final class SparePool {
+     func replenish() {
+         spares.removeAll { $0.state == .terminated }
+         while spares.count < capacity { spares.append(make()) }
+-        while spares.count > capacity { spares.removeLast().dispose() }
++        trim()
++    }
++
++    /// Takes back the WebView of a screen that is gone. Its process is already running, so it is
++    /// usually warm again before the replacement that `take()` started.
++    func recycle(_ pooled: PooledWebView) {
++        guard capacity > 0, pooled.state == .rendered else { return pooled.dispose() }
++        pooled.reload()
++        park(pooled)
++        adopt(pooled)
++        spares.append(pooled)
++    }
++
++    /// Drops WebViews beyond `capacity`, but only once enough warm ones remain.
++    private func trim() {
++        while spares.count > capacity, warmCount >= capacity,
++              let index = spares.firstIndex(where: { $0.state != .warm }) ?? spares.indices.last {
++            spares.remove(at: index).dispose()
++        }
++    }
++
++    private func adopt(_ pooled: PooledWebView) {
++        pooled.onWarm = { [weak self] _ in self?.trim() }
++        pooled.onTerminate = { [weak self] dead in
++            self?.spares.removeAll { $0 === dead }
++            dead.dispose()
++            self?.replenish()
++        }
+     }
+ 
+     /// Moves a WebView into the parking view so it can render off-screen.
+@@ -48,11 +77,7 @@ final class SparePool {
+     private func make() -> PooledWebView {
+         let pooled = PooledWebView(frame: parking.bounds)
+         parking.addSubview(pooled.webView)
+-        pooled.onTerminate = { [weak self] dead in
+-            self?.spares.removeAll { $0 === dead }
+-            dead.dispose()
+-            self?.replenish()
+-        }
++        adopt(pooled)
+         return pooled
+     }
+ }
