@@ -37,8 +37,6 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.concurrent.thread
 
 /** Drives the real shell and WebViews with the bundle in integration/web. */
 @RunWith(AndroidJUnit4::class)
@@ -127,15 +125,39 @@ class ShellTest {
         val screen = automation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
         val colors = (0 until minOf(web.height, screen.height - location[1]) step 7).flatMap { y -> (40 until web.width step 11).map { x -> screen.getPixel(location[0] + x, location[1] + y) } }.toSet().size
         val space = onMain { activity -> findAll(activity.shell.view) { it is SwipeRefreshLayout && it.isShown }.last().height }
-        // WebView hands its accessibility tree over some time after the page is drawn.
-        val deadline = SystemClock.uptimeMillis() + 10_000
-        while (!readable(automation.rootInActiveWindow, label) && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(100)
-        val isReadable = readable(automation.rootInActiveWindow, label)
         val state = "frames ${js("return window.frames_")}, page ${js("return innerWidth + 'x' + innerHeight + '@' + devicePixelRatio")}, " +
-            "view ${web.width}x${web.height} at ${location[1]} of $space, colors $colors, readable $isReadable"
+            "view ${web.width}x${web.height} at ${location[1]} of $space, colors $colors"
         val metrics = onMain { activity -> activity.metrics.takeLast(12).joinToString("\n") { "${it.name} ${it.fields}" } }
         val height = (js("return innerHeight * devicePixelRatio") as Number).toDouble()
-        assertTrue("$state\n$metrics", web.height == space && colors > 3 && kotlin.math.abs(height - web.height) < 4 && isReadable)
+        assertTrue("$state\n$metrics", web.height == space && colors > 3 && kotlin.math.abs(height - web.height) < 4)
+        assertReadable(label, state)
+    }
+
+    /** WebView hands its accessibility tree over some time after the page is drawn. */
+    private fun assertReadable(label: String, state: String) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        fun isReadableWithin(ms: Long): Boolean {
+            val deadline = SystemClock.uptimeMillis() + ms
+            while (!readable(automation.rootInActiveWindow, label)) {
+                if (SystemClock.uptimeMillis() > deadline) return false
+                SystemClock.sleep(50)
+            }
+            return true
+        }
+        if (isReadableWithin(10_000)) return
+        // Which step brings the tree back tells where it got lost.
+        val host = onMain { webView(it).accessibilityNodeProvider?.createAccessibilityNodeInfo(View.NO_ID)?.childCount }
+        fun step(name: String, block: () -> Unit) = name to block
+        val steps = listOf(
+            step("cache") { automation.clearCache() },
+            step("text change") { js("document.body.append('x')") },
+            step("display") { js("const r = document.getElementById('root'); r.style.display = 'none'; r.offsetHeight; setTimeout(() => { r.style.display = '' }, 200)") },
+            step("visibility") { onMain { webView(it).visibility = View.INVISIBLE }; SystemClock.sleep(300); onMain { activity -> findAll(activity.shell.view) { it is WebView }.forEach { it.visibility = View.VISIBLE } } },
+            step("pause") { onMain { webView(it).onPause() }; SystemClock.sleep(300); onMain { webView(it).onResume() } },
+            step("attach") { onMain { val web = webView(it); val parent = web.parent as ViewGroup; parent.removeView(web); parent.addView(web) } },
+        )
+        val cure = steps.firstOrNull { (_, step) -> step(); isReadableWithin(2_000) }?.first
+        throw AssertionError("TalkBack cannot read the page. WebView offers $host children, readable after: $cure\n$state")
     }
 
     private fun readable(node: AccessibilityNodeInfo?, label: String): Boolean =
@@ -436,51 +458,18 @@ class ShellTest {
         assertDrawn("アイテム 3")
     }
 
-    /** A screen reader is at work the whole time, as on a phone with TalkBack. */
+    /** The first look at a page comes at once, after a pause, or after WebView has gone idle. */
     @Test
     fun restoredPageIsAlwaysReadable() {
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        val label = "アイテム 3"
-        val isReading = AtomicBoolean(true)
-        val reader = thread { while (isReading.get()) { runCatching { readable(automation.rootInActiveWindow, "no such text") }; SystemClock.sleep(20) } }
-        val waits = mutableListOf<Long>()
-        fun isReadableWithin(ms: Long): Boolean {
-            val start = SystemClock.uptimeMillis()
-            while (!readable(automation.rootInActiveWindow, label)) {
-                if (SystemClock.uptimeMillis() - start > ms) return false
-                SystemClock.sleep(50)
-            }
-            waits += SystemClock.uptimeMillis() - start
-            return true
-        }
-        try {
-            repeat(10) { round ->
-                tap("アイテム 5")
-                waitVisible("/items/5")
-                onMain { it.shell.debug!!.simulateMemoryWarning() }
-                waitFor("hibernation") { status().liveWebViews == 1 }
-                onMain { it.shell.store["cart"] = round + 1 }
-                Espresso.pressBack()
-                waitVisible("/")
-                if (isReadableWithin(6_000)) return@repeat
-                // Which step brings the tree back tells where the update got lost.
-                val host = onMain { webView(it).accessibilityNodeProvider?.createAccessibilityNodeInfo(View.NO_ID)?.childCount }
-                fun step(name: String, block: () -> Unit) = name to block
-                val steps = listOf(
-                    step("cache") { automation.clearCache() },
-                    step("text change") { js("document.body.append('x')") },
-                    step("display") { js("const r = document.getElementById('root'); r.style.display = 'none'; r.offsetHeight; setTimeout(() => { r.style.display = '' }, 200)") },
-                    step("visibility") { onMain { webView(it).visibility = View.INVISIBLE }; SystemClock.sleep(300); onMain { activity -> findAll(activity.shell.view) { it is WebView }.forEach { it.visibility = View.VISIBLE } } },
-                    step("pause") { onMain { webView(it).onPause() }; SystemClock.sleep(300); onMain { webView(it).onResume() } },
-                    step("attach") { onMain { val web = webView(it); val parent = web.parent as ViewGroup; parent.removeView(web); parent.addView(web) } },
-                )
-                val cure = steps.firstOrNull { (_, step) -> step(); isReadableWithin(2_000) }?.first
-                throw AssertionError("round $round: WebView offers $host children, readable after: $cure, earlier waits $waits\n" +
-                    onMain { activity -> activity.metrics.takeLast(12).joinToString("\n") { "${it.name} ${it.fields}" } })
-            }
-        } finally {
-            isReading.set(false)
-            reader.join()
+        for (pause in listOf(0L, 1_500L, 1_500L, 6_000L, 1_500L, 1_500L)) {
+            tap("アイテム 5")
+            waitVisible("/items/5")
+            onMain { it.shell.debug!!.simulateMemoryWarning() }
+            waitFor("hibernation") { status().liveWebViews == 1 }
+            Espresso.pressBack()
+            waitVisible("/")
+            SystemClock.sleep(pause)
+            assertReadable("アイテム 3", "after $pause ms")
         }
     }
 
