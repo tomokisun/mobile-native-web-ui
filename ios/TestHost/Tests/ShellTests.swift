@@ -227,6 +227,16 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/settings")
     }
 
+    /// VoiceOver skips views whose alpha is 0, also while they fade out later.
+    func testToastIsVisibleToVoiceOver() async throws {
+        try await start()
+        let window = SceneDelegate.shared.window!
+        shell.modules.ui.toast(ToastParams(message: "保存しました"), from: try XCTUnwrap(shell.visibleScreen?.handle))
+        let toast = try XCTUnwrap(window.subviews.compactMap { $0 as? UIVisualEffectView }.last)
+        XCTAssertEqual(toast.alpha, 1)
+        try await wait("gone") { toast.superview == nil }
+    }
+
     func testForcedTokenRefreshDoesNotJoinAnUnforcedOne() async throws {
         let session = SlowSession()
         try await start { $0.session = session }

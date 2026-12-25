@@ -232,6 +232,10 @@ private final class ToastView: UIVisualEffectView {
     func show(for seconds: TimeInterval) {
         alpha = 0
         UIView.animate(withDuration: 0.2) { self.alpha = 1 }
-        UIView.animate(withDuration: 0.3, delay: seconds) { self.alpha = 0 } completion: { _ in self.removeFromSuperview() }
+        // Not with `delay`, which sets the alpha at once and hides the toast from VoiceOver.
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            UIView.animate(withDuration: 0.3) { self.alpha = 0 } completion: { _ in self.removeFromSuperview() }
+        }
     }
 }
