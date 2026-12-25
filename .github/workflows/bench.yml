@@ -66,6 +66,7 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b > /dev/null
           bench/measure.sh ios "$UDID" ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: ios-${{ matrix.shard }}
           path: |
@@ -114,6 +115,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bench/measure.sh android - ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: android-${{ matrix.shard }}
           path: |

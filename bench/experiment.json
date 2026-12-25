@@ -1,21 +1,11 @@
 {
-  "question": "readyを1フレーム早め、閉じた画面のWebViewを使い回すと、SDKでもPoCと同じだけ速くなるか。50回開閉してもメモリは増え続けないか",
-  "primary": {
-    "reuse": "burst300.hitRate"
-  },
+  "question": "Androidで予備の補充をpushの後に回すと、ready到達率とタップからpushまでは良くなるか。連続タップのヒット率は落ちないか",
+  "primary": { "ready": "push.tapToPush", "late": "push.readyRate" },
   "rounds": 6,
-  "shards": {
-    "ios": 2,
-    "android": 2
-  },
+  "shards": { "ios": 0, "android": 3 },
   "variants": [
-    {
-      "name": "main",
-      "ref": "f10e63c"
-    },
-    {
-      "name": "reuse",
-      "ref": "937c66c"
-    }
+    { "name": "main", "ref": "f10e63c" },
+    { "name": "ready", "ref": "a0785ee" },
+    { "name": "late", "ref": "a0785ee", "patch": "patches/android-late-refill.patch" }
   ]
 }

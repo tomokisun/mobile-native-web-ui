@@ -16,6 +16,7 @@ from pathlib import Path
 
 PREFIX = 'dev.mnwui.bench.'
 TIMEOUT = 600
+MAX_TIMEOUTS = 2  # A variant that hangs is dropped, so the others still get their rounds.
 UNIT = {'B': 1 / 1048576, 'KB': 1 / 1024, 'MB': 1, 'GB': 1024}
 
 
@@ -129,20 +130,23 @@ def main(platform, udid, apps, experiment, out):
     device = Simulator(udid) if platform == 'ios' else Emulator()
     for name in names:
         device.install(apps, name)
-    results = []
+    results, timeouts = [], dict.fromkeys(names, 0)
     for i in range(rounds + 1):
         for position, name in enumerate(order(names, i)):
+            if timeouts[name] >= MAX_TIMEOUTS:
+                continue
             started = time.time()
             try:
                 samples = launch(device, name, sections, scale)
             except TimeoutError:
                 print(f'round {i} {name}: timed out', flush=True)
                 device.stop(name)
+                timeouts[name] += 1
                 continue
             print(f'round {i} {name}: {time.time() - started:.0f}s', flush=True)
             if i:
                 results.append({'round': i, 'position': position, 'variant': name, 'samples': samples})
-    Path(out).write_text(json.dumps(results))
+                Path(out).write_text(json.dumps(results))
     if not results:
         sys.exit('no launch finished')
 
