@@ -1,0 +1,75 @@
+@testable import MNWUI
+import XCTest
+
+@MainActor
+final class UnitTests: XCTestCase {
+    func testRoutesMatchTheSharedFixture() throws {
+        struct Fixture: Decodable {
+            struct Case: Decodable { let path: String; let pattern: String?; let params: [String: String] }
+            let patterns: [String]
+            let cases: [Case]
+        }
+        let url = Bundle(for: Self.self).url(forResource: "routes", withExtension: "json")!
+        let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url))
+        let table = RouteTable(routes: fixture.patterns.map { ManifestRoute(pattern: $0, presentation: .push) })
+        for item in fixture.cases {
+            let match = table.match(item.path + "?q=1")
+            XCTAssertEqual(match?.route.pattern, item.pattern, item.path)
+            XCTAssertEqual(match?.params ?? [:], item.params, item.path)
+        }
+    }
+
+    func testContractRoundTrip() throws {
+        let options = ScreenOptions(
+            title: "x", largeTitle: true, rightButtons: [BarButton(id: "a", style: .prominent, menu: [MenuItem(id: "m", title: "M")])], sheetDetents: [.medium]
+        )
+        let copy = try ScreenOptions(json: options.json)
+        XCTAssertEqual(copy.json as NSDictionary, options.json as NSDictionary)
+        XCTAssertThrowsError(try OpenParams(json: ["url": 1])) { XCTAssertEqual(($0 as? BridgeError)?.code, "bad_params") }
+        XCTAssertThrowsError(try ImpactParams(json: ["style": "unknown"]))
+        XCTAssertNil(try OpenParams(json: ["url": "/", "tappedAt": NSNull()]).tappedAt)
+    }
+
+    func testAssetsStayInsideTheirDirectories() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let handler = AssetSchemeHandler(root: root, filesDirectory: root.appending(path: "files"))
+        XCTAssertEqual(handler.file(for: "/")?.lastPathComponent, "index.html")
+        XCTAssertNil(handler.file(for: "/../secret"))
+        XCTAssertNil(handler.file(for: "/__mnwui/files/../../secret"))
+        let published = try handler.publish(Data("x".utf8), extension: "txt")
+        XCTAssertEqual(try handler.file(for: published).map { try String(contentsOf: $0, encoding: .utf8) }, "x")
+    }
+
+    func testStoreBroadcastsAndInvalidates() {
+        let store = SharedStore()
+        var topics: [String] = []
+        store.broadcast = { event, _ in topics.append(event.topic) }
+        store["a"] = 1
+        store["a"] = nil
+        XCTAssertNil(store["a"])
+        let entry = { QueryEntry(hash: $0, data: "1", updatedAt: 1) }
+        for hash in [#"["item","1"]"#, #"["item"]"#, #"["items"]"#] { store.setQuery(entry(hash), from: nil) }
+        store.invalidateQueries(keyPrefix: #"["item"]"#, from: nil)
+        XCTAssertNil(store.query(#"["item","1"]"#))
+        XCTAssertNil(store.query(#"["item"]"#))
+        XCTAssertNotNil(store.query(#"["items"]"#))
+        XCTAssertEqual(topics, ["store.changed", "store.changed", "store.queryChanged", "store.queryChanged", "store.queryChanged", "store.queriesInvalidated"])
+    }
+
+    func testKeychain() throws {
+        let storage = KeychainStorage(service: "test")
+        let screen = ScreenHandle(url: "/", presentation: .push, openerID: nil)
+        try storage.set(StorageSetParams(key: "k", value: "1"), from: screen)
+        try storage.set(StorageSetParams(key: "k", value: "2"), from: screen)
+        XCTAssertEqual(try storage.get(StorageKeyParams(key: "k"), from: screen).value, "2")
+        try storage.remove(StorageKeyParams(key: "k"), from: screen)
+        XCTAssertNil(try storage.get(StorageKeyParams(key: "k"), from: screen).value)
+    }
+
+    func testDeepLinksBecomeRoutes() {
+        XCTAssertEqual(Shell.route(from: URL(string: "myapp://items/1?x=a%20b")!), "/items/1?x=a%20b")
+        XCTAssertEqual(Shell.route(from: URL(string: "https://example.com/items/1")!), "/items/1")
+        XCTAssertEqual(Shell.route(from: URL(string: "https://example.com")!), "/")
+    }
+}

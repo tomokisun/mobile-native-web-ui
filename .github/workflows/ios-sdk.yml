@@ -1,0 +1,49 @@
+name: iOS SDK
+
+on:
+  push:
+    branches: [main]
+    paths: &paths ['ios/**', 'integration/**', 'packages/**', 'package-lock.json', '.github/workflows/ios-sdk.yml']
+  pull_request:
+    paths: *paths
+
+concurrency:
+  group: ios-sdk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build the integration bundle
+        run: npm ci && npm run build -w @mnwui/integration-web
+      - name: Generate the Xcode project
+        run: |
+          (which xcodegen || brew install xcodegen) > /dev/null
+          cd ios/TestHost && xcodegen
+      - name: Test on a simulator
+        working-directory: ios/TestHost
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
+          xcrun simctl boot "$UDID"
+          mkdir -p screenshots
+          export TEST_RUNNER_SCREENSHOT_DIR="$PWD/screenshots"
+          xcodebuild test -project TestHost.xcodeproj -scheme TestHost -destination "id=$UDID" \
+            -derivedDataPath DerivedData -parallel-testing-enabled NO > test.log 2>&1 || STATUS=$?
+          grep -E "error:|warning: .*MNWUI|Test Case.*(passed|failed)|Executed|\*\* TEST" test.log | sort -u | head -150 || true
+          if [ "${STATUS:-0}" != 0 ]; then echo "::group::log tail"; tail -80 test.log; echo "::endgroup::"; fi
+          exit "${STATUS:-0}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-sdk-test
+          path: |
+            ios/TestHost/screenshots
+            ios/TestHost/test.log
