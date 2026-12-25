@@ -1,0 +1,215 @@
+import UIKit
+import WebKit
+
+final class ShellUI: UiModule {
+    private unowned let shell: Shell
+    private weak var toast: UIView?
+    init(shell: Shell) { self.shell = shell }
+
+    func alert(_ params: AlertParams, from screen: ScreenHandle) async -> ChoiceResult {
+        await withCheckedContinuation { continuation in
+            let alert = UIAlertController(title: params.title, message: params.message, preferredStyle: .alert)
+            for button in params.buttons {
+                let style: UIAlertAction.Style = switch button.style {
+                case .cancel: .cancel
+                case .destructive: .destructive
+                case .default, nil: .default
+                }
+                alert.addAction(UIAlertAction(title: button.title, style: style) { _ in continuation.resume(returning: ChoiceResult(id: button.id)) })
+            }
+            // An alert without buttons could never be closed.
+            if params.buttons.isEmpty {
+                alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in continuation.resume(returning: ChoiceResult()) })
+            }
+            shell.topViewController.present(alert, animated: true)
+        }
+    }
+
+    func actionSheet(_ params: MenuParams, from screen: ScreenHandle) async -> ChoiceResult {
+        await withCheckedContinuation { continuation in
+            let sheet = UIAlertController(title: params.title, message: params.message, preferredStyle: .actionSheet)
+            for item in params.items {
+                let action = UIAlertAction(title: item.title, style: item.destructive == true ? .destructive : .default) { _ in
+                    continuation.resume(returning: ChoiceResult(id: item.id))
+                }
+                action.isEnabled = item.disabled != true
+                sheet.addAction(action)
+            }
+            sheet.addAction(UIAlertAction(title: shell.configuration.strings.cancel, style: .cancel) { _ in
+                continuation.resume(returning: ChoiceResult())
+            })
+            if let popover = sheet.popoverPresentationController {
+                let source = webView(of: screen) ?? shell.topViewController.view!
+                popover.sourceView = source
+                popover.sourceRect = params.anchor.map { frame($0, in: source) } ?? CGRect(x: source.bounds.midX, y: source.bounds.midY, width: 0, height: 0)
+            }
+            shell.topViewController.present(sheet, animated: true)
+        }
+    }
+
+    func menu(_ params: MenuParams, from screen: ScreenHandle) async -> ChoiceResult {
+        guard #available(iOS 17.4, *), let anchor = params.anchor, let source = webView(of: screen) else {
+            return await actionSheet(params, from: screen)
+        }
+        return await withCheckedContinuation { continuation in
+            let button = MenuAnchor(frame: frame(anchor, in: source))
+            button.onClose = { id in continuation.resume(returning: ChoiceResult(id: id)) }
+            button.menu = UIMenu(title: params.title ?? "", children: params.items.map { item in
+                item.action { [weak button] in button?.chosen = item.id }
+            })
+            source.addSubview(button)
+            button.performPrimaryAction()
+        }
+    }
+
+    func datePicker(_ params: DatePickerParams, from screen: ScreenHandle) async -> DatePickerResult {
+        await withCheckedContinuation { continuation in
+            let picker = DatePickerController(params: params, strings: shell.configuration.strings) { date in
+                continuation.resume(returning: DatePickerResult(value: date.map { $0.timeIntervalSince1970 * 1000 }))
+            }
+            let sheet = UINavigationController(rootViewController: picker)
+            sheet.sheetPresentationController?.detents = [.medium()]
+            sheet.presentationController?.delegate = picker
+            shell.topViewController.present(sheet, animated: true)
+        }
+    }
+
+    func toast(_ params: ToastParams, from screen: ScreenHandle) {
+        guard let window = shell.rootViewController.view.window else { return }
+        toast?.removeFromSuperview()
+        let view = ToastView(message: params.message)
+        window.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.centerXAnchor.constraint(equalTo: window.centerXAnchor),
+            view.bottomAnchor.constraint(equalTo: window.safeAreaLayoutGuide.bottomAnchor, constant: -72),
+            view.widthAnchor.constraint(lessThanOrEqualTo: window.widthAnchor, constant: -48),
+        ])
+        toast = view
+        view.show(for: params.duration == .long ? 4 : 2)
+        UIAccessibility.post(notification: .announcement, argument: params.message)
+    }
+
+    private func webView(of screen: ScreenHandle) -> UIView? {
+        (screen.viewController as? WebScreenController)?.webView?.webView
+    }
+
+    /// CSS viewport coordinates start below the bars that inset the scroll view.
+    private func frame(_ rect: Rect, in view: UIView) -> CGRect {
+        let inset = (view as? WKWebView)?.scrollView.adjustedContentInset ?? .zero
+        return CGRect(x: rect.x + inset.left, y: rect.y + inset.top, width: rect.width, height: rect.height)
+    }
+}
+
+/// An invisible button that opens its menu where the web control is.
+private final class MenuAnchor: UIButton {
+    var chosen: String?
+    var onClose: ((String?) -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        showsMenuAsPrimaryAction = true
+        isAccessibilityElement = false
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?
+    ) {
+        super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+        let finish = { [self] in
+            onClose?(chosen)
+            onClose = nil
+            removeFromSuperview()
+        }
+        if let animator { animator.addCompletion(finish) } else { finish() }
+    }
+}
+
+private final class DatePickerController: UIViewController, UIAdaptivePresentationControllerDelegate {
+    private let picker = UIDatePicker()
+    private var completion: ((Date?) -> Void)?
+
+    init(params: DatePickerParams, strings: ShellStrings, completion: @escaping (Date?) -> Void) {
+        self.completion = completion
+        super.init(nibName: nil, bundle: nil)
+        title = params.title
+        let date = { (ms: Double) in Date(timeIntervalSince1970: ms / 1000) }
+        switch params.mode {
+        case .date: picker.datePickerMode = .date
+        case .time: picker.datePickerMode = .time
+        case .datetime: picker.datePickerMode = .dateAndTime
+        }
+        picker.preferredDatePickerStyle = params.mode == .time ? .wheels : .inline
+        picker.minimumDate = params.min.map(date)
+        picker.maximumDate = params.max.map(date)
+        picker.date = params.value.map(date) ?? Date()
+        navigationItem.leftBarButtonItem = UIBarButtonItem(title: strings.cancel, primaryAction: UIAction(title: strings.cancel) { [weak self] _ in
+            self?.close(with: nil)
+        })
+        navigationItem.rightBarButtonItem = UIBarButtonItem(title: strings.done, primaryAction: UIAction(title: strings.done) { [weak self] _ in
+            self?.close(with: self?.picker.date)
+        })
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        picker.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(picker)
+        NSLayoutConstraint.activate([
+            picker.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            picker.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            picker.widthAnchor.constraint(lessThanOrEqualTo: view.layoutMarginsGuide.widthAnchor),
+        ])
+    }
+
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { finish(nil) }
+
+    private func close(with date: Date?) {
+        dismiss(animated: true)
+        finish(date)
+    }
+
+    private func finish(_ date: Date?) {
+        completion?(date)
+        completion = nil
+    }
+}
+
+private final class ToastView: UIVisualEffectView {
+    init(message: String) {
+        super.init(effect: UIBlurEffect(style: .systemThickMaterial))
+        let label = UILabel()
+        label.text = message
+        label.font = .preferredFont(forTextStyle: .subheadline)
+        label.adjustsFontForContentSizeCategory = true
+        label.numberOfLines = 0
+        label.textAlignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(label)
+        translatesAutoresizingMaskIntoConstraints = false
+        isUserInteractionEnabled = false
+        layer.cornerRadius = 20
+        clipsToBounds = true
+        NSLayoutConstraint.activate([
+            label.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 11),
+            label.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -11),
+            label.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 18),
+            label.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -18),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func show(for seconds: TimeInterval) {
+        alpha = 0
+        UIView.animate(withDuration: 0.2) { self.alpha = 1 }
+        UIView.animate(withDuration: 0.3, delay: seconds) { self.alpha = 0 } completion: { _ in self.removeFromSuperview() }
+    }
+}
