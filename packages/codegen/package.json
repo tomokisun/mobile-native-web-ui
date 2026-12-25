@@ -1,0 +1,10 @@
+{
+  "name": "@mnwui/codegen",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": { "mnwui-codegen": "./src/cli.ts" },
+  "dependencies": {
+    "typescript-ast": "npm:typescript@6.0.3"
+  }
+}

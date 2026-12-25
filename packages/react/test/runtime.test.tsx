@@ -1,0 +1,178 @@
+import type { RenderParams } from '@mnwui/bridge';
+import { installTestShell, type ShellHandlers, type TestShell } from '@mnwui/bridge/testing';
+import { act } from 'react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import {
+  Link, List, defineScreen, query, queryClient, startApp, useAppState, useLoaderData, useNavigation, useRoute, useScreenOptions,
+  useScreenState, type ScreenDefinition,
+} from '../src/index.ts';
+
+const entry = (screen: ScreenDefinition<any>) => ({ pattern: screen.route, presentation: 'push' as const, load: async () => ({ default: screen }) });
+
+async function start(screen: ScreenDefinition<any>, handlers: ShellHandlers = {}): Promise<TestShell> {
+  document.body.innerHTML = '<div id="root"></div>';
+  const shell = installTestShell(handlers, { platform: 'ios' });
+  await startApp({ screens: [entry(screen)] });
+  return shell;
+}
+
+const params = (extra: Partial<RenderParams> = {}): RenderParams =>
+  ({ screenId: 's1', url: '/items/7?tab=a', presentation: 'push', store: {}, ...extra });
+const render = (shell: TestShell, extra?: Partial<RenderParams>) => shell.request('screen', 'render', params(extra));
+const text = () => document.getElementById('root')!.textContent;
+
+beforeEach(() => queryClient.clear());
+
+it('renders loader data and reports ready', async () => {
+  const loader = ({ params }: { params: Record<string, string> }) => query(['item', params.id], async () => ({ name: `Item ${params.id}` }));
+  const shell = await start(defineScreen({
+    route: '/items/:id', loader,
+    component: function Item() {
+      const item = useLoaderData<typeof loader>();
+      const { query } = useRoute();
+      useScreenOptions({ title: item.name });
+      return <p>{item.name} {query.get('tab')}</p>;
+    },
+  }));
+  expect(shell.events[0].topic).toBe('runtime.ready');
+
+  const reply = await render(shell);
+  expect(reply).toMatchObject({ ok: true, value: { url: '/items/7?tab=a' } });
+  expect(text()).toBe('Item 7 a');
+  // The bar is set before ready so the push starts with the right title.
+  expect(shell.calls.find((c) => c.method === 'screen.setOptions')?.params).toEqual({ title: 'Item 7' });
+  // The result is shared with the other WebViews.
+  expect(shell.calls.find((c) => c.method === 'store.setQuery')?.params).toMatchObject({ hash: '["item","7"]', data: '{"name":"Item 7"}' });
+});
+
+it('draws shared data without fetching and follows updates from other screens', async () => {
+  const fetcher = vi.fn(async () => 'network');
+  let entry = { hash: '["a"]', data: '"shared"', updatedAt: Date.now() };
+  const shell = await start(defineScreen({
+    route: '/items/:id', loader: () => query(['a'], fetcher), component: () => <p>{useLoaderData<string>()}</p>,
+  }), { store: { getQuery: () => ({ entry }) } });
+  await render(shell);
+  expect(text()).toBe('shared');
+  expect(fetcher).not.toHaveBeenCalled();
+
+  entry = { ...entry, data: '"newer"', updatedAt: entry.updatedAt + 1 };
+  await act(async () => shell.send('store.queryChanged', { hash: entry.hash, updatedAt: entry.updatedAt }));
+  await vi.waitFor(() => expect(text()).toBe('newer'));
+  expect(shell.calls.some((c) => c.method === 'store.setQuery')).toBe(false);
+});
+
+it('reports loader failures and can render again', async () => {
+  let fail = true;
+  const shell = await start(defineScreen({
+    route: '/items/:id', loader: async () => { if (fail) throw new Error('offline'); return 'ok'; }, component: () => <p>{useLoaderData()}</p>,
+  }));
+  expect(await render(shell)).toMatchObject({ ok: false, error: { code: 'loader_failed', message: 'offline' } });
+  fail = false;
+  expect(await render(shell)).toMatchObject({ ok: true });
+  expect(text()).toBe('ok');
+});
+
+it('reports a component that throws on its first render', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const shell = await start(defineScreen({ route: '/items/:id', component: () => { throw new Error('boom'); } }));
+  expect(await render(shell)).toMatchObject({ ok: false, error: { code: 'render_failed', message: 'boom' } });
+});
+
+it('draws the skeleton only when the loader is slow', async () => {
+  let finish!: (value: string) => void;
+  const shell = await start(defineScreen({
+    route: '/items/:id', loader: () => new Promise<string>((r) => { finish = r; }),
+    component: () => <p>{useLoaderData()}</p>, skeleton: () => <i>...</i>,
+  }));
+  const done = render(shell);
+  await vi.waitFor(() => expect(shell.events.at(-1)?.topic).toBe('screen.fallback'));
+  expect(text()).toBe('...');
+  finish('data');
+  await done;
+  expect(text()).toBe('data');
+});
+
+it('saves and restores state, fields included', async () => {
+  const screen = defineScreen({
+    route: '/items/:id',
+    component: function Form() {
+      const [count, setCount] = useScreenState('count', 0);
+      return <><button onClick={() => setCount((c) => c + 1)}>{count}</button><input name="memo" /><input name="pin" type="password" /></>;
+    },
+  });
+  const shell = await start(screen);
+  await render(shell);
+  await act(async () => document.querySelector('button')!.click());
+  document.querySelector<HTMLInputElement>('[name=memo]')!.value = 'hello';
+  document.querySelector<HTMLInputElement>('[name=pin]')!.value = '1234';
+  const { value: state } = await shell.request('screen', 'captureState') as any;
+  expect(state).toEqual({ scrollY: 0, values: { count: 1 }, fields: { memo: 'hello' } });
+
+  const restored = await start(screen);
+  await render(restored, { state });
+  expect(document.querySelector('button')!.textContent).toBe('1');
+  expect(document.querySelector<HTMLInputElement>('[name=memo]')!.value).toBe('hello');
+});
+
+it('delivers bar buttons, the back guard and refresh to the latest handlers', async () => {
+  const pressed: number[] = [];
+  const refresh = vi.fn();
+  const shell = await start(defineScreen({
+    route: '/items/:id',
+    component: function Edit() {
+      const [n, setN] = useScreenState('n', 0);
+      useScreenOptions({
+        rightButtons: [{ id: 'add', title: 'Add', onPress: () => { pressed.push(n); setN(n + 1); } }],
+        onBack: () => n === 0, onRefresh: refresh,
+      });
+      return null;
+    },
+  }));
+  await render(shell);
+  expect(shell.calls.find((c) => c.method === 'screen.setOptions')?.params).toEqual({ rightButtons: [{ id: 'add', title: 'Add' }], pullToRefresh: true });
+  expect(shell.calls).toContainEqual({ method: 'navigation.setBackGuard', params: { enabled: true } });
+  expect(await shell.request('screen', 'confirmBack')).toMatchObject({ value: { allow: true } });
+  await act(async () => shell.send('screen.buttonPress', { id: 'add' }));
+  await act(async () => shell.send('screen.buttonPress', { id: 'add' }));
+  expect(pressed).toEqual([0, 1]);
+  expect(await shell.request('screen', 'confirmBack')).toMatchObject({ value: { allow: false } });
+  await shell.request('screen', 'refresh');
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+it('resolves push with the result of the opened screen', async () => {
+  let result: unknown;
+  const shell = await start(defineScreen({
+    route: '/items/:id',
+    component: function Opener() {
+      const nav = useNavigation();
+      return <><button onClick={async () => { result = await nav.push('/pick'); }}>pick</button><Link to="/a">a</Link><List.Row to="/b">b</List.Row></>;
+    },
+  }), { navigation: { push: () => ({ screenId: 's2' }) } });
+  await render(shell);
+  document.querySelector('button')!.click();
+  await vi.waitFor(() => expect(shell.calls.at(-1)).toMatchObject({ method: 'navigation.push', params: { url: '/pick' } }));
+  await new Promise((r) => setTimeout(r));
+  shell.send('navigation.result', { screenId: 's2', url: '/pick', result: { id: 3 } });
+  await vi.waitFor(() => expect(result).toEqual({ id: 3 }));
+
+  document.querySelector('a')!.click();
+  document.querySelector<HTMLButtonElement>('.mnwui-row')!.click();
+  expect(shell.calls.filter((c) => c.method === 'navigation.push').map((c) => c.params.url)).toEqual(['/pick', '/a', '/b']);
+});
+
+it('starts from the shared state and follows it', async () => {
+  const shell = await start(defineScreen({
+    route: '/items/:id',
+    component: function Cart() {
+      const [count, setCount] = useAppState('cart', 0);
+      return <button onClick={() => void setCount(count + 1)}>{count}</button>;
+    },
+  }));
+  await render(shell, { store: { cart: 2 } });
+  expect(text()).toBe('2');
+  await act(async () => shell.send('store.changed', { key: 'cart', value: 5 }));
+  expect(text()).toBe('5');
+  await act(async () => document.querySelector('button')!.click());
+  expect(shell.calls.at(-1)).toEqual({ method: 'store.set', params: { key: 'cart', value: 6 } });
+});

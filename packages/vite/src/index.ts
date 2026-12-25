@@ -1,0 +1,88 @@
+import type { Manifest, ManifestRoute, ManifestTab } from '@mnwui/bridge/contract';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join, relative, resolve, sep } from 'node:path';
+import type { Plugin, ResolvedConfig } from 'vite';
+import { readScreenMeta } from './screenMeta.ts';
+
+export interface MnwuiOptions {
+  /** Every module here that default-exports `defineScreen(...)` becomes a route. */
+  screensDir?: string;
+  tabs?: ManifestTab[];
+  /** Routes without a React screen: drawn natively or opened in the in-app browser. */
+  routes?: ManifestRoute[];
+  bundleVersion?: string;
+  /** Oldest shell that can run this bundle. */
+  minShellVersion?: string;
+}
+
+export const MANIFEST_FILE = 'mnwui.json';
+const VIRTUAL = 'virtual:mnwui/screens';
+const RESOLVED = `\0${VIRTUAL}`;
+const VIEWPORT = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content';
+
+type Screen = { file: string; meta: ManifestRoute };
+
+export function mnwui(options: MnwuiOptions = {}): Plugin {
+  const { tabs = [], routes = [], bundleVersion = '0.0.0', minShellVersion = '0.1.0' } = options;
+  let config: ResolvedConfig;
+  const dir = () => resolve(config.root, options.screensDir ?? 'src/screens');
+  const isScreenFile = (file: string) => resolve(file).startsWith(dir() + sep) && /\.[jt]sx?$/.test(file);
+
+  function scan(): Screen[] {
+    if (!existsSync(dir())) return [];
+    const files = readdirSync(dir(), { recursive: true, encoding: 'utf8' }).map((f) => join(dir(), f)).filter(isScreenFile).sort();
+    const screens = files.flatMap((file) => {
+      const meta = readScreenMeta(readFileSync(file, 'utf8'), relative(config.root, file));
+      return meta ? [{ file, meta }] : [];
+    });
+    const seen = new Map<string, string>();
+    for (const { file, meta } of screens) {
+      const other = seen.get(meta.pattern);
+      if (other) throw new Error(`${meta.pattern} is defined by both ${relative(config.root, other)} and ${relative(config.root, file)}`);
+      seen.set(meta.pattern, file);
+    }
+    return screens;
+  }
+
+  const manifest = (): Manifest => ({
+    version: 1, bundleVersion, minShellVersion, tabs, routes: [...scan().map((s) => s.meta), ...routes],
+  });
+  const manifestText = () => JSON.stringify(manifest(), null, 2);
+
+  return {
+    name: 'mnwui',
+    // Bundles are served from the app's own origin at any path depth.
+    config: () => ({ base: '/', build: { target: ['safari17', 'chrome120'], modulePreload: { polyfill: false } } }),
+    configResolved(resolved) { config = resolved; },
+    resolveId(id) { return id === VIRTUAL ? RESOLVED : undefined; },
+    load(id) {
+      if (id !== RESOLVED) return undefined;
+      const rows = scan().map(({ file, meta }) =>
+        `  { ...${JSON.stringify(meta)}, load: () => import(${JSON.stringify(file)}) },`);
+      return `export const bundleVersion = ${JSON.stringify(bundleVersion)};\nexport const screens = [\n${rows.join('\n')}\n];\n`;
+    },
+    transformIndexHtml(html) {
+      return {
+        html: html.replace(/\s*<meta name="viewport"[^>]*>/, ''),
+        tags: [{ tag: 'meta', attrs: { name: 'viewport', content: VIEWPORT }, injectTo: 'head-prepend' }],
+      };
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: MANIFEST_FILE, source: manifestText() });
+    },
+    configureServer(server) {
+      server.middlewares.use(`/${MANIFEST_FILE}`, (_request, response) => {
+        response.setHeader('Content-Type', 'application/json');
+        response.end(manifestText());
+      });
+      const refresh = (file: string) => {
+        if (!isScreenFile(file)) return;
+        const module = server.moduleGraph.getModuleById(RESOLVED);
+        if (module) void server.reloadModule(module);
+      };
+      server.watcher.on('add', refresh).on('unlink', refresh);
+    },
+  };
+}
+
+export default mnwui;
