@@ -14,7 +14,7 @@ from xml.sax.saxutils import quoteattr
 
 WIDTH, HEIGHT, FPS = 54, 117, 60
 TOP, BOTTOM = 0.22, 0.85
-BLANK_RANGE = 24  # Text lifts the spread between darkest and brightest pixel far above this.
+BLANK_RANGE = 10  # A blank half measures 0 or 1. Text halfway through a cross-fade still measures about 18.
 BRIGHT_SHARE = 0.25  # Share of bright pixels allowed in dark mode.
 
 
