@@ -3,7 +3,7 @@ import UIKit
 /// A screen drawn by React. It owns a WebView while it is in the live window; outside it
 /// keeps a snapshot and the state to draw the same screen again.
 @MainActor
-final class WebScreenController: UIViewController {
+final class WebScreenController: UIViewController, UIScrollViewDelegate {
     enum Phase { case idle, loading, ready, hibernated, failed }
 
     let handle: ScreenHandle
@@ -22,6 +22,9 @@ final class WebScreenController: UIViewController {
     private var coveredScroll: CGFloat?
     /// Set when the WebView was restored off screen, until the screen comes back into view.
     private var restoredScroll: CGFloat?
+    /// The page starts at its top and the user has not touched it yet.
+    private var startsAtTop = true
+    private var isMovingToTop = false
     private var wantsLive = true
     private var generation = 0
     private var crashes: [Date] = []
@@ -84,6 +87,7 @@ final class WebScreenController: UIViewController {
             scrollView.contentOffset.y = restoredScroll - scrollView.adjustedContentInset.top
         }
         restoredScroll = nil
+        keepAtTop()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -144,6 +148,7 @@ final class WebScreenController: UIViewController {
 
     private func adopt(_ taken: ScreenWebView) {
         webView = taken
+        startsAtTop = (state?.scrollY ?? 0) <= 0
         taken.screen = self
         taken.onTerminate = { [weak self] _ in self?.recover() }
         if isViewLoaded { installWebView() } else { shell.pool.park(taken) }
@@ -156,6 +161,7 @@ final class WebScreenController: UIViewController {
             snapshotView.image = nil
             if restoring, viewIfLoaded?.window == nil { restoredScroll = state.map { CGFloat($0.scrollY) } }
             applyScrollOptions()
+            keepAtTop()
             let events = handle.pendingEvents
             handle.pendingEvents = []
             events.forEach { webView?.bridge.send($0) }
@@ -189,8 +195,27 @@ final class WebScreenController: UIViewController {
         view.insertSubview(content, aboveSubview: snapshotView)
         // Drives large title collapse, scroll edge effects and tap-to-top.
         setContentScrollView(content.scrollView)
+        content.scrollView.delegate = self
         applyScrollOptions()
+        keepAtTop()
     }
+
+    /// A spare is loaded under other bars than the screen it ends up in, and WebKit keeps the
+    /// offset from then. Offsets past the first line are the page's own doing and stay.
+    private func keepAtTop() {
+        guard startsAtTop, !isMovingToTop, viewIfLoaded?.window != nil, let scrollView = webView?.webView.scrollView, !scrollView.isDragging else { return }
+        // Both steps below scroll and change insets themselves.
+        isMovingToTop = true
+        defer { isMovingToTop = false }
+        // A bar that was laid out over a scrolled page comes up with its large title closed.
+        if options.largeTitle == true, scrollView.contentOffset.y <= 0, let bar = navigationController?.navigationBar, bar.frame.height < 60 { bar.sizeToFit() }
+        let top = -scrollView.adjustedContentInset.top
+        if scrollView.contentOffset.y > top, scrollView.contentOffset.y <= 0 { scrollView.contentOffset.y = top }
+    }
+
+    func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) { keepAtTop() }
+    func scrollViewDidScroll(_ scrollView: UIScrollView) { keepAtTop() }
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { startsAtTop = false }
 
     // MARK: Live window
 
@@ -228,6 +253,7 @@ final class WebScreenController: UIViewController {
     private func detach() {
         guard let current = webView else { return }
         webView = nil
+        current.webView.scrollView.delegate = nil
         shell.pool.release(current)
     }
 
