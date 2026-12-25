@@ -19,7 +19,6 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
     /// The screen this WebView was given to. Calls and events go there.
     weak var screen: WebScreenController?
     var onTerminate: ((ScreenWebView) -> Void)?
-    var onWarm: (() -> Void)?
 
     private let environment: WebEnvironment
     private var loadedAt = Metrics.now()
@@ -79,7 +78,6 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
     func dispose() {
         state = .terminated
         onTerminate = nil
-        onWarm = nil
         resumeWaiters()
         webView.configuration.userContentController.removeAllScriptMessageHandlers()
         webView.navigationDelegate = nil
@@ -117,7 +115,6 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
             bundleVersion = ready.bundleVersion
             environment.metrics.mark("webview.warm", ["wv": id, "ms": Metrics.now() - loadedAt, "reused": isReused])
             resumeWaiters()
-            onWarm?()
         case .appMark(let mark):
             environment.metrics.mark(mark.name, ["wv": id, "data": mark.data ?? NSNull()], at: mark.at)
         case .runtimeError(let error):

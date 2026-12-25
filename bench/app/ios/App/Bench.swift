@@ -46,7 +46,7 @@ final class Bench {
         if runs("soak") {
             for _ in 0..<scale { await burst(50, interval: 60, record: false) }
             await waitForSpare()
-            await settle(1000)
+            await settle(5000) // The pool gives up extra spares once it is quiet.
             await checkpoint("soaked")
         }
         write()
