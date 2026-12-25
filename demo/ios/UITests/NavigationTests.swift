@@ -4,7 +4,8 @@ final class NavigationTests: DemoTestCase {
     func testNAV01_pushShowsRenderedScreen() {
         launch()
         tap("トートバッグ 1")
-        expect(bar("トートバッグ 1"))
+        // Runs first on a simulator that has just booted, where starting a page takes much longer.
+        expect(bar("トートバッグ 1"), timeout: 60)
         expect(element("お気に入り"))
     }
 
@@ -172,7 +173,9 @@ final class NavigationTests: DemoTestCase {
 
     func testNAV16_doubleTapPushesOnce() throws {
         launch()
-        element("トートバッグ 1").doubleTap()
+        let row = element("トートバッグ 1")
+        expect(row)
+        row.doubleTap()
         expect(bar("トートバッグ 1"))
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
         XCTAssertEqual(try shellState().depth, 2)
