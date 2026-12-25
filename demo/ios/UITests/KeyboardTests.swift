@@ -28,7 +28,9 @@ final class KeyboardTests: DemoTestCase {
         let before = first.frame
         first.tap()
         expect(app.keyboards.firstMatch)
-        app.typeText("\n")
+        // Dragging the page into the keyboard closes it, as in native apps.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
         expectGone(app.keyboards.firstMatch)
         eventually("layout did not return") { abs(first.frame.minY - before.minY) < 1 }
     }
