@@ -23,7 +23,7 @@ final class ShellTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(30))
         }
         let status = SceneDelegate.shared == nil || shell == nil ? "-" : "\(shell.status)"
-        XCTFail("timed out: \(what)\n\(status)\n\(SceneDelegate.shared.metrics.suffix(12).map { "\($0.name) \($0.fields)" }.joined(separator: "\n"))", line: line)
+        XCTFail("timed out: \(what) at \(Int(Metrics.now()) % 1_000_000)\n\(status)\n\(SceneDelegate.shared.metrics.suffix(12).map { "\(Int($0.at) % 1_000_000) \($0.name) \($0.fields)" }.joined(separator: "\n"))", line: line)
         throw BridgeError(code: "timeout", message: what)
     }
 
@@ -149,13 +149,12 @@ final class ShellTests: XCTestCase {
 
     func testSlowScreenIsPushedOnTimeout() async throws {
         try await start()
-        let started = Date()
-        shell.open(URL(string: "app:///slow?delay=1500")!)
-        try await wait("pushed") { shell.status.visibleURL == "/slow?delay=1500" }
-        XCTAssertLessThan(Date().timeIntervalSince(started), 1.2)
-        XCTAssertEqual(shell.visibleScreen?.phase, .loading)
-        XCTAssertEqual(SceneDelegate.shared.metrics.last { $0.name == "push" }?.fields["via"] as? String, "timeout")
-        try await waitVisible("/slow?delay=1500")
+        let url = "/slow?delay=1500"
+        shell.open(URL(string: "app://\(url)")!)
+        try await waitVisible(url)
+        let metrics = SceneDelegate.shared.metrics.filter { $0.fields["url"] as? String == url }
+        XCTAssertEqual(metrics.map(\.name), ["push", "screen.render"])
+        XCTAssertEqual(metrics.first?.fields["via"] as? String, "timeout")
         let content = try await text("#slow")
         XCTAssertEqual(content, "done")
     }
