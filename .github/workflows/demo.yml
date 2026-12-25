@@ -15,10 +15,6 @@ on:
     paths: *paths
   workflow_dispatch:
 
-concurrency:
-  group: demo-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   tools:
     runs-on: ubuntu-latest
@@ -50,6 +46,8 @@ jobs:
 
   ios:
     runs-on: macos-26
+    # A run in progress finishes, because its results are worth more than the time it holds a runner.
+    concurrency: demo-ios-${{ github.ref }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -77,6 +75,7 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
+    concurrency: demo-android-${{ github.ref }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
