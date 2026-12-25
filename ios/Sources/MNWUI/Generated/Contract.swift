@@ -1514,13 +1514,16 @@ public struct Manifest: JSONModel {
     public var bundleVersion: String
     /// Shells older than this must not load the bundle.
     public var minShellVersion: String
+    /// Epoch milliseconds. Shells ignore updates older than the bundle inside the app.
+    public var builtAt: Double?
     public var tabs: [ManifestTab]
     public var routes: [ManifestRoute]
 
-    public init(version: Int, bundleVersion: String, minShellVersion: String, tabs: [ManifestTab], routes: [ManifestRoute]) {
+    public init(version: Int, bundleVersion: String, minShellVersion: String, builtAt: Double? = nil, tabs: [ManifestTab], routes: [ManifestRoute]) {
         self.version = version
         self.bundleVersion = bundleVersion
         self.minShellVersion = minShellVersion
+        self.builtAt = builtAt
         self.tabs = tabs
         self.routes = routes
     }
@@ -1529,6 +1532,7 @@ public struct Manifest: JSONModel {
         version = try JSONField.value(json, "version")
         bundleVersion = try JSONField.value(json, "bundleVersion")
         minShellVersion = try JSONField.value(json, "minShellVersion")
+        builtAt = try JSONField.valueIfPresent(json, "builtAt")
         tabs = try JSONField.array(json, "tabs", ManifestTab.self)
         routes = try JSONField.array(json, "routes", ManifestRoute.self)
     }
@@ -1538,8 +1542,119 @@ public struct Manifest: JSONModel {
         json["version"] = version
         json["bundleVersion"] = bundleVersion
         json["minShellVersion"] = minShellVersion
+        if let builtAt { json["builtAt"] = builtAt }
         json["tabs"] = tabs.map(\.jsonValue)
         json["routes"] = routes.map(\.jsonValue)
+        return json
+    }
+}
+
+/// What `mnwui-release` publishes. A shell takes the first release it is eligible for.
+public struct ReleaseFeed: JSONModel {
+    public var releases: [SignedRelease]
+
+    public init(releases: [SignedRelease]) {
+        self.releases = releases
+    }
+
+    public init(json: [String: Any]) throws {
+        releases = try JSONField.array(json, "releases", SignedRelease.self)
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["releases"] = releases.map(\.jsonValue)
+        return json
+    }
+}
+
+public struct SignedRelease: JSONModel {
+    /// Base64 of the UTF-8 JSON of a `Release`.
+    public var payload: String
+    /// Base64 of the DER ECDSA (P-256, SHA-256) signature over the decoded payload.
+    public var signature: String
+
+    public init(payload: String, signature: String) {
+        self.payload = payload
+        self.signature = signature
+    }
+
+    public init(json: [String: Any]) throws {
+        payload = try JSONField.value(json, "payload")
+        signature = try JSONField.value(json, "signature")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["payload"] = payload
+        json["signature"] = signature
+        return json
+    }
+}
+
+public struct Release: JSONModel {
+    public var version: Int
+    public var bundleVersion: String
+    public var minShellVersion: String
+    /// Epoch milliseconds. Only releases newer than the running bundle are installed.
+    public var createdAt: Double
+    /// Share of devices that get the release, 0 to 1.
+    public var rollout: Double
+    public var files: [ReleaseFile]
+
+    public init(version: Int, bundleVersion: String, minShellVersion: String, createdAt: Double, rollout: Double, files: [ReleaseFile]) {
+        self.version = version
+        self.bundleVersion = bundleVersion
+        self.minShellVersion = minShellVersion
+        self.createdAt = createdAt
+        self.rollout = rollout
+        self.files = files
+    }
+
+    public init(json: [String: Any]) throws {
+        version = try JSONField.value(json, "version")
+        bundleVersion = try JSONField.value(json, "bundleVersion")
+        minShellVersion = try JSONField.value(json, "minShellVersion")
+        createdAt = try JSONField.value(json, "createdAt")
+        rollout = try JSONField.value(json, "rollout")
+        files = try JSONField.array(json, "files", ReleaseFile.self)
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["version"] = version
+        json["bundleVersion"] = bundleVersion
+        json["minShellVersion"] = minShellVersion
+        json["createdAt"] = createdAt
+        json["rollout"] = rollout
+        json["files"] = files.map(\.jsonValue)
+        return json
+    }
+}
+
+/// Served as `files/<sha256>` next to the feed.
+public struct ReleaseFile: JSONModel {
+    public var path: String
+    public var sha256: String
+    public var size: Int
+
+    public init(path: String, sha256: String, size: Int) {
+        self.path = path
+        self.sha256 = sha256
+        self.size = size
+    }
+
+    public init(json: [String: Any]) throws {
+        path = try JSONField.value(json, "path")
+        sha256 = try JSONField.value(json, "sha256")
+        size = try JSONField.value(json, "size")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["path"] = path
+        json["sha256"] = sha256
+        json["size"] = size
         return json
     }
 }

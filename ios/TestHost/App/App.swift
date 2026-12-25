@@ -17,13 +17,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     /// Each test gets a fresh shell in the same window.
-    func startShell(_ customize: (inout ShellConfiguration) -> Void = { _ in }) -> Shell {
-        var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: "web", withExtension: nil)!)
+    func startShell(restoring activity: NSUserActivity? = nil, _ customize: (inout ShellConfiguration) -> Void = { _ in }) -> Shell {
+        var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: "dist", withExtension: nil)!)
         metrics = []
         configuration.onMetric = { [weak self] in self?.metrics.append($0) }
         customize(&configuration)
         window?.subviews.forEach { $0.removeFromSuperview() }
-        let shell = Shell(configuration: configuration)
+        let shell = Shell(configuration: configuration, restoring: activity)
         window?.rootViewController = shell.rootViewController
         shell.start(in: window!)
         return shell

@@ -1,0 +1,84 @@
+package dev.mnwui.web
+
+import android.content.Context
+import android.net.Uri
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
+import dev.mnwui.contract.BridgeException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Keeps WebViews with the runtime evaluated. They wait in [parking], a full-size layer under
+ * the shell, so they lay out at screen size and keep drawing without being seen.
+ */
+internal class SparePool(
+    private val activity: Context,
+    private val scope: CoroutineScope,
+    private val environment: WebEnvironment,
+    private val capacity: Int,
+    private val openExternal: (Uri) -> Unit,
+) {
+    val parking = FrameLayout(activity).apply {
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    }
+    private val spares = mutableListOf<ScreenWebView>()
+    private var failures = 0
+
+    val count get() = spares.size
+    val warmCount get() = spares.count { it.state == ScreenWebView.State.Warm }
+
+    /** A warm spare when there is one (a hit); otherwise waits for the next (a miss). */
+    suspend fun take(): Pair<ScreenWebView, Boolean> {
+        spares.firstOrNull { it.state == ScreenWebView.State.Warm }?.let {
+            spares.remove(it)
+            it.claim()
+            replenish()
+            return it to true
+        }
+        val spare = spares.removeFirstOrNull() ?: make()
+        replenish()
+        spare.awaitWarm()
+        if (spare.state != ScreenWebView.State.Warm) {
+            spare.dispose()
+            throw BridgeException("webview_unavailable", "the web runtime did not start")
+        }
+        spare.claim()
+        return spare to false
+    }
+
+    /** Takes back a WebView whose screen closed or hibernated. The only place screens let go of one. */
+    fun release(webView: ScreenWebView) = webView.dispose()
+
+    /** Hosts a WebView while it draws a screen that is not on the stack yet. */
+    fun park(webView: ScreenWebView) {
+        (webView.webView.parent as? ViewGroup)?.removeView(webView.webView)
+        parking.addView(webView.webView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    /** Frees the spares under memory pressure. The next [take] or [replenish] brings them back. */
+    fun drain() {
+        spares.forEach(ScreenWebView::dispose)
+        spares.clear()
+    }
+
+    fun replenish() {
+        while (spares.size < capacity) spares += make()
+    }
+
+    private fun make(): ScreenWebView = ScreenWebView(activity, scope, environment, openExternal, ::replace).also(::park)
+
+    /** Backs off so a bundle that cannot start does not spin. */
+    private fun replace(dead: ScreenWebView) {
+        if (!spares.remove(dead)) return
+        dead.dispose()
+        failures++
+        scope.launch {
+            delay((100L shl minOf(failures, 7)).coerceAtMost(10_000))
+            replenish()
+        }
+    }
+}

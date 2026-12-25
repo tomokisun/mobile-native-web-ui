@@ -107,6 +107,33 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(shell.status.screens.count, 2)
     }
 
+    func testSheetTakesTheFocusOfTheScreenBelow() async throws {
+        try await start()
+        shell.open(URL(string: "app:///items/3")!)
+        try await waitVisible("/items/3")
+        shell.open(URL(string: "app:///pick")!)
+        try await waitVisible("/pick")
+        try await tap("b")
+        try await waitVisible("/items/3")
+        try await wait("focus again") { try await text("#log") == "appear focus blur focus" }
+    }
+
+    func testRestoredShellShowsTheSameScreens() async throws {
+        try await start()
+        shell.open(URL(string: "app:///items/5")!)
+        try await waitVisible("/items/5")
+        _ = try await js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true }))")
+        try await wait("state") { shell.visibleScreen?.state != nil }
+        try await Task.sleep(for: .milliseconds(500))
+        let activity = shell.stateRestorationActivity
+        shell = SceneDelegate.shared.startShell(restoring: activity)
+        try await waitVisible("/items/5")
+        let memo = try await js("return document.querySelector('[name=memo]').value") as? String
+        XCTAssertEqual(memo, "kept")
+        stack.popViewController(animated: true)
+        try await waitVisible("/")
+    }
+
     func testBackGuardAsksTheWeb() async throws {
         try await start()
         shell.open(URL(string: "app:///edit")!)

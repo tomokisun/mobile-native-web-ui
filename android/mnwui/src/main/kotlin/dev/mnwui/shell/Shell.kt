@@ -1,0 +1,604 @@
+package dev.mnwui.shell
+
+import android.content.ActivityNotFoundException
+import android.content.ComponentCallbacks2
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import androidx.activity.BackEventCompat
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.view.isVisible
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewOutcomeReceiver
+import androidx.webkit.WebViewStartUpConfig
+import androidx.webkit.WebViewStartUpResult
+import androidx.webkit.WebViewStartupException
+import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.navigation.NavigationBarView
+import dev.mnwui.BuildConfig
+import dev.mnwui.contract.AppState
+import dev.mnwui.contract.AppStatePayload
+import dev.mnwui.contract.BridgeException
+import dev.mnwui.contract.DeepLinkPayload
+import dev.mnwui.contract.Manifest
+import dev.mnwui.contract.NativeEvent
+import dev.mnwui.contract.NativeModuleSet
+import dev.mnwui.contract.NavigationResultPayload
+import dev.mnwui.contract.OpenParams
+import dev.mnwui.contract.OpenResult
+import dev.mnwui.contract.Presentation
+import dev.mnwui.contract.ScreenHandle
+import dev.mnwui.contract.ScreenOptions
+import dev.mnwui.contract.ScreenState
+import dev.mnwui.contract.SessionResult
+import dev.mnwui.core.RouteTable
+import dev.mnwui.core.SharedStore
+import dev.mnwui.core.UpdateResult
+import dev.mnwui.modules.defaultModules
+import dev.mnwui.web.SparePool
+import dev.mnwui.web.WebEnvironment
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/**
+ * Owns the native stacks, the WebViews behind them and the bridge modules.
+ * Create it after `super.onCreate`, with a `Theme.Material3` theme on the activity.
+ */
+class Shell(val activity: ComponentActivity, val configuration: ShellConfiguration = ShellConfiguration()) {
+    companion object {
+        /** Compared with `minShellVersion` in the manifest. */
+        const val VERSION = "0.1.0"
+        private const val STATE_KEY = "dev.mnwui.shell"
+        private const val REWARM_MS = 10_000L
+        private const val FIRST_SCREEN_MS = 60_000L
+        private val ABSOLUTE = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")
+
+        /** Loads the WebView engine off the main thread. Call it from `Application.onCreate`. */
+        fun prewarm(context: Context) {
+            val configuration = WebViewStartUpConfig.Builder(Dispatchers.IO.asExecutor()).build()
+            WebViewCompat.startUpWebView(context.applicationContext, configuration, object : WebViewOutcomeReceiver<WebViewStartUpResult, WebViewStartupException> {
+                override fun onResult(result: WebViewStartUpResult) = Unit
+
+                // The first WebView starts the engine itself, or reports why it cannot.
+                override fun onError(error: WebViewStartupException) = Unit
+            })
+        }
+
+        /** `myapp://items/1` and `https://example.com/items/1` both open `/items/1`. */
+        fun routeFrom(url: Uri): String {
+            val web = url.scheme == "https" || url.scheme == "http"
+            val host = if (web || url.encodedAuthority.isNullOrEmpty()) "" else "/${url.encodedAuthority}"
+            val path = (host + url.encodedPath.orEmpty()).ifEmpty { "/" }
+            return url.encodedQuery?.let { "$path?$it" } ?: path
+        }
+    }
+
+    val store = SharedStore()
+
+    /** Install this with `setContentView`. */
+    val view = FrameLayout(activity)
+
+    internal val scope = MainScope()
+    internal val metrics = Metrics(configuration.onMetric)
+    private val updates = configuration.updates.takeIf { configuration.devServer == null }?.let { BundleUpdates.of(activity, configuration.webAssets, it) }
+    internal val manifest: Manifest = configuration.manifest ?: updates?.directory?.let(::readManifest) ?: readManifest(activity, configuration.webAssets)
+    internal val environment = WebEnvironment(activity.applicationContext, configuration.webAssets, updates?.directory, configuration.devServer, metrics)
+    internal val pool = SparePool(activity, scope, environment, configuration.spareCount, ::openExternal)
+    internal val modules: NativeModuleSet = defaultModules(this).also(configuration.configureModules)
+
+    private val launchedAt = Metrics.now()
+    private val routes = RouteTable(manifest.routes)
+    private val screens = HashMap<String, Screen>()
+    private val stacks: List<ScreenStack>
+    private val modals = mutableListOf<ModalView>()
+    private var selected = 0
+    private var rewarm: Job? = null
+    private val trimCallbacks = TrimCallbacks()
+
+    private val content = FrameLayout(activity)
+    private val overlay = FrameLayout(activity)
+    private val tabBar: BottomNavigationView? = if (manifest.tabs.isEmpty()) null else BottomNavigationView(activity)
+
+    private val back = object : OnBackPressedCallback(false) {
+        private val canPreview get() = topStack.entries.size > 1 && topStack.top?.guarded != true
+        override fun handleOnBackProgressed(backEvent: BackEventCompat) {
+            if (canPreview) topStack.previewBack(backEvent)
+        }
+
+        override fun handleOnBackCancelled() {
+            if (canPreview) topStack.cancelPreview()
+        }
+
+        override fun handleOnBackPressed() = goBack()
+    }
+
+    init {
+        activity.enableEdgeToEdge()
+        store.broadcast = ::broadcast
+
+        val saved = activity.savedStateRegistry.consumeRestoredStateForKey(STATE_KEY)?.getString("state")?.let(::JSONObject)
+        selected = saved?.optInt("tab")?.takeIf { it in manifest.tabs.indices } ?: 0
+        val roots = if (manifest.tabs.isEmpty()) listOf("/") else manifest.tabs.map { it.url }
+        val savedStacks = saved?.optJSONArray("stacks")?.takeIf { it.length() == roots.size }
+        stacks = roots.mapIndexed { index, url ->
+            ScreenStack(activity, this).apply {
+                setInitial(savedStacks?.optJSONArray(index)?.let(::restoreStack) ?: listOf(makeScreen(url, Presentation.TabRoot, null)))
+            }
+        }
+        activity.savedStateRegistry.registerSavedStateProvider(STATE_KEY) {
+            Bundle().apply { putString("state", saveState().toString()) }
+        }
+
+        val main = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        main.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        tabBar?.let {
+            main.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            fillTabBar(it)
+        }
+        val fill = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        view.addView(pool.parking, FrameLayout.LayoutParams(fill))
+        view.addView(main, FrameLayout.LayoutParams(fill))
+        view.addView(overlay, FrameLayout.LayoutParams(fill))
+        stacks.forEach { content.addView(it, FrameLayout.LayoutParams(fill)) }
+
+        activity.onBackPressedDispatcher.addCallback(activity, back)
+        observeActivity()
+    }
+
+    /** Warms the first WebView and draws the first screen. */
+    fun start() {
+        pool.replenish()
+        showSelectedTab()
+        val first = currentStack.top as? WebScreen ?: return
+        scope.launch {
+            first.awaitSettled(FIRST_SCREEN_MS)
+            metrics.mark("launch.firstReady", "ms" to Metrics.now() - launchedAt, "url" to first.url)
+            if (first.phase == ScreenPhase.Ready) updates?.confirm()
+            checkForUpdatesIfDue()
+        }
+    }
+
+    // region Updates
+
+    /** Downloads a newer web bundle now. It runs from the next cold start. */
+    suspend fun checkForUpdates(): UpdateResult {
+        val updates = updates ?: return UpdateResult.UpToDate
+        updates.checkedAt = SystemClock.elapsedRealtime()
+        return runCatching { updates.updater.check() }
+            .onSuccess { metrics.mark("update", "result" to it.name.replaceFirstChar(Char::lowercase)) }
+            .onFailure { metrics.mark("update", "error" to it.toString()) }
+            .getOrThrow()
+    }
+
+    private fun checkForUpdatesIfDue() {
+        val interval = configuration.updates?.checkIntervalMs ?: return
+        val checkedAt = updates?.checkedAt
+        if (checkedAt == null || SystemClock.elapsedRealtime() - checkedAt >= interval) scope.launch { runCatching { checkForUpdates() } }
+    }
+
+    // endregion
+    // region Public navigation
+
+    /** Opens a URL the way the route manifest says. Use it for deep links and notifications. */
+    fun open(url: Uri) {
+        scope.launch {
+            runCatching { open(OpenParams(routeFrom(url)), null, forcePresent = false) }
+            topStack.top?.deliver(NativeEvent.AppDeepLink(DeepLinkPayload(url.toString())))
+        }
+    }
+
+    /** Opens a URL from a native screen. */
+    suspend fun open(url: String, from: ScreenHandle?): OpenResult = open(OpenParams(url), from, forcePresent = false)
+
+    /** Closes a screen, delivering [result] to the screen that opened it. */
+    fun close(screen: ScreenHandle, result: Any? = null) {
+        val target = screen as? Screen ?: return
+        if (result != null) target.result = result
+        val stack = target.stack ?: return
+        if (stack.top !== target) return
+        val modal = stack.modal
+        scope.launch { if (stack.entries.size > 1) stack.pop() else if (modal != null) dismiss(modal) }
+    }
+
+    /** Tell the shell about a login or logout that happened outside the bridge. */
+    fun sessionChanged(loggedIn: Boolean) {
+        if (!loggedIn) store.clearQueries()
+        broadcast(NativeEvent.SessionChanged(SessionResult(loggedIn)), null)
+    }
+
+    val status: ShellStatus
+        get() {
+            val visible = topStack.top
+            val entries = allStacks.flatMap { it.entries }
+            return ShellStatus(
+                screens = entries.map { ShellStatus.Screen(it.id, it.url, it.phase, it === visible) },
+                liveWebViews = entries.count { (it as? WebScreen)?.webView != null },
+                spareWebViews = pool.count,
+                warmSpareWebViews = pool.warmCount,
+                hibernatedScreens = entries.count { it.phase == ScreenPhase.Hibernated },
+                bundleVersion = manifest.bundleVersion,
+            )
+        }
+
+    /** Ways to force conditions that are hard to reach by hand. Null in release builds of the SDK. */
+    val debug: ShellDebug? = if (BuildConfig.DEBUG) ShellDebug(this) else null
+
+    // endregion
+    // region Opening
+
+    internal suspend fun open(params: OpenParams, opener: ScreenHandle?, forcePresent: Boolean): OpenResult {
+        val received = Metrics.now()
+        val absolute = ABSOLUTE.matches(params.url)
+        val match = if (absolute) null else routes.match(params.url)
+        if (match == null) {
+            if (!absolute) throw BridgeException("route_not_found", params.url)
+            openExternal(Uri.parse(params.url))
+            return OpenResult()
+        }
+        var presentation = params.presentation ?: match.route.presentation
+        if (forcePresent && (presentation == Presentation.Push || presentation == Presentation.TabRoot)) presentation = Presentation.Modal
+
+        if (presentation == Presentation.External) {
+            val base = configuration.externalBaseUrl ?: throw BridgeException("bad_params", "externalBaseUrl is needed to open ${params.url}")
+            openExternal(Uri.parse(base.trimEnd('/') + params.url))
+            return OpenResult()
+        }
+        if (presentation == Presentation.TabRoot) {
+            val index = manifest.tabs.indexOfFirst { RouteTable.pathOf(it.url) == RouteTable.pathOf(params.url) }
+            if (index >= 0) {
+                selectTab(index)
+                return OpenResult()
+            }
+        }
+
+        val stack = (opener as? Screen)?.stack ?: topStack
+        if (stack.isOpening) return OpenResult()
+        stack.isOpening = true
+        val screen: Screen
+        try {
+            val hit = pool.warmCount > 0
+            screen = makeScreen(params.url, presentation, opener?.id)
+            (screen as? WebScreen)?.load()
+            (topStack.top as? WebScreen)?.prepareToBeCovered()
+            val inTime = (screen as? WebScreen)?.awaitSettled(configuration.readyTimeoutMs) ?: true
+            val startedAt = Metrics.now()
+            metrics.mark(
+                "push",
+                "url" to params.url, "presentation" to presentation.wire, "via" to if (inTime) "ready" else "timeout", "spareHit" to hit,
+                "tapToPush" to (params.tappedAt?.let { startedAt - it } ?: -1.0), "nativeToPush" to startedAt - received,
+            )
+            if (presentation == Presentation.Modal || presentation == Presentation.Sheet) present(screen, presentation) else stack.push(screen)
+        } finally {
+            stack.isOpening = false
+        }
+        return OpenResult(screen.id)
+    }
+
+    private fun makeScreen(
+        url: String, presentation: Presentation, openerId: String?, id: String = UUID.randomUUID().toString(), restored: ScreenState? = null,
+    ): Screen {
+        val match = routes.match(url)
+        val options = match?.route?.options ?: ScreenOptions()
+        val native = match?.route?.native?.let(configuration.nativeScreens::get)
+        val screen = if (native != null) {
+            NativeScreen(activity, id, url, presentation, openerId, options).also {
+                it.setContent(native(NativeScreenContext(it, match.params, this)))
+            }
+        } else {
+            WebScreen(activity, this, id, url, presentation, openerId, options, restored)
+        }
+        screens[id] = screen
+        return screen
+    }
+
+    internal fun webScreen(id: String): WebScreen? = screens[id] as? WebScreen
+
+    private suspend fun present(screen: Screen, presentation: Presentation) {
+        val covered = topStack
+        val stack = ScreenStack(activity, this)
+        val modal = ModalView(activity, this, stack, isSheet = presentation == Presentation.Sheet)
+        stack.setInitial(listOf(screen))
+        modals += modal
+        overlay.addView(modal, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        view.requestApplyInsets()
+        covered.isCovered = true
+        stackChanged()
+        modal.open(screen.options)
+        stack.isActive = true
+    }
+
+    // endregion
+    // region Closing
+
+    private fun goBack() {
+        val stack = topStack
+        val top = stack.top ?: return
+        val modal = stack.modal
+        scope.launch {
+            if (top.guarded && !top.confirmBack()) return@launch stack.cancelPreview()
+            when {
+                stack.entries.size > 1 -> stack.pop()
+                modal != null -> dismiss(modal)
+                // As in the platform guidance, back on another tab's root returns to the first tab.
+                else -> selectTab(0)
+            }
+        }
+    }
+
+    /** The arrow or the close button in the app bar. */
+    internal fun onNavigateUp(screen: Screen) {
+        scope.launch { if (!screen.guarded || screen.confirmBack()) close(screen) }
+    }
+
+    internal fun requestDismiss(modal: ModalView) {
+        scope.launch {
+            val guarded = modal.stack.entries.lastOrNull { it.guarded }
+            if (guarded == null || guarded.confirmBack()) dismiss(modal)
+        }
+    }
+
+    /** Closes the modal the screen is in. The result goes to whoever opened the modal. */
+    internal fun dismissModal(screen: Screen, result: Any?) {
+        val modal = screen.stack?.modal ?: return close(screen, result)
+        if (result != null) modal.stack.entries.first().result = result
+        scope.launch { dismiss(modal) }
+    }
+
+    private suspend fun dismiss(modal: ModalView) {
+        // Modals opened on top of this one go away with it.
+        val index = modals.indexOf(modal)
+        if (index < 0) return
+        val covering = modals.drop(index + 1)
+        covering.forEach { overlay.removeView(it) }
+        modal.close()
+        (covering.reversed() + modal).forEach(::onModalGone)
+    }
+
+    internal fun onModalGone(modal: ModalView) {
+        if (!modals.remove(modal)) return
+        modal.stack.isActive = false
+        overlay.removeView(modal)
+        onClosed(modal.stack.entries.reversed())
+        topStack.isCovered = false
+        stackChanged()
+    }
+
+    internal fun onClosed(closed: List<Screen>) {
+        closed.forEach {
+            screens.remove(it.id)
+            it.close()
+        }
+        for (screen in closed) {
+            val opener = screen.openerId?.let(screens::get) ?: continue
+            opener.deliver(NativeEvent.NavigationResult(NavigationResultPayload(screen.id, screen.url, screen.result)))
+        }
+    }
+
+    internal suspend fun replace(screen: Screen, url: String): OpenResult {
+        val stack = screen.stack
+        if (stack == null || stack.top !== screen) throw BridgeException("not_visible", "only the top screen can be replaced")
+        if (routes.match(url) == null) throw BridgeException("route_not_found", url)
+        // Keeping the id means the opener still gets the result of whatever ends up closing.
+        val next = makeScreen(url, screen.presentation, screen.openerId, screen.id)
+        if (next is WebScreen) {
+            next.load()
+            next.awaitSettled(configuration.readyTimeoutMs)
+        }
+        stack.replaceTop(next)
+        return OpenResult(screen.id)
+    }
+
+    // endregion
+    // region Tabs
+
+    internal fun selectTab(id: String) {
+        val index = manifest.tabs.indexOfFirst { it.id == id }
+        if (index < 0) throw BridgeException("bad_params", "no tab $id")
+        selectTab(index)
+    }
+
+    private fun selectTab(index: Int) {
+        scope.launch {
+            modals.firstOrNull()?.let { dismiss(it) }
+            // Goes through the listener, which shows the tab.
+            tabBar?.selectedItemId = index + 1
+        }
+    }
+
+    private fun fillTabBar(bar: BottomNavigationView) {
+        manifest.tabs.forEachIndexed { index, tab ->
+            bar.menu.add(0, index + 1, index, tab.title).icon = Icons.find(activity, tab.androidIcon, tab.systemIcon)
+        }
+        bar.labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
+        bar.selectedItemId = selected + 1
+        bar.setOnItemSelectedListener { item ->
+            selected = item.itemId - 1
+            showSelectedTab()
+            true
+        }
+        bar.setOnItemReselectedListener {
+            val stack = currentStack
+            if (stack.entries.size > 1) {
+                scope.launch { stack.popToRoot() }
+            } else {
+                (stack.top as? WebScreen)?.webView?.webView?.let { web ->
+                    android.animation.ObjectAnimator.ofInt(web, "scrollY", web.scrollY, 0).setDuration(ScreenStack.CLOSE_MS).start()
+                }
+            }
+        }
+    }
+
+    private fun showSelectedTab() {
+        stacks.forEachIndexed { index, stack ->
+            stack.isVisible = index == selected
+            stack.isActive = index == selected && modals.isEmpty()
+        }
+        layoutChanged()
+        stackChanged()
+    }
+
+    // endregion
+    // region Live window
+
+    private val currentStack get() = stacks[selected]
+    private val allStacks get() = stacks + modals.map { it.stack }
+    private val topStack get() = modals.lastOrNull()?.stack ?: currentStack
+
+    /**
+     * Screens near the top of the current stacks keep a WebView; the rest hibernate. Other tabs
+     * keep their top screen if it is alive, but are not drawn until selected.
+     */
+    internal fun stackChanged() {
+        // Stacks report changes while the shell is still being built.
+        if (view.childCount == 0) return
+        for (stack in allStacks) {
+            val active = stack === currentStack || stack.modal != null
+            stack.entries.asReversed().forEachIndexed { depth, screen ->
+                if (screen !is WebScreen) return@forEachIndexed
+                if (active) screen.setWantsLive(depth < configuration.liveWindow) else if (depth > 0) screen.setWantsLive(false)
+            }
+        }
+        backStateChanged()
+        metrics.mark("stack", "depth" to topStack.entries.size, "live" to status.liveWebViews, "spares" to pool.warmCount)
+    }
+
+    internal fun backStateChanged() {
+        if (view.childCount == 0) return
+        val stack = topStack
+        modals.forEach(ModalView::lockChanged)
+        back.isEnabled = stack.entries.size > 1 || stack.modal != null || stack.top?.guarded == true || selected != 0
+    }
+
+    /** Applies options that affect more than the screen itself. */
+    internal fun layoutChanged() {
+        val bar = tabBar ?: return
+        if (view.childCount == 0) return
+        val shown = currentStack.top?.options?.tabBarHidden != true
+        bar.isVisible = shown
+        stacks.flatMap { it.entries }.forEach { it.layout.bottomIsCovered = shown }
+        view.requestApplyInsets()
+    }
+
+    internal fun handleMemoryWarning() {
+        metrics.mark("app.memoryWarning")
+        broadcast(NativeEvent.AppMemoryWarning(), null)
+        pool.drain()
+        val visible = topStack.top
+        allStacks.flatMap { it.entries }.forEach { if (it is WebScreen && it !== visible) it.setWantsLive(false) }
+        rewarm?.cancel()
+        rewarm = scope.launch {
+            delay(REWARM_MS)
+            pool.replenish()
+        }
+    }
+
+    // endregion
+    // region Activity
+
+    private fun broadcast(event: NativeEvent, origin: ScreenHandle?) {
+        allStacks.flatMap { it.entries }.forEach { if (it is WebScreen && it.webView != null && it !== origin) it.deliver(event) }
+    }
+
+    private fun observeActivity() {
+        activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onResume(owner: LifecycleOwner) {
+                report(AppState.Active)
+                // The first check waits for the first screen.
+                if (updates?.checkedAt != null) checkForUpdatesIfDue()
+            }
+
+            override fun onPause(owner: LifecycleOwner) = report(AppState.Inactive)
+            override fun onStop(owner: LifecycleOwner) = report(AppState.Background)
+            override fun onDestroy(owner: LifecycleOwner) = destroy()
+        })
+        activity.registerComponentCallbacks(trimCallbacks)
+    }
+
+    private fun report(state: AppState) = broadcast(NativeEvent.AppState(AppStatePayload(state)), null)
+
+    private inner class TrimCallbacks : ComponentCallbacks2 {
+        // TRIM_MEMORY_UI_HIDDEN only says the app left the screen, which is no reason to drop WebViews.
+        override fun onTrimMemory(level: Int) {
+            if (level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) handleMemoryWarning()
+        }
+
+        override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+        @Deprecated("Deprecated in Java")
+        override fun onLowMemory() = handleMemoryWarning()
+    }
+
+    private fun destroy() {
+        activity.unregisterComponentCallbacks(trimCallbacks)
+        allStacks.flatMap { it.entries }.forEach(Screen::close)
+        pool.drain()
+        scope.cancel()
+    }
+
+    private fun saveState(): JSONObject = JSONObject().put("tab", selected).put(
+        "stacks",
+        JSONArray(
+            stacks.map { stack ->
+                JSONArray(
+                    stack.entries.map { screen ->
+                        JSONObject().put("url", screen.url).put("id", screen.id).put("opener", screen.openerId)
+                            .put("presentation", screen.presentation.wire).put("state", (screen as? WebScreen)?.state?.toJson())
+                    },
+                )
+            },
+        ),
+    )
+
+    private fun restoreStack(saved: JSONArray): List<Screen> = List(saved.length()) { index ->
+        val entry = saved.getJSONObject(index)
+        makeScreen(
+            entry.getString("url"), Presentation.fromJson(entry.getString("presentation")), entry.optString("opener").ifEmpty { null },
+            entry.getString("id"), entry.optJSONObject("state")?.let(ScreenState::fromJson),
+        )
+    }
+
+    // endregion
+
+    internal fun openExternal(url: Uri) {
+        try {
+            if (url.scheme == "https" || url.scheme == "http") {
+                CustomTabsIntent.Builder().build().launchUrl(activity, url)
+            } else {
+                activity.startActivity(Intent(Intent.ACTION_VIEW, url))
+            }
+        } catch (_: ActivityNotFoundException) {
+            throw BridgeException("unavailable", "no app opens $url")
+        }
+    }
+}
+
+/** Debug builds only. */
+class ShellDebug internal constructor(private val shell: Shell) {
+    /** Kills the renderer, as Android does under pressure. All WebViews of the app share it. */
+    fun killVisibleWebView() {
+        val visible = shell.status.screens.lastOrNull { it.isVisible } ?: return
+        shell.webScreen(visible.id)?.webView?.webView?.webViewRenderProcess?.terminate()
+    }
+
+    fun simulateMemoryWarning() = shell.handleMemoryWarning()
+}

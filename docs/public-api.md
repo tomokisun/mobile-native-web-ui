@@ -9,6 +9,7 @@ SDKを使うアプリが触れる面を1枚にまとめたものです。型の�
 | `packages/bridge` | `@mnwui/bridge`。ブリッジの定義(`contract.ts`)、通信路、ブラウザ用シェル、テスト用シェル |
 | `packages/react` | `@mnwui/react`。画面の定義、フック、UIキット、ランタイム |
 | `packages/vite` | `@mnwui/vite`。画面を集めて `mnwui.json`(ルートマニフェスト)を作るViteプラグイン |
+| `packages/release` | `mnwui-release`。Webバンドルの署名、段階配信、ロールバックをするCLI |
 | `packages/codegen` | `contract.ts` からSwift・Kotlinを生成 |
 | `ios` | Swift Package `MNWUI`(iOS 17以降) |
 | `android` | Gradleプロジェクト。`:mnwui`(minSdk 29)と、Android SDKなしでテストできる `:contract` |
@@ -97,6 +98,19 @@ window.makeKeyAndVisible()
 shell.start(in: window)
 ```
 
+OSに終了させられたあと同じ画面に戻すには、シーンの復元に状態を渡します。モーダルは復元しません。
+
+```swift
+func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+    let shell = Shell(configuration: configuration, restoring: session.stateRestorationActivity)
+    // …
+}
+
+func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? { shell.stateRestorationActivity }
+```
+
+使う機能に応じて `Info.plist` に `NSCameraUsageDescription`、`NSLocationWhenInUseUsageDescription`、`NSFaceIDUsageDescription` を書きます。
+
 ## Android
 
 ```kotlin
@@ -110,6 +124,10 @@ class MainActivity : ComponentActivity() {
 }
 ```
 
+`Application.onCreate` で `Shell.prewarm(this)` を呼ぶと、WebViewの重い起動処理が裏のスレッドで進みます。
+
+テーマは `Theme.Material3` の系統を使います。OSに終了させられたあとも同じ画面に戻る処理は、Activityの保存状態を使ってSDKが行います。使う機能に応じて、カメラ、位置情報、通知の権限をアプリのマニフェストに書きます。
+
 ## 両OS共通の設定
 
 必須なのはWeb資産の場所だけで、マニフェストとタブは資産の中の `mnwui.json` から読みます。
@@ -121,6 +139,7 @@ class MainActivity : ComponentActivity() {
 | `readyTimeout` | 150ms | readyを待つ上限 |
 | `liveWindow` | 2 | 各スタックで生かしておく画面数 |
 | `spareCount` | 1 | 待機させる予備WebViewの数 |
+| `updates` | なし | Webバンドルの更新の配信元と公開鍵(後述) |
 | `session` | なし | アクセストークン、ログイン、ログアウトの実装 |
 | `nativeScreens` | 空 | `native` の名前からネイティブ画面を作る関数 |
 | `configureModules` | なし | ブリッジのモジュールの差し替え |
@@ -132,8 +151,62 @@ class MainActivity : ComponentActivity() {
 | `status` | 画面のURL、生存中・予備・休眠の数 |
 | `store` | 共有状態の読み書き |
 | `sessionChanged(loggedIn)` | ネイティブ側で起きたログイン・ログアウトを全画面に知らせる |
+| `checkForUpdates()` | Webバンドルの更新をいま確かめる |
 | `debug.killVisibleWebView()` | 表示中のWebViewのプロセスを落とす(開発ビルドのみ) |
 | `debug.simulateMemoryWarning()` | メモリ警告と同じ処理を走らせる(開発ビルドのみ) |
+
+## APIサーバーの設定
+
+画面のオリジンはiOSが `mnwui://app`、Androidが `https://app.mnwui.invalid` です。画面から `fetch` するAPIは、この2つを `Access-Control-Allow-Origin` で許可し、`Authorization` ヘッダーを受け入れてください。Cookieは使いません。
+
+## 計測イベント
+
+`onMetric` に届く名前と値は両OSで同じです。
+
+| 名前 | 値 | 起きたこと |
+|---|---|---|
+| `launch.firstReady` | `ms`, `url` | 起動から最初の画面が描けた |
+| `push` | `url`, `presentation`, `via`(`ready` か `timeout`), `spareHit` と各時刻 | 画面を開いた |
+| `stack` | `depth`, `live`, `spares` | 積んだ画面と生きているWebViewの数が変わった |
+| `webview.warm` | `wv`, `ms` | 予備のWebViewが使えるようになった |
+| `webview.terminated` | `wv` | WebViewのプロセスが終了した |
+| `webview.loadFailed` | `wv`, `message` | ページを読めなかった |
+| `runtime.error` | `wv`, `message`, `stack` | JavaScriptで捕まえられなかったエラー |
+| `screen.render`, `screen.restore` | `url`, `wv`, `hit`, `ms`, `frameVia` | 画面を描いた、または休眠や終了から描き直した |
+| `screen.hibernate` | `url`, `wv` | 画面を休眠させた |
+| `screen.recover` | `url`, `crashes` | 終了したWebViewを作り直した |
+| `screen.failed` | `url`, `message` | エラー画面を出した |
+| `app.memoryWarning` | なし | メモリ警告で予備と裏の画面を手放した |
+| `update` | `result` か `error` | Webバンドルの更新を確かめた |
+
+## Webバンドルの更新
+
+アプリには公開鍵と配信元を渡します。取得は最初の画面が出たあと裏で進み、次のコールドスタートで切り替わります。
+
+```swift
+configuration.updates = UpdateConfiguration(url: URL(string: "https://cdn.example.com/app-1/release.json")!, publicKey: "MFkw…")
+```
+
+```kotlin
+ShellConfiguration(updates = UpdateConfiguration(url = "https://cdn.example.com/app-1/release.json", publicKey = "MFkw…"))
+```
+
+配信はCLIが作るディレクトリを静的ファイルとして置くだけです。変わったファイルだけが端末に落ちます。
+
+```sh
+npx mnwui-release keygen --key release-key.pem             # 公開鍵を表示する。秘密鍵はCIのシークレットへ
+npx mnwui-release publish dist --out cdn --rollout 0.1     # 10%の端末へ
+npx mnwui-release rollout 1 --out cdn                      # 全端末へ
+npx mnwui-release rollback 1.0.0 --out cdn                 # 前の版へ戻す
+```
+
+`cdn` を反映するときは `files/` を先に、`release.json` を最後に送ります。
+
+- `minShellVersion` を満たさない端末と段階配信の対象外の端末は、一覧の中で次に新しい版を受け取ります。
+- 最初の画面を描けないまま2回起動に失敗した版は端末が自分で捨て、直前の版に戻ります。同じ中身は二度と入れません。
+- アプリ本体に同梱したバンドルのほうが新しければ、同梱版を使います。
+
+本体の機能に合わせて配信を分けるときは、`app-1` のように本体の版ごとにURLを分けます。
 
 ## ルートの照合
 

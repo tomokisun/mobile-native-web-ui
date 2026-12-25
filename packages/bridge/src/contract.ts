@@ -555,6 +555,42 @@ export interface Manifest {
   bundleVersion: string;
   /** Shells older than this must not load the bundle. */
   minShellVersion: string;
+  /** Epoch milliseconds. Shells ignore updates older than the bundle inside the app. */
+  builtAt?: number;
   tabs: ManifestTab[];
   routes: ManifestRoute[];
+}
+
+// ---- Updates ----
+
+/** What `mnwui-release` publishes. A shell takes the first release it is eligible for. */
+export interface ReleaseFeed {
+  releases: SignedRelease[];
+}
+
+export interface SignedRelease {
+  /** Base64 of the UTF-8 JSON of a `Release`. */
+  payload: string;
+  /** Base64 of the DER ECDSA (P-256, SHA-256) signature over the decoded payload. */
+  signature: string;
+}
+
+export interface Release {
+  /** @int */
+  version: number;
+  bundleVersion: string;
+  minShellVersion: string;
+  /** Epoch milliseconds. Only releases newer than the running bundle are installed. */
+  createdAt: number;
+  /** Share of devices that get the release, 0 to 1. */
+  rollout: number;
+  files: ReleaseFile[];
+}
+
+/** Served as `files/<sha256>` next to the feed. */
+export interface ReleaseFile {
+  path: string;
+  sha256: string;
+  /** @int */
+  size: number;
 }

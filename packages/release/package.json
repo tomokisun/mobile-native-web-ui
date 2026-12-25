@@ -1,0 +1,11 @@
+{
+  "name": "@mnwui/release",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "bin": { "mnwui-release": "./src/cli.ts" },
+  "dependencies": {
+    "@mnwui/bridge": "0.1.0"
+  }
+}

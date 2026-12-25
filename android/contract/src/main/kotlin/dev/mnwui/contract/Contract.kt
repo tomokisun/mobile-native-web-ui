@@ -1559,6 +1559,8 @@ data class Manifest(
     val bundleVersion: String,
     /** Shells older than this must not load the bundle. */
     val minShellVersion: String,
+    /** Epoch milliseconds. Shells ignore updates older than the bundle inside the app. */
+    val builtAt: Double? = null,
     val tabs: List<ManifestTab>,
     val routes: List<ManifestRoute>,
 ) {
@@ -1567,6 +1569,7 @@ data class Manifest(
         json.put("version", version)
         json.put("bundleVersion", bundleVersion)
         json.put("minShellVersion", minShellVersion)
+        builtAt?.let { json.put("builtAt", it) }
         json.put("tabs", JSONArray(tabs.map { it.toJson() }))
         json.put("routes", JSONArray(routes.map { it.toJson() }))
         return json
@@ -1579,8 +1582,115 @@ data class Manifest(
                 version = JsonField.read(json, "version", JsonField::int),
                 bundleVersion = JsonField.read(json, "bundleVersion", JsonField::string),
                 minShellVersion = JsonField.read(json, "minShellVersion", JsonField::string),
+                builtAt = JsonField.readOrNull(json, "builtAt", JsonField::double),
                 tabs = JsonField.list(json, "tabs", ManifestTab::fromJson),
                 routes = JsonField.list(json, "routes", ManifestRoute::fromJson),
+            )
+        }
+    }
+}
+
+/** What `mnwui-release` publishes. A shell takes the first release it is eligible for. */
+data class ReleaseFeed(
+    val releases: List<SignedRelease>,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("releases", JSONArray(releases.map { it.toJson() }))
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): ReleaseFeed {
+            val json = JsonField.record(value)
+            return ReleaseFeed(
+                releases = JsonField.list(json, "releases", SignedRelease::fromJson),
+            )
+        }
+    }
+}
+
+data class SignedRelease(
+    /** Base64 of the UTF-8 JSON of a `Release`. */
+    val payload: String,
+    /** Base64 of the DER ECDSA (P-256, SHA-256) signature over the decoded payload. */
+    val signature: String,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("payload", payload)
+        json.put("signature", signature)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): SignedRelease {
+            val json = JsonField.record(value)
+            return SignedRelease(
+                payload = JsonField.read(json, "payload", JsonField::string),
+                signature = JsonField.read(json, "signature", JsonField::string),
+            )
+        }
+    }
+}
+
+data class Release(
+    val version: Int,
+    val bundleVersion: String,
+    val minShellVersion: String,
+    /** Epoch milliseconds. Only releases newer than the running bundle are installed. */
+    val createdAt: Double,
+    /** Share of devices that get the release, 0 to 1. */
+    val rollout: Double,
+    val files: List<ReleaseFile>,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("version", version)
+        json.put("bundleVersion", bundleVersion)
+        json.put("minShellVersion", minShellVersion)
+        json.put("createdAt", createdAt)
+        json.put("rollout", rollout)
+        json.put("files", JSONArray(files.map { it.toJson() }))
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): Release {
+            val json = JsonField.record(value)
+            return Release(
+                version = JsonField.read(json, "version", JsonField::int),
+                bundleVersion = JsonField.read(json, "bundleVersion", JsonField::string),
+                minShellVersion = JsonField.read(json, "minShellVersion", JsonField::string),
+                createdAt = JsonField.read(json, "createdAt", JsonField::double),
+                rollout = JsonField.read(json, "rollout", JsonField::double),
+                files = JsonField.list(json, "files", ReleaseFile::fromJson),
+            )
+        }
+    }
+}
+
+/** Served as `files/<sha256>` next to the feed. */
+data class ReleaseFile(
+    val path: String,
+    val sha256: String,
+    val size: Int,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("path", path)
+        json.put("sha256", sha256)
+        json.put("size", size)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): ReleaseFile {
+            val json = JsonField.record(value)
+            return ReleaseFile(
+                path = JsonField.read(json, "path", JsonField::string),
+                sha256 = JsonField.read(json, "sha256", JsonField::string),
+                size = JsonField.read(json, "size", JsonField::int),
             )
         }
     }

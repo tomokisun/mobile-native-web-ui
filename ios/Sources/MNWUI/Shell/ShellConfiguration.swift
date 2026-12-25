@@ -41,6 +41,22 @@ public struct NativeScreenContext {
     public let shell: Shell
 }
 
+/// Where signed web bundles come from. Publish them with `mnwui-release`.
+public struct UpdateConfiguration {
+    /// Address of `release.json`.
+    public var url: URL
+    /// The key printed by `mnwui-release keygen`.
+    public var publicKey: String
+    /// Checks run after launch and when the app returns to the foreground, at most this often.
+    public var checkInterval: Duration
+
+    public init(url: URL, publicKey: String, checkInterval: Duration = .seconds(3600)) {
+        self.url = url
+        self.publicKey = publicKey
+        self.checkInterval = checkInterval
+    }
+}
+
 public struct ShellConfiguration {
     /// The Vite build output, with `mnwui.json` in it.
     public var webDirectory: URL
@@ -56,6 +72,8 @@ public struct ShellConfiguration {
     public var liveWindow = 2
     /// WebViews waiting with the runtime evaluated.
     public var spareCount = 1
+    /// Without it the app only runs the bundle it ships with.
+    public var updates: UpdateConfiguration?
     public var session: SessionProvider?
     /// Native screens by the `native` name in the manifest.
     public var nativeScreens: [String: @MainActor (NativeScreenContext) -> UIViewController] = [:]

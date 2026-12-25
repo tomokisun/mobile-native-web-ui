@@ -1,0 +1,169 @@
+package dev.mnwui
+
+import dev.mnwui.contract.Release
+import dev.mnwui.contract.ReleaseFeed
+import dev.mnwui.contract.ReleaseFile
+import dev.mnwui.contract.SignedRelease
+import dev.mnwui.core.BundleUpdater
+import dev.mnwui.core.UpdateResult
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.security.KeyPairGenerator
+import java.security.MessageDigest
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class BundleUpdaterTest {
+    private val keys = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+    private val directory: File = Files.createTempDirectory("mnwui").toFile()
+    private val embedded = bundle("1.0.0")
+    private val server = HashMap<String, ByteArray>()
+    private val requested = mutableListOf<String>()
+
+    @AfterTest
+    fun clean() {
+        directory.deleteRecursively()
+    }
+
+    private fun bundle(version: String) = mapOf(
+        "mnwui.json" to """{"bundleVersion":"$version"}""", "index.html" to "<!doctype html>", "assets/app.js" to "run('$version')",
+    ).mapValues { it.value.toByteArray() }
+
+    private fun sha256(data: ByteArray) = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+
+    private fun release(files: Map<String, ByteArray>, at: Double, rollout: Double = 1.0, minShell: String = "0.1.0"): Release {
+        files.values.forEach { server["files/${sha256(it)}"] = it }
+        return Release(1, "x", minShell, at, rollout, files.map { (path, data) -> ReleaseFile(path, sha256(data), data.size) })
+    }
+
+    private fun serve(vararg releases: Release) {
+        val signed = releases.map { release ->
+            val payload = release.toJson().toString().toByteArray()
+            val signature = Signature.getInstance("SHA256withECDSA").run { initSign(keys.private); update(payload); sign() }
+            SignedRelease(Base64.getEncoder().encodeToString(payload), Base64.getEncoder().encodeToString(signature))
+        }
+        server[BundleUpdater.FEED] = ReleaseFeed(signed).toJson().toString().toByteArray()
+    }
+
+    /** A new updater stands for a new process. */
+    private fun process(builtAt: Double = 100.0) = BundleUpdater(
+        directory, Base64.getEncoder().encodeToString(keys.public.encoded), "0.1.0", builtAt, embedded::get,
+    ) { path -> requested += path; server[path] ?: throw IOException("404 $path") }
+
+    private fun BundleUpdater.checkNow() = runBlocking { check() }
+    private fun File?.version() = this?.let { JSONObject(File(it, "mnwui.json").readText()).getString("bundleVersion") }
+
+    @Test
+    fun installsAtTheNextLaunchAndDownloadsOnlyChanges() {
+        serve(release(bundle("1.1.0"), 200.0))
+        val first = process()
+        assertNull(first.launch())
+        assertEquals(UpdateResult.Installed, first.checkNow())
+        assertEquals(UpdateResult.UpToDate, first.checkNow())
+        assertFalse("files/${sha256(embedded["index.html"]!!)}" in requested)
+        assertEquals(2, requested.count { it.startsWith("files/") })
+        assertEquals("1.1.0", process().launch().version())
+    }
+
+    @Test
+    fun returnsToThePreviousBundleWhenTheFirstScreenNeverDraws() {
+        serve(release(bundle("1.1.0"), 200.0))
+        process().run { launch(); checkNow() }
+        process().run { launch(); confirm() }
+        serve(release(bundle("1.2.0"), 300.0))
+        process().run { launch(); checkNow() }
+        repeat(BundleUpdater.MAX_ATTEMPTS) { assertEquals("1.2.0", process().launch().version()) }
+        val after = process()
+        assertEquals("1.1.0", after.launch().version())
+        // Signing the same files again does not bring them back.
+        serve(release(bundle("1.2.0"), 400.0))
+        assertEquals(UpdateResult.Rejected, after.checkNow())
+        after.confirm()
+        assertEquals(1, File(directory, "bundles").list()!!.size)
+        assertEquals("1.1.0", process().launch().version())
+    }
+
+    @Test
+    fun rejectsForeignSignaturesAndBrokenFiles() {
+        val target = release(bundle("1.1.0"), 200.0)
+        serve(target)
+        val updater = process().apply { launch() }
+        server["files/${target.files.first { it.path == "assets/app.js" }.sha256}"] = "evil".toByteArray()
+        assertFailsWith<IOException> { updater.checkNow() }
+        serve(release(bundle("1.1.0") + ("../../x" to "evil".toByteArray()), 200.0))
+        assertFailsWith<SecurityException> { updater.checkNow() }
+        val feed = JSONObject(server[BundleUpdater.FEED]!!.decodeToString())
+        val entry = feed.getJSONArray("releases").getJSONObject(0)
+        entry.put("payload", Base64.getEncoder().encodeToString("{}".toByteArray()))
+        server[BundleUpdater.FEED] = feed.toString().toByteArray()
+        assertFailsWith<SecurityException> { updater.checkNow() }
+        assertNull(process().launch())
+    }
+
+    @Test
+    fun takesTheFirstEligibleRelease() {
+        serve(release(bundle("3.0.0"), 400.0, minShell = "0.2.0"), release(bundle("2.0.0"), 300.0, rollout = 0.0), release(bundle("1.1.0"), 200.0))
+        process().run {
+            launch()
+            assertEquals(UpdateResult.Installed, checkNow())
+            assertEquals(UpdateResult.NotEligible, checkNow())
+        }
+        assertEquals("1.1.0", process().launch().version())
+    }
+
+    @Test
+    fun rolloutReachesItsShareOfDevices() {
+        serve(release(bundle("1.1.0"), 200.0, rollout = 0.3))
+        val installed = (1..200).count {
+            directory.deleteRecursively()
+            process().run { launch(); checkNow() } == UpdateResult.Installed
+        }
+        assertTrue(installed in 35..85, "$installed of 200")
+    }
+
+    @Test
+    fun rollbackAndAppUpdatesWin() {
+        serve(release(bundle("1.1.0"), 200.0))
+        process().run { launch(); checkNow() }
+        process().run { launch(); confirm() }
+        serve(release(embedded, 300.0))
+        process().run { launch(); checkNow() }
+        assertEquals("1.0.0", process().launch().version())
+        // An app update brings a bundle newer than every release.
+        val updated = process(builtAt = 500.0)
+        assertNull(updated.launch())
+        assertEquals(UpdateResult.UpToDate, updated.checkNow())
+    }
+
+    @Test
+    fun theBundleInsideTheAppIsNotDownloadedAgain() {
+        serve(release(embedded, 200.0))
+        assertEquals(UpdateResult.UpToDate, process().apply { launch() }.checkNow())
+        assertFalse(File(directory, "bundles").exists())
+    }
+
+    @Test
+    fun readsWhatTheCliSigned() {
+        val fixture = File(System.getProperty("fixtures"), "release")
+        fun updater() = BundleUpdater(directory, File(fixture, "public-key.txt").readText().trim(), "0.1.0", 0.0, { null }) { File(fixture, it).readBytes() }
+        updater().run { launch(); assertEquals(UpdateResult.Installed, checkNow()) }
+        assertEquals("1.1.0", updater().launch().version())
+    }
+
+    @Test
+    fun comparesVersions() {
+        assertTrue(BundleUpdater.compareVersions("0.10.0", "0.9") > 0)
+        assertEquals(0, BundleUpdater.compareVersions("1.0", "1.0.0"))
+    }
+}
