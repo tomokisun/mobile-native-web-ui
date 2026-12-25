@@ -117,7 +117,8 @@ final class WebFeelTests: DemoTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.3))
             luminance = try Pixels(XCUIScreen.main.screenshot()).meanLuminance(in: content)
         }
-        XCTAssertLessThan(luminance, 0.2, "page stayed light, native side is dark: \(try shellState().dark)")
+        let nativeIsDark = try shellState().dark
+        XCTAssertLessThan(luminance, 0.2, "page stayed light, native side is dark: \(nativeIsDark)")
         openItem("トートバッグ 1")
         XCTAssertLessThan(try Pixels(XCUIScreen.main.screenshot()).meanLuminance(in: CGRect(x: 0.9, y: 0.4, width: 0.08, height: 0.3)), 0.3)
     }
