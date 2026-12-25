@@ -75,12 +75,16 @@ class WebViewLifetimeTest : DemoTest() {
     @Test
     fun WVW04_memoryPressureHibernatesAllButVisible() {
         launch()
-        openItem("トートバッグ 1")
-        debug("memory-warning")
-        eventually("covered screens stayed alive") { state().live == 1 }
-        tap("カートに入れる")
-        expect("カート 1点")
-        device.pressBack()
+        // The restored list used to be empty for TalkBack about once in twelve times.
+        for (round in 1..5) {
+            openItem("トートバッグ 1")
+            debug("memory-warning")
+            eventually("covered screens stayed alive") { state().live == 1 }
+            tap("カートに入れる")
+            expect("カート ${round}点")
+            device.pressBack()
+            expect("ノート 2")
+        }
         openItem("ノート 2")
     }
 
