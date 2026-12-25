@@ -8,6 +8,17 @@ import XCTest
 final class ShellTests: XCTestCase {
     private var shell: Shell!
 
+    private static var isWebKitUp = false
+
+    /// The first WebKit process on a fresh simulator can take longer than any screen should.
+    override func setUp() async throws {
+        guard !Self.isWebKitUp else { return }
+        let webView = WKWebView()
+        webView.loadHTMLString("<p>up</p>", baseURL: nil)
+        try await wait("WebKit", seconds: 120) { try await webView.evaluateJavaScript("document.readyState") as? String == "complete" }
+        Self.isWebKitUp = true
+    }
+
     private func start(_ customize: (inout ShellConfiguration) -> Void = { _ in }) async throws {
         try await wait("scene") { SceneDelegate.shared != nil }
         shell = SceneDelegate.shared.startShell(customize)
@@ -124,8 +135,7 @@ final class ShellTests: XCTestCase {
         shell.open(URL(string: "app:///items/5")!)
         try await waitVisible("/items/5")
         _ = try await js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true }))")
-        try await wait("state") { shell.visibleScreen?.state != nil }
-        try await Task.sleep(for: .milliseconds(500))
+        try await wait("state") { shell.visibleScreen?.state?.fields["memo"] as? String == "kept" }
         let activity = shell.stateRestorationActivity
         shell = SceneDelegate.shared.startShell(restoring: activity)
         try await waitVisible("/items/5")
