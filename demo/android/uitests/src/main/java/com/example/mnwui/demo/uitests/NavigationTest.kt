@@ -189,11 +189,11 @@ class NavigationTest : DemoTest() {
     }
 
     @Test
-    fun NAV18_unknownRouteKeepsScreenUsable() {
+    fun NAV18_unknownRouteShowsErrorAndGoesBack() {
         launch()
         openLab("存在しない画面")
-        Thread.sleep(1_000)
-        assertEquals("/lab", state().url)
+        assertNotNull(native("表示できません"))
+        tapUp()
         tap("ナビバー")
         expectTitle("ナビバー")
     }

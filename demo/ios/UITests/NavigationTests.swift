@@ -187,11 +187,11 @@ final class NavigationTests: DemoTestCase {
         expect(bar("ラボ"))
     }
 
-    func testNAV18_unknownRouteKeepsScreenUsable() throws {
+    func testNAV18_unknownRouteShowsErrorAndGoesBack() {
         launch()
         openLab("存在しない画面")
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        XCTAssertEqual(try shellState().url, "/lab")
+        expect(app.staticTexts["表示できません"])
+        goBack()
         tap("ナビバー")
         expect(bar("ナビバー"))
     }
