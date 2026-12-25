@@ -32,4 +32,6 @@ dependencies {
     implementation("androidx.test.ext:junit-ktx:1.2.1")
     implementation("androidx.test.uiautomator:uiautomator:2.3.0")
     implementation("com.google.android.apps.common.testing.accessibility.framework:accessibility-test-framework:4.1.1")
+    // The accessibility framework returns Guava collections but does not expose Guava at compile time.
+    implementation("com.google.guava:guava:33.4.8-android")
 }
