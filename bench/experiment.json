@@ -1,0 +1,12 @@
+{
+  "question": "readyを1フレーム早める、入口のJSとCSSをHTMLに埋め込む、戻った画面のWebViewを予備に回す。それぞれ効くか",
+  "primary": { "ready": "push.tapToPush", "inline": "warm.page", "recycle": "burst300.hitRate" },
+  "rounds": 8,
+  "shards": 2,
+  "variants": [
+    { "name": "base", "ref": "HEAD" },
+    { "name": "ready", "ref": "HEAD", "patch": "patches/ready-one-frame.patch" },
+    { "name": "inline", "ref": "HEAD", "patch": "patches/inline-entry.patch" },
+    { "name": "recycle", "ref": "HEAD", "patch": "patches/recycle.patch" }
+  ]
+}
