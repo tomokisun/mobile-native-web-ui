@@ -98,7 +98,7 @@ window.makeKeyAndVisible()
 shell.start(in: window)
 ```
 
-OSに終了させられたあと同じ画面に戻すには、シーンの復元に状態を渡します。モーダルは復元しません。
+OSに終了させられたあと同じ画面に戻すには、シーンの復元に状態を渡します。
 
 ```swift
 func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {

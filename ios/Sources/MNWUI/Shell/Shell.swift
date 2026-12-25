@@ -20,6 +20,7 @@ public final class Shell: NSObject {
     private let routes: RouteTable
     private let tabController: UITabBarController?
     private var stacks: [StackController] = []
+    private var savedModals: [[SavedStacks.Screen]] = []
     private var screens: [String: ScreenHandle] = [:]
     private var rewarm: Task<Void, Never>?
     private weak var focused: WebScreenController?
@@ -52,6 +53,7 @@ public final class Shell: NSObject {
 
         let roots = tabs.isEmpty ? ["/"] : tabs.map(\.url)
         let saved = SavedStacks(activity: activity).flatMap { $0.stacks.count == roots.count ? $0 : nil }
+        savedModals = saved?.modals ?? []
         stacks = roots.enumerated().map { index, url in
             let screens = saved?.stacks[index].map(restore) ?? []
             return StackController(screens: screens.isEmpty ? [makeScreen(url: url, presentation: .tabRoot, openerID: nil)] : screens, shell: self)
@@ -84,6 +86,8 @@ public final class Shell: NSObject {
         applyLiveWindow()
         guard let first = currentStack.topViewController as? WebScreenController else { return }
         Task {
+            // The window is on screen by now, which UIKit needs to present anything.
+            restoreModals()
             _ = await first.waitUntilSettled(timeout: .seconds(60))
             metrics.mark("launch.firstReady", ["ms": Metrics.now() - launchedAt, "url": first.handle.url])
             if first.phase == .ready { updater?.confirm() }
@@ -93,15 +97,24 @@ public final class Shell: NSObject {
 
     // MARK: State restoration
 
-    /// Return this from the scene delegate's `stateRestorationActivity(for:)`. Modals are not kept.
+    /// Return this from the scene delegate's `stateRestorationActivity(for:)`.
     public var stateRestorationActivity: NSUserActivity {
-        SavedStacks(tab: tabController?.selectedIndex ?? 0, stacks: stacks.map { stack in
-            stack.viewControllers.compactMap { controller in
-                controller.screenHandle.map {
-                    SavedStacks.Screen(id: $0.id, url: $0.url, presentation: $0.presentation, openerID: $0.openerID, state: (controller as? WebScreenController)?.state)
-                }
+        SavedStacks(tab: tabController?.selectedIndex ?? 0, stacks: stacks.map(save), modals: modalStacks.filter { !$0.isBeingDismissed }.map(save)).activity
+    }
+
+    private func save(_ stack: StackController) -> [SavedStacks.Screen] {
+        stack.viewControllers.compactMap { controller in
+            controller.screenHandle.map {
+                SavedStacks.Screen(id: $0.id, url: $0.url, presentation: $0.presentation, openerID: $0.openerID, state: (controller as? WebScreenController)?.state)
             }
-        }).activity
+        }
+    }
+
+    /// Each modal is presented from the one below, once that one is there.
+    private func restoreModals() {
+        guard !savedModals.isEmpty else { return }
+        let saved = savedModals.removeFirst()
+        present(saved.map(restore), as: saved[0].presentation, animated: false) { [weak self] in self?.restoreModals() }
     }
 
     private func restore(_ saved: SavedStacks.Screen) -> UIViewController {
@@ -253,7 +266,7 @@ public final class Shell: NSObject {
 
         let startedAt = Metrics.now()
         switch presentation {
-        case .modal, .sheet: present(controller, as: presentation)
+        case .modal, .sheet: present([controller], as: presentation)
         default: stack.pushViewController(controller, animated: true)
         }
         metrics.mark("push", [
@@ -275,9 +288,10 @@ public final class Shell: NSObject {
         return WebScreenController(handle: handle, options: match?.route.options ?? ScreenOptions(), shell: self, restored: state)
     }
 
-    private func present(_ controller: UIViewController, as presentation: Presentation) {
-        let stack = StackController(screens: [controller], shell: self)
+    private func present(_ controllers: [UIViewController], as presentation: Presentation, animated: Bool = true, completion: @escaping () -> Void = {}) {
+        let stack = StackController(screens: controllers, shell: self)
         stack.modalPresentationStyle = .pageSheet
+        let controller = controllers[0]
         if controller.navigationItem.leftBarButtonItems?.isEmpty != false {
             controller.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self, weak stack] _ in
                 guard let self, let stack else { return }
@@ -290,7 +304,10 @@ public final class Shell: NSObject {
         if presentation == .sheet { stack.applyDetents() }
         // UIKit does not tell the covered screen, because the sheet leaves part of it in view.
         if let focused { blur(focused) }
-        topViewController.present(stack, animated: true) { [weak self] in self?.applyLiveWindow() }
+        topViewController.present(stack, animated: animated) { [weak self] in
+            self?.applyLiveWindow()
+            completion()
+        }
     }
 
     // MARK: Closing
