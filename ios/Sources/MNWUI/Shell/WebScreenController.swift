@@ -220,9 +220,11 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     // MARK: Live window
 
     func setWantsLive(_ live: Bool) {
+        let wasLive = wantsLive
         wantsLive = live
         if live {
-            load()
+            // A failed screen in view keeps its retry button. It loads again when the user comes back to it.
+            if phase != .failed || !wasLive { load() }
         } else if phase == .ready {
             Task { await hibernate() }
         }

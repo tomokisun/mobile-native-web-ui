@@ -162,8 +162,10 @@ internal class WebScreen(
     // region Live window
 
     fun setWantsLive(live: Boolean) {
+        val wasLive = wantsLive
         wantsLive = live
-        if (live) load() else if (phase == ScreenPhase.Ready) shell.scope.launch { hibernate() }
+        // A failed screen in view keeps its retry button. It loads again when the user comes back to it.
+        if (live) { if (phase != ScreenPhase.Failed || !wasLive) load() } else if (phase == ScreenPhase.Ready) shell.scope.launch { hibernate() }
     }
 
     /** Taken while still on screen, because a covered WebView may stop drawing. */

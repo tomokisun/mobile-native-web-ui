@@ -300,6 +300,9 @@ class ShellTest {
     fun failedScreenCanBeRetried() {
         open("/broken")
         waitFor("failed") { status().screens.last { it.isVisible }.phase == ScreenPhase.Failed }
+        SystemClock.sleep(800)
+        val failures = onMain { activity -> activity.metrics.filter { it.name == "screen.failed" && it.fields["url"] == "/broken" } }
+        assertTrue("loads once: $failures", failures.size == 1)
         screenshot("error")
         onMain { activity ->
             activity.shell.store["fixed"] = true
