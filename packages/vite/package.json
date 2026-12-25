@@ -1,0 +1,20 @@
+{
+  "name": "@mnwui/vite",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./client.d.ts"
+  },
+  "dependencies": {
+    "@mnwui/bridge": "0.1.0"
+  },
+  "peerDependencies": {
+    "vite": "^8.0.0",
+    "@mnwui/react": "0.1.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "vite": "^8.4.4"
+  }
+}
