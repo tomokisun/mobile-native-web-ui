@@ -465,13 +465,14 @@ class ShellTest {
                 if (isReadableWithin(6_000)) return@repeat
                 // Which step brings the tree back tells where the update got lost.
                 val host = onMain { webView(it).accessibilityNodeProvider?.createAccessibilityNodeInfo(View.NO_ID)?.childCount }
-                val steps = listOf<Pair<String, () -> Unit>>(
-                    "cache" to { automation.clearCache() },
-                    "text change" to { js("document.body.append('x')") },
-                    "display" to { js("const r = document.getElementById('root'); r.style.display = 'none'; r.offsetHeight; setTimeout(() => { r.style.display = '' }, 200)") },
-                    "visibility" to { onMain { webView(it).visibility = View.INVISIBLE }; SystemClock.sleep(300); onMain { activity -> findAll(activity.shell.view) { it is WebView }.forEach { it.visibility = View.VISIBLE } } },
-                    "pause" to { onMain { webView(it).onPause() }; SystemClock.sleep(300); onMain { webView(it).onResume() } },
-                    "attach" to { onMain { val web = webView(it); val parent = web.parent as ViewGroup; parent.removeView(web); parent.addView(web) } },
+                fun step(name: String, block: () -> Unit) = name to block
+                val steps = listOf(
+                    step("cache") { automation.clearCache() },
+                    step("text change") { js("document.body.append('x')") },
+                    step("display") { js("const r = document.getElementById('root'); r.style.display = 'none'; r.offsetHeight; setTimeout(() => { r.style.display = '' }, 200)") },
+                    step("visibility") { onMain { webView(it).visibility = View.INVISIBLE }; SystemClock.sleep(300); onMain { activity -> findAll(activity.shell.view) { it is WebView }.forEach { it.visibility = View.VISIBLE } } },
+                    step("pause") { onMain { webView(it).onPause() }; SystemClock.sleep(300); onMain { webView(it).onResume() } },
+                    step("attach") { onMain { val web = webView(it); val parent = web.parent as ViewGroup; parent.removeView(web); parent.addView(web) } },
                 )
                 val cure = steps.firstOrNull { (_, step) -> step(); isReadableWithin(2_000) }?.first
                 throw AssertionError("round $round: WebView offers $host children, readable after: $cure, earlier waits $waits\n" +
