@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.Button
 import androidx.core.view.children
+import androidx.lifecycle.lifecycleScope
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -15,6 +16,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.material.appbar.MaterialToolbar
 import dev.mnwui.shell.ScreenPhase
 import dev.mnwui.shell.ShellStatus
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -146,8 +148,11 @@ class ShellTest {
         waitVisible("/pick")
         SystemClock.sleep(600)
         screenshot("sheet")
+        val below = onMain { it.shell.view.getChildAt(1) }
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, below.importantForAccessibility)
         tap("b")
         waitVisible("/")
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, below.importantForAccessibility)
         waitFor("result") { text("#picked") == "b" }
         assertEquals("b", text("#awaited"))
         assertEquals(2, status().screens.size)
@@ -286,6 +291,39 @@ class ShellTest {
         waitFor("hibernation") { status().liveWebViews == 1 }
         Espresso.pressBack()
         waitVisible("/")
+    }
+
+    @Test
+    fun recreatedActivityShowsTheOpenModal() {
+        open("/items/5")
+        waitVisible("/items/5")
+        open("/pick")
+        waitVisible("/pick")
+        scenario.recreate()
+        waitVisible("/pick")
+        assertEquals(4, status().screens.size)
+        screenshot("recreated-sheet")
+        tap("a")
+        waitVisible("/items/5")
+        waitFor("focus again") { text("#log")?.endsWith("blur focus") == true }
+    }
+
+    @Test
+    fun leavingWhileTheNextScreenLoadsStaysOnTheScreenBelow() {
+        open("/settings")
+        waitVisible("/settings")
+        open("/about")
+        waitFor("native screen") { status().screens.last { it.isVisible }.phase == ScreenPhase.Native }
+        SystemClock.sleep(600)
+        onMain { activity ->
+            val about = activity.about!!
+            // The next screen is pushed after 150 ms, while the opener is still sliding away.
+            activity.lifecycleScope.launch { activity.shell.open("/slow?delay=1000", about.screen) }
+            activity.shell.close(about.screen)
+        }
+        SystemClock.sleep(1_500)
+        waitVisible("/settings")
+        assertEquals(2, status().screens.size)
     }
 
     @Test
