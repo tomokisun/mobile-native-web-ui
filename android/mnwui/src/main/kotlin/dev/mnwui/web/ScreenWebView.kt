@@ -50,11 +50,19 @@ internal class ScreenWebView(
     private val createdAt = Metrics.now()
     private val warm = CompletableDeferred<Unit>()
 
-    val webView: WebView = environment.makeWebView(activity, bridge)
+    val webView = environment.makeWebView(activity, bridge)
+    private var isRead = false
+    private var isDrawn = false
 
     init {
         bridge.delegate = this
         webView.webViewClient = Client()
+        webView.onRead = {
+            if (!isRead) {
+                isRead = true
+                if (isDrawn) rebuildAccessibilityTree()
+            }
+        }
         webView.loadUrl(environment.entry)
     }
 
@@ -74,6 +82,27 @@ internal class ScreenWebView(
             val canvas = Canvas(bitmap)
             canvas.translate(-webView.scrollX.toFloat(), -webView.scrollY.toFloat())
             webView.draw(canvas)
+        }
+    }
+
+    /** The page shows its screen now. */
+    fun drawn() {
+        isDrawn = true
+        if (isRead) rebuildAccessibilityTree()
+    }
+
+    /**
+     * Now and then Chromium builds a tree in which `#root` is empty and never fills it, so TalkBack
+     * finds nothing on the page. Another role makes it build that part again. The second time is
+     * for a tree that was not there yet the first time.
+     */
+    private fun rebuildAccessibilityTree() {
+        for (delay in listOf(500L, 2_500L)) {
+            webView.postDelayed({
+                if (state == State.Claimed) {
+                    webView.evaluateJavascript("(r => r.role === 'main' ? r.removeAttribute('role') : r.setAttribute('role', 'main'))(document.getElementById('root'))", null)
+                }
+            }, delay)
         }
     }
 

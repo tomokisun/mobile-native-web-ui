@@ -72,12 +72,12 @@ internal class WebEnvironment(
 
     /** The defaults from docs/architecture.md (AndroidのWebView設定). */
     @SuppressLint("SetJavaScriptEnabled")
-    fun makeWebView(activity: Context, bridge: Bridge): WebView {
+    fun makeWebView(activity: Context, bridge: Bridge): PageWebView {
         for (feature in listOf(WebViewFeature.WEB_MESSAGE_LISTENER, WebViewFeature.DOCUMENT_START_SCRIPT)) {
             if (!WebViewFeature.isFeatureSupported(feature)) throw BridgeException("webview_too_old", feature)
         }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
-        val webView = WebView(activity)
+        val webView = PageWebView(activity)
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true

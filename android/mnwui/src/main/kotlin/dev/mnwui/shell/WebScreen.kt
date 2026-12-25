@@ -138,6 +138,7 @@ internal class WebScreen(
         updateSpinner()
         if (next == ScreenPhase.Ready) {
             snapshotView.setImageBitmap(null)
+            webView?.drawn()
             val events = pendingEvents.toList()
             pendingEvents.clear()
             events.forEach { webView?.bridge?.send(it) }
