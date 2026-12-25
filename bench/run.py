@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-PREFIX = 'com.example.mnwui.bench.'
+PREFIX = 'dev.mnwui.bench.'
 TIMEOUT = 600
 UNIT = {'B': 1 / 1048576, 'KB': 1 / 1024, 'MB': 1, 'GB': 1024}
 
