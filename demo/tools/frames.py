@@ -7,6 +7,7 @@ Only the area between the bars is judged. A frame fails when that area has no te
 or, in dark mode, when it is bright. Needs ffmpeg and the Python standard library.
 """
 import argparse
+import base64
 import subprocess
 import sys
 from xml.sax.saxutils import quoteattr
@@ -30,10 +31,10 @@ def judge(frame, theme):
     return None
 
 
-def sketch(frame):
-    """The judged area as text, so the log shows what a bad frame looked like."""
-    rows = range(int(HEIGHT * TOP), int(HEIGHT * BOTTOM), 3)
-    return "\n".join("    " + "".join(" .:-=+*#%@"[p * 9 // 255] for p in frame[y * WIDTH:(y + 1) * WIDTH]) for y in rows)
+def picture(path, seconds):
+    """A small JPEG as a data URL, because the log is easier to reach than the recording."""
+    command = ["ffmpeg", "-v", "error", "-ss", f"{seconds:.3f}", "-i", path, "-frames:v", "1", "-vf", "scale=240:-2", "-q:v", "8", "-f", "mjpeg", "-"]
+    return "data:image/jpeg;base64," + base64.b64encode(subprocess.run(command, stdout=subprocess.PIPE).stdout).decode()
 
 
 def read_frames(path, start, end):
@@ -56,21 +57,21 @@ def main():
     parser.add_argument("--name", required=True)
     args = parser.parse_args()
 
-    count, bad, sketches, previous = 0, [], [], None
+    count, bad, pictures, previous = 0, [], [], None
     for index, frame in enumerate(read_frames(args.video, args.start, args.end)):
         count += 1
         reason = judge(frame, args.theme)
         if reason:
             bad.append(f"{args.start + index / FPS:.2f}s {reason}")
-            if reason != previous and len(sketches) < 5:
-                sketches.append(f"{bad[-1]}\n{sketch(frame)}")
+            if reason != previous and len(pictures) < 5:
+                pictures.append(f"{bad[-1]} {picture(args.video, args.start + index / FPS)}")
         previous = reason
     # A recording that ends early must not pass by having nothing to judge.
     expected = (args.end - args.start) * FPS
     if count < expected * 0.9:
         bad.append(f"only {count} of {expected:.0f} frames were recorded")
 
-    print(f"{args.name}: {count} frames, {len(bad)} problems", *bad[:20], *sketches, sep="\n  ")
+    print(f"{args.name}: {count} frames, {len(bad)} problems", *bad[:20], *pictures, sep="\n  ")
     failure = f"<failure message={quoteattr('; '.join(bad[:20]))}/>" if bad else ""
     with open(args.junit, "w", encoding="utf-8") as out:
         out.write(f"<testsuite><testcase name={quoteattr('WVW07_frames_' + args.name)}>{failure}</testcase></testsuite>\n")
