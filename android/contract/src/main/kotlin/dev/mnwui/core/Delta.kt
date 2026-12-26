@@ -1,6 +1,5 @@
 package dev.mnwui.core
 
-import java.io.IOException
 import java.util.zip.DataFormatException
 import java.util.zip.Inflater
 
@@ -21,12 +20,12 @@ internal object Delta {
                 if (size == out.size) out = out.copyOf(minOf(limit + 1L, out.size * 2L + 1).toInt())
                 val read = inflater.inflate(out, size, out.size - size)
                 size += read
-                if (size > limit) throw IOException("larger than the release says")
+                if (size > limit) throw UpdateException("corrupt", "larger than the release says")
                 if (inflater.finished()) return out.copyOf(size)
-                if (read == 0) throw IOException("the download ends early")
+                if (read == 0) throw UpdateException("corrupt", "the download ends early")
             }
         } catch (error: DataFormatException) {
-            throw IOException(error)
+            throw UpdateException("corrupt", error.message ?: "not deflated")
         } finally {
             inflater.end()
         }
@@ -46,11 +45,11 @@ internal object Delta {
                 value = value or ((byte and 0x7f).toLong() shl shift)
                 if (byte >= 0) return value
             }
-            throw IOException("broken delta")
+            throw UpdateException("corrupt", "broken delta")
         }
 
         fun copy(from: ByteArray, start: Long, length: Long) {
-            if (start < 0 || start + length > from.size || length > size - written) throw IOException("broken delta")
+            if (start < 0 || start + length > from.size || length > size - written) throw UpdateException("corrupt", "broken delta")
             from.copyInto(out, written, start.toInt(), (start + length).toInt())
             written += length.toInt()
         }
@@ -65,7 +64,7 @@ internal object Delta {
             copy(base, position, length)
             position += length
         }
-        if (written != size) throw IOException("broken delta")
+        if (written != size) throw UpdateException("corrupt", "broken delta")
         return out
     }
 }
