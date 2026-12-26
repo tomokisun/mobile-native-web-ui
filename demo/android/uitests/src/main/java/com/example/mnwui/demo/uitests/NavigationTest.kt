@@ -22,7 +22,7 @@ class NavigationTest : DemoTest() {
         openLab("遅い画面")
         expectTitle("レビュー", 3_500)
         assertNull(device.findObject(By.textContains("届いてすぐ使い始めました")))
-        expectContaining("届いてすぐ使い始めました")
+        expectContaining("届いてすぐ使い始めました", 30_000)
     }
 
     @Test
