@@ -23,6 +23,8 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
     private let environment: WebEnvironment
     private var loadedAt = Metrics.now()
     private var isReused = false
+    /// The page of the last screen is still loaded.
+    private var needsReload = false
     private var warmWaiters: [CheckedContinuation<Void, Never>] = []
 
     init(environment: WebEnvironment, frame: CGRect) {
@@ -47,6 +49,7 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
     /// Returns once the runtime is evaluated, or once the process has died.
     func waitUntilWarm() async {
         guard state == .loading else { return }
+        reload()
         await withCheckedContinuation { warmWaiters.append($0) }
     }
 
@@ -58,11 +61,10 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
 
     /// Loads the runtime again for another screen. Launching a WebContent process takes most of a
     /// warm-up, and this keeps the process. The new page starts clean; what outlives a page is reset here.
-    func reuse() {
+    func reuse(after delay: Duration) {
         state = .loading
         hasDrawn = false
         isReused = true
-        loadedAt = Metrics.now()
         screen = nil
         onTerminate = nil
         webView.endEditing(true)
@@ -71,6 +73,18 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
         scrollView.alwaysBounceVertical = false
         scrollView.bounces = true
         scrollView.setContentOffset(.zero, animated: false)
+        needsReload = true
+        guard delay > .zero else { return reload() }
+        Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            self?.reload()
+        }
+    }
+
+    private func reload() {
+        guard needsReload, state == .loading else { return }
+        needsReload = false
+        loadedAt = Metrics.now()
         webView.evaluateJavaScript("sessionStorage.clear(); window.name = ''", completionHandler: nil)
         webView.load(URLRequest(url: environment.origin.entry))
     }
