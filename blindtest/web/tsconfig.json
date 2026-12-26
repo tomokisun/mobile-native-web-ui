@@ -1,0 +1,5 @@
+{
+  "extends": "../../packages/tsconfig.json",
+  "compilerOptions": { "types": ["vite/client", "@mnwui/vite/client"] },
+  "include": ["src", "vite.config.ts"]
+}
