@@ -762,14 +762,8 @@ final class ShellTests: XCTestCase {
         for (script, button, expected) in answers {
             // Not awaited: the page answers nothing while its dialog is open.
             shell.visibleScreen?.webView?.webView.evaluateJavaScript("window.said = undefined; setTimeout(() => { window.said = String(\(script)); }, 100); 0", completionHandler: nil)
-            do {
-                try await wait("dialog of \(script)", seconds: 10) { (shell.topViewController as? UIAlertController).map { !$0.isBeingPresented } ?? false }
-            } catch {
-                // Seen once, for the prompt: still opening, never opened, or closed again?
-                let top = shell.topViewController
-                XCTFail("\(type(of: top)), opening: \(top.isBeingPresented), closing: \(top.isBeingDismissed)")
-                throw error
-            }
+            // The first keyboard of a busy simulator takes more than 10 seconds, and the prompt waits for it.
+            try await wait("dialog of \(script)", seconds: 60) { (shell.topViewController as? UIAlertController).map { !$0.isBeingPresented } ?? false }
             let alert = try XCTUnwrap(shell.topViewController as? UIAlertController)
             XCTAssertEqual(alert.message, String(script.split(separator: "'")[1]))
             let action = alert.actions[button]
