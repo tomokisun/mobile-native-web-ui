@@ -18,6 +18,9 @@ import dev.mnwui.shell.SessionProvider
 import dev.mnwui.shell.Shell
 import dev.mnwui.shell.ShellConfiguration
 import dev.mnwui.shell.ShellMetric
+import dev.mnwui.telemetry.TelemetryConfiguration
+import dev.mnwui.telemetry.TelemetryReport
+import java.util.concurrent.CopyOnWriteArrayList
 
 class MainActivity : ComponentActivity() {
     lateinit var shell: Shell
@@ -26,6 +29,7 @@ class MainActivity : ComponentActivity() {
         private set
     var token: suspend () -> AccessToken = { AccessToken() }
     val metrics = mutableListOf<ShellMetric>()
+    val reports = CopyOnWriteArrayList<TelemetryReport>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,6 +49,7 @@ class MainActivity : ComponentActivity() {
                 },
                 extensions = { listOf(Probe(it)) + deviceExtensions(it) + scannerExtensions(it) + organizerExtensions(it) },
                 onMetric = { metrics += it },
+                telemetry = TelemetryConfiguration(send = { reports += it }),
             ),
         )
         setContentView(shell.view)

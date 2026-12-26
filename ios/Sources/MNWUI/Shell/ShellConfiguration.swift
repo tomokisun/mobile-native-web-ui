@@ -84,6 +84,8 @@ public struct ShellConfiguration {
     /// The app's own bridge modules. Keep the shell `unowned` in them.
     public var extensions: (@MainActor (Shell) -> [any NativeExtension])?
     public var onMetric: ((ShellMetric) -> Void)?
+    /// Sends speed and errors in production. Nothing is sent without it, or from a dev server.
+    public var telemetry: TelemetryConfiguration?
     public var strings = ShellStrings.standard
     public var tintColor: UIColor?
 
