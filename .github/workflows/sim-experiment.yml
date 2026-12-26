@@ -4,6 +4,9 @@ on:
     paths: ['.github/workflows/sim-experiment.yml']
 permissions:
   contents: read
+concurrency:
+  group: sim-experiment-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   boot:
     runs-on: macos-26
@@ -32,21 +35,28 @@ jobs:
             since "tests done"
           }
           RUNTIME=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print([r["identifier"] for r in json.load(sys.stdin)["runtimes"] if "iOS" in r["name"] and r["isAvailable"]][-1])')
-          echo "$RUNTIME"; xcrun simctl help boot | grep -i disabled || true
-          try() { # name, services to disable from the first moment
+          echo "$RUNTIME"; DEVICES="$HOME/Library/Developer/CoreSimulator/Devices"
+          try() { # name, whether to start with the saved overrides
             S=$(date +%s); echo "== $1"
-            local d=$(xcrun simctl create "$1" "iPhone 17" "$RUNTIME") args=() s
-            for s in $2; do args+=("--disabledJob=$s"); done
-            xcrun simctl boot "$d" "${args[@]}" || { echo "boot with disabled jobs refused"; xcrun simctl boot "$d"; }
-            xcrun simctl bootstatus "$d" > /dev/null; since booted; uptime
-            tests "$d"; uptime
-            [ -s jobs ] || xcrun simctl spawn "$d" launchctl list | awk 'NR>1{print $3}' | grep -v UIKitApplication > jobs
-            xcrun simctl shutdown "$d"; sleep 5
+            D=$(xcrun simctl create "$1" "iPhone 17" "$RUNTIME")
+            if [ "$2" ]; then mkdir -p "$DEVICES/$D/data"; tar -C "$DEVICES/$D/data" -xf overrides.tar; fi
+            xcrun simctl boot "$D"
+            xcrun simctl bootstatus "$D" > /dev/null; since booted; uptime
+            tests "$D"; uptime
+            echo "running: $(xcrun simctl spawn "$D" launchctl list | awk 'NR>1 && $1!="-"' | wc -l), disabled: $(xcrun simctl spawn "$D" launchctl print-disabled system | grep -cE 'disabled|true')"
           }
+          stop() { xcrun simctl shutdown "$D"; sleep 5; }
           try control ""
-          OFF=$(grep -E 'chronod|news|healthd|HealthBalance|searchd|spotlight|assetsd|photoanalysis|photolibraryd|suggestd|biome|generativeexperiences|modelcatalog|ScreenTime|STExtraction|gamed|homed|tipsd|weather|calaccessd|appstored|itunescloud|amsaccounts|familycircle|callservices|corespeech|assistantd|siri|passd|bookmark|coreduet|proactive|intelligence|parsec|duet' jobs || true)
-          wc -l jobs; echo "off: $OFF" | tr '\n' ' '; echo
-          try disabled "$OFF"
-          try control-again ""
+          xcrun simctl spawn "$D" launchctl list | awk 'NR>1{print $3}' | grep -v UIKitApplication > jobs
+          grep -E 'chronod|news|healthd|HealthBalance|searchd|spotlight|photoanalysis|suggestd|biome|generativeexperiences|modelcatalog|ScreenTime|STExtraction|homed|tipsd|weather|calaccessd|appstored|itunescloud|amsaccounts|familycircle|callservices|corespeech|passd|bookmark|coreduet|proactive|intelligence|parsec|duet' jobs > off || true
+          wc -l jobs off; tr '\n' ' ' < off; echo
+          touch marker; sleep 1
+          xargs -P 8 -I{} xcrun simctl spawn "$D" launchctl disable "system/{}" < off || true
+          sleep 3
+          (cd "$DEVICES/$D/data" && find . -newer "$OLDPWD/marker" -type f 2>/dev/null | grep -iE 'launchd|disabled' | tee /dev/stderr | tar -cf "$OLDPWD/overrides.tar" -T -) || true
+          tar -tf overrides.tar
+          stop
+          try disabled yes; stop
+          try control-again ""; stop
       - if: always()
         run: cat "$RUNNER_TEMP/samples"
