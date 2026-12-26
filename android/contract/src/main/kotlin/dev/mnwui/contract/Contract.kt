@@ -381,6 +381,29 @@ data class SwitchTabParams(
     }
 }
 
+data class TabBadgeParams(
+    val id: String,
+    /** Absent removes the badge. */
+    val text: String? = null,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("id", id)
+        text?.let { json.put("text", it) }
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): TabBadgeParams {
+            val json = JsonField.record(value)
+            return TabBadgeParams(
+                id = JsonField.read(json, "id", JsonField::string),
+                text = JsonField.readOrNull(json, "text", JsonField::string),
+            )
+        }
+    }
+}
+
 data class BackGuardParams(
     val enabled: Boolean,
 ) {
@@ -1711,6 +1734,8 @@ interface NavigationModule {
     /** Stores a result that is delivered however the screen ends up closing. */
     suspend fun setResult(params: CloseParams, screen: ScreenHandle)
     suspend fun switchTab(params: SwitchTabParams, screen: ScreenHandle)
+    /** Shows a short text on the tab, such as an unread count, until it is replaced or the app ends. */
+    suspend fun setTabBadge(params: TabBadgeParams, screen: ScreenHandle)
     /** While enabled, the shell asks `screen.confirmBack` before leaving the screen. */
     suspend fun setBackGuard(params: BackGuardParams, screen: ScreenHandle)
 }
@@ -1795,6 +1820,7 @@ class NativeModuleSet(
             "navigation.dismiss" -> this.navigation.dismiss(CloseParams.fromJson(params), screen)
             "navigation.setResult" -> this.navigation.setResult(CloseParams.fromJson(params), screen)
             "navigation.switchTab" -> this.navigation.switchTab(SwitchTabParams.fromJson(params), screen)
+            "navigation.setTabBadge" -> this.navigation.setTabBadge(TabBadgeParams.fromJson(params), screen)
             "navigation.setBackGuard" -> this.navigation.setBackGuard(BackGuardParams.fromJson(params), screen)
             "screen.setOptions" -> this.screen.setOptions(ScreenOptions.fromJson(params), screen)
             "ui.alert" -> return this.ui.alert(AlertParams.fromJson(params), screen).toJson()
@@ -1905,6 +1931,7 @@ object ContractCapabilities {
         "navigation.dismiss" to 1,
         "navigation.setResult" to 1,
         "navigation.switchTab" to 1,
+        "navigation.setTabBadge" to 1,
         "navigation.setBackGuard" to 1,
         "screen.setOptions" to 1,
         "ui.alert" to 1,

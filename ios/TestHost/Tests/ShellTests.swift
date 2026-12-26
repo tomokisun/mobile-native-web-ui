@@ -489,6 +489,17 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/")
     }
 
+    func testTabShowsItsBadge() async throws {
+        try await start()
+        let screen = try XCTUnwrap(shell.visibleScreen?.handle)
+        let item = try XCTUnwrap((shell.rootViewController as? UITabBarController)?.viewControllers?[1].tabBarItem)
+        let id = shell.manifest.tabs[1].id
+        try await shell.modules.navigation.setTabBadge(TabBadgeParams(id: id, text: "3"), from: screen)
+        XCTAssertEqual(item.badgeValue, "3")
+        try await shell.modules.navigation.setTabBadge(TabBadgeParams(id: id), from: screen)
+        XCTAssertNil(item.badgeValue)
+    }
+
     func testTabsAreDrawnOnFirstSelection() async throws {
         try await start {
             $0.nativeScreens["about"] = { _ in UIViewController() }

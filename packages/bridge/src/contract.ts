@@ -120,6 +120,12 @@ export interface SwitchTabParams {
   id: string;
 }
 
+export interface TabBadgeParams {
+  id: string;
+  /** Absent removes the badge. */
+  text?: string;
+}
+
 export interface BackGuardParams {
   enabled: boolean;
 }
@@ -139,6 +145,8 @@ export interface NavigationModule {
   /** Stores a result that is delivered however the screen ends up closing. */
   setResult(params: CloseParams): void;
   switchTab(params: SwitchTabParams): void;
+  /** Shows a short text on the tab, such as an unread count, until it is replaced or the app ends. */
+  setTabBadge(params: TabBadgeParams): void;
   /** While enabled, the shell asks `screen.confirmBack` before leaving the screen. */
   setBackGuard(params: BackGuardParams): void;
 }

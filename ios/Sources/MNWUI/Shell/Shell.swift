@@ -431,6 +431,14 @@ public final class Shell: NSObject {
         await selectTab(index)
     }
 
+    /// Shows a short text on a tab, such as an unread count. Nil removes it.
+    public func setTabBadge(_ text: String?, onTab id: String) throws {
+        guard let index = manifest.tabs.firstIndex(where: { $0.id == id }) else {
+            throw BridgeError(code: "bad_params", message: "no tab \(id)")
+        }
+        stacks[index].tabBarItem.badgeValue = text
+    }
+
     /// Returns once the tab is on screen.
     private func selectTab(_ index: Int) async {
         await presentationsSettle()

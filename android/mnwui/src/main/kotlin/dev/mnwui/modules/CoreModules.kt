@@ -36,6 +36,7 @@ import dev.mnwui.contract.StoreModule
 import dev.mnwui.contract.StoreSetParams
 import dev.mnwui.contract.StoreValue
 import dev.mnwui.contract.SwitchTabParams
+import dev.mnwui.contract.TabBadgeParams
 import dev.mnwui.core.SharedStore
 import dev.mnwui.shell.Screen
 import dev.mnwui.shell.SessionProvider
@@ -71,6 +72,7 @@ internal class ShellNavigation(private val shell: Shell) : NavigationModule {
         (screen as Screen).result = params.result
     }
 
+    override suspend fun setTabBadge(params: TabBadgeParams, screen: ScreenHandle) = shell.setTabBadge(params.id, params.text)
     override suspend fun switchTab(params: SwitchTabParams, screen: ScreenHandle) = shell.selectTab(params.id)
     override suspend fun setBackGuard(params: BackGuardParams, screen: ScreenHandle) {
         (screen as Screen).guarded = params.enabled

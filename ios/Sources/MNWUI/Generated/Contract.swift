@@ -383,6 +383,29 @@ public struct SwitchTabParams: JSONModel {
     }
 }
 
+public struct TabBadgeParams: JSONModel {
+    public var id: String
+    /// Absent removes the badge.
+    public var text: String?
+
+    public init(id: String, text: String? = nil) {
+        self.id = id
+        self.text = text
+    }
+
+    public init(json: [String: Any]) throws {
+        id = try JSONField.value(json, "id")
+        text = try JSONField.valueIfPresent(json, "text")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["id"] = id
+        if let text { json["text"] = text }
+        return json
+    }
+}
+
 public struct BackGuardParams: JSONModel {
     public var enabled: Bool
 
@@ -1675,6 +1698,8 @@ public protocol NavigationModule: AnyObject {
     /// Stores a result that is delivered however the screen ends up closing.
     func setResult(_ params: CloseParams, from screen: ScreenHandle) async throws
     func switchTab(_ params: SwitchTabParams, from screen: ScreenHandle) async throws
+    /// Shows a short text on the tab, such as an unread count, until it is replaced or the app ends.
+    func setTabBadge(_ params: TabBadgeParams, from screen: ScreenHandle) async throws
     /// While enabled, the shell asks `screen.confirmBack` before leaving the screen.
     func setBackGuard(_ params: BackGuardParams, from screen: ScreenHandle) async throws
 }
@@ -1792,6 +1817,9 @@ public struct NativeModuleSet {
             return nil
         case "navigation.switchTab":
             try await self.navigation.switchTab(SwitchTabParams(json: params), from: screen)
+            return nil
+        case "navigation.setTabBadge":
+            try await self.navigation.setTabBadge(TabBadgeParams(json: params), from: screen)
             return nil
         case "navigation.setBackGuard":
             try await self.navigation.setBackGuard(BackGuardParams(json: params), from: screen)
@@ -1991,6 +2019,7 @@ public enum ContractCapabilities {
         "navigation.dismiss": 1,
         "navigation.setResult": 1,
         "navigation.switchTab": 1,
+        "navigation.setTabBadge": 1,
         "navigation.setBackGuard": 1,
         "screen.setOptions": 1,
         "ui.alert": 1,

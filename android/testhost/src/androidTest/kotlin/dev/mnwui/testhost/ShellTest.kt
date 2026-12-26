@@ -528,6 +528,20 @@ class ShellTest {
     }
 
     @Test
+    fun tabShowsItsBadge() {
+        fun badge() = onMain { activity ->
+            (findAll(activity.shell.view) { it is BottomNavigationView }.single() as BottomNavigationView).getBadge(2)?.let { if (it.hasNumber()) "${it.number}" else it.text }
+        }
+        assertEquals("ok", call("navigation", "setTabBadge", "{ id: 'settings', text: '3' }"))
+        assertEquals("3", badge())
+        assertEquals("ok", call("navigation", "setTabBadge", "{ id: 'settings', text: 'new' }"))
+        assertEquals("new", badge())
+        assertEquals("ok", call("navigation", "setTabBadge", "{ id: 'settings' }"))
+        assertEquals(null, badge())
+        assertEquals("bad_params", call("navigation", "setTabBadge", "{ id: 'nowhere', text: '1' }"))
+    }
+
+    @Test
     fun memoryWarningKeepsOnlyTheVisibleScreen() {
         tap("アイテム 5")
         waitVisible("/items/5")

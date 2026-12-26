@@ -514,6 +514,19 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         selectTab(index)
     }
 
+    /** Shows a short text on a tab, such as an unread count. Null removes it. */
+    fun setTabBadge(id: String, text: String?) {
+        val index = manifest.tabs.indexOfFirst { it.id == id }
+        if (index < 0) throw BridgeException("bad_params", "no tab $id")
+        val bar = tabBar ?: return
+        if (text == null) return bar.removeBadge(index + 1)
+        val badge = bar.getOrCreateBadge(index + 1)
+        val count = text.toIntOrNull()
+        badge.clearNumber()
+        badge.clearText()
+        if (count != null && count >= 0) badge.number = count else badge.text = text
+    }
+
     /** Returns once the tab is on screen. */
     private suspend fun selectTab(index: Int) {
         modals.firstOrNull()?.let { dismiss(it) }
