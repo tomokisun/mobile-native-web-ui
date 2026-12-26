@@ -78,6 +78,8 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `useScreenLifecycle({...})` | `onAppear` `onDisappear` `onFocus` `onBlur` `onAppState` `onMemoryWarning` `onDeepLink` `onNotification` `onNotificationOpen` |
 | `useScreenState(key, initial)` | 休眠やプロセス終了をまたいで残る状態 |
 | `useScreenResult(fn)` | 開いた画面の結果。自分が休眠した場合も届く |
+| `useOnline()` | 接続があるか。`false` なら確実に圏外 |
+| `useWaitingWrites(write)` | サーバーにまだ届いていない書き込み。`params` `createdAt` `error` `retry()` `discard()`。省くとすべて |
 | `useAppState(key, initial)` | 全画面で共有する状態。正はネイティブが持つ |
 | `useNative()` | `alert` `actionSheet` `menu` `datePicker` `toast` `haptics` `share` `pickImage` `getPosition` `authenticate` `getPermission` `requestPermission` `notifications` `storage` `login` `logout` `openExternal` `openSettings` `supports` |
 
@@ -149,7 +151,9 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 
 | API | 役割 |
 |---|---|
-| `query(key, fetch, { staleTime })` | loaderが返すサーバーのデータ。全画面で共有する |
+| `query(key, fetch, { staleTime, offline })` | loaderが返すサーバーのデータ。全画面で共有する。`offline: true` で端末にも残す |
+| `defineWrite({ name, send, onSent })` | 通信が戻るまで端末で預かる書き込み。`startApp({ writes })` に渡し、画面から `send(params)` で呼ぶ |
+| `WriteRefused` | `send` の中で投げると、送り直さずに利用者の判断を待つ |
 | `invalidateQueries(keyPrefix)` | 前方一致するクエリを全画面で古いものとし、取り直す |
 | `useQuery` `useInfiniteQuery` `useMutation` | TanStack Queryと同じ。loaderの外で使う |
 | `queryClient` | この画面のTanStack Queryのクライアント |
@@ -158,6 +162,8 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `appState.get` `appState.set` `appState.subscribe` | Reactの外から使う `useAppState`。`null` を入れると消える |
 | `mark(name, data)` | 計測イベントを送る |
 | `shell()` `isNative()` | シェルの版やOSの情報、ネイティブの中で動いているか |
+
+使い方は[圏外でも使えるようにする](guides/offline.md)にあります。
 
 ### 部品
 
@@ -287,7 +293,7 @@ class MainActivity : ComponentActivity() {
 | `liveWindow` | 2 | 各スタックで生かしておく画面数 |
 | `spareCount` | 1 | 待機させる予備WebViewの数 |
 | `updates` | なし | Webバンドルの更新の配信元と公開鍵(後述) |
-| `session` | なし | アクセストークン、ログイン、ログアウトの実装 |
+| `session` | なし | アクセストークン、ログイン、ログアウトの実装。利用者のID(`userID`、Androidは `userId`)を足すと、同じ人の再ログインで送信待ちの書き込みが残る |
 | `push`(Androidのみ) | なし | 通知の受け取り元。Firebaseなら `mnwui-fcm` の `FcmPush()` |
 | `showsNotificationsInForeground` | `true` | アプリを開いている間に届いた通知も表示する |
 | `nativeScreens` | 空 | `native` の名前からネイティブ画面を作る関数 |

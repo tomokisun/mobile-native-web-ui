@@ -194,6 +194,7 @@ function ItemDetail() {
 
 - loaderは `render` を受けた瞬間に走ります。タップと同時にAPI取得が始まり、pushアニメーションと並行して進みます。WeChatも遷移開始時点でのデータ取得を推奨しています。
 - サーバーのデータはTanStack Queryで扱い、キャッシュはネイティブ経由で全WebViewに共有します。ある画面で更新したデータが、生きている他の画面にも反映されます。
+- `offline` を付けたクエリはネイティブが端末のファイルにも残し、通信がないときに使います。書き込みはネイティブの送信箱に入れてから、表示中の画面が1件ずつ送ります。WebViewは画面ごとに分かれ、いつ終わるか分からないためです。どちらも、利用者が替わると消えます。
 - ログイン状態やカートの件数のようなアプリ全体の状態は、ネイティブのストアを真実の源にし、変更を全WebViewへ配信します。
 
 ### UIキット
@@ -243,6 +244,7 @@ type Envelope =
 | haptics | impact、selection、notification |
 | session | getAccessToken、ログイン・ログアウトのイベント |
 | store | 共有状態のget・set・subscribe、クエリキャッシュの同期 |
+| outbox | サーバーにまだ届いていない書き込みの保管と、送る順番 |
 | storage | Keychain／Keystoreを使った安全な保存 |
 | device | 共有シート、カメラと写真、位置情報、生体認証、通知の許可 |
 | notifications | APNsとFCMへの登録、受信とタップのイベント、バッジ |
