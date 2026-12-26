@@ -61,6 +61,17 @@ final class AppsUITests: XCTestCase {
         see("home from env")
     }
 
+    func testOldReactRouterAndIndexHtml() {
+        launch("com.example.rr5")
+        see("home from config")
+        // Its only tab needs no bar.
+        XCTAssertFalse(app.tabBars.firstMatch.isHittable)
+        tap(.button, "old")
+        see("item 9")
+        tap(.button, "back")
+        see("home from config")
+    }
+
     func testNextPages() {
         launch("com.example.nextshop")
         see("home from env")
@@ -68,5 +79,7 @@ final class AppsUITests: XCTestCase {
         see("item 8 x")
         back()
         see("home from env")
+        tap(.link, "settings")
+        see("settings page")
     }
 }

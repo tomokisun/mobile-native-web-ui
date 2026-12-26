@@ -15,7 +15,7 @@ function Home() {
   const { search } = useLocation();
   return (
     <div>
-      <p>{`home ${global.CONFIG.name} ${search}`}</p>
+      <p>{`home ${global.CONFIG.name}${search}`}</p>
       <Link to="/items/3">item</Link>
       <Link to="?tab=two">tab</Link>
       {/* As a saga or an API client does, outside React. */}
