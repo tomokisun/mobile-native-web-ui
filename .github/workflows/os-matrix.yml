@@ -60,6 +60,7 @@ jobs:
           - { api: 30, target: default, webview: '1333730', variant: apart }
           - { api: 30, target: default, webview: '1333730', variant: steps }
           - { api: 34, target: google_apis, webview: factory, variant: apart }
+          - { api: 33, target: google_apis, webview: factory, variant: apart }
     name: Android ${{ matrix.api }} (${{ matrix.variant }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
