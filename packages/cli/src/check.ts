@@ -2,7 +2,7 @@ import { adaptersIn, checkModule, type Finding } from '@mnwui/vite/check';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { appFiles } from './graph.ts';
-import { ENTRIES, dependenciesOf, majorOf, readPackage, sourceFiles } from './project.ts';
+import { dependenciesOf, entryOf, majorOf, readPackage, sourceFiles } from './project.ts';
 
 export interface Report {
   files: number;
@@ -18,7 +18,8 @@ export function checkProject(root: string): Report {
   const findings: Report['findings'] = checkVersions(root).map((message) => ({ file: 'package.json', line: 1, rule: 'version', severity: 'error', message }));
   // The app has an entry of its own, made from this one.
   const hasOwnEntry = existsSync(join(root, 'mobile/web'));
-  const files = appFiles(root).filter((file) => !(hasOwnEntry && ENTRIES.includes(file)));
+  const entry = hasOwnEntry ? entryOf(root) : undefined;
+  const files = appFiles(root).filter((file) => file !== entry);
   const config = viteConfigs(root);
   const next = config.includes('@mnwui/adapters/next');
   const routers = config.includes('@mnwui/adapters/routers');

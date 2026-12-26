@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { builtinModules } from 'node:module';
-import { ENTRIES, dependenciesOf, readPackage, sourceFiles } from './project.ts';
+import { dependenciesOf, entryOf, readPackage, sourceFiles } from './project.ts';
 
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(['"])([^'"\n]+)\1/g;
 const EXTENSION = /\.[cm]?[jt]sx?$/;
@@ -15,7 +15,7 @@ const NEXT_ROOT = /^(src\/)?(app\/(.*\/)?(page|layout|template|error|loading|not
 export function appFiles(root: string): string[] {
   const files = sourceFiles(root);
   const dependencies = dependenciesOf(readPackage(root));
-  const entries = dependencies.next ? files.filter((file) => NEXT_ROOT.test(file)) : files.filter((file) => ENTRIES.includes(file)).slice(0, 1);
+  const entries = dependencies.next ? files.filter((file) => NEXT_ROOT.test(file)) : files.filter((file) => file === entryOf(root));
   if (entries.length === 0) return files;
   const byPath = new Map<string, string>();
   for (const file of files) {

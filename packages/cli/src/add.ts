@@ -4,10 +4,13 @@ import { convertEntry } from './entry.ts';
 import { appPage } from './html.ts';
 import { layoutProviders } from './layout.ts';
 import { checkId, copyStarter, defaultNames, replace, type AppNames } from './native.ts';
-import { ENTRIES, allowsMinor, dependenciesOf, majorOf, readPackage, sourceFiles } from './project.ts';
+import { takesProps } from './next.ts';
+import { allowsMinor, dependenciesOf, entryOf, majorOf, outsideWorkspace, rangeOf, readPackage, sourceFiles } from './project.ts';
 
 /** Packages that must be there once, whichever side imports them. */
 const SHARED = ['react', 'react-dom', 'react-router', 'react-router-dom', '@tanstack/react-router', '@tanstack/react-query', 'wouter', 'jotai', 'zustand', 'react-redux'];
+/** What Vite needs to read the styles of the web app. */
+const STYLES = ['sass', 'sass-embedded', 'less', 'stylus'];
 /** `routerAdapter()` replaces what reads the URL in these. */
 const ROUTERS = ['react-router', 'react-router-dom', '@tanstack/react-router'];
 /** From `mobile/web/src` to the web app. */
@@ -19,6 +22,11 @@ export interface Added { dir: string; notes: string[] }
 export function addMobile(root: string, version: string, options: Partial<AppNames> = {}): Added {
   const json = readPackage(root);
   const dependencies = dependenciesOf(json);
+  for (const name of [...SHARED, 'tailwindcss']) if (dependencies[name]) dependencies[name] = outsideWorkspace(name, dependencies[name], root);
+  for (const name of STYLES) {
+    const range = rangeOf(name, root);
+    if (range) dependencies[name] = outsideWorkspace(name, range, root);
+  }
   if (!dependencies.react) throw new Error('package.json に react がありません。Reactアプリのフォルダで実行してください');
   if ((majorOf(dependencies.react) ?? 18) < 18) throw new Error(`React ${dependencies.react} では動きません。先に18.3以降へ上げてください`);
   const dir = join(root, 'mobile');
@@ -80,7 +88,7 @@ type Screens = { files: Record<string, string>; notes: string[] };
 
 function reactScreens(root: string, dependencies: Record<string, string>): Screens {
   const notes: string[] = [];
-  const entry = ENTRIES.find((file) => existsSync(join(root, file)));
+  const entry = entryOf(root);
   const converted = entry && convertEntry(readFileSync(join(root, entry), 'utf8'), entry, (source) => posix.join(UP, posix.dirname(entry), source));
   const extension = entry?.endsWith('.js') ? 'jsx' : entry?.split('.').at(-1) ?? 'tsx';
   const files: Record<string, string> = { 'src/main.tsx': MAIN };
@@ -107,17 +115,18 @@ function reactScreens(root: string, dependencies: Record<string, string>): Scree
   files['src/screens/home.tsx'] = screen('/', 'tab-root', 'ホーム');
   files['src/screens/page.tsx'] = screen('/*', 'push', '');
   notes.push('どの画面も最初は1つの定義 `mobile/web/src/screens/page.tsx` で開きます。タイトルや、下から出る画面は、`route` ごとにファイルを足して決めます');
-  notes.push('Webのヘッダーやタブバーは、ネイティブのバーと重なります。アプリでは出さないようにしてください');
+  notes.push('Webのヘッダーは、ネイティブのヘッダーと重なります。アプリではどちらかを消してください。ネイティブの方は、画面の `options` に `headerShown: false` と書くと消えます');
   return { files, notes };
 }
 
+/** A tab bar with a single tab only takes room. Without `tabBarHidden` it comes back. */
 const screen = (route: string, presentation: string, title: string) => `import { defineScreen } from '@mnwui/react';
 import { MobileApp } from '../app';
 
 export default defineScreen({
   route: '${route}',
   presentation: '${presentation}',
-  options: { title: '${title}' },
+  options: { title: '${title}', tabBarHidden: true },
   component: MobileApp,
 });
 `;
@@ -143,13 +152,15 @@ function leftBehind(root: string, dependencies: Record<string, string>): string[
 function nextScreens(root: string): Screens {
   const files: Record<string, string> = { 'src/main.tsx': MAIN };
   const onServer: string[] = [];
+  const withoutProps: string[] = [];
   const pages: string[] = [];
   for (const file of sourceFiles(root)) {
     const match = /^(?:src\/)?(app|pages)\/(.*)\.[jt]sx?$/.exec(file);
     if (!match || /^(_|api\/)/.test(match[2]) || (match[1] === 'app' && !/(^|\/)page$/.test(match[2]))) continue;
     const segments = match[2].split('/').filter((s, i, all) => !/^\(.*\)$/.test(s) && !s.startsWith('@') && !(i === all.length - 1 && /^(page|index)$/.test(s)));
     const code = readFileSync(join(root, file), 'utf8');
-    const isServer = match[1] === 'app' ? !/^\s*(\/\/.*\n|\/\*[\s\S]*?\*\/|\s)*['"]use client['"]/.test(code) : /getServerSideProps|getStaticProps|getInitialProps/.test(code);
+    const isServer = match[1] === 'app' ? !/^\s*(\/\/.*\n|\/\*[\s\S]*?\*\/|\s)*['"]use client['"]/.test(code) : /getInitialProps/.test(code) || (/getServerSideProps|getStaticProps/.test(code) && takesProps(code, file));
+    if (!isServer && /getServerSideProps|getStaticProps/.test(code)) withoutProps.push(file);
     if (isServer) { onServer.push(file); continue; }
     pages.push(file);
     const route = `/${segments.map((s) => (/^\[+\.\.\./.test(s) ? '*' : s.replace(/^\[(.+)\]$/, ':$1'))).join('/')}`;
@@ -161,7 +172,7 @@ import Page from '${UP}/../${file.replace(/\.[jt]sx?$/, '')}';
 export default defineScreen({
   route: '${route}',
   presentation: '${route === '/' ? 'tab-root' : 'push'}',
-  options: { title: '${route === '/' ? 'ホーム' : ''}' },
+  options: { title: '${route === '/' ? 'ホーム' : ''}', tabBarHidden: true },
   component: nextPage(Page),
 });
 `;
@@ -173,7 +184,7 @@ export default defineScreen({
 export default defineScreen({
   route: '/',
   presentation: 'tab-root',
-  options: { title: 'ホーム' },
+  options: { title: 'ホーム', tabBarHidden: true },
   component: () => <p>最初の画面をここに書きます</p>,
 });
 `;
@@ -181,12 +192,13 @@ export default defineScreen({
   }
   notes.unshift(`クライアントで描画するページ${pages.length}個を画面にしました`);
   if (onServer.length > 0) notes.push(`サーバーで描画する次のページは画面にしていません。データをAPIから取る画面として書きます\n${onServer.map((f) => `    ${f}`).join('\n')}`);
+  if (withoutProps.length > 0) notes.push(`次のページの \`getServerSideProps\` などは動きません。ログインの確認や翻訳の読み込みをしていたら、アプリの側に書いてください\n${withoutProps.map((f) => `    ${f}`).join('\n')}`);
   const fromFile = (file: string) => (source: string) => posix.join(UP, posix.dirname(file), source);
   const layouts = sourceFiles(root).filter((f) => /^(src\/)?(app\/(.*\/)?layout|pages\/_app)\.[jt]sx?$/.test(f))
     .sort((x, y) => x.split('/').length - y.split('/').length);
   const css = layouts.flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/import ['"](\.[^'"]+\.(?:css|scss|sass))['"]/g)].map(([, source]) => fromFile(f)(source)));
   // The same wrapper goes around every screen, so only layouts that all the pages share can be in it.
-  const isShared = (f: string) => /\/_app\.|^_app\./.test(f) || pages.every((page) => page.startsWith(`${posix.dirname(f)}/`));
+  const isShared = (f: string) => /\/_app\.|^_app\./.test(f) || pages.every((page) => !/^(src\/)?app\//.test(page) || page.startsWith(`${posix.dirname(f)}/`));
   const wrappers: string[] = [];
   const left: string[] = [];
   for (const file of layouts) {
@@ -245,6 +257,7 @@ function packageJson(names: AppNames, version: string, dependencies: Record<stri
       '@mnwui/cli': `^${version}`, '@mnwui/vite': `^${version}`,
       ...(dependencies.tailwindcss && (majorOf(dependencies.tailwindcss) ?? 0) >= 4 && { '@tailwindcss/vite': dependencies.tailwindcss, tailwindcss: dependencies.tailwindcss }),
       ...(majorOf(dependencies.tailwindcss) === 3 && { tailwindcss: dependencies.tailwindcss }),
+      ...Object.fromEntries(STYLES.filter((name) => dependencies[name]).map((name) => [name, dependencies[name]])),
       '@types/react': `^${major}.0.0`, '@types/react-dom': `^${major}.0.0`, '@vitejs/plugin-react': '^6.3.1', typescript: '^7.1.2', vite: '^8.4.4',
     },
   }, null, 2)}\n`;

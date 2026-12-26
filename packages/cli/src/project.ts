@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, posix, relative } from 'node:path';
 
 export interface PackageJson {
   name?: string;
@@ -9,8 +9,17 @@ export interface PackageJson {
   [key: string]: unknown;
 }
 
-/** Where web apps call `createRoot`. */
-export const ENTRIES = ['src/main.tsx', 'src/main.jsx', 'src/index.tsx', 'src/index.jsx', 'src/index.js', 'src/main.ts', 'src/main.js'];
+/** Where web apps call `createRoot`, when their index.html does not say. */
+const ENTRIES = ['src/main.tsx', 'src/main.jsx', 'src/index.tsx', 'src/index.jsx', 'src/index.js', 'src/main.ts', 'src/main.js'];
+
+/** The file that draws the web app. */
+export function entryOf(root: string): string | undefined {
+  const page = join(root, 'index.html');
+  const html = existsSync(page) ? readFileSync(page, 'utf8').replace(/<!--[\s\S]*?-->/g, '') : '';
+  const scripts = [...html.matchAll(/<script\b[^>]*>/gi)].filter(([tag]) => /type\s*=\s*["']?module/i.test(tag))
+    .map(([tag]) => posix.join('.', `./${/\bsrc\s*=\s*["']?([^"'\s>?]+)/i.exec(tag)?.[1] ?? ''}`));
+  return [...scripts.filter((file) => /\.[cm]?[jt]sx?$/.test(file)), ...ENTRIES].find((file) => existsSync(join(root, file)));
+}
 
 const SKIPPED = new Set(['node_modules', 'dist', 'build', 'out', 'coverage', 'public', 'ios', 'android', 'mobile']);
 
@@ -49,3 +58,22 @@ export const majorOf = (range: string | undefined): number | undefined => {
   const found = /(\d+)/.exec(range ?? '');
   return found ? Number(found[1]) : undefined;
 };
+
+/** What the app or the workspace around it asks for. */
+export function rangeOf(name: string, root: string): string | undefined {
+  for (let dir = root; ; dir = dirname(dir)) {
+    const file = join(dir, 'package.json');
+    const range = existsSync(file) ? dependenciesOf(JSON.parse(readFileSync(file, 'utf8')) as PackageJson)[name] : undefined;
+    if (range || dir === dirname(dir) || existsSync(join(dir, '.git'))) return range;
+  }
+}
+
+/** `catalog:` and `workspace:` mean something only inside the workspace, so this takes the installed version. */
+export function outsideWorkspace(name: string, range: string, root: string): string {
+  if (!/^(catalog|workspace):/.test(range)) return range;
+  for (let dir = root; ; dir = dirname(dir)) {
+    const file = join(dir, 'node_modules', name, 'package.json');
+    if (existsSync(file)) return `^${(JSON.parse(readFileSync(file, 'utf8')) as { version: string }).version}`;
+    if (dir === dirname(dir)) throw new Error(`${name} のバージョンが「${range}」なので、先に元のアプリで依存関係をインストールしてください`);
+  }
+}

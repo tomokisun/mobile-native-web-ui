@@ -185,6 +185,36 @@ describe('addMobile', () => {
     expect(notes.join('\n')).toContain('ミドルウェア');
   });
 
+  it('finds the entry in index.html and brings the style languages of a workspace', () => {
+    write({
+      'package.json': '{"name":"all","devDependencies":{"sass":"^1.90.0"}}',
+      'app/package.json': '{"name":"draw","dependencies":{"react":"catalog:"}}',
+      'app/node_modules/react/package.json': '{"version":"19.2.1"}',
+      'app/index.html': '<body><div id="root"></div><script type="module" src="index.tsx"></script></body>',
+      'app/index.tsx': "import './a.scss';\nimport { App } from './App';\ncreateRoot(el).render(<App />);",
+      'app/App.tsx': 'export const App = () => document.cookie;',
+      'app/other.ts': 'document.cookie;',
+    });
+    addMobile(join(root, 'app'), '1.2.3');
+    expect(read('app/mobile/web/src/app.tsx')).toContain("import { App } from '../../../App';");
+    expect(JSON.parse(read('app/mobile/web/package.json'))).toMatchObject({ dependencies: { react: '^19.2.1' }, devDependencies: { sass: '^1.90.0' } });
+    expect(checkProject(join(root, 'app')).findings.map((f) => f.file)).toEqual(['App.tsx']);
+  });
+
+  it('keeps pages that ask the server for nothing they draw', () => {
+    const server = 'export async function getServerSideProps() { return { props: {} }; }';
+    write({
+      'package.json': '{"name":"n","dependencies":{"next":"^16.0.0","react":"^19.0.0"}}',
+      'pages/a.tsx': `export default function A() { return null; }\n${server}`,
+      'pages/b.tsx': `const B = () => null;\nexport default B;\nexport { getServerSideProps } from '../lib';`,
+      'pages/c.tsx': `export default function C({ user }) { return user; }\n${server}`,
+      'pages/d.tsx': `export default withUser(function D() { return null; });\n${server}`,
+    });
+    const { notes } = addMobile(root, '1.2.3');
+    expect(['a', 'b', 'c', 'd'].map((name) => existsSync(join(root, `mobile/web/src/screens/${name}.tsx`)))).toEqual([true, true, false, false]);
+    expect(notes.join('\n')).toMatch(/getServerSideProps[^\n]*\n    pages\/a\.tsx\n    pages\/b\.tsx/);
+  });
+
   it('checks only what the app imports', () => {
     write({ ...web, 'server/index.js': 'document.cookie;', 'src/unused.js': 'document.cookie;', 'src/App.jsx': "import x from '@/lib/x';\nexport default () => x;", 'src/lib/x.ts': 'export default document.cookie;' });
     expect(checkProject(root).findings.map((f) => f.file)).toEqual(['src/lib/x.ts']);
