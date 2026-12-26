@@ -94,7 +94,8 @@ final class WebViewLifetimeTests: DemoTestCase {
 
     /// The CI script records this run and checks every frame (see tools/frames.py).
     func testWVW07_transitionsForRecording() {
-        launch()
+        // A simulator on CI often needs more than 150 ms to render. Past the timeout the shell shows a spinner by design.
+        launch(["-demoReadyTimeout", "5"])
         expect(element("トートバッグ 1"))
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         print("WVW07 begin \(Date().timeIntervalSince1970)")
@@ -105,7 +106,6 @@ final class WebViewLifetimeTests: DemoTestCase {
         }
         openItem("トートバッグ 1")
         swipeBack()
-        // Without a spare the tab may take longer than the shell waits, and then a spinner is right.
         eventually(timeout: 30, "no spare for the next tab") { ((try? self.shellState())?.spares ?? 0) >= 1 }
         openTab("アカウント")
         expect(bar("アカウント"))
