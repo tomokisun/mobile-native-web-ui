@@ -32,6 +32,9 @@ run() {
   xcrun xcresulttool get test-results tests --path "results/$name.xcresult" > "results/$name.json"
 }
 
+# What the app says about itself.
+app_log() { xcrun simctl spawn "$UDID" log show --last 2h --style compact --predicate 'process == "MNWUIDemo" AND eventMessage BEGINSWITH "demo:"' | tail -40; }
+
 OFFLINE=MNWUIDemoUITests/OfflineTests/testOFF01_opensWithoutNetwork
 RECORDED=MNWUIDemoUITests/WebViewLifetimeTests/testWVW07_transitionsForRecording
 
@@ -39,6 +42,12 @@ RECORDED=MNWUIDemoUITests/WebViewLifetimeTests/testWVW07_transitionsForRecording
 xcrun simctl install "$UDID" DerivedData/Build/Products/Debug-iphonesimulator/MNWUIDemo.app
 xcrun simctl launch "$UDID" com.example.mnwui.MNWUIDemo > /dev/null && sleep 45
 xcrun simctl terminate "$UDID" com.example.mnwui.MNWUIDemo
+
+# ONLY="Class/test Class/test" runs just those.
+if [ -n "${ONLY:-}" ]; then
+  run only $(printf -- '-only-testing:MNWUIDemoUITests/%s ' $ONLY)
+  app_log; exit $STATUS
+fi
 
 # When the app cannot even start, say why and stop there.
 run smoke -only-testing:MNWUIDemoUITests/NavigationTests/testNAV01_pushShowsRenderedScreen
@@ -54,6 +63,7 @@ PY
 fi
 
 run main "-skip-testing:$OFFLINE" "-skip-testing:$RECORDED"
+app_log
 
 # The simulator follows the host's proxy settings, so a dead proxy takes it offline.
 SERVICE=$(networksetup -listallnetworkservices | sed -n 2p)
