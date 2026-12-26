@@ -3,7 +3,7 @@ import { manifestTheme, themeCss } from '../src/theme.ts';
 
 /** The variables a rule sets, by selector. The dark ones follow the light ones. */
 function rules(css: string) {
-  return [...css.matchAll(/(:root:root:root(?:\[[^\]]+\])?) \{ ([^}]*) \}/g)]
+  return [...css.matchAll(/(:root:root:root(?:\[data-platform[^\]]+\])?) \{ ([^}]*) \}/g)]
     .map(([, , body]) => Object.fromEntries([...body.matchAll(/--mnwui-([\w-]+): ([^;]+);/g)].map(([, name, value]) => [name, value])));
 }
 
@@ -39,4 +39,25 @@ it('gives the native bars the colours of the kit', () => {
     expect(bar).toMatchObject({ primary: kit.tint, background: kit.background, onSurface: kit.label, secondaryContainer: kit.tonal });
   }
   expect(bars.android.light.surfaceContainer).toBe('#f2ecf4');
+});
+
+it('meets WCAG AA with more contrast on iOS, whatever the colour', () => {
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a: string, b: string) => {
+    const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+    return (high + 0.05) / (low + 0.05);
+  };
+  for (const color of ['#0a7d4f', '#ffd60a', '#ff3b30', '#007aff', '#000000', '#ffffff', '#808080']) {
+    const [light, dark] = [...themeCss({ color }).matchAll(/data-contrast[^{]*\{ --mnwui-tint: (#\w+); --mnwui-on-tint: (#\w+);/g)].map(([, tint, on]) => ({ tint, on }));
+    expect(light.on + dark.on).toBe('#fff#000');
+    expect(ratio(light.tint, '#f2f2f7'), color).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(light.tint, '#ffffff'), color).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(dark.tint, '#1c1c1e'), color).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(dark.tint, '#000000'), color).toBeGreaterThanOrEqual(4.5);
+  }
+  // A colour that reads well stays.
+  expect(themeCss({ color: '#003366' })).toContain("[data-platform='android']) { --mnwui-tint: #003366;");
 });

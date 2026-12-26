@@ -35,6 +35,15 @@ function readableOnBlack(hex: string): string {
 const material = (seed: string, dark: boolean) => new SchemeTonalSpot(Hct.fromInt(argbFromHex(seed)), dark, 0);
 const hex = hexFromArgb;
 
+/** The colour, moved away from the background until text in it meets WCAG AA there. */
+function readable(value: string, background: string): string {
+  const color = Hct.fromInt(argbFromHex(value));
+  const behind = lightness(background);
+  // A little over 4.5, for the rounding of the colour.
+  while (contrast(color.tone, behind) < 4.55) color.tone += behind > 50 ? -1 : 1;
+  return hexFromArgb(color.toInt());
+}
+
 function kitColors(scheme: SchemeTonalSpot): Variables {
   return {
     tint: hex(scheme.primary),
@@ -83,12 +92,16 @@ export function themeCss(theme: Theme): string {
   const { color, radius } = theme;
   // Repeated, so that they win over the kit's own values, which name a platform or an iOS version.
   const [ios, android] = [':root:root:root', ":root:root:root[data-platform='android']"];
+  // For "Increase Contrast" of iOS. The colours of Android pass as they are.
+  const contrasting = ":root:root:root[data-contrast='more']:not([data-platform='android'])";
   const night = nightTint(theme);
+  const [strong, strongNight] = [readable(color, '#f2f2f7'), readable(night, '#1c1c1e')];
   return [
     rule(ios, { tint: color, 'on-tint': textOn(color), ...(radius !== undefined && { 'group-radius': `${radius}px`, 'card-radius': `${radius}px` }) }),
+    rule(contrasting, { tint: strong, 'on-tint': '#fff' }),
     // Groups of rows have no corners on Android.
     rule(android, { ...kitColors(material(color, false)), 'group-radius': '0px' }),
-    `@media (prefers-color-scheme: dark) { ${rule(ios, { tint: night, 'on-tint': textOn(night) })} ${rule(android, kitColors(material(color, true)))} }`,
+    `@media (prefers-color-scheme: dark) { ${rule(ios, { tint: night, 'on-tint': textOn(night) })} ${rule(contrasting, { tint: strongNight, 'on-tint': '#000' })} ${rule(android, kitColors(material(color, true)))} }`,
   ].join('\n');
 }
 
