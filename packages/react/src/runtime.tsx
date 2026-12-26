@@ -1,5 +1,5 @@
 import {
-  BridgeError, emit, handle, hasTransport, matchRoute, now, shell,
+  BridgeError, emit, handle, hasTransport, matchRoute, now, on, shell,
   type FrameSource, type RenderParams, type RenderResult, type ScreenState,
 } from '@mnwui/bridge';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -73,6 +73,7 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
 class Runtime {
   private context?: ScreenContextValue;
   private rendered = false;
+  /** Set while a change waits to be reported. */
   private settle?: ReturnType<typeof setTimeout>;
 
   constructor(
@@ -112,6 +113,9 @@ class Runtime {
       options: match.route.options ?? {},
       stateChanged: () => this.stateChanged(),
     };
+    const { dataset } = document.documentElement;
+    // Until the page is where it was, ui.css lays out the rows out of view too.
+    if (this.context.state.scrollY > 0) dataset.restoring = '';
     let failure: Error | undefined;
     const Content = screen.component;
     const Wrapper = this.wrapper ?? (({ children }: { children: ReactNode }) => children);
@@ -125,6 +129,7 @@ class Runtime {
       </Boundary>,
     ));
     if (failure) {
+      delete dataset.restoring;
       flushSync(() => this.root.render(null));
       throw new BridgeError('render_failed', failure.message);
     }
@@ -135,10 +140,13 @@ class Runtime {
       window.scrollTo(0, state.scrollY);
     }
     const frameVia = await presentedFrame();
+    delete dataset.restoring;
     const result: RenderResult = { url, receivedAt, committedAt, readyAt: now(), frameVia };
     emit('screen.ready', result);
     addEventListener('scroll', () => this.stateChanged(), { passive: true });
     addEventListener('input', () => this.stateChanged(), { passive: true });
+    // The shell saves its screens soon after this, and the app can be ended at any time from then on.
+    on('app.state', (event) => { if (event.state !== 'active') this.reportState(); });
     return result;
   }
 
@@ -154,7 +162,14 @@ class Runtime {
 
   private stateChanged(): void {
     clearTimeout(this.settle);
-    this.settle = setTimeout(() => emit('screen.state', this.captureState()), STATE_SETTLE);
+    this.settle = setTimeout(() => this.reportState(), STATE_SETTLE);
+  }
+
+  private reportState(): void {
+    if (this.settle === undefined) return;
+    clearTimeout(this.settle);
+    this.settle = undefined;
+    emit('screen.state', this.captureState());
   }
 }
 

@@ -1,22 +1,27 @@
 {
-  "question": "起動の時間はどの段階にかかっているか(同じ版どうし)",
-  "primary": "launch.sdk",
-  "rounds": 16,
+  "question": "離れる画面の見た目を撮るのをタブ切替のときだけにした修正(PR 27)で、PR 26より前の速さに戻るか",
+  "primary": "push.tapToPainted",
+  "rounds": 14,
   "shards": {
-    "ios": 1,
-    "android": 1
+    "ios": 2
   },
   "sections": [
-    "launch"
+    "push",
+    "burst",
+    "restore"
   ],
   "variants": [
     {
-      "name": "a",
-      "ref": "3599fde"
+      "name": "before",
+      "ref": "08fe797"
     },
     {
-      "name": "b",
-      "ref": "3599fde"
+      "name": "look",
+      "ref": "126c822"
+    },
+    {
+      "name": "fixed",
+      "ref": "5877ad2"
     }
   ]
 }

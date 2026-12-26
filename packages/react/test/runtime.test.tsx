@@ -114,6 +114,34 @@ it('saves and restores state, fields included', async () => {
   expect(document.querySelector<HTMLInputElement>('[name=memo]')!.value).toBe('hello');
 });
 
+it('reports the last input at once when the app is left', async () => {
+  const shell = await start(defineScreen({ route: '/items/:id', component: () => <input name="memo" /> }));
+  await render(shell);
+  const states = () => shell.events.filter((e) => e.topic === 'screen.state');
+  shell.send('app.state', { state: 'inactive' });
+  expect(states()).toHaveLength(0);
+
+  const memo = document.querySelector<HTMLInputElement>('[name=memo]')!;
+  memo.value = 'keep';
+  memo.dispatchEvent(new Event('input', { bubbles: true }));
+  shell.send('app.state', { state: 'inactive' });
+  expect(states().map((e) => e.payload)).toMatchObject([{ fields: { memo: 'keep' } }]);
+  shell.send('app.state', { state: 'background' });
+  expect(states()).toHaveLength(1);
+});
+
+it('lays every row out while it restores the scroll position', async () => {
+  const { dataset } = document.documentElement;
+  let whileRendering: string | undefined;
+  const screen = defineScreen({ route: '/items/:id', component: () => { whileRendering = dataset.restoring; return <p>row</p>; } });
+  await render(await start(screen));
+  expect(whileRendering).toBeUndefined();
+
+  await render(await start(screen), { state: { scrollY: 300, values: {}, fields: {} } });
+  expect(whileRendering).toBe('');
+  expect(dataset.restoring).toBeUndefined();
+});
+
 it('delivers bar buttons, the back guard and refresh to the latest handlers', async () => {
   const pressed: number[] = [];
   const refresh = vi.fn();
