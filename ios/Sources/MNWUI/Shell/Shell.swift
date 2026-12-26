@@ -263,7 +263,7 @@ public final class Shell: NSObject {
             // The new screen has the id of the one that asked. Neither is left when the user went back.
             let current = opener.flatMap { screens[$0.id] }
             guard opener == nil || current != nil else { return OpenResult() }
-            return try await open(params, opener: current, forcePresent: forcePresent)
+            return try await open(params, from: current, forcePresent: forcePresent)
         }
         guard !stack.isOpening else { return OpenResult() }
         // The second tap of two fast ones: the first screen is already sliding in.
