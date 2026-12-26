@@ -1,23 +1,22 @@
 {
-  "question": "一覧の見えていない行のレイアウトと描画を省くと、200行の画面は早く出るか",
+  "question": "Androidの一覧で見えていない行のレイアウトと描画を省き、復元のときだけ全行を並べる版は、1回目(-11%、-23〜-4、24組)と同じだけ早いか。復元は遅くならないか",
   "primary": "render.list",
-  "rounds": 24,
+  "rounds": 45,
   "shards": {
-    "ios": 1,
-    "android": 1
+    "android": 2
   },
   "sections": [
-    "list"
+    "list",
+    "restore"
   ],
   "variants": [
     {
       "name": "now",
-      "ref": "99f3141"
+      "ref": "40484ae"
     },
     {
       "name": "skip",
-      "ref": "99f3141",
-      "patch": "patches/skip-hidden-rows.patch"
+      "ref": "f62085f"
     }
   ]
 }
