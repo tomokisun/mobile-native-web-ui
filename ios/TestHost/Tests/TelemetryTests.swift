@@ -131,7 +131,7 @@ final class TelemetryTests: XCTestCase {
         shell.open(URL(string: "app:///items/secret-7")!)
         try await wait("item") { shell.visibleScreen?.handle.url == "/items/secret-7" && shell.visibleScreen?.phase == .ready }
         _ = try await shell.visibleScreen?.webView?.webView.evaluateJavaScript(
-            "setTimeout(() => { throw new RangeError('secret') }); null"
+            "[...document.querySelectorAll('button')].find((b) => b.textContent === '例外').click()"
         )
         try await wait("error") { SceneDelegate.shared.metrics.contains { $0.name == "runtime.error" } }
         await shell.metrics.telemetry?.flush().value
@@ -142,6 +142,8 @@ final class TelemetryTests: XCTestCase {
         XCTAssertEqual(timings.first { $0.name == "mnwui.launch.duration" }?.attributes, ["ok": "true"])
         XCTAssertEqual(reports.flatMap(\.errors).map(\.type), ["RangeError"])
         XCTAssertEqual(reports.flatMap(\.errors).first?.route, "/items/:id")
+        let frame = reports.flatMap(\.errors).first?.stack.first ?? ""
+        XCTAssertTrue(frame.contains(#/\(assets/.+\.js:\d+:\d+\)/#), frame)
         let sent = try reports.map { try JSONSerialization.data(withJSONObject: [OtlpExporter.metrics($0), OtlpExporter.logs($0)]) }
         XCTAssertFalse(sent.contains { String(decoding: $0, as: UTF8.self).contains("secret") })
     }

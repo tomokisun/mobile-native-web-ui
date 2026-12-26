@@ -476,7 +476,7 @@ class ShellTest {
     fun leavingTheAppReportsWhatHappenedWithoutPersonalData() {
         open("/items/secret-7")
         waitVisible("/items/secret-7")
-        js("setTimeout(() => { throw new RangeError('secret') })")
+        tap("例外")
         waitFor("the error") { onMain { activity -> activity.metrics.any { it.name == "runtime.error" } } }
         scenario.moveToState(Lifecycle.State.CREATED)
         waitFor("a report") { onMain { it.reports.isNotEmpty() } }
@@ -487,6 +487,7 @@ class ShellTest {
         assertEquals("true", report.timings.single { it.name == "mnwui.launch.duration" }.attributes["ok"])
         val error = report.errors.single()
         assertEquals("RangeError at /items/:id", "${error.type} at ${error.route}")
+        assertTrue("${error.stack}", error.stack.first().contains(Regex("""\(assets/.+\.js:\d+:\d+\)""")))
         assertEquals("dev.mnwui.testhost", report.resource["service.name"])
         val attributes = report.timings.map { it.attributes } + report.counts.map { it.attributes }
         assertTrue("$attributes $error", "secret" !in "$attributes ${error.stack} ${error.message}")
