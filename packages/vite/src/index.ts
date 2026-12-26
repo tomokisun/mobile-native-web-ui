@@ -2,6 +2,7 @@ import type { Manifest, ManifestRoute, ManifestTab } from '@mnwui/bridge/contrac
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import type { Plugin, ResolvedConfig } from 'vite';
+import { checkModule } from './check.ts';
 import { readScreenMeta } from './screenMeta.ts';
 
 export interface MnwuiOptions {
@@ -13,6 +14,8 @@ export interface MnwuiOptions {
   bundleVersion?: string;
   /** Oldest shell that can run this bundle. */
   minShellVersion?: string;
+  /** Warns about code that works on the web but not in a screen. On unless `false`. */
+  check?: boolean;
 }
 
 export const MANIFEST_FILE = 'mnwui.json';
@@ -28,6 +31,9 @@ const buildTime = () => (process.env.SOURCE_DATE_EPOCH ? Number(process.env.SOUR
  * evaluates this chunk while it waits, so opening a screen loads nothing but the screen.
  */
 const RUNTIME = /[\\/](?:node_modules[\\/](?:react|react-dom|scheduler|@tanstack)|(?:packages|@mnwui)[\\/](?:bridge|react)[\\/]src(?![\\/](?:browser|testing)\.))[\\/]/;
+
+/** Code of the app, also from outside the Vite root, but not of its packages or the SDK. */
+const isAppCode = (id: string) => /^[^\0?]+\.[cm]?[jt]sx?$/.test(id) && !/[\\/]node_modules[\\/]|[\\/]packages[\\/](?:bridge|react|adapters)[\\/]src[\\/]/.test(id);
 
 type Screen = { file: string; meta: ManifestRoute };
 
@@ -71,6 +77,16 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
     }),
     configResolved(resolved) { config = resolved; },
     resolveId(id) { return id === VIRTUAL ? RESOLVED : undefined; },
+    transform: {
+      // Before TypeScript and JSX are gone, so that the lines are those of the file.
+      order: 'pre',
+      handler(code, id) {
+        if (options.check === false || !isAppCode(id)) return;
+        const file = relative(process.cwd(), id);
+        const next = config.plugins.some((plugin) => plugin.name === 'mnwui:next');
+        for (const { line, message, rule } of checkModule(code, file, { next })) this.warn(`${file}:${line} ${message} (${rule})`);
+      },
+    },
     load(id) {
       if (id !== RESOLVED) return undefined;
       const rows = scan().map(({ file, meta }) =>
