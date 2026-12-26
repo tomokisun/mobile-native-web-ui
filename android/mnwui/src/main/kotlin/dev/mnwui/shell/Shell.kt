@@ -321,6 +321,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
                 present(listOf(screen), presentation)
             } else {
                 // Without an opener the screen goes where the user is by now, which may no longer be the modal it started from.
+                while (opener == null && modals.any { it.isClosing }) delay(16)
                 (if (opener == null) topStack else stack).push(screen)
             }
             // Drawing it blocks the main thread, so not while the user waits for the next screen.
