@@ -10,6 +10,7 @@ import { hydrateStore, startStoreSync } from './appState.ts';
 import { startAuth } from './auth.ts';
 import { ScreenContext, type LoaderData, type ScreenContextValue } from './context.ts';
 import { captureFields, restoreFields } from './fields.ts';
+import { keepPlace } from './keepPlace.ts';
 import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec } from './query.ts';
 import { startResults } from './results.ts';
 import type { ScreenEntry } from './screen.ts';
@@ -145,6 +146,7 @@ class Runtime {
     delete dataset.restoring;
     const result: RenderResult = { url, receivedAt, committedAt, readyAt: now(), frameVia };
     emit('screen.ready', result);
+    keepPlace();
     addEventListener('scroll', () => this.stateChanged(), { passive: true });
     addEventListener('input', () => this.stateChanged(), { passive: true });
     // The shell saves its screens soon after this, and the app can be ended at any time from then on.
