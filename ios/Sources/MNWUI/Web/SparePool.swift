@@ -58,7 +58,9 @@ final class SparePool {
         guard webView.state == .claimed, webView.hasDrawn, !isDrained, parking.window != nil, spares.count <= capacity else {
             return webView.dispose()
         }
-        webView.reuse()
+        // The user may open the next screen right after closing this one, and loading at the same time
+        // slows that down. With no other spare warm, the next screen may need this one soon.
+        webView.reuse(after: warmCount > 0 ? .milliseconds(60) : .zero)
         park(webView)
         watch(webView)
         // First, so that a `take` with nothing warm waits for this one.
