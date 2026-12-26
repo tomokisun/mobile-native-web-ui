@@ -95,8 +95,8 @@ export class NativeShell {
 
   private remove(page: Page): void {
     this.stack.splice(this.stack.indexOf(page), 1);
-    // After the answer, which the page still waits for.
-    setTimeout(() => void page.close());
+    // A native shell removes the page after the animation. The click that left the screen has ended by then too.
+    setTimeout(() => void page.close(), 350);
   }
 
   private post(page: Page, envelope: Envelope): Promise<void> {

@@ -32,6 +32,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       key: ${{ steps.tested.outputs.key }}
+      change: ${{ steps.tested.outputs.change }}
       run: ${{ steps.tested.outputs.run }}
     steps:
       - uses: actions/checkout@v4
@@ -121,13 +122,10 @@ jobs:
           grep -E "error:|Test Case.*(passed|failed)|\*\* TEST" test.log | sort -u | head -60 || true
           if [ "${STATUS:-0}" != 0 ]; then grep -E "^ +t = |label:|value:|title:|WebView|Test Case|error:" test.log | grep -v "scroll bar" | cut -c1-220 | tail -400; fi
           exit "${STATUS:-0}"
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/tested/record
         with:
-          name: ${{ needs.changes.outputs.key }}
-          path: .github/actions/tested/action.yml
-          include-hidden-files: true
-          retention-days: 3
-          overwrite: true
+          key: ${{ needs.changes.outputs.key }}
+          change: ${{ needs.changes.outputs.change }}
 
   android:
     needs: web

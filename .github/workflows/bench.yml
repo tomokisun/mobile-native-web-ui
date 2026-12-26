@@ -36,12 +36,14 @@ jobs:
   ios:
     needs: plan
     if: ${{ needs.plan.outputs.ios != '[]' }}
+    # Five macOS jobs run at once for the whole account, so all benchmarks share one of them.
+    concurrency:
+      group: bench-ios
+      queue: max
     runs-on: macos-26
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      # Five macOS jobs run at once for the whole account.
-      max-parallel: 1
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.ios) }}
     steps:
