@@ -153,6 +153,35 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(scroll ?? 0, 60, accuracy: 2)
     }
 
+    /// On a slow device the restored page can still be growing when it is back on screen.
+    func testLatePageKeepsItsPosition() async throws {
+        try await start()
+        shell.open(URL(string: "app:///short")!)
+        try await waitVisible("/short")
+        let page = shell.visibleScreen!.webView!.webView.scrollView
+        page.delegate?.scrollViewWillBeginDragging?(page)
+        _ = try await js("window.scrollTo(0, 60)")
+        try await wait("scrolled") { abs(page.contentOffset.y + page.adjustedContentInset.top - 60) < 2 }
+        try await tap("次へ")
+        try await waitVisible("/items/1")
+        try await tap("次へ")
+        try await waitVisible("/items/11")
+        try await wait("hibernation") { shell.status.hibernatedScreens == 2 }
+        stack.popViewController(animated: true)
+        try await waitVisible("/items/1")
+        try await wait("restored below") { shell.status.screens.first { $0.url == "/short" }?.phase == .ready }
+        let below = try XCTUnwrap(stack.viewControllers.dropLast().last as? WebScreenController)
+        _ = try await below.webView!.webView.callAsyncJavaScript("document.querySelector('#root').style.cssText = 'height: 200px; overflow: hidden'", contentWorld: .page)
+        stack.popViewController(animated: true)
+        try await waitVisible("/short")
+        try await Task.sleep(for: .milliseconds(1_000))
+        _ = try await js("document.querySelector('#root').style.cssText = ''")
+        let restored = shell.visibleScreen!.webView!.webView.scrollView
+        try await wait("scrolled again", seconds: 10) { abs(restored.contentOffset.y + restored.adjustedContentInset.top - 60) < 2 }
+        try await Task.sleep(for: .milliseconds(1_000))
+        XCTAssertEqual(restored.contentOffset.y + restored.adjustedContentInset.top, 60, accuracy: 2)
+    }
+
     func testPagesStartBelowTheBar() async throws {
         try await start()
         try await waitAtTop("/", minimumBar: 90)
@@ -373,6 +402,50 @@ final class ShellTests: XCTestCase {
         try await wait("native screen") { shell.status.screens.last { $0.isVisible }?.phase == .native }
         shell.open(URL(string: "app:///")!)
         try await waitVisible("/")
+    }
+
+    /// WebKit gives up the drawn page of a hidden tab, and a busy page draws it again late.
+    func testATabIsNeverEmptyWhenItComesBack() async throws {
+        try await start()
+        try await waitVisible("/")
+        try await Task.sleep(for: .milliseconds(1_000))
+        XCTAssertGreaterThan(textPixels(), 100)
+        let home = try XCTUnwrap(shell.visibleScreen?.webView?.webView)
+        try await shell.selectTab(id: shell.manifest.tabs[1].id)
+        try await waitVisible("/settings")
+        try await Task.sleep(for: .milliseconds(6_000))
+
+        home.evaluateJavaScript("for (const end = Date.now() + 2000; Date.now() < end;) {}", completionHandler: nil)
+        try await shell.selectTab(id: shell.manifest.tabs[0].id)
+        XCTAssertEqual(shell.status.visibleURL, "/")
+        var seen: [Int] = []
+        for _ in 0..<30 {
+            try await Task.sleep(for: .milliseconds(100))
+            seen.append(textPixels())
+        }
+        print("text pixels after the tab change: \(seen)")
+        XCTAssertGreaterThan(seen.min() ?? 0, 100, "\(seen)")
+    }
+
+    /// Dark pixels in the middle of the screen, away from the bars.
+    private func textPixels() -> Int {
+        let window = SceneDelegate.shared.window!
+        let area = window.bounds.insetBy(dx: 0, dy: window.bounds.height * 0.3)
+        let width = Int(area.width), height = Int(area.height)
+        var pixels = [UInt8](repeating: 255, count: width * height)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: area.size, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds.offsetBy(dx: 0, dy: -area.minY), afterScreenUpdates: false)
+        }
+        pixels.withUnsafeMutableBytes { buffer in
+            let context = CGContext(
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+            )
+            context?.draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        return pixels.count { $0 < 100 }
     }
 
     func testClosedScreenGivesItsWebViewToTheNextOne() async throws {
