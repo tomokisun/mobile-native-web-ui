@@ -86,13 +86,14 @@ final class Bench {
         for spare in webViews(in: window.subviews[0]) { add("warm.paintedRate", painted(spare) ? 1 : 0) }
         let tapped = Self.now(), before = events.count
         await open("/items/\(i)")
-        record(push: "push", since: tapped, after: before)
+        let pushed = record(push: "push", since: tapped, after: before)
         renderSteps("push", after: before, taps: ["/items/\(i)": tapped])
         // What the user waits for: the page itself, seen on the screen that slides in.
         func isPainted() -> Bool { stack.topViewController.flatMap { webViews(in: $0.view).first }.map(painted) ?? false }
         add("push.paintedRate", isPainted() ? 1 : 0)
         while !isPainted(), Self.now() - tapped < 1000 { await settle(2) }
         add("push.tapToPainted", Self.now() - tapped)
+        if let pushed { add("push.pushToPainted", Self.now() - pushed.at) }
         let frames = FrameMonitor()
         await settle(600)
         add("push.lateFrameMs", frames.stop())

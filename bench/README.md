@@ -54,6 +54,7 @@
 | `store.*.tapToPush` | 共有状態がほぼ空のとき / 1,000行あるときのタップからpush | 2つの差を見る |
 | `bridge.*` | Webからネイティブへの1往復(小さい値と1,000行のJSON) | 変更前後の比較に使う |
 | `tab.first.*` / `tab.switch.*` | 初めて開くタブ / 表示済みのタブへの切替。`tapToShown` は切替が終わるまで、`tapToPainted` はページの画素が見えるまで(iOSのみ) | 変更前後の比較に使う |
+| `push.pushToPainted` | pushの開始から、次の画面の画素が見えるまで(iOSのみ) | readyの後に残る待ちを見る |
 | `push.step.*` / `burst*.step.*` | タップから画面が描けるまでの内訳。描画の依頼が届く `request`、Reactの反映 `commit`、描画 `paint`、Nativeへの通知 `settle` | どこを直すかを探す |
 | `scroll.lateMs` / `scroll.worstMs` | 1,000行を4秒ほどスクロールしたときの、フレームの遅れの合計 / 最も長いフレーム | 増減の向きだけ。滑らかさは実機で測る |
 | `memory.*` | アプリとWebKitプロセスのfootprint。`idle` は起動直後、`deep` は4階層、`tabs` は2つのタブを開いた後、`soaked` は50回開閉した後 | 増減の向きだけ。枚数の上限は実機で測る |
