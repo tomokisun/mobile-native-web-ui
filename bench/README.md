@@ -7,7 +7,7 @@
 1. `bench/experiment.json` に比べたい版を書く。先頭が基準。`ref` はコミット、`patch` は `bench/` からの相対パスで、`ref` に当ててからビルドする。
 2. pushすると Bench ワークフローが動き、最後の `compare` ジョブに表が出る。
 
-`sections`(配列。`launch`(起動だけ) `tab` `push` `list` `burst` `restore` `store` `bridge` `soak`)と `scale` を書くと、その区間だけを何倍も繰り返す。
+`sections`(配列。`launch`(起動だけ) `tab` `push` `list` `scroll` `burst` `restore` `store` `bridge` `soak`)と `scale` を書くと、その区間だけを何倍も繰り返す。
 
 `rounds` は1台のランナーで各版を起動する回数、`shards` は並行して使うランナーの台数で、`{ "ios": 2, "android": 3 }` のように書きます。macOSのランナーは同時に使える数が少ないので、両方で確かめる必要がないときは片方だけにします。
 
@@ -54,6 +54,8 @@
 | `store.*.tapToPush` | 共有状態がほぼ空のとき / 1,000行あるときのタップからpush | 2つの差を見る |
 | `bridge.*` | Webからネイティブへの1往復(小さい値と1,000行のJSON) | 変更前後の比較に使う |
 | `tab.first.*` / `tab.switch.*` | 初めて開くタブ / 表示済みのタブへの切替。`tapToShown` は切替が終わるまで、`tapToPainted` はページの画素が見えるまで(iOSのみ) | 変更前後の比較に使う |
+| `push.step.*` / `burst*.step.*` | タップから画面が描けるまでの内訳。描画の依頼が届く `request`、Reactの反映 `commit`、描画 `paint`、Nativeへの通知 `settle` | どこを直すかを探す |
+| `scroll.lateMs` / `scroll.worstMs` | 1,000行を4秒ほどスクロールしたときの、フレームの遅れの合計 / 最も長いフレーム | 増減の向きだけ。滑らかさは実機で測る |
 | `memory.*` | アプリとWebKitプロセスのfootprint。`idle` は起動直後、`deep` は4階層、`tabs` は2つのタブを開いた後、`soaked` は50回開閉した後 | 増減の向きだけ。枚数の上限は実機で測る |
 | `push.lateFrameMs` | push中にアプリのメインスレッドで遅れたフレームの合計 | 参考。フレーム落ちは実機で測る |
 | Web資産、ネイティブのサイズ | ビルド結果のバイト数 | ばらつかないので、1バイトの差も判定できる |

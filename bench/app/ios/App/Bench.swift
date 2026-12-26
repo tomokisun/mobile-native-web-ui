@@ -43,6 +43,7 @@ final class Bench {
         if runs("tab") { await tab() }
         if runs("push") { for i in 0..<10 * scale { await push(i) } }
         if runs("list") { for _ in 0..<8 * scale { await list() } }
+        if runs("scroll") { for _ in 0..<2 * scale { await scroll() } }
         if runs("burst") { for _ in 0..<scale { for interval in [100, 300, 500] { await burst(6, interval: interval) } } }
         if runs("restore") { for _ in 0..<scale { await restore() } }
         if runs("store") { for _ in 0..<scale { await store() } }
@@ -86,6 +87,7 @@ final class Bench {
         let tapped = Self.now(), before = events.count
         await open("/items/\(i)")
         record(push: "push", since: tapped, after: before)
+        renderSteps("push", after: before, taps: ["/items/\(i)": tapped])
         // What the user waits for: the page itself, seen on the screen that slides in.
         func isPainted() -> Bool { stack.topViewController.flatMap { webViews(in: $0.view).first }.map(painted) ?? false }
         add("push.paintedRate", isPainted() ? 1 : 0)
@@ -133,8 +135,11 @@ final class Bench {
     /// Open, look for `interval` ms, go back, open the next: how often a spare was warm, and the wait it caused.
     private func burst(_ n: Int, interval: Int, record keeps: Bool = true) async {
         await waitForSpare()
+        let first = events.count
+        var taps: [String: Double] = [:]
         for i in 0..<n {
             let tapped = Self.now(), before = events.count
+            taps["/items/\(i)"] = tapped
             await open("/items/\(i)")
             if keeps {
                 let mark = record(push: "burst\(interval)", since: tapped, after: before)
@@ -143,6 +148,29 @@ final class Bench {
             await settle(interval)
             stack.popToRootViewController(animated: false)
         }
+        if keeps { renderSteps("burst\(interval)", after: first, taps: taps) }
+    }
+
+    /// Where the time from the tap to a drawn screen goes. Screens that closed before they were drawn are not in it.
+    private func renderSteps(_ name: String, after first: Int, taps: [String: Double]) {
+        for render in events[first...] where render.name == "screen.render" {
+            guard let tapped = (render.fields["url"] as? String).flatMap({ taps[$0] }), let received = render.fields["receivedAt"] as? Double,
+                  let committed = render.fields["committedAt"] as? Double, let ready = render.fields["readyAt"] as? Double else { continue }
+            add("\(name).step.request", received - tapped)
+            add("\(name).step.commit", committed - received)
+            add("\(name).step.paint", ready - committed)
+            add("\(name).step.settle", render.at - ready)
+        }
+    }
+
+    private func scroll() async {
+        await waitForSpare()
+        let before = events.count
+        await open("/scroll")
+        let done = await event("scroll.done", after: before).fields["data"] as? [String: Any]
+        add("scroll.lateMs", done?["late"] as? Double ?? -1)
+        add("scroll.worstMs", done?["worst"] as? Double ?? -1)
+        stack.popToRootViewController(animated: false)
     }
 
     /// Four deep, then back: restores of screens that left the live window.

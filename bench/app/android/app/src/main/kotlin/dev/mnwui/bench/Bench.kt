@@ -45,6 +45,7 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         if (runs("push")) repeat(10 * scale) { push(it) }
         if (runs("push")) repeat(10 * scale) { paint(it) }
         if (runs("list")) repeat(8 * scale) { list() }
+        if (runs("scroll")) repeat(2 * scale) { scroll() }
         if (runs("burst")) repeat(scale) { for (interval in listOf(100L, 300L, 500L)) burst(6, interval) }
         if (runs("restore")) repeat(scale) { restore() }
         if (runs("store")) repeat(scale) { store() }
@@ -93,6 +94,7 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         val frames = FrameMonitor()
         shell.open("/items/$i", null)
         record("push", tapped, before)
+        renderSteps("push", before, mapOf("/items/$i" to tapped))
         delay(300)
         add("push.lateFrameMs", frames.stop())
         val warm = event("webview.warm", before)
@@ -154,14 +156,43 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
     /** Open, look for [interval] ms, go back, open the next: how often a spare was warm, and the wait it caused. */
     private suspend fun burst(n: Int, interval: Long, keeps: Boolean = true) {
         waitForSpare()
+        val first = events.size
+        val taps = HashMap<String, Double>()
         repeat(n) { i ->
             val tapped = now()
             val before = events.size
+            taps["/items/$i"] = tapped
             shell.open("/items/$i", null)
             if (keeps) add("burst$interval.hitRate", if (record("burst$interval", tapped, before).fields["spareHit"] == true) 1.0 else 0.0)
             delay(interval)
             back()
         }
+        if (keeps) renderSteps("burst$interval", first, taps)
+    }
+
+    /** Where the time from the tap to a drawn screen goes. Screens that closed before they were drawn are not in it. */
+    private fun renderSteps(name: String, first: Int, taps: Map<String, Double>) {
+        for (render in events.drop(first)) {
+            if (render.name != "screen.render") continue
+            val tapped = taps[render.fields["url"]] ?: continue
+            val received = render.fields["receivedAt"] as? Double ?: continue
+            val committed = render.fields["committedAt"] as Double
+            val ready = render.fields["readyAt"] as Double
+            add("$name.step.request", received - tapped)
+            add("$name.step.commit", committed - received)
+            add("$name.step.paint", ready - committed)
+            add("$name.step.settle", render.at - ready)
+        }
+    }
+
+    private suspend fun scroll() {
+        waitForSpare()
+        val before = events.size
+        shell.open("/scroll", null)
+        val done = event("scroll.done", before).fields["data"] as JSONObject
+        add("scroll.lateMs", done.getDouble("late"))
+        add("scroll.worstMs", done.getDouble("worst"))
+        back()
     }
 
     /** Four deep, then back: restores of screens that left the live window. */
@@ -242,7 +273,7 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
     }
 
     private suspend fun waitForSpare() {
-        while (shell.status.warmSpareWebViews == 0) delay(2)
+        while (shell.status.run { warmSpareWebViews == 0 || warmSpareWebViews < spareWebViews }) delay(2)
     }
 
     private fun runs(section: String) = "all" in sections || section in sections
