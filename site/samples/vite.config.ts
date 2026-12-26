@@ -9,5 +9,7 @@ export default defineConfig({
       { id: 'cart', title: 'カート', url: '/cart', systemIcon: 'cart' },
     ],
     routes: [{ pattern: '/help', presentation: 'external' }],
+    // build.mjs puts the code into the page after the hashes were taken.
+    scripts: false,
   })],
 });
