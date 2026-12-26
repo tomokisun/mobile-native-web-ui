@@ -20,6 +20,46 @@ final class UnitTests: XCTestCase {
         }
     }
 
+    func testLanguagesMatchTheSharedFixture() throws {
+        struct Fixture: Decodable {
+            struct Case: Decodable {
+                let name: String, locales: [String], preferred: [String], chosen: String?, clock: String?
+                let locale: String, direction: String, formatLocale: String
+            }
+            let cases: [Case]
+        }
+        let url = Bundle(for: Self.self).url(forResource: "locales", withExtension: "json")!
+        for item in try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url)).cases {
+            let language = Languages.pick(item.locales, preferred: item.preferred, chosen: item.chosen, clock: item.clock)
+            XCTAssertEqual(language?.locale, item.locale, item.name)
+            XCTAssertEqual(language?.direction.rawValue, item.direction, item.name)
+            XCTAssertEqual(language?.formatLocale, item.formatLocale, item.name)
+            XCTAssertEqual(language?.chosen, item.chosen.flatMap { item.locales.contains($0) ? $0 : nil }, item.name)
+        }
+        XCTAssertNil(Languages.pick([], preferred: ["ar"], chosen: nil, clock: nil))
+    }
+
+    func testTitlesOfTheManifestAreTranslated() {
+        let button = BarButton(id: "a", accessibilityLabel: "共有", menu: [MenuItem(id: "d", title: "削除")])
+        let manifest = Manifest(
+            version: 1, bundleVersion: "1", minShellVersion: "1", tabs: [ManifestTab(id: "s", title: "設定", url: "/")],
+            routes: [ManifestRoute(pattern: "/", presentation: .tabRoot, options: ScreenOptions(title: "設定", rightButtons: [button]))],
+            locales: [ManifestLocale(tag: "ja", strings: [:]), ManifestLocale(tag: "en", strings: ["設定": "Settings", "削除": "Delete"])]
+        )
+        let english = manifest.translated(to: "en")
+        XCTAssertEqual(english.tabs[0].title, "Settings")
+        XCTAssertEqual(english.routes[0].options?.title, "Settings")
+        XCTAssertEqual(english.routes[0].options?.rightButtons?[0].accessibilityLabel, "共有")
+        XCTAssertEqual(english.routes[0].options?.rightButtons?[0].menu?[0].title, "Delete")
+        XCTAssertEqual(manifest.translated(to: "ja").tabs[0].title, "設定")
+    }
+
+    func testStringsFollowTheLanguage() {
+        XCTAssertEqual(ShellStrings.standard(for: "zh-TW").retry, "再試一次")
+        XCTAssertEqual(ShellStrings.standard(for: "ar-EG").retry, "إعادة المحاولة")
+        XCTAssertEqual(ShellStrings.standard(for: "sw").retry, "Try Again")
+    }
+
     func testContractRoundTrip() throws {
         let options = ScreenOptions(
             title: "x", largeTitle: true, rightButtons: [BarButton(id: "a", style: .prominent, menu: [MenuItem(id: "m", title: "M")])], sheetDetents: [.medium]
