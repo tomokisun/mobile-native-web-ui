@@ -1,24 +1,22 @@
 {
-  "question": "iOSでpushの後に画素が見えるまでの約140msは、readyが早すぎるためか、画面へ移すこと自体の待ちか。readyの後300ms待ってからpushする版と、pushからの時間を比べる(採用はしない)",
-  "primary": "push.pushToPainted",
-  "rounds": 10,
+  "question": "デモの実際の画面はどれだけかかるか。AndroidのWebViewをウィンドウから外さない変更は、デモでも効くか(iOSは同じ中身)",
+  "primary": "demo.restore",
+  "rounds": 14,
   "shards": {
-    "ios": 1
+    "ios": 1,
+    "android": 2
   },
   "sections": [
-    "push",
-    "burst",
-    "scroll"
+    "demo"
   ],
   "variants": [
     {
-      "name": "now",
-      "ref": "31e1bf8"
+      "name": "main",
+      "ref": "11145a8"
     },
     {
-      "name": "held",
-      "ref": "31e1bf8",
-      "patch": "patches/ios-held.patch"
+      "name": "inside",
+      "ref": "3b2c461"
     }
   ]
 }
