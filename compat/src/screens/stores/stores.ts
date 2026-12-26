@@ -1,4 +1,4 @@
-import { shareStore, shared, sharedStorage } from '@mnwui/adapters/stores';
+import { shareStore, sharedReducer, sharedStorage } from '@mnwui/adapters/stores';
 import { configureStore, createSlice } from '@reduxjs/toolkit';
 import { combineReducers } from 'redux';
 import { atomWithStorage } from 'jotai/utils';
