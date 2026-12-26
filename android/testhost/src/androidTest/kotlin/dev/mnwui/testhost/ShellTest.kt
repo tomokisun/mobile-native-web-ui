@@ -12,6 +12,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
 import android.widget.Button
@@ -207,26 +208,40 @@ class ShellTest {
 
     /** The first screen is drawn again while the second is still sliding in. */
     @Test
-    fun goingBackTwiceKeepsTheScrollPosition() = repeat(3) {
-        scenario.close()
-        start()
-        tap("アイテム 3")
-        waitVisible("/items/3")
-        js("window.scrollTo(0, 300)")
-        waitFor("scroll") { (js("return window.scrollY") as Number).toInt() in 297..303 }
-        tap("次へ")
-        waitVisible("/items/31")
-        tap("次へ")
-        waitVisible("/items/311")
-        waitFor("hibernation") { status().hibernatedScreens == 2 }
-        waitFor("a spare") { status().warmSpareWebViews > 0 }
-        Espresso.pressBack()
-        waitVisible("/items/31")
-        // Its place in the stack is in the window and has a size, whether or not it was when the page was drawn.
-        waitFor("a page below") { onMain { activity -> findAll(activity.shell.view) { it is WebView && it.isShown && it.width > 0 }.size } >= 2 }
-        Espresso.pressBack()
-        waitVisible("/items/3")
-        assertEquals(300.0, (js("return window.scrollY") as Number).toDouble(), 3.0)
+    fun goingBackTwiceKeepsTheScrollPosition() = goBackTwice(withAccessibility = false)
+
+    /** WebViews move between screens in another way while TalkBack is on. */
+    @Test
+    fun goingBackTwiceKeepsTheScrollPositionWithAccessibility() = goBackTwice(withAccessibility = true)
+
+    private fun goBackTwice(withAccessibility: Boolean) {
+        // Tests that use the default automation turn accessibility on for the whole process.
+        InstrumentationRegistry.getInstrumentation().getUiAutomation(if (withAccessibility) 0 else UiAutomation.FLAG_DONT_USE_ACCESSIBILITY)
+        val accessibility = onMain { it.getSystemService(AccessibilityManager::class.java) }
+        waitFor("accessibility $withAccessibility") { accessibility.isEnabled == withAccessibility }
+        for (waits in listOf(true, false, true, false)) {
+            scenario.close()
+            start()
+            tap("アイテム 3")
+            waitVisible("/items/3")
+            js("window.scrollTo(0, 300)")
+            waitFor("scroll") { (js("return window.scrollY") as Number).toInt() in 297..303 }
+            tap("次へ")
+            waitVisible("/items/31")
+            tap("次へ")
+            waitVisible("/items/311")
+            waitFor("hibernation") { status().hibernatedScreens == 2 }
+            waitFor("a spare") { status().warmSpareWebViews > 0 }
+            Espresso.pressBack()
+            waitVisible("/items/31")
+            // The page below is in the window and has a size, whether or not it was when it was drawn.
+            if (waits) waitFor("a page below") { onMain { activity -> findAll(activity.shell.view) { it is WebView && it.isShown && it.width > 0 }.size } >= 2 }
+            Espresso.pressBack()
+            waitVisible("/items/3")
+            assertEquals("waits $waits", 300.0, (js("return window.scrollY") as Number).toDouble(), 3.0)
+            SystemClock.sleep(500)
+            assertEquals("later, waits $waits", 300.0, (js("return window.scrollY") as Number).toDouble(), 3.0)
+        }
     }
 
     @Test

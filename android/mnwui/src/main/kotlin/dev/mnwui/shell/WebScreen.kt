@@ -198,6 +198,11 @@ internal class WebScreen(
         if (live) { if (phase != ScreenPhase.Failed || !wasLive) load() } else if (phase == ScreenPhase.Ready) shell.scope.launch { hibernate() }
     }
 
+    /** Draws the screen before it is in view, unless its page would not survive the way into the screen. */
+    fun drawEarly() {
+        if (!webViewHost.leavesWindow) setWantsLive(true)
+    }
+
     /** For when it hibernates. By then it is too deep in the stack to draw. */
     fun saveSnapshot() {
         if (phase == ScreenPhase.Ready) coverSnapshot = webView?.snapshot()
