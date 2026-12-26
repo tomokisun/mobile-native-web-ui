@@ -1,0 +1,12 @@
+{
+  "question": "起動とメモリのうち、素のWebViewだけでかかる分、予備のWebViewの分、SDKの残りの分はそれぞれどれだけか",
+  "primary": "launch.shown",
+  "rounds": 12,
+  "shards": 2,
+  "traces": 2,
+  "variants": [
+    { "name": "now", "ref": "977f4dae6b1781d398867101112afbcba9287cba" },
+    { "name": "nospare", "ref": "977f4dae6b1781d398867101112afbcba9287cba", "patch": "patches/no-spare.patch" },
+    { "name": "bare", "ref": "977f4dae6b1781d398867101112afbcba9287cba", "patch": "patches/bare-webview.patch" }
+  ]
+}
