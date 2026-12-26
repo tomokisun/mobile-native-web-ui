@@ -154,6 +154,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         guard isOpen, phase != .loading, phase != .ready else { return }
         let restoring = phase == .hibernated
         phase = .loading
+        isPanning = false
         didLoaderFail = false
         generation += 1
         let current = generation
