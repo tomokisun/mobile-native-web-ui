@@ -39,6 +39,10 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     private let snapshotView = UIImageView()
     private let spinner = UIActivityIndicatorView(style: .medium)
     private var errorView: UIView?
+    /// What the page looked like when it left the screen. WebKit gives up the drawn page of a hidden
+    /// WebView, so this shows through from below until the page is drawn again.
+    private var lastLook: UIView?
+    private var lastLookStyle = UIUserInterfaceStyle.unspecified
     private var spinnerTask: Task<Void, Never>?
 
     var options: ScreenOptions { dynamicOptions.map(staticOptions.merging) ?? staticOptions }
@@ -87,6 +91,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
+        if lastLook?.bounds.size != view.bounds.size || lastLookStyle != traitCollection.userInterfaceStyle { removeLastLook() }
         // The bars are in place now, so the same distance from the top lands on the same content.
         if let restoredScroll {
             view.layoutIfNeeded()
@@ -100,6 +105,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         super.viewDidAppear(animated)
         coveredScroll = nil
         if let heldScroll { hold(heldScroll) }
+        removeLastLookOnceDrawn()
         shell.focusVisibleScreen()
         // VoiceOver starts at the top of the new screen, as after any native push.
         UIAccessibility.post(notification: .screenChanged, argument: nil)
@@ -107,6 +113,11 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        // One that is still in place means that the page is not drawn yet.
+        if phase == .ready, lastLook == nil {
+            lastLook = webView?.webView.snapshotView(afterScreenUpdates: false)
+            lastLookStyle = traitCollection.userInterfaceStyle
+        }
         if phase == .ready, let scrollView = webView?.webView.scrollView {
             coveredScroll = heldScroll ?? scrollView.contentOffset.y + scrollView.adjustedContentInset.top
         }
@@ -118,6 +129,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        if let lastLook, phase == .ready { view.insertSubview(lastLook, aboveSubview: snapshotView) }
         deliver(.screenDisappear)
     }
 
@@ -201,6 +213,22 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         waiters.forEach { $0.resume() }
     }
 
+    private func removeLastLook() {
+        lastLook?.removeFromSuperview()
+        lastLook = nil
+    }
+
+    private func removeLastLookOnceDrawn() {
+        guard let look = lastLook, let page = webView?.webView else { return removeLastLook() }
+        Task {
+            // The second frame starts after the first one was handed to the screen.
+            _ = try? await page.callAsyncJavaScript(
+                "await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))", contentWorld: .defaultClient
+            )
+            if lastLook === look, viewIfLoaded?.window != nil { removeLastLook() }
+        }
+    }
+
     private func installWebView() {
         guard let content = webView?.webView else { return }
         content.frame = view.bounds
@@ -273,6 +301,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         startsAtTop = false
         heldScroll = nil
+        removeLastLook()
     }
 
     func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
@@ -320,6 +349,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     }
 
     private func detach() {
+        removeLastLook()
         guard let current = webView else { return }
         webView = nil
         current.webView.scrollView.delegate = nil
