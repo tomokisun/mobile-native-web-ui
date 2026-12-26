@@ -1,5 +1,5 @@
 import {
-  BridgeError, emit, handle, hasTransport, matchRoute, now, on, shell,
+  BridgeError, devClient, emit, handle, hasTransport, matchRoute, native, now, on, shell,
   type FrameSource, type RenderParams, type RenderResult, type ScreenState,
 } from '@mnwui/bridge';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -13,7 +13,7 @@ import { ScreenContext, type LoaderData, type ScreenContextValue } from './conte
 import { captureFields, restoreFields } from './fields.ts';
 import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec } from './query.ts';
 import { startResults } from './results.ts';
-import type { ScreenEntry } from './screen.ts';
+import type { ScreenDefinition, ScreenEntry } from './screen.ts';
 import { startScreenHandlers } from './screenHandlers.ts';
 import { startRipples } from './ui/ripple.ts';
 
@@ -43,7 +43,8 @@ function startBelowTheBars(): void {
 }
 
 export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: AppConfig): Promise<void> {
-  const root = createRoot(document.getElementById('root')!);
+  // The dev client shows these errors itself.
+  const root = createRoot(document.getElementById('root')!, devClient() && { onCaughtError() {} });
   const runtime = new Runtime(root, screens, wrapper);
   handle('screen', 'render', (params) => runtime.render(params));
   handle('screen', 'captureState', async () => runtime.captureState());
@@ -69,6 +70,7 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
     if (parseInt(shell().osVersion) >= 26) document.documentElement.dataset.ios26 = '';
   }
   if (shell().platform === 'android') startRipples();
+  devClient()?.start({ keep: () => runtime.keep(), update: () => runtime.update(), setOptions: (options) => void native.screen.setOptions(options), emit });
   emit('runtime.ready', { at: now(), bundleVersion });
 
   if (shell().platform === 'browser') {
@@ -84,6 +86,14 @@ class Runtime {
   private rendered = false;
   /** Set while a change waits to be reported. */
   private settle?: ReturnType<typeof setTimeout>;
+  private readonly dev = devClient();
+  private params?: RenderParams;
+  /** Set while the page shows an error of the dev client. */
+  private broken = false;
+  private attempt = 0;
+  /** What the page held before it broke. */
+  private kept?: ScreenState;
+  private updating: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly root: Root,
@@ -91,32 +101,74 @@ class Runtime {
     private readonly wrapper: AppConfig['wrapper'],
   ) {}
 
-  async render({ screenId, url, state, store }: RenderParams): Promise<RenderResult> {
+  async render(params: RenderParams): Promise<RenderResult> {
     if (this.rendered) throw new BridgeError('already_rendered', 'a WebView shows one screen');
+    if (!this.dev) return this.draw(params);
+    this.params = params;
+    this.dev.opened(params.url, matchRoute(this.screens, new URL(params.url, 'https://mnwui.invalid').pathname)?.route);
+    const receivedAt = now();
+    const drawing = this.draw(params);
+    this.updating = drawing.then(() => {}, () => {});
+    try {
+      return await drawing;
+    } catch (error) {
+      // The page stays, so that the screen appears as soon as the code is fixed.
+      this.fail(error);
+      const result: RenderResult = { url: params.url, receivedAt, committedAt: now(), readyAt: now(), frameVia: 'raf' };
+      emit('screen.ready', result);
+      return result;
+    }
+  }
+
+  keep(): void {
+    if (this.rendered && !this.broken) this.kept = this.captureState();
+  }
+
+  /** The code changed while the dev server runs. */
+  update(): Promise<void> {
+    const next = this.updating.then(() => this.redraw());
+    this.updating = next.catch(() => {});
+    return next;
+  }
+
+  private async redraw(): Promise<void> {
+    if (!this.params) return;
+    try {
+      if (!this.rendered) {
+        await this.draw(this.params);
+      } else {
+        const { match, screen, data } = await this.prepare(this.params.url);
+        this.context = { ...this.context!, data, options: match.route.options ?? {} };
+        const wasBroken = this.broken;
+        if (wasBroken) this.attempt += 1;
+        this.broken = false;
+        this.commit(screen);
+        if (wasBroken && this.kept) {
+          restoreFields(this.kept.fields);
+          window.scrollTo(0, this.kept.scrollY);
+        }
+        // The loader may ask for something else now, under the same key.
+        void this.refetch();
+      }
+      this.broken = false;
+    } catch (error) {
+      this.fail(error);
+      throw error;
+    }
+  }
+
+  private fail(error: unknown): void {
+    this.broken = true;
+    this.dev?.failed(error);
+  }
+
+  private async draw({ screenId, url, state, store }: RenderParams): Promise<RenderResult> {
     const receivedAt = now();
     hydrateStore(store);
-    const { pathname, searchParams } = new URL(url, 'https://mnwui.invalid');
-    const match = matchRoute(this.screens, pathname);
-    if (!match) throw new BridgeError('route_not_found', url);
-
-    const { default: screen } = await match.route.load();
-    const Skeleton = screen.skeleton;
-    const fallback = Skeleton && setTimeout(() => {
-      flushSync(() => this.root.render(<Skeleton />));
-      emit('screen.fallback', {});
-    }, FALLBACK_DELAY);
-    let data: LoaderData;
-    try {
-      data = await load(await screen.loader?.({ url, params: match.params, query: searchParams }));
-    } catch (error) {
-      if (Skeleton) flushSync(() => this.root.render(null));
-      throw new BridgeError('loader_failed', error instanceof Error ? error.message : String(error));
-    } finally {
-      clearTimeout(fallback);
-    }
+    const { match, screen, data, query } = await this.prepare(url);
 
     this.context = {
-      route: { screenId, url, pattern: match.route.pattern, params: match.params, query: searchParams },
+      route: { screenId, url, pattern: match.route.pattern, params: match.params, query },
       data,
       state: state ?? { scrollY: 0, values: {}, fields: {} },
       options: match.route.options ?? {},
@@ -126,22 +178,12 @@ class Runtime {
     if (this.context.options.largeTitle) dataset.largeTitle = '';
     // Until the page is where it was, ui.css lays out the rows out of view too.
     if (this.context.state.scrollY > 0) dataset.restoring = '';
-    let failure: Error | undefined;
-    const Content = screen.component;
-    const Wrapper = this.wrapper ?? (({ children }: { children: ReactNode }) => children);
-    flushSync(() => this.root.render(
-      <Boundary onError={(error) => { if (this.rendered) reportFailure(error); else failure = error; }}>
-        <QueryClientProvider client={queryClient}>
-          <ScreenContext.Provider value={this.context!}>
-            <Wrapper><Content /></Wrapper>
-          </ScreenContext.Provider>
-        </QueryClientProvider>
-      </Boundary>,
-    ));
-    if (failure) {
+    try {
+      this.commit(screen);
+    } catch (error) {
       delete dataset.restoring;
       flushSync(() => this.root.render(null));
-      throw new BridgeError('render_failed', failure.message);
+      throw error;
     }
     this.rendered = true;
     const committedAt = now();
@@ -159,6 +201,53 @@ class Runtime {
     // The shell saves its screens soon after this, and the app can be ended at any time from then on.
     on('app.state', (event) => { if (event.state !== 'active') this.reportState(); });
     return result;
+  }
+
+  /** Loads the code and the data of a screen. */
+  private async prepare(url: string) {
+    const { pathname, searchParams: query } = new URL(url, 'https://mnwui.invalid');
+    const match = matchRoute(this.screens, pathname);
+    if (!match) throw new BridgeError('route_not_found', url);
+
+    const { default: screen } = await match.route.load();
+    // An update keeps the screen in view while its loader runs.
+    const Skeleton = this.rendered ? undefined : screen.skeleton;
+    const fallback = Skeleton && setTimeout(() => {
+      flushSync(() => this.root.render(<Skeleton />));
+      emit('screen.fallback', {});
+    }, FALLBACK_DELAY);
+    let data: LoaderData;
+    try {
+      data = await load(await screen.loader?.({ url, params: match.params, query }));
+    } catch (error) {
+      if (Skeleton) flushSync(() => this.root.render(null));
+      throw new BridgeError('loader_failed', error instanceof Error ? error.message : String(error), { cause: error });
+    } finally {
+      clearTimeout(fallback);
+    }
+    return { match, screen, data, query };
+  }
+
+  /** Puts the screen into the page, or throws what it threw. */
+  private commit(screen: ScreenDefinition<any>): void {
+    let failure: Error | undefined;
+    let isCommitting = true;
+    const Content = screen.component;
+    const Wrapper = this.wrapper;
+    flushSync(() => this.root.render(
+      <Boundary
+        key={this.attempt}
+        onError={(error) => { if (isCommitting) failure = error; else if (this.dev) this.fail(error); else reportFailure(error); }}
+      >
+        <QueryClientProvider client={queryClient}>
+          <ScreenContext.Provider value={this.context!}>
+            {Wrapper ? <Wrapper><Content /></Wrapper> : <Content />}
+          </ScreenContext.Provider>
+        </QueryClientProvider>
+      </Boundary>,
+    ));
+    isCommitting = false;
+    if (failure) throw new BridgeError('render_failed', failure.message, { cause: failure });
   }
 
   captureState(): ScreenState {
