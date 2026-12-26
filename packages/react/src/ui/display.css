@@ -1,8 +1,8 @@
-:root { --mnwui-success: #146027; --mnwui-warning: #8f4a00; --mnwui-card: var(--mnwui-surface); }
+:root { --mnwui-success: #146027; --mnwui-warning: #8f4a00; --mnwui-card: var(--mnwui-surface); --mnwui-card-radius: 12px; }
 @media (prefers-color-scheme: dark) { :root { --mnwui-success: #4cd964; --mnwui-warning: #ffb340; } }
 :root[data-platform='android'] { --mnwui-card: var(--mnwui-fill); }
 
-.mnwui-card { position: relative; display: block; width: 100%; padding: 16px; border: 0; border-radius: 12px; background: var(--mnwui-card); color: var(--mnwui-label); text-align: start; }
+.mnwui-card { position: relative; display: block; width: 100%; padding: 16px; border: 0; border-radius: var(--mnwui-card-radius); background: var(--mnwui-card); color: var(--mnwui-label); text-align: start; }
 .mnwui-card.mnwui-pressable:active { background: var(--mnwui-pressed); }
 [data-platform='android'] .mnwui-card.mnwui-pressable:active { background: color-mix(in srgb, var(--mnwui-label) 10%, var(--mnwui-card)); }
 
