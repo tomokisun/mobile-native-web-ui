@@ -21,7 +21,19 @@ DRIVER = 'dev.mnwui.compare.driver'
 
 
 def adb(*args, check=True):
-    return subprocess.run(['adb', *args], check=check, capture_output=True, text=True, timeout=300).stdout
+    done = subprocess.run(['adb', *args], capture_output=True, text=True, timeout=300)
+    if check and done.returncode:
+        sys.exit(f'adb {" ".join(args)}: {done.stdout}{done.stderr}')
+    return done.stdout
+
+
+def install(apk):
+    # The package manager may refuse for a while after the emulator has booted.
+    for _ in range(10):
+        if 'Success' in adb('install', '-r', apk, check=False):
+            return
+        time.sleep(5)
+    adb('install', '-r', apk)
 
 
 def drive(name, mode):
@@ -39,13 +51,13 @@ def order(names, i):
 
 
 def main(apks, rounds, out, shots=None):
-    adb('install', '-r', '-g', f'{apks}/driver.apk')
+    install(f'{apks}/driver.apk')
     # The same width in dp as a Pixel 6 with fewer pixels, because the emulator paints with the CPU.
     adb('shell', 'wm', 'size', '720x1600')
     adb('shell', 'wm', 'density', '280')
     adb('shell', 'cmd', 'uimode', 'night', 'no')
     for name in APPS:
-        adb('install', '-r', f'{apks}/{name}.apk')
+        install(f'{apks}/{name}.apk')
         # Play installs compile the hot code of an app; compiling all of it treats every app alike.
         print(name, adb('shell', 'cmd', 'package', 'compile', '-m', 'speed', '-f', APPS[name].split('/')[0]).strip(), flush=True)
     time.sleep(10)
