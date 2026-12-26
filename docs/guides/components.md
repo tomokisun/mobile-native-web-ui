@@ -55,10 +55,20 @@
 
 ## 色を合わせる
 
-強調色はCSSの変数で変えます。
+`vite.config.ts` に色を1つ書くと、iOSとAndroid、ライトとダークの部品がそろって変わります。
 
-```css
-body { --mnwui-tint: #c2410c; }
+```ts
+mnwui({ theme: { color: '#0a7d4f', radius: 20 } })
 ```
+
+iOSではその色がそのまま強調色になります。AndroidではMaterial 3の配色を作るので、強調色はよく似た別の色になります。上に載る文字は読める色を選びます。
+
+| 項目 | 役割 |
+|---|---|
+| `color` | ブランドの色 |
+| `darkColor` | iOSのダークモードの強調色。省くと、黒の上で読めるまで `color` を明るくする |
+| `radius` | iOSの行のまとまりと、カードの角丸(px) |
+
+ナビバーなどネイティブの部品の色は、iOSの `tintColor` とAndroidのテーマで合わせます。
 
 MUIやRadix UIなどもそのまま使えます。確かめたものは[対応表](../compatibility.md#見た目と部品)にあります。
