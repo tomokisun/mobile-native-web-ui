@@ -5,6 +5,7 @@
 - [導入ガイド](docs/getting-started.md)
 - [対応表](docs/compatibility.md)
 - [公開API](docs/public-api.md)
+- [運用ガイド](docs/monitoring.md)
 - [公開の手順](docs/releasing.md)
 - [アーキテクチャ設計](docs/architecture.md)
 - [Phase 0 PoC計画](docs/phase0-poc-plan.md)

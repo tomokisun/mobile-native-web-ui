@@ -49,6 +49,7 @@ import dev.mnwui.contract.SessionResult
 import dev.mnwui.core.RouteTable
 import dev.mnwui.core.SharedStore
 import dev.mnwui.core.UpdateResult
+import dev.mnwui.core.updateFailure
 import dev.mnwui.modules.PageUi
 import dev.mnwui.modules.ShellSession
 import dev.mnwui.modules.defaultModules
