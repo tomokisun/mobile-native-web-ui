@@ -192,6 +192,30 @@ class ShellTest {
         assertTrue("$log", log?.startsWith("appear focus blur disappear") == true)
     }
 
+    /** The first screen is drawn again while the second is still sliding in. */
+    @Test
+    fun goingBackTwiceKeepsTheScrollPosition() = repeat(3) {
+        scenario.close()
+        start()
+        tap("アイテム 3")
+        waitVisible("/items/3")
+        js("window.scrollTo(0, 300)")
+        waitFor("scroll") { (js("return window.scrollY") as Number).toInt() in 297..303 }
+        tap("次へ")
+        waitVisible("/items/31")
+        tap("次へ")
+        waitVisible("/items/311")
+        waitFor("hibernation") { status().hibernatedScreens == 2 }
+        waitFor("a spare") { status().warmSpareWebViews > 0 }
+        Espresso.pressBack()
+        waitVisible("/items/31")
+        // Its place in the stack is in the window and has a size, whether or not it was when the page was drawn.
+        waitFor("a page below") { onMain { activity -> findAll(activity.shell.view) { it is WebView && it.isShown && it.width > 0 }.size } >= 2 }
+        Espresso.pressBack()
+        waitVisible("/items/3")
+        assertEquals(300.0, (js("return window.scrollY") as Number).toDouble(), 3.0)
+    }
+
     @Test
     fun sheetReturnsItsResult() {
         tap("選ぶ")

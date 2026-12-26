@@ -133,7 +133,8 @@ internal class WebScreen(
     private fun adopt(taken: ScreenWebView) {
         webView = taken
         taken.owner = this
-        if (layout.parent != null) installWebView() else shell.pool.park(taken)
+        // A page in a layout that is gone has no size and gets no frames, so it cannot scroll to where it was.
+        if (layout.parent != null && layout.isVisible) installWebView() else shell.pool.park(taken)
     }
 
     private fun finish(next: ScreenPhase) {
