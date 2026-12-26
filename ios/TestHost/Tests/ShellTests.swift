@@ -533,15 +533,22 @@ final class ShellTests: XCTestCase {
     /// For longer than `keepBusy` lasts.
     private func expectText(line: UInt = #line) async throws {
         var seen: [Int] = []
+        // Tells an empty screen from one that is still fading in: only the second has some ink.
+        var darkest: [UInt8] = []
         for _ in 0..<30 {
             try await Task.sleep(for: .milliseconds(100))
-            seen.append(textPixels())
+            let pixels = middlePixels()
+            seen.append(pixels.count { $0 < 100 })
+            darkest.append(pixels.min() ?? 255)
         }
-        XCTAssertGreaterThan(seen.min() ?? 0, 100, "\(seen)", line: line)
+        XCTAssertGreaterThan(seen.min() ?? 0, 100, "\(seen), darkest \(darkest)", line: line)
     }
 
-    /// Dark pixels in the middle of the screen, away from the bars.
-    private func textPixels() -> Int {
+    /// Dark pixels in the middle of the screen.
+    private func textPixels() -> Int { middlePixels().count { $0 < 100 } }
+
+    /// The brightness of the middle of the screen, away from the bars.
+    private func middlePixels() -> [UInt8] {
         let window = SceneDelegate.shared.window!
         let area = window.bounds.insetBy(dx: 0, dy: window.bounds.height * 0.3)
         let width = Int(area.width), height = Int(area.height)
@@ -558,7 +565,7 @@ final class ShellTests: XCTestCase {
             )
             context?.draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: width, height: height))
         }
-        return pixels.count { $0 < 100 }
+        return pixels
     }
 
     func testClosedScreenGivesItsWebViewToTheNextOne() async throws {
@@ -677,9 +684,18 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/items/1")
         try await tap("次へ")
         try await waitVisible("/items/11")
-        let scene = SceneDelegate.shared.window!.windowScene!
+        let window = SceneDelegate.shared.window!
+        let scene = window.windowScene!
+        defer { window.frame = scene.coordinateSpace.bounds }
         func rotate(_ orientation: UIInterfaceOrientationMask, _ isDone: @escaping (CGSize) -> Bool) async throws {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { XCTFail("\($0)") }
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                // iPadOS refuses to turn an app that runs in a window, so the window takes the turned size.
+                let full = scene.coordinateSpace.bounds.size
+                let size = orientation == .portrait ? full : CGSize(width: full.height, height: full.width)
+                window.frame = CGRect(origin: .zero, size: size)
+            } else {
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { XCTFail("\($0)") }
+            }
             try await wait("rotation") { isDone(SceneDelegate.shared.window!.bounds.size) && shell.visibleScreen?.view.window != nil }
         }
         func assertFits(_ line: UInt = #line) async throws {

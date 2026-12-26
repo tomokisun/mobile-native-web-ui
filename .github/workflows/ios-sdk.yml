@@ -87,6 +87,7 @@ jobs:
             -only-testing:TestHostTests/ShellTests/testRotationFitsEveryScreen \
             -only-testing:TestHostTests/ShellTests/testResizedWindowKeepsThePageAsItIs \
             -only-testing:TestHostTests/ShellTests/testChoicesOpenAtEverySize \
+            -only-testing:TestHostTests/ShellTests/testATabIsNeverEmptyWhenItComesBack \
             -derivedDataPath DerivedData -parallel-testing-enabled NO > ipad.log 2>&1 || STATUS=$?
           grep -E "error:|Test Case.*(passed|failed)|Executed|\*\* TEST" ipad.log | sort -u | head -150 || true
           [ "${STATUS:-0}" = 0 ] || grep -A16 "timed out:" ipad.log | head -120 || true
