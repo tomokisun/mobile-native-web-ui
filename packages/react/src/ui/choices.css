@@ -1,0 +1,25 @@
+.mnwui-choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
+/* The turned checkmark would lie over the input. */
+.mnwui-check, .mnwui-radio { pointer-events: none; }
+.mnwui-choice-disabled, .mnwui-checkbox:has(:disabled) { opacity: .4; }
+.mnwui-checkbox { position: relative; display: inline-flex; flex: none; vertical-align: middle; }
+.mnwui-checkbox input { inset: -11px; width: calc(100% + 22px); height: calc(100% + 22px); }
+
+.mnwui-check { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--mnwui-secondary); border-radius: 50%; }
+.mnwui-check::after, .mnwui-radio::after { content: ''; width: 6px; height: 11px; margin-top: -3px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); visibility: hidden; }
+:checked + .mnwui-check, :indeterminate + .mnwui-check { border-color: var(--mnwui-tint); background: var(--mnwui-tint); }
+:checked + .mnwui-check::after, :checked + .mnwui-radio::after, :indeterminate + .mnwui-check::after { visibility: visible; }
+:indeterminate + .mnwui-check::after { width: 10px; height: 0; margin: 0; border-width: 0 0 2px; transform: none; }
+:focus-visible + .mnwui-check, :focus-visible + .mnwui-radio { outline: 2px solid var(--mnwui-tint); outline-offset: 2px; }
+
+/* iOS marks the chosen row with a checkmark at its end. */
+.mnwui-radio { order: 1; flex: none; display: grid; place-items: center; width: 18px; height: 18px; }
+.mnwui-radio::after { border-color: var(--mnwui-tint); }
+
+[data-platform='android'] .mnwui-check { width: 18px; height: 18px; border-width: 2px; border-radius: 2px; }
+[data-platform='android'] .mnwui-check::after { width: 5px; height: 10px; border-color: var(--mnwui-background); }
+[data-platform='android'] :indeterminate + .mnwui-check::after { width: 10px; height: 0; }
+[data-platform='android'] .mnwui-checkbox input { inset: -15px; width: calc(100% + 30px); height: calc(100% + 30px); }
+[data-platform='android'] .mnwui-radio { order: 0; width: 20px; height: 20px; border: 2px solid var(--mnwui-secondary); border-radius: 50%; }
+[data-platform='android'] :checked + .mnwui-radio { border-color: var(--mnwui-tint); }
+[data-platform='android'] .mnwui-radio::after { width: 10px; height: 10px; margin: 0; border: 0; border-radius: 50%; background: var(--mnwui-tint); transform: none; }

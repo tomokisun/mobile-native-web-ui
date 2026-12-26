@@ -75,6 +75,8 @@ public struct ShellConfiguration {
     /// Without it the app only runs the bundle it ships with.
     public var updates: UpdateConfiguration?
     public var session: SessionProvider?
+    /// Shows a banner for notifications that arrive while the app is in front.
+    public var showsNotificationsInForeground = true
     /// Native screens by the `native` name in the manifest.
     public var nativeScreens: [String: @MainActor (NativeScreenContext) -> UIViewController] = [:]
     /// Replaces or wraps bridge modules.

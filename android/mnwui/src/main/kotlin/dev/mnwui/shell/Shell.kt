@@ -39,6 +39,7 @@ import dev.mnwui.contract.Manifest
 import dev.mnwui.contract.NativeEvent
 import dev.mnwui.contract.NativeModuleSet
 import dev.mnwui.contract.NavigationResultPayload
+import dev.mnwui.contract.NotificationPayload
 import dev.mnwui.contract.OpenParams
 import dev.mnwui.contract.OpenResult
 import dev.mnwui.contract.Presentation
@@ -52,6 +53,7 @@ import dev.mnwui.core.UpdateResult
 import dev.mnwui.modules.PageUi
 import dev.mnwui.modules.ShellSession
 import dev.mnwui.modules.defaultModules
+import dev.mnwui.push.PushNotifications
 import dev.mnwui.web.SparePool
 import dev.mnwui.web.WebEnvironment
 import dev.mnwui.web.isDebuggable
@@ -121,6 +123,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private val modals = mutableListOf<ModalView>()
     private var selected = 0
     private val savedModals: JSONArray?
+    private val isRestored: Boolean
     private var isKeyboardShown = false
     private var rewarm: Job? = null
     private var tabChange: Job? = null
@@ -150,6 +153,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
         val saved = activity.savedStateRegistry.consumeRestoredStateForKey(STATE_KEY)?.getString("state")?.let(::JSONObject)
         savedModals = saved?.optJSONArray("modals")
+        isRestored = saved != null
         selected = saved?.optInt("tab")?.takeIf { it in manifest.tabs.indices } ?: 0
         val roots = if (manifest.tabs.isEmpty()) listOf("/") else manifest.tabs.map { it.url }
         val savedStacks = saved?.optJSONArray("stacks")?.takeIf { it.length() == roots.size }
@@ -189,6 +193,10 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         showSelectedTab()
         // Sheets are placed relative to the size of the shell.
         savedModals?.let { saved -> view.doOnLayout { scope.launch { restoreModals(saved) } } }
+        PushNotifications.attach(this)
+        // A restored activity still carries the intent that once started it.
+        if (!isRestored) openNotification(activity.intent)
+        activity.addOnNewIntentListener(::openNotification)
         val first = currentStack.top as? WebScreen ?: return
         first.onFallback = { updates?.updater?.setWaiting(true) }
         scope.launch {
@@ -231,6 +239,25 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             runCatching { open(OpenParams(routeFrom(url)), null, forcePresent = false) }
             topStack.top?.deliver(NativeEvent.AppDeepLink(DeepLinkPayload(url.toString())))
         }
+    }
+
+    /** Opens the screen a tapped notification points to and tells it about the tap. */
+    private fun openNotification(intent: Intent) {
+        val notification = PushNotifications.takeOpened(intent, configuration.push) ?: return
+        scope.launch {
+            notification.url?.let { url ->
+                // A screen on its way in would make the shell ignore this one.
+                while (topStack.isOpening) delay(16)
+                runCatching { open(OpenParams(routeFrom(Uri.parse(url))), null, forcePresent = false) }
+            }
+            topStack.top?.deliver(NativeEvent.NotificationsOpened(notification))
+        }
+    }
+
+    internal val isInFront get() = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
+    internal fun notificationReceived(notification: NotificationPayload) {
+        scope.launch { topStack.top?.deliver(NativeEvent.NotificationsReceived(notification)) }
     }
 
     /** Opens a URL from a native screen. */
@@ -662,6 +689,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     private fun destroy() {
         activity.unregisterComponentCallbacks(trimCallbacks)
+        PushNotifications.detach(this)
         allStacks.flatMap { it.entries }.forEach(Screen::close)
         pool.drain()
         scope.cancel()

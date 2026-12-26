@@ -13,11 +13,20 @@ export default defineConfig({
     actionTimeout: 5_000,
     launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined },
   },
-  projects: REACTS.map(({ version, port }) => ({
-    name: `react${version}`,
-    metadata: { react: version },
-    use: { baseURL: `http://127.0.0.1:${port}` },
-  })),
+  projects: [
+    ...REACTS.map(({ version, port }) => ({
+      name: `react${version}`,
+      metadata: { react: version },
+      use: { baseURL: `http://127.0.0.1:${port}` },
+    })),
+    // The parts of the UI kit draw native controls, which the engine of iOS does its own way.
+    {
+      name: 'webkit',
+      testMatch: 'kit*.spec.ts',
+      grepInvert: /android/,
+      use: { browserName: 'webkit' as const, baseURL: `http://127.0.0.1:${REACTS[0].port}`, launchOptions: {} },
+    },
+  ],
   webServer: REACTS.map(({ version, port }) => ({
     command: `npx vite build --logLevel error && npx vite preview --host 127.0.0.1 --port ${port} --strictPort --bypass-lock`,
     env: { REACT: version, NEXT_PUBLIC_GREETING: 'env ok' },

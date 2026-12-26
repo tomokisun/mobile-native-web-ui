@@ -40,6 +40,14 @@ const api = {
   authenticate: async (reason: string) => (await native.device.authenticate({ reason })).success,
   getPermission: async (name: PermissionName) => (await native.device.getPermission({ name })).status,
   requestPermission: async (name: PermissionName) => (await native.device.requestPermission({ name })).status,
+  notifications: {
+    /** The address a server sends notifications to. It can change, so ask at every launch. Showing them needs the `notifications` permission. */
+    register: () => native.notifications.register(),
+    /** The number on the app icon; 0 removes it. Android draws its own and ignores this. */
+    setBadge: (count: number) => native.notifications.setBadge({ count }),
+    /** Removes the app's notifications from the notification centre. */
+    clear: () => native.notifications.clear(),
+  },
   /** Encrypted storage backed by Keychain or Keystore. */
   storage: {
     get: async (key: string) => (await native.storage.get({ key })).value ?? undefined,
