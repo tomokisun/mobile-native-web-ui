@@ -2,7 +2,7 @@ name: Android PoC
 
 on:
   push:
-    branches: [main, 'claude/**']
+    branches: [main]
     paths: ['poc/web/**', 'poc/android/**', 'poc/tools/**', '.github/workflows/android.yml']
   pull_request:
     paths: ['poc/web/**', 'poc/android/**', 'poc/tools/**', '.github/workflows/android.yml']
