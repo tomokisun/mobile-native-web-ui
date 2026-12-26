@@ -1,7 +1,7 @@
 {
-  "question": "Androidで、HTMLとJSをエンジンの起動中にメモリへ読んでおくと、最初の画面は早く出るか",
+  "question": "Androidで、HTMLとJSを先にメモリへ読む案の再測定。1回目は-2.2%(-5.4〜+1.0、90組)で、180組のこの回だけで決める",
   "primary": "launch.sdk",
-  "rounds": 45,
+  "rounds": 90,
   "shards": {
     "android": 2
   },
@@ -11,11 +11,11 @@
   "variants": [
     {
       "name": "now",
-      "ref": "120aefc"
+      "ref": "0fd65ab"
     },
     {
       "name": "ahead",
-      "ref": "120aefc",
+      "ref": "0fd65ab",
       "patch": "patches/android-read-ahead.patch"
     }
   ]
