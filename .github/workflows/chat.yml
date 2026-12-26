@@ -4,7 +4,7 @@ name: Chat example
 # macOS runners are few, so changes to the SDK alone are checked here on main only.
 on:
   push:
-    branches: [main, claude/project-thread-47l1if]
+    branches: [main]
     paths: ['ios/Sources/**', 'android/**', 'packages/**', 'examples/chat/**', '.github/workflows/chat.yml']
   pull_request:
     paths: ['examples/chat/**', '.github/workflows/chat.yml']
@@ -46,7 +46,7 @@ jobs:
 
   ios:
     needs: [web, changes]
-    if: needs.changes.outputs.run == 'true' && (github.event_name != 'push' || contains(github.event.head_commit.message, '[ios]'))
+    if: needs.changes.outputs.run == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     steps:
