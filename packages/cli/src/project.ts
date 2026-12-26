@@ -9,6 +9,9 @@ export interface PackageJson {
   [key: string]: unknown;
 }
 
+/** Where web apps call `createRoot`. */
+export const ENTRIES = ['src/main.tsx', 'src/main.jsx', 'src/index.tsx', 'src/index.jsx', 'src/index.js', 'src/main.ts', 'src/main.js'];
+
 const SKIPPED = new Set(['node_modules', 'dist', 'build', 'out', 'coverage', 'public', 'ios', 'android', 'mobile']);
 
 /** Source files of a web app, without tests, stories and config files. */

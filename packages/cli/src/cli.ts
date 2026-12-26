@@ -1,0 +1,52 @@
+#!/usr/bin/env node
+import { readFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { addMobile } from './add.ts';
+import { checkProject, formatReport } from './check.ts';
+import { newApp } from './new.ts';
+
+const USAGE = `使い方
+  mnwui new <フォルダ>    Web、iOS、Androidのそろった新しいアプリを作る
+  mnwui add [フォルダ]    既存のReactアプリに mobile フォルダを足し、同じコードをアプリにする
+  mnwui check [フォルダ]  アプリの中では動かない書き方を探す
+
+new と add の設定
+  --title <名前>  アイコンの下に出る名前
+  --id <ID>       iOSのBundle IDとAndroidのapplicationId(例: com.example.shop)`;
+
+const NATIVE = (dir: string) => `iOS      cd ${dir}/ios && xcodegen && open *.xcodeproj
+Android  Android Studioで ${dir}/android を開く`;
+
+function main(): void {
+  const { values, positionals: [command, folder] } = parseArgs({
+    allowPositionals: true, options: { title: { type: 'string' }, id: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+  });
+  const names = { ...(values.title && { title: values.title }), ...(values.id && { id: values.id }) };
+  const root = resolve(folder ?? '.');
+  const show = (dir: string) => { const path = relative(process.cwd(), dir) || '.'; return path.startsWith('..') ? dir : path; };
+
+  if (values.help || !command) { console.log(USAGE); return; }
+  if (command === 'new') {
+    if (!folder) throw new Error('フォルダの名前を指定してください。例: mnwui new my-app');
+    const dir = show(newApp(folder, names));
+    console.log(`${dir} を作りました。\n\nWeb      cd ${dir}/web && npm install && npm run dev\n${NATIVE(dir)}\n\niOSとAndroidを動かす前に、web で npm run build を実行します。`);
+  } else if (command === 'add') {
+    const { version } = JSON.parse(readFileSync(join(import.meta.dirname, '../package.json'), 'utf8')) as { version: string };
+    const { dir, notes } = addMobile(root, version, names);
+    console.log(`${show(dir)} を作りました。元のコードは変えていません。\n\nWeb      cd ${show(dir)}/web && npm install && npm run dev\n${NATIVE(show(dir))}\n`);
+    if (notes.length > 0) console.log(`続きの作業\n${notes.map((note) => `- ${note}`).join('\n')}\n`);
+    console.log(formatReport(checkProject(root)));
+  } else if (command === 'check') {
+    const report = checkProject(root);
+    console.log(formatReport(report));
+    if (report.findings.some((finding) => finding.severity === 'error')) process.exitCode = 1;
+  } else {
+    throw new Error(`「${command}」というコマンドはありません\n\n${USAGE}`);
+  }
+}
+
+try { main(); } catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+}

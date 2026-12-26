@@ -1,35 +1,36 @@
 import { checkModule, type Finding } from '@mnwui/vite/check';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { dependenciesOf, majorOf, readPackage, sourceFiles } from './project.ts';
+import { ENTRIES, dependenciesOf, majorOf, readPackage, sourceFiles } from './project.ts';
 
 export interface Report {
   files: number;
   findings: (Finding & { file: string })[];
 }
 
-/** Does any Vite config of the project use the Next.js adapter? */
-const usesNextAdapter = (root: string) => [root, join(root, 'mobile')].filter(existsSync)
-  .flatMap((dir) => readdirSync(dir).filter((f) => /^vite\..*config\.|^vite\.config\./.test(f)).map((f) => join(dir, f)))
-  .some((file) => readFileSync(file, 'utf8').includes('@mnwui/adapters/next'));
+/** The Vite configs that build the app: its own, or the one `mnwui add` made. */
+const viteConfigs = (root: string) => [root, join(root, 'mobile/web')].filter(existsSync)
+  .flatMap((dir) => readdirSync(dir).filter((file) => /^vite\.(.+\.)?config\./.test(file)).map((file) => readFileSync(join(dir, file), 'utf8')))
+  .join('\n');
 
 export function checkProject(root: string): Report {
   const findings: Report['findings'] = checkVersions(root).map((message) => ({ file: 'package.json', line: 1, rule: 'version', severity: 'error', message }));
-  const files = sourceFiles(root);
-  const next = usesNextAdapter(root);
+  // The app has an entry of its own, made from this one.
+  const hasOwnEntry = existsSync(join(root, 'mobile/web'));
+  const files = sourceFiles(root).filter((file) => !(hasOwnEntry && ENTRIES.includes(file)));
+  const config = viteConfigs(root);
+  const next = config.includes('@mnwui/adapters/next');
+  const isEnvDefined = (name: string) => (next && name.startsWith('NEXT_PUBLIC_')) || (config.includes("'REACT_APP_'") && name.startsWith('REACT_APP_'));
   for (const file of files) {
-    for (const finding of checkModule(readFileSync(join(root, file), 'utf8'), file, { next })) findings.push({ file, ...finding });
+    for (const finding of checkModule(readFileSync(join(root, file), 'utf8'), file, { next, isEnvDefined })) findings.push({ file, ...finding });
   }
   return { files: files.length, findings };
 }
 
 function checkVersions(root: string): string[] {
-  const { react, vite } = dependenciesOf(readPackage(root));
-  const problems: string[] = [];
-  if (!react) problems.push('react がありません。Reactアプリのフォルダを指定してください');
-  else if ((majorOf(react) ?? 18) < 18) problems.push(`React ${react} は古く、動きません。18.3以降に上げます`);
-  if (vite && (majorOf(vite) ?? 8) < 8) problems.push(`Vite ${vite} では、アプリの画面を組み立てられません。8に上げます`);
-  return problems;
+  const { react } = dependenciesOf(readPackage(root));
+  if (!react) return ['react がありません。Reactアプリのフォルダを指定してください'];
+  return (majorOf(react) ?? 18) < 18 ? [`React ${react} は古く、動きません。18.3以降に上げます`] : [];
 }
 
 /** Findings by rule, worst first, with the places under each. */
