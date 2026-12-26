@@ -1,13 +1,12 @@
 {
-  "question": "iOSで閉じた画面の再読み込みを60ms待たせると、戻ってすぐ次を開くときが縮むか(測り直し)",
-  "primary": "burst500.tapToPush",
-  "rounds": 18,
-  "scale": 2,
+  "question": "iOSでも、戻る動きの間にその次に戻る画面の復元を始めると、続けて戻れるまでが縮むか",
+  "primary": "restore.backToReady",
+  "rounds": 12,
   "shards": {
-    "ios": 2
+    "ios": 1
   },
   "sections": [
-    "burst"
+    "restore"
   ],
   "variants": [
     {
@@ -15,9 +14,9 @@
       "ref": "290ee74"
     },
     {
-      "name": "reload60",
+      "name": "early",
       "ref": "290ee74",
-      "patch": "patches/ios-reload-60.patch"
+      "patch": "patches/ios-restore-early.patch"
     }
   ]
 }

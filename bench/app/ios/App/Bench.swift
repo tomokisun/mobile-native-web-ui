@@ -262,10 +262,15 @@ final class Bench {
         await settle(500)
         await checkpoint("deep")
         for _ in 1...4 {
-            let before = events.count
+            let before = events.count, tapped = Self.now()
+            let frames = FrameMonitor()
             stack.popViewController(animated: true)
             await settle(900)
-            for mark in events[before...] where mark.name == "screen.restore" { add("restore.total", mark.fields["ms"] as? Double ?? -1) }
+            add("restore.lateFrameMs", frames.stop())
+            for mark in events[before...] where mark.name == "screen.restore" {
+                add("restore.total", mark.fields["ms"] as? Double ?? -1)
+                add("restore.backToReady", mark.at - tapped)
+            }
         }
     }
 
