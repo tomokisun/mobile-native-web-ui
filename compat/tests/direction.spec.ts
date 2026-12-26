@@ -18,14 +18,14 @@ for (const platform of ['ios', 'android']) {
   test(`the parts are mirrored from right to left on ${platform}`, async ({ shell }) => {
     const page = await shell.open('/direction');
     await page.evaluate((name) => { document.documentElement.dataset.platform = name; }, platform);
-    // Letters are not mirrored, so they stay out of the picture.
-    await page.addStyleTag({ content: '*, ::before, ::after { color: transparent !important; transition: none !important; } ::placeholder { color: transparent !important; }' });
+    // Letters and checkmarks are not mirrored, so they stay out of the picture.
+    await page.addStyleTag({ content: '*, ::before, ::after { color: transparent !important; transition: none !important; } ::placeholder { color: transparent !important; } .mnwui-check::after, .mnwui-radio::after, .mnwui-chip-body::before { border-color: transparent !important; }' });
     const shoot = async (dir: string, transform: string) => {
       await page.evaluate((style) => {
         document.documentElement.dir = style.dir;
         document.getElementById('root')!.style.transform = style.transform;
       }, { dir, transform });
-      return (await page.screenshot()).toString('base64');
+      return (await page.screenshot({ fullPage: true })).toString('base64');
     };
     const ltr = await shoot('ltr', '');
     const rtl = await shoot('rtl', 'scaleX(-1)');
