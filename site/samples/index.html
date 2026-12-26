@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>見本の画面</title>
+    <link rel="icon" href="data:," />
+    <script>
+      // Stands where the native shells inject their bridge. The phone on the page answers.
+      {
+        const port = { onmessage: null, postMessage: (message) => parent.postMessage({ mnwui: message }, '*') };
+        addEventListener('message', ({ data, source }) => { if (source === parent && data?.mnwui) port.onmessage?.({ data: data.mnwui }); });
+        Object.assign(window, { __MNWUI_SHELL__: JSON.parse(name), mnwuiBridge: port });
+        const dark = matchMedia('(prefers-color-scheme: dark)');
+        const tell = () => parent.postMessage({ dark: dark.matches }, '*');
+        dark.addEventListener('change', tell);
+        tell();
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./src/main.tsx"></script>
+  </body>
+</html>
