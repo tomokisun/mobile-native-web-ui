@@ -24,6 +24,15 @@ for app in vite cra next; do
     # Their own build tools are not needed.
     npm install --silent --no-fund --no-audit --omit=dev
     mnwui add > add.log
+    if [ "$app" = vite ]; then
+      # The step that `mnwui check` asks for.
+      cat >> mobile/web/src/main.tsx <<'TS'
+
+import { shareStore } from '@mnwui/adapters/stores';
+import { useCart } from '../../../src/cart';
+shareStore('cart', useCart, ['count']);
+TS
+    fi
     build "$out/$app/mobile/web"
   ) & pids+=($!)
 done

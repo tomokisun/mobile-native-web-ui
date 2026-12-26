@@ -13,4 +13,6 @@ test('React Router 6 on React 18, Tailwind CSS, an alias and .env', async ({ she
   await expect(add).toHaveText('add 1');
   await item.getByText('back').click();
   await expect.poll(() => shell.stack.length).toBe(1);
+  // What the other screen added.
+  await expect(home.getByText('cart 1')).toBeVisible();
 });

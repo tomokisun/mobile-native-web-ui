@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 export default function Home() {
   return (
     <div>
-      <p>home {process.env.REACT_APP_NAME}</p>
+      <p>{`home ${process.env.REACT_APP_NAME}`}</p>
       <Link to="/about" className="font-bold underline">about</Link>
     </div>
   );
