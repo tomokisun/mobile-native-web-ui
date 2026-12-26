@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Launches the demo app and finds elements by what a user (or VoiceOver) perceives, never by DOM details.
@@ -11,6 +12,19 @@ class DemoTestCase: XCTestCase {
     }
 
     override func tearDown() {
+        // CI logs are the only record some readers can open, so failures carry the screen as text.
+        if let run = testRun, run.totalFailureCount > 0 { print("measured: \(name) began \(run.startDate.map { "\($0)" } ?? "?")") }
+        if let run = testRun, run.totalFailureCount > 0, app?.state == .runningForeground {
+            print("=== screen at failure of \(name)\n\(app.debugDescription.prefix(9000))")
+            let picture = XCUIScreen.main.screenshot().image
+            let size = CGSize(width: 240, height: 240 * picture.size.height / picture.size.width)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let small = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.5) { _ in
+                picture.draw(in: CGRect(origin: .zero, size: size))
+            }
+            print("data:image/jpeg;base64,\(small.base64EncodedString())\n=== end of screen")
+        }
         app?.terminate()
         super.tearDown()
     }
@@ -18,9 +32,13 @@ class DemoTestCase: XCTestCase {
     @discardableResult
     func launch(_ arguments: [String] = [], reset: Bool = true) -> XCUIApplication {
         app = XCUIApplication()
-        app.launchArguments = ["-demoDebugServer", "YES"] + (reset ? ["-demoReset", "YES"] : []) + arguments
+        app.launchArguments = self.arguments(reset: reset) + arguments
         app.launch()
         return app
+    }
+
+    func arguments(reset: Bool) -> [String] {
+        ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP", "-demoDebugServer", "YES"] + (reset ? ["-demoReset", "YES"] : [])
     }
 
     // MARK: Finding
@@ -65,9 +83,43 @@ class DemoTestCase: XCTestCase {
     func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let target = element(label)
         expect(target, file: file, line: line)
-        for _ in 0..<8 where !target.isHittable { app.swipeUp(velocity: .slow) }
+        for _ in 0..<8 where !isUncovered(target) { scrollDown() }
         XCTAssertTrue(target.isHittable, "not hittable: \(label)", file: file, line: line)
         target.tap()
+    }
+
+    /// Taps a field and waits for its keyboard. UIKit drops touches while a screen slides in, and XCUITest does not
+    /// always wait for that on a slow machine.
+    func focus(_ field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        expect(field, file: file, line: line)
+        eventually("the screen is still moving") { (try? self.shellState().moving) == false }
+        debug("watch-touches")
+        field.tap()
+        guard !app.keyboards.firstMatch.waitForExistence(timeout: 15) else { return }
+        let touches = debug("touches").map { String(decoding: $0, as: UTF8.self) } ?? "no answer"
+        XCTFail("no keyboard after a tap, the page got: \(touches)", file: file, line: line)
+    }
+
+    /// Where the tab bar or the keyboard starts.
+    private var visibleBottom: CGFloat {
+        [app.keyboards.firstMatch, app.tabBars.firstMatch].filter(\.exists).map(\.frame.minY).min() ?? app.frame.maxY
+    }
+
+    /// `isHittable` is also true for page content that lies under the translucent tab bar.
+    private func isUncovered(_ target: XCUIElement) -> Bool { target.isHittable && target.frame.midY < visibleBottom }
+
+    /// Drags inside the page, clear of the bars and the keyboard.
+    func scrollDown() {
+        let bottom = visibleBottom / app.frame.height
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: bottom - 0.08))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)))
+    }
+
+    /// Dragging the page into the keyboard closes it, as in native apps.
+    func closeKeyboard(file: StaticString = #filePath, line: UInt = #line) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+        expectGone(app.keyboards.firstMatch, file: file, line: line)
     }
 
     func openTab(_ name: String) { app.tabBars.buttons[name].tap() }
@@ -99,6 +151,9 @@ class DemoTestCase: XCTestCase {
         let live: Int
         let spares: Int
         let hibernated: Int
+        let bundle: String
+        let moving: Bool
+        let dark: Bool
     }
 
     func shellState(file: StaticString = #filePath, line: UInt = #line) throws -> ShellState {
@@ -106,14 +161,18 @@ class DemoTestCase: XCTestCase {
     }
 
     @discardableResult
-    func debug(_ path: String) -> Data? {
-        let done = expectation(description: path)
+    func debug(_ path: String) -> Data? { get("http://127.0.0.1:8788/\(path)") }
+
+    @discardableResult
+    func get(_ address: String) -> Data? {
+        let done = expectation(description: address)
         var body: Data?
-        URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:8788/\(path)")!) { data, _, _ in
+        // A slow runner can keep the app from answering for a while.
+        URLSession.shared.dataTask(with: URLRequest(url: URL(string: address)!, timeoutInterval: 30)) { data, _, _ in
             body = data
             done.fulfill()
         }.resume()
-        wait(for: [done], timeout: 10)
+        wait(for: [done], timeout: 35)
         return body
     }
 }
