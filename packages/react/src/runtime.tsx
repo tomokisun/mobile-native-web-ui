@@ -63,12 +63,8 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
     ({ store } = installBrowserShell({ optionsFor: (path) => matchRoute(screens, path)?.route.options }));
   }
   document.documentElement.dataset.platform = shell().platform;
-<<<<<<< HEAD
   if (shell().platform === 'ios') { startBelowTheBars(); reportPans(); }
-=======
-  if (shell().platform === 'ios') startBelowTheBars();
   devClient()?.start({ keep: () => runtime.keep(), update: () => runtime.update(), setOptions: (options) => void native.screen.setOptions(options), emit });
->>>>>>> origin/main
   emit('runtime.ready', { at: now(), bundleVersion });
 
   if (shell().platform === 'browser') {
@@ -135,7 +131,7 @@ class Runtime {
       if (!this.rendered) {
         await this.draw(this.params);
       } else {
-        const { match, screen, data } = await this.prepare(this.params.url);
+        const { match, screen, data } = await this.prepare(this.params);
         this.context = { ...this.context!, data, options: match.route.options ?? {} };
         const wasBroken = this.broken;
         if (wasBroken) this.attempt += 1;
@@ -163,29 +159,7 @@ class Runtime {
   private async draw({ screenId, url, state, store }: RenderParams): Promise<RenderResult> {
     const receivedAt = now();
     hydrateStore(store);
-<<<<<<< HEAD
-    const { pathname, searchParams } = new URL(url, 'https://mnwui.invalid');
-    const match = matchRoute(this.screens, pathname);
-    if (!match) throw new BridgeError('route_not_found', url);
-
-    const { default: screen } = await match.route.load();
-    const Skeleton = screen.skeleton;
-    const fallback = Skeleton && setTimeout(() => {
-      flushSync(() => this.root.render(<Skeleton />));
-      emit('screen.fallback', {});
-    }, FALLBACK_DELAY);
-    let data: LoaderData;
-    try {
-      data = await load(await screen.loader?.({ url, params: match.params, query: searchParams, restored: state?.values }));
-    } catch (error) {
-      if (Skeleton) flushSync(() => this.root.render(null));
-      throw new BridgeError('loader_failed', error instanceof Error ? error.message : String(error));
-    } finally {
-      clearTimeout(fallback);
-    }
-=======
-    const { match, screen, data, query } = await this.prepare(url);
->>>>>>> origin/main
+    const { match, screen, data, query } = await this.prepare({ url, state });
 
     this.context = {
       route: { screenId, url, pattern: match.route.pattern, params: match.params, query },
@@ -222,7 +196,7 @@ class Runtime {
   }
 
   /** Loads the code and the data of a screen. */
-  private async prepare(url: string) {
+  private async prepare({ url, state }: Pick<RenderParams, 'url' | 'state'>) {
     const { pathname, searchParams: query } = new URL(url, 'https://mnwui.invalid');
     const match = matchRoute(this.screens, pathname);
     if (!match) throw new BridgeError('route_not_found', url);
@@ -236,7 +210,7 @@ class Runtime {
     }, FALLBACK_DELAY);
     let data: LoaderData;
     try {
-      data = await load(await screen.loader?.({ url, params: match.params, query }));
+      data = await load(await screen.loader?.({ url, params: match.params, query, restored: state?.values }));
     } catch (error) {
       if (Skeleton) flushSync(() => this.root.render(null));
       throw new BridgeError('loader_failed', error instanceof Error ? error.message : String(error), { cause: error });
