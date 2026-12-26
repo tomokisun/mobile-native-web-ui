@@ -19,9 +19,12 @@ jobs:
     timeout-minutes: 5
     outputs:
       ios-key: ${{ steps.ios.outputs.key }}
+      ios-change: ${{ steps.ios.outputs.change }}
       ios: ${{ steps.ios.outputs.run }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - id: ios
         uses: ./.github/actions/tested
         with:
@@ -68,13 +71,10 @@ jobs:
             -project MNWUIDemo.xcodeproj -scheme MNWUIDemo \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning:|BUILD"
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/tested/record
         with:
-          name: ${{ needs.tools.outputs.ios-key }}
-          path: .github/actions/tested/action.yml
-          include-hidden-files: true
-          retention-days: 3
-          overwrite: true
+          key: ${{ needs.tools.outputs.ios-key }}
+          change: ${{ needs.tools.outputs.ios-change }}
 
   android:
     runs-on: ubuntu-latest

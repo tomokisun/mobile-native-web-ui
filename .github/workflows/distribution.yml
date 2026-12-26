@@ -24,8 +24,10 @@ jobs:
     timeout-minutes: 10
     outputs:
       swiftpm-key: ${{ steps.swiftpm.outputs.key }}
+      swiftpm-change: ${{ steps.swiftpm.outputs.change }}
       swiftpm: ${{ steps.swiftpm.outputs.run }}
       maven-key: ${{ steps.maven.outputs.key }}
+      maven-change: ${{ steps.maven.outputs.change }}
       maven: ${{ steps.maven.outputs.run }}
     steps:
       - uses: actions/checkout@v4
@@ -35,8 +37,8 @@ jobs:
         uses: ./.github/actions/tested
         with:
           name: swiftpm
-          paths: Package.swift ios/Sources android/gradle.properties packages examples/starter tools package.json package-lock.json .github/workflows/distribution.yml .github/actions/ios-simulator
-          pull-request-paths: Package.swift examples/starter/ios .github/workflows/distribution.yml .github/actions/ios-simulator
+          paths: Package.swift ios/Sources android/gradle.properties packages examples/starter tools package.json package-lock.json .github/workflows/distribution.yml
+          pull-request-paths: Package.swift examples/starter/ios .github/workflows/distribution.yml
       - id: maven
         uses: ./.github/actions/tested
         with:
@@ -77,32 +79,26 @@ jobs:
           git clone --quiet --bare . "$RUNNER_TEMP/release.git"
           git -C "$RUNNER_TEMP/release.git" tag -f "$version" "$(git rev-parse HEAD)"
           git config --global url."file://$RUNNER_TEMP/release.git".insteadOf https://github.com/tomokisun/mobile-native-web-ui
-      - name: Build
+      - name: Build and test on a simulator
         run: |
+          set -o pipefail
           (which xcodegen || brew install xcodegen) > /dev/null
           cd "$RUNNER_TEMP/app/ios"
           xcodegen
-          xcodebuild build-for-testing -project Starter.xcodeproj -scheme Starter -destination 'generic/platform=iOS Simulator' \
-            ARCHS=arm64 -derivedDataPath DerivedData -scmProvider system > build.log 2>&1 || STATUS=$?
-          grep -E "error:|mobile-native-web-ui: |\*\* TEST" build.log | sort -u | head -60 || true
-          if [ "${STATUS:-0}" != 0 ]; then tail -80 build.log; fi
-          exit "${STATUS:-0}"
-      - uses: ./.github/actions/ios-simulator
-      - name: Test on a simulator
-        run: |
-          cd "$RUNNER_TEMP/app/ios"
-          xcodebuild test-without-building -project Starter.xcodeproj -scheme Starter -destination "id=$UDID" \
-            -derivedDataPath DerivedData -parallel-testing-enabled NO > test.log 2>&1 || STATUS=$?
-          grep -E "error:|Test Case.*(passed|failed)|\*\* TEST" test.log | sort -u | head -60 || true
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
+          xcrun simctl boot "$UDID" &
+          run() {
+            xcodebuild "$1" -project Starter.xcodeproj -scheme Starter -destination "id=$UDID" \
+              -derivedDataPath DerivedData -scmProvider system -parallel-testing-enabled NO >> test.log 2>&1
+          }
+          { run build-for-testing && xcrun simctl bootstatus "$UDID" > /dev/null && run test-without-building; } || STATUS=$?
+          grep -E "error:|mobile-native-web-ui: |Test Case.*(passed|failed)|\*\* TEST" test.log | sort -u | head -60 || true
           if [ "${STATUS:-0}" != 0 ]; then tail -80 test.log; fi
           exit "${STATUS:-0}"
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/tested/record
         with:
-          name: ${{ needs.npm.outputs.swiftpm-key }}
-          path: .github/actions/tested/action.yml
-          include-hidden-files: true
-          retention-days: 3
-          overwrite: true
+          key: ${{ needs.npm.outputs.swiftpm-key }}
+          change: ${{ needs.npm.outputs.swiftpm-change }}
 
   maven:
     needs: npm
@@ -149,10 +145,7 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: python3 tools/check-android.py "$RUNNER_TEMP/app/android/app/build/outputs/apk/release/app-release.apk"
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/tested/record
         with:
-          name: ${{ needs.npm.outputs.maven-key }}
-          path: .github/actions/tested/action.yml
-          include-hidden-files: true
-          retention-days: 3
-          overwrite: true
+          key: ${{ needs.npm.outputs.maven-key }}
+          change: ${{ needs.npm.outputs.maven-change }}
