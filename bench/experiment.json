@@ -1,28 +1,24 @@
 {
-  "question": "最初のフレームを待つ上限を延ばす変更(PR 30)と、iOSでWebViewをウインドウから外さずに移す変更(PR 29)は、画素が見えるまで、push、復元をどう変えるか。Androidのinsideはmainと同じ中身",
+  "question": "Androidでも、WebViewをウィンドウから外さずに画面へ移すと、画素が早く見え、復元とタブの初回表示が縮むか",
   "primary": "push.tapToPainted",
-  "rounds": 14,
+  "rounds": 18,
   "shards": {
-    "ios": 2,
     "android": 2
   },
   "sections": [
+    "tab",
     "push",
     "burst",
     "restore"
   ],
   "variants": [
     {
-      "name": "main",
-      "ref": "b6515b7"
-    },
-    {
-      "name": "frame",
-      "ref": "533bd98"
+      "name": "now",
+      "ref": "11145a8"
     },
     {
       "name": "inside",
-      "ref": "5dcaf6a"
+      "ref": "e0e5d68"
     }
   ]
 }
