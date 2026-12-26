@@ -1,22 +1,23 @@
 {
-  "question": "iOSでも、戻る動きの間にその次に戻る画面の復元を始めると、続けて戻れるまでが縮むか",
-  "primary": "restore.backToReady",
-  "rounds": 12,
+  "question": "iOSの再読み込みを、ほかに温まった予備があるときだけ60ms待たせる。500ms間隔の速さを保ったまま、100ms間隔で予備が足りなくなるのを防げるか",
+  "primary": "burst500.tapToPush",
+  "rounds": 18,
+  "scale": 2,
   "shards": {
-    "ios": 1
+    "ios": 2
   },
   "sections": [
-    "restore"
+    "burst"
   ],
   "variants": [
     {
       "name": "now",
-      "ref": "290ee74"
+      "ref": "573e38f"
     },
     {
-      "name": "early",
-      "ref": "290ee74",
-      "patch": "patches/ios-restore-early.patch"
+      "name": "later",
+      "ref": "573e38f",
+      "patch": "patches/ios-reload-later.patch"
     }
   ]
 }
