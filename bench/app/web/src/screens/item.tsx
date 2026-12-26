@@ -3,7 +3,7 @@ import { List, defineScreen, query, useLoaderData, useScreenOptions } from '@mnw
 const loader = ({ params }: { params: Record<string, string> }) =>
   query(['item', params.id], async () => ({ name: `アイテム ${params.id}`, body: '詳細の本文'.repeat(40) }));
 
-export default defineScreen({ route: '/items/:id', options: { title: '詳細' }, loader, component: Item });
+export default defineScreen({ route: '/items/:id', preload: true, options: { title: '詳細' }, loader, component: Item });
 
 function Item() {
   const item = useLoaderData<typeof loader>();
