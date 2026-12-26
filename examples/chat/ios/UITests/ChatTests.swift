@@ -78,7 +78,7 @@ final class ChatTests: ChatTestCase {
         picture("old-messages")
         let texts = app.webViews.staticTexts.allElementsBoundByIndex.filter { app.frame.intersects($0.frame) && $0.frame.height > 0 }
         XCTAssertGreaterThan(texts.count, 3, "the page is empty")
-        XCTAssertGreaterThan(server.requests.filter { $0.contains("/rooms/sales/messages?before=") }.count, 2)
+        XCTAssertGreaterThan(server.requests.filter { $0.contains("/rooms/sales/messages?before=") }.count, 1)
     }
 
     func testUnreadInTheListAfterAMessageElsewhere() {

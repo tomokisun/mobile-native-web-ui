@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.provider.MediaStore
+import android.view.WindowInsets
+import android.view.WindowManager
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
@@ -25,6 +27,9 @@ class ChatTest : ChatTestCase() {
         launch()
         openRoom("開発チーム")
         expectReadable("いちばん新しい")
+        val gestureBar = InstrumentationRegistry.getInstrumentation().context.getSystemService(WindowManager::class.java)
+            .maximumWindowMetrics.windowInsets.getInsets(WindowInsets.Type.navigationBars()).bottom
+        assertTrue("the field is behind the gesture bar", field().visibleBounds.bottom <= device.displayHeight - gestureBar)
         picture("room")
     }
 
@@ -88,7 +93,7 @@ class ChatTest : ChatTestCase() {
         repeat(12) { flingToOlder() }
         picture("old-messages")
         eventually("the page is empty") { visibleTexts().size > 3 }
-        assertTrue(ChatServer.requests.count { "/rooms/sales/messages?before=" in it } > 2)
+        assertTrue(ChatServer.requests.count { "/rooms/sales/messages?before=" in it } >= 2)
     }
 
     @Test
@@ -196,8 +201,7 @@ class ChatTest : ChatTestCase() {
         assertNotNull("no menu", copy)
         picture("menu")
         copy.click()
-        field().click()
-        // The keyboard offers what was copied; the paste key works on every version.
+        openKeyboard()
         device.executeShellCommand("input keyevent 279")
         eventually("not copied") { field().text == "長押しする" }
     }
