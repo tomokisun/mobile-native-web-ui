@@ -4,7 +4,7 @@ read -ra paths <<< "${PATHS//$'\n'/ }"
 for path in "${paths[@]}"; do
   [ "$(git ls-files -- "$path" | head -c1)" ] || { echo "::error::no files match $path"; exit 1; }
 done
-hash=$(git ls-files -s -- "${paths[@]}" .github/actions/tested ':(exclude,glob)**/*.md' | sha256sum | cut -c1-40)
+hash=$(git ls-files -s -- "${paths[@]}" ':(exclude,glob)**/*.md' | sha256sum | cut -c1-40)
 key="tested-$NAME-$hash"
 run=true
 # A run someone starts by hand, a release or a second attempt always tests.

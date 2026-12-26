@@ -36,7 +36,7 @@ jobs:
         with:
           name: swiftpm
           paths: Package.swift ios/Sources android/gradle.properties packages examples/starter tools package.json package-lock.json .github/workflows/distribution.yml
-          pull-request-paths: Package.swift examples/starter/ios .github/workflows/distribution.yml .github/actions/tested
+          pull-request-paths: Package.swift examples/starter/ios .github/workflows/distribution.yml
       - id: maven
         uses: ./.github/actions/tested
         with:
