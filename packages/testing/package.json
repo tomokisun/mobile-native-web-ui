@@ -15,16 +15,13 @@
   },
   "peerDependencies": {
     "@playwright/test": "^1.50.0",
-    "react": "^18.3.0 || ^19.0.0",
-    "storybook": "^10.0.0 || ^11.0.0"
+    "react": "^18.3.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
-    "@playwright/test": { "optional": true },
-    "storybook": { "optional": true }
+    "@playwright/test": { "optional": true }
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
-    "@testing-library/user-event": "^14.6.15",
-    "storybook": "^11.1.0"
+    "@testing-library/user-event": "^14.6.15"
   }
 }
