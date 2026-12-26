@@ -1,9 +1,9 @@
 {
-  "question": "Androidの連続タップで間に合わないのは、次の予備の読み込みとレンダラーを取り合うためか。予備を3枚か8枚持ち、操作が止まってから補充すると、間に合う割合は上がるか",
-  "primary": "burst300.readyRate",
-  "rounds": 14,
+  "question": "iOSでpushの後に画素が見えるまでの約140msは、readyが早すぎるためか、画面へ移すこと自体の待ちか。readyの後300ms待ってからpushする版と、pushからの時間を比べる(採用はしない)",
+  "primary": "push.pushToPainted",
+  "rounds": 10,
   "shards": {
-    "android": 2
+    "ios": 1
   },
   "sections": [
     "push",
@@ -13,17 +13,12 @@
   "variants": [
     {
       "name": "now",
-      "ref": "3e0683e"
+      "ref": "31e1bf8"
     },
     {
-      "name": "stock3",
-      "ref": "3e0683e",
-      "patch": "patches/android-stock-3.patch"
-    },
-    {
-      "name": "stock8",
-      "ref": "3e0683e",
-      "patch": "patches/android-stock-8.patch"
+      "name": "held",
+      "ref": "31e1bf8",
+      "patch": "patches/ios-held.patch"
     }
   ]
 }
