@@ -1,30 +1,23 @@
 {
-  "question": "Androidで戻ってすぐ次を開くとき、閉じた画面のWebViewの破棄が邪魔をしているか。1秒後に破棄する版と、iOSと同じく予備に再利用する版",
-  "primary": "burst300.tapToPush",
-  "rounds": 14,
+  "question": "リンクに指が触れた時点で次の画面のloaderを始めると、指を離してからpushまでが縮むか(データの取得に150msかかる画面)",
+  "primary": "touch.tapToPush",
+  "rounds": 10,
   "shards": {
+    "ios": 1,
     "android": 2
   },
   "sections": [
-    "push",
-    "burst",
-    "restore",
-    "soak"
+    "touch",
+    "push"
   ],
   "variants": [
     {
       "name": "now",
-      "ref": "f7bfbc0"
+      "ref": "3ec6bb5"
     },
     {
-      "name": "later",
-      "ref": "f7bfbc0",
-      "patch": "patches/android-destroy-later.patch"
-    },
-    {
-      "name": "reuse",
-      "ref": "f7bfbc0",
-      "patch": "patches/android-reuse.patch"
+      "name": "touch",
+      "ref": "6afd2a3"
     }
   ]
 }

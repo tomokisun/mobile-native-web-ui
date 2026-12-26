@@ -1,6 +1,5 @@
 package dev.mnwui.shell
 
-import android.content.ActivityNotFoundException
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
@@ -52,6 +51,8 @@ import dev.mnwui.contract.SessionResult
 import dev.mnwui.core.RouteTable
 import dev.mnwui.core.SharedStore
 import dev.mnwui.core.UpdateResult
+import dev.mnwui.modules.PageUi
+import dev.mnwui.modules.ShellSession
 import dev.mnwui.modules.defaultModules
 import dev.mnwui.web.SparePool
 import dev.mnwui.web.WebEnvironment
@@ -113,7 +114,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private val updates = configuration.updates.takeIf { configuration.devServer == null }?.let { BundleUpdates.of(activity, configuration.webAssets, it) }
     internal val manifest: Manifest = configuration.manifest ?: updates?.directory?.let(::readManifest) ?: readManifest(activity, configuration.webAssets)
     internal val environment = WebEnvironment(activity.applicationContext, configuration.webAssets, updates?.directory, configuration.devServer, metrics)
-    internal val pool = SparePool(activity, scope, environment, configuration.spareCount, ::openExternal)
+    internal val pool = SparePool(activity, scope, environment, configuration.spareCount, ::openExternal, PageUi(this))
     internal val modules: NativeModuleSet = defaultModules(this).also(configuration.configureModules)
 
     private val launchedAt = Metrics.now()
@@ -192,10 +193,16 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         // Sheets are placed relative to the size of the shell.
         savedModals?.let { saved -> view.doOnLayout { scope.launch { restoreModals(saved) } } }
         val first = currentStack.top as? WebScreen ?: return
+        first.onFallback = { updates?.updater?.setWaiting(true) }
         scope.launch {
             first.awaitSettled(FIRST_SCREEN_MS)
+            first.onFallback = null
             metrics.mark("launch.firstReady", "ms" to Metrics.now() - launchedAt, "url" to first.url)
-            if (first.phase == ScreenPhase.Ready) updates?.confirm()
+            if (first.phase == ScreenPhase.Ready || first.didLoaderFail) {
+                updates?.updater?.confirm()
+            } else if (first.phase == ScreenPhase.Failed) {
+                updates?.updater?.setWaiting(false)
+            }
             checkForUpdatesIfDue()
         }
     }
@@ -244,6 +251,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     /** Tell the shell about a login or logout that happened outside the bridge. */
     fun sessionChanged(loggedIn: Boolean) {
+        (modules.session as? ShellSession)?.forgetRefresh()
         if (!loggedIn) store.clearQueries()
         broadcast(NativeEvent.SessionChanged(SessionResult(loggedIn)), null)
     }
@@ -312,7 +320,13 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
                 "url" to params.url, "presentation" to presentation.wire, "via" to if (inTime) "ready" else "timeout", "spareHit" to hit,
                 "tapToPush" to (params.tappedAt?.let { startedAt - it } ?: -1.0), "nativeToPush" to startedAt - received,
             )
-            if (presentation == Presentation.Modal || presentation == Presentation.Sheet) present(listOf(screen), presentation) else stack.push(screen)
+            if (presentation == Presentation.Modal || presentation == Presentation.Sheet) {
+                present(listOf(screen), presentation)
+            } else {
+                // Without an opener the screen goes where the user is by now, which may no longer be the modal it started from.
+                while (opener == null && modals.any { it.isClosing }) delay(16)
+                (if (opener == null) topStack else stack).push(screen)
+            }
             // Drawing it blocks the main thread, so not while the user waits for the next screen.
             below?.saveSnapshot()
         } finally {
@@ -367,6 +381,12 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         stackChanged()
         modal.open(screens.first().options, animated)
         stack.isActive = true
+    }
+
+    /** A page may navigate as soon as it is drawn, before its own push has started or ended. */
+    internal suspend fun waitUntilPlaced(screen: Screen) {
+        while (screen.stack == null && screens[screen.id] === screen) delay(16)
+        screen.stack?.awaitOpened(screen)
     }
 
     // endregion
@@ -440,13 +460,27 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     internal suspend fun replace(screen: Screen, url: String): OpenResult {
         val stack = screen.stack
         if (stack == null || stack.top !== screen) throw BridgeException("not_visible", "only the top screen can be replaced")
-        // Keeping the id means the opener still gets the result of whatever ends up closing.
-        val next = makeScreen(url, screen.presentation, screen.openerId, screen.id)
-        if (next is WebScreen) {
-            next.load()
-            next.awaitSettled(configuration.readyTimeoutMs)
+        if (stack.isOpening) return OpenResult()
+        stack.isOpening = true
+        try {
+            // Keeping the id means the opener still gets the result of whatever ends up closing.
+            val next = makeScreen(url, screen.presentation, screen.openerId, screen.id)
+            screens[screen.id] = screen
+            if (next is WebScreen) {
+                next.load()
+                next.awaitSettled(configuration.readyTimeoutMs)
+            }
+            // The user may have left while the next screen was being drawn.
+            if (stack.top !== screen || screen.isLeaving || screens[screen.id] !== screen) {
+                next.close()
+                return OpenResult()
+            }
+            screens[screen.id] = next
+            stack.replaceTop(next)
+        } finally {
+            stack.isOpening = false
+            replenishSpares()
         }
-        stack.replaceTop(next)
         return OpenResult(screen.id)
     }
 
@@ -563,9 +597,9 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         metrics.mark("stack", "depth" to topStack.entries.size, "live" to status.liveWebViews, "spares" to pool.warmCount)
     }
 
-    /** Draws the top screens of [stack] that hibernated. */
-    internal fun keepLive(stack: List<Screen>) =
-        stack.takeLast(configuration.liveWindow).asReversed().forEach { (it as? WebScreen)?.setWantsLive(true) }
+    /** Draws the top screens of [stack] that hibernated, before the stack has settled. */
+    internal fun drawEarly(stack: List<Screen>) =
+        stack.takeLast(configuration.liveWindow).asReversed().forEach { (it as? WebScreen)?.drawEarly() }
 
     internal fun backStateChanged() {
         if (view.childCount == 0) return
@@ -678,7 +712,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             } else {
                 activity.startActivity(Intent(Intent.ACTION_VIEW, url))
             }
-        } catch (_: ActivityNotFoundException) {
+        } catch (_: RuntimeException) {
+            // No app takes it, or the one that would is not open to others.
             throw BridgeException("unavailable", "no app opens $url")
         }
     }
