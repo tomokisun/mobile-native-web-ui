@@ -1,8 +1,8 @@
-:root { --mnwui-success: #146027; --mnwui-warning: #8f4a00; --mnwui-card: var(--mnwui-surface); }
+:root { --mnwui-success: #146027; --mnwui-warning: #8f4a00; --mnwui-card: var(--mnwui-surface); --mnwui-card-radius: 12px; }
 @media (prefers-color-scheme: dark) { :root { --mnwui-success: #4cd964; --mnwui-warning: #ffb340; } }
 :root[data-platform='android'] { --mnwui-card: var(--mnwui-fill); }
 
-.mnwui-card { display: block; width: 100%; padding: 16px; border: 0; border-radius: 12px; background: var(--mnwui-card); color: var(--mnwui-label); text-align: start; }
+.mnwui-card { position: relative; display: block; width: 100%; padding: 16px; border: 0; border-radius: var(--mnwui-card-radius); background: var(--mnwui-card); color: var(--mnwui-label); text-align: start; }
 .mnwui-card.mnwui-pressable:active { background: var(--mnwui-pressed); }
 [data-platform='android'] .mnwui-card.mnwui-pressable:active { background: color-mix(in srgb, var(--mnwui-label) 10%, var(--mnwui-card)); }
 
@@ -19,7 +19,7 @@
 /* Reaches 44 px, half of the gap to the next line included. */
 .mnwui-chip button::after { content: ''; position: absolute; inset: -5px 0; }
 .mnwui-chip-body { display: inline-flex; align-items: center; min-height: 34px; padding: 4px 14px; font-weight: 500; }
-.mnwui-chip-selected { background: var(--mnwui-tint); color: #fff; }
+.mnwui-chip-selected { background: var(--mnwui-tint); color: var(--mnwui-on-tint, #fff); }
 .mnwui-chip:has(button:active) { opacity: .6; }
 .mnwui-chip-disabled { opacity: .4; }
 .mnwui-chip-remove { width: 34px; margin-left: -10px; padding: 0; background: none; }
@@ -27,7 +27,7 @@
 [data-platform='android'] .mnwui-chip { border-radius: 8px; background: none; box-shadow: inset 0 0 0 1px var(--mnwui-secondary); }
 [data-platform='android'] .mnwui-chip-body { min-height: 32px; padding-inline: 16px; }
 [data-platform='android'] .mnwui-chip button::after { inset-block: -8px; }
-[data-platform='android'] .mnwui-chip-selected { background: var(--mnwui-segment); color: var(--mnwui-label); box-shadow: none; }
+[data-platform='android'] .mnwui-chip-selected { background: var(--mnwui-tonal, var(--mnwui-segment)); color: var(--mnwui-on-tonal, var(--mnwui-label)); box-shadow: none; }
 [data-platform='android'] .mnwui-chip-selected .mnwui-chip-body { padding-left: 12px; }
 [data-platform='android'] .mnwui-chip-selected .mnwui-chip-body::before { content: ''; flex: none; width: 5px; height: 10px; margin: -3px 11px 0 3px; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 
@@ -36,6 +36,6 @@
 [data-platform='android'] .mnwui-badge { min-width: 16px; min-height: 16px; padding: 0 4px; font-size: .69em; color: var(--mnwui-background); }
 [data-platform='android'] .mnwui-badge-dot { min-width: 6px; min-height: 6px; padding: 0; }
 
-.mnwui-avatar { flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--mnwui-segment); color: var(--mnwui-label); font-weight: 500; line-height: 1; }
+.mnwui-avatar { flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--mnwui-tonal, var(--mnwui-segment)); color: var(--mnwui-label); font-weight: 500; line-height: 1; }
 :root:not([data-platform='android']) .mnwui-avatar { background: linear-gradient(#a5abb9, #858993); color: #fff; }
 .mnwui-avatar img { width: 100%; height: 100%; object-fit: cover; }
