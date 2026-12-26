@@ -1,13 +1,19 @@
-/* The "Webだとバレる要因" defaults from docs/architecture.md. */
-:root { color-scheme: light dark; -webkit-text-size-adjust: 100%; }
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-.selectable, .selectable *, input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
-html, body { background: transparent; }
-body { margin: 0; font-family: system-ui, sans-serif; touch-action: manipulation; overflow-wrap: anywhere; }
-@supports (font: -apple-system-body) { body { font: -apple-system-body; } }
-input, textarea, select, button { font: inherit; color: inherit; }
-input, textarea, select { font-size: max(16px, 1em); }
-a { color: inherit; text-decoration: none; }
-img { -webkit-user-drag: none; }
-/* Android sets the variable to the height of a large title. */
+/*
+ * The "Webだとバレる要因" defaults from docs/architecture.md. They sit in the first cascade layer,
+ * so any style of the app wins over them, also one in a layer (Tailwind puts all of its there).
+ * @mnwui/vite declares the layer at the top of the page, whatever order the stylesheets load in.
+ */
+@layer mnwui {
+  :root { color-scheme: light dark; -webkit-text-size-adjust: 100%; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .selectable, .selectable *, input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+  html, body { background: transparent; }
+  body { margin: 0; font-family: system-ui, sans-serif; touch-action: manipulation; overflow-wrap: anywhere; }
+  @supports (font: -apple-system-body) { body { font: -apple-system-body; } }
+  input, textarea, select, button { font: inherit; color: inherit; }
+  input, textarea, select { font-size: max(16px, 1em); }
+  a { color: inherit; text-decoration: none; }
+  img { -webkit-user-drag: none; }
+}
+/* Not a default: a reset like `* { padding: 0 }` must not move the page under the bars. Android sets the variable to the height of a large title. */
 #root { padding-top: var(--mnwui-top-inset, 0px); padding-bottom: env(safe-area-inset-bottom); }

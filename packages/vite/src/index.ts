@@ -80,7 +80,11 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
     transformIndexHtml(html) {
       return {
         html: html.replace(/\s*<meta name="viewport"[^>]*>/, ''),
-        tags: [{ tag: 'meta', attrs: { name: 'viewport', content: VIEWPORT }, injectTo: 'head-prepend' }],
+        tags: [
+          { tag: 'meta', attrs: { name: 'viewport', content: VIEWPORT }, injectTo: 'head-prepend' },
+          // Makes the layer of the SDK's defaults the first one, so the styles of the app win.
+          { tag: 'style', children: '@layer mnwui;', injectTo: 'head-prepend' },
+        ],
       };
     },
     generateBundle() {
