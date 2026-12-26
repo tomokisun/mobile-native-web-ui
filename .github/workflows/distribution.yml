@@ -24,8 +24,10 @@ jobs:
     timeout-minutes: 10
     outputs:
       swiftpm-key: ${{ steps.swiftpm.outputs.key }}
+      swiftpm-change: ${{ steps.swiftpm.outputs.change }}
       swiftpm: ${{ steps.swiftpm.outputs.run }}
       maven-key: ${{ steps.maven.outputs.key }}
+      maven-change: ${{ steps.maven.outputs.change }}
       maven: ${{ steps.maven.outputs.run }}
     steps:
       - uses: actions/checkout@v4
@@ -41,7 +43,7 @@ jobs:
         uses: ./.github/actions/tested
         with:
           name: maven
-          paths: android packages examples/starter tools package.json package-lock.json .github/workflows/distribution.yml
+          paths: android packages examples/starter tools package.json package-lock.json .github/workflows/distribution.yml .github/actions/android-emulator
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -103,13 +105,10 @@ jobs:
           exit "${STATUS:-0}"
       - name: Publish, install, drop and roll back web bundles
         run: node tools/check-updates.mjs run "$RUNNER_TEMP/app" ios "$RUNNER_TEMP/app/ios/DerivedData/Build/Products/Debug-iphonesimulator/Starter.app"
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/tested/record
         with:
-          name: ${{ needs.npm.outputs.swiftpm-key }}
-          path: .github/actions/tested/action.yml
-          include-hidden-files: true
-          retention-days: 3
-          overwrite: true
+          key: ${{ needs.npm.outputs.swiftpm-key }}
+          change: ${{ needs.npm.outputs.swiftpm-change }}
 
   maven:
     needs: npm
@@ -146,28 +145,14 @@ jobs:
           cd "$RUNNER_TEMP/app/android"
           ./gradlew -I "$sdk/tools/local-maven.init.gradle.kts" -PlocalMaven="$sdk/android/build/maven" assembleDebug assembleRelease
           ls -l app/build/outputs/apk/*/*.apk
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
       - name: Test the release build on an emulator
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: ./.github/actions/android-emulator
         with:
-          api-level: 36
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           # Only the debug build may load the feed over http and show its files.
           script: |
             python3 tools/check-android.py "$RUNNER_TEMP/app/android/app/build/outputs/apk/release/app-release.apk"
             node tools/check-updates.mjs run "$RUNNER_TEMP/app" android "$RUNNER_TEMP/app/android/app/build/outputs/apk/debug/app-debug.apk"
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/tested/record
         with:
-          name: ${{ needs.npm.outputs.maven-key }}
-          path: .github/actions/tested/action.yml
-          include-hidden-files: true
-          retention-days: 3
-          overwrite: true
+          key: ${{ needs.npm.outputs.maven-key }}
+          change: ${{ needs.npm.outputs.maven-change }}
