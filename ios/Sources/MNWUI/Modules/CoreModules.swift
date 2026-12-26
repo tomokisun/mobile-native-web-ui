@@ -107,7 +107,10 @@ final class ShellStore: StoreModule {
     func get(_ params: StoreKeyParams, from screen: ScreenHandle) -> StoreValue { StoreValue(value: store[params.key] ?? NSNull()) }
     func set(_ params: StoreSetParams, from screen: ScreenHandle) { store.set(params.key, params.value, from: screen) }
     func getQuery(_ params: QueryHashParams, from screen: ScreenHandle) -> QueryLookup { QueryLookup(entry: store.query(params.hash)) }
-    func setQuery(_ params: QueryEntry, from screen: ScreenHandle) { store.setQuery(params, from: screen) }
+    func setQuery(_ params: QueryEntry, from screen: ScreenHandle) {
+        if !screen.missedSessionChange { store.setQuery(params, from: screen) }
+    }
+
     func invalidateQueries(_ params: QueryInvalidateParams, from screen: ScreenHandle) {
         store.invalidateQueries(keyPrefix: params.keyPrefix, from: screen)
     }
