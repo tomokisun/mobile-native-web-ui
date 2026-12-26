@@ -16,6 +16,7 @@ const DESCRIPTIONS = {
   release: 'Signs web bundles and rolls them out to apps',
 };
 
+const { license } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const run = (command, args, cwd = root) => execFileSync(command, args, { cwd, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
 const files = (dir, extension) => readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith(extension));
 
@@ -41,13 +42,12 @@ for (const name of PACKAGES) {
     [key, path.endsWith('.d.ts') ? { types: path } : { types: `${built(path)}.d.ts`, default: `${built(path)}.js` }]));
   const extra = readdirSync(source).filter((f) => f.endsWith('.d.ts'));
   for (const file of extra) cpSync(join(source, file), join(stage, file));
-  const license = existsSync(join(root, 'LICENSE'));
-  if (license) cpSync(join(root, 'LICENSE'), join(stage, 'LICENSE'));
+  if (existsSync(join(root, 'LICENSE'))) cpSync(join(root, 'LICENSE'), join(stage, 'LICENSE'));
 
   writeFileSync(join(stage, 'package.json'), `${JSON.stringify({
     ...manifest,
     description: DESCRIPTIONS[name],
-    ...(license ? { license: 'SEE LICENSE IN LICENSE' } : {}),
+    license,
     repository: { type: 'git', url: 'git+https://github.com/tomokisun/mobile-native-web-ui.git', directory: `packages/${name}` },
     exports,
     ...(manifest.sideEffects && { sideEffects: manifest.sideEffects.map((path) => (path.startsWith('./src/') ? `${built(path)}.js` : path)) }),

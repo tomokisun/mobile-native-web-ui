@@ -1,0 +1,111 @@
+# Publishes the version on main to Maven Central, npm and SwiftPM. See docs/releasing.md.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.ref == 'refs/heads/main'
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: version
+        run: echo "version=$(node tools/version.mjs)" >> "$GITHUB_OUTPUT"
+      - name: Check that everything docs/releasing.md asks for is decided
+        run: |
+          missing=0
+          need() { echo "::error::$1 is missing. See docs/releasing.md."; missing=1; }
+          [ -f LICENSE ] || need LICENSE
+          [ "$(node -p 'require("./package.json").license ?? ""')" ] || need 'license in package.json'
+          grep -q '^POM_LICENSE_NAME=.' android/gradle.properties || need 'POM_LICENSE_NAME in android/gradle.properties'
+          exit $missing
+
+  try:
+    needs: ready
+    uses: ./.github/workflows/distribution.yml
+
+  maven:
+    needs: [ready, try]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Publish unless this version is there
+        working-directory: android
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          VERSION: ${{ needs.ready.outputs.version }}
+        run: |
+          group=$(sed -n 's/^GROUP=//p' gradle.properties | tr . /)
+          if curl -sfo /dev/null "https://repo1.maven.org/maven2/$group/mnwui/$VERSION/mnwui-$VERSION.pom"; then
+            echo "already published"
+          else
+            ./gradlew publishAndReleaseToMavenCentral
+          fi
+
+  npm:
+    needs: [ready, maven]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - run: node tools/pack-npm.mjs
+      - name: Publish what this version lacks
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ needs.ready.outputs.version }}
+        run: |
+          for name in bridge react vite release; do
+            package=$(node -p "require('./.release/stage/$name/package.json').name")
+            if npm view "$package@$VERSION" version 2> /dev/null | grep -q .; then
+              echo "$package@$VERSION is already published"
+            else
+              npm publish --provenance ".release/npm/"*"-$name-$VERSION.tgz"
+            fi
+          done
+
+  tag:
+    needs: [ready, npm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Tag the commit, which is what SwiftPM reads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.ready.outputs.version }}
+        run: |
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" ||
+            gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes
