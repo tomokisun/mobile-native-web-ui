@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class KitTest : DemoTest() {
@@ -64,6 +65,7 @@ class KitTest : DemoTest() {
 
         dragRow(expect("メール3"), -width * 7 / 10)
         expect("メール3を削除")
+        awaitStill("メール4")
         tap("メール4")
         expect("メール4を開く")
     }
@@ -96,11 +98,26 @@ class KitTest : DemoTest() {
         openLab("行の操作")
         expect("メール1")
         eventually("the actions are not in the tree") { actions().size >= 10 }
-        // What TalkBack does with a double tap, without any swipe.
-        assertTrue(actions().first().performAction(AccessibilityNodeInfo.ACTION_CLICK))
-        expect("メール1を削除")
+        // What TalkBack does without any swipe: it moves to the action, and a double tap runs it.
+        val action = actions().first()
+        assertTrue("the action cannot get the focus", action.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS))
+        assertTrue("the action cannot be pressed", action.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        if (find("メール1を削除", 10_000) == null) {
+            val again = actions().first().performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            fail("the press did nothing; a second one: $again, ${find("メール1を削除", 10_000) != null}")
+        }
         tap("順番")
         assertEquals("android.widget.Button", expect("並べ替え: メール2").className)
+    }
+
+    /** Rows below a removed one slide up for a moment. */
+    private fun awaitStill(label: String) {
+        var last = expect(label).visibleBounds
+        eventually("$label keeps moving") {
+            Thread.sleep(300)
+            val now = expect(label).visibleBounds
+            (now == last).also { last = now }
+        }
     }
 
     private fun dragRow(label: UiObject2, dx: Int, dy: Int = 0) = drag(Point(width * 17 / 20, label.visibleCenter.y), dx, dy)
