@@ -78,13 +78,15 @@ internal class ShellDevice(private val shell: Shell) : DeviceModule {
     }
 
     override suspend fun pickImage(params: PickImageParams, screen: ScreenHandle): PickImageResult {
+        val maxSize = params.maxSize ?: DEFAULT_IMAGE_SIZE
+        if (!(maxSize >= 1)) throw BridgeException("bad_params", "maxSize: $maxSize")
         val images = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
         val uris: List<Uri> = when {
             params.source == ImageSource.Camera -> listOfNotNull(takePicture())
             params.multiple == true -> launch(ActivityResultContracts.PickMultipleVisualMedia(), images)
             else -> listOfNotNull(launch(ActivityResultContracts.PickVisualMedia(), images))
         }
-        return withContext(Dispatchers.IO) { PickImageResult(uris.map { publish(it, params.maxSize ?: DEFAULT_IMAGE_SIZE) }) }
+        return withContext(Dispatchers.IO) { PickImageResult(uris.map { publish(it, maxSize) }) }
     }
 
     private suspend fun takePicture(): Uri? {

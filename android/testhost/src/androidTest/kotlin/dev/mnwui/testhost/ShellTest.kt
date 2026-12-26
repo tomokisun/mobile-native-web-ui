@@ -26,7 +26,9 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import dev.mnwui.shell.ScreenPhase
 import dev.mnwui.shell.ShellStatus
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -456,6 +458,62 @@ class ShellTest {
         waitFor("a crash") { onMain { activity -> activity.metrics.any { it.name == "screen.recover" } } }
         waitVisible("/items/5")
         assertEquals("kept", js("return document.querySelector('[name=memo]').value"))
+    }
+
+    @Test
+    fun reloadedPageComesBackWithItsState() {
+        tap("アイテム 5")
+        waitVisible("/items/5")
+        js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true }))")
+        SystemClock.sleep(500)
+        js("setTimeout(() => location.reload())")
+        waitFor("recovery") { onMain { activity -> activity.metrics.any { it.name == "screen.recover" } } }
+        waitVisible("/items/5")
+        assertEquals("kept", js("return document.querySelector('[name=memo]').value"))
+    }
+
+    /** Links and forms that the runtime knows nothing about, as a library may bring them. */
+    @Test
+    fun plainLinksAndFormsKeepTheRuntime() {
+        val add = "const at = document.querySelector('#root');"
+        js("$add at.insertAdjacentHTML('beforeend', '<form><input name=q><button>send</button></form>'); at.querySelector('form button').click()")
+        SystemClock.sleep(1_000)
+        assertEquals("the form replaced the page", "0", text("#cart"))
+        js("$add at.insertAdjacentHTML('beforeend', '<a id=odd href=\"nobody:opens-this\">odd</a>'); at.querySelector('#odd').click()")
+        SystemClock.sleep(500)
+        js("$add at.insertAdjacentHTML('beforeend', '<a id=plain href=\"/items/7?from=link\">7</a>'); at.querySelector('#plain').click()")
+        waitVisible("/items/7?from=link")
+        assertEquals("アイテム 7", onMain { toolbar(it).title?.toString() })
+        Espresso.pressBack()
+        waitVisible("/")
+    }
+
+    /** Sends a call as the page would and returns `ok` or the code of the error. */
+    private fun call(module: String, method: String, params: String = "{}"): Any? {
+        js(
+            """
+            const port = window.mnwuiBridge, receive = window.receive_ ??= port.onmessage;
+            window.answer = undefined;
+            port.onmessage = (event) => {
+                const { id, ok, error } = JSON.parse(event.data);
+                if (id === 'test') window.answer = ok ? 'ok' : error.code; else receive(event);
+            };
+            port.postMessage(JSON.stringify({ v: 1, kind: 'call', id: 'test', module: '$module', method: '$method', params: $params }));
+            """,
+        )
+        waitFor("$module.$method answers", 10_000) { js("return window.answer ?? null") != null }
+        return js("return window.answer")
+    }
+
+    @Test
+    fun theWebAlwaysGetsAnAnswer() {
+        assertEquals("ok", call("session", "getAccessToken"))
+        onMain { it.token = { withTimeout(50) { awaitCancellation() } } }
+        assertEquals("native_error", call("session", "getAccessToken"))
+        assertEquals("ok", call("ui", "menu", "{ items: [], anchor: { x: 0, y: 0, width: 40, height: 40 } }"))
+        assertEquals("bad_params", call("device", "pickImage", "{ source: 'library', maxSize: 0 }"))
+        assertEquals("unavailable", call("app", "openExternal", "{ url: 'nobody:opens-this' }"))
+        assertEquals("unavailable", call("app", "openExternal", "{ url: 'file:///data/a.txt' }"))
     }
 
     @Test

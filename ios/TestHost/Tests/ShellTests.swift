@@ -300,6 +300,30 @@ final class ShellTests: XCTestCase {
     }
 
     /// VoiceOver skips views whose alpha is 0, also while they fade out later.
+    /// Whatever closes a native dialog, the page that waits for it goes on.
+    func testDialogsAlwaysAnswerTheWeb() async throws {
+        try await start()
+        let url = shell.status.visibleURL
+        func call(_ module: String, _ method: String, _ params: String) async throws {
+            _ = try await js("""
+                window.answer = undefined;
+                webkit.messageHandlers.mnwuiBridge.postMessage({ v: 1, kind: 'call', id: 't', module: '\(module)', method: '\(method)', params: \(params) })
+                    .then((result) => { window.answer = result.ok ? 'ok' : result.error.code; });
+            """)
+        }
+        for (module, method, params) in [("device", "share", "{ text: 'a' }"), ("device", "pickImage", "{ source: 'library' }")] {
+            try await call(module, method, params)
+            try await wait("\(method) opens") { shell.rootViewController.presentedViewController.map { !$0.isBeingPresented } ?? false }
+            shell.rootViewController.dismiss(animated: false)
+            try await wait("\(method) answers", seconds: 10) { try await js("return window.answer") as? String == "ok" }
+        }
+        try await call("ui", "menu", "{ items: [], anchor: { x: 0, y: 0, width: 40, height: 40 } }")
+        try await wait("an empty menu answers", seconds: 10) { try await js("return window.answer") as? String == "ok" }
+        try await call("device", "pickImage", "{ source: 'library', maxSize: 0 }")
+        try await wait("bad params", seconds: 10) { try await js("return window.answer") as? String == "bad_params" }
+        XCTAssertEqual(shell.status.visibleURL, url)
+    }
+
     func testToastIsVisibleToVoiceOver() async throws {
         try await start()
         let window = SceneDelegate.shared.window!
@@ -520,6 +544,35 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/items/5")
         let memo = try await js("return document.querySelector('[name=memo]').value") as? String
         XCTAssertEqual(memo, "kept")
+    }
+
+    func testReloadedPageComesBackWithItsState() async throws {
+        try await start()
+        try await tap("アイテム 5")
+        try await waitVisible("/items/5")
+        _ = try await js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true }))")
+        try await Task.sleep(for: .milliseconds(500))
+        shell.visibleScreen?.webView?.webView.evaluateJavaScript("location.reload()", completionHandler: nil)
+        try await wait("recovery") { SceneDelegate.shared.metrics.contains { $0.name == "screen.recover" } }
+        try await waitVisible("/items/5")
+        let memo = try await js("return document.querySelector('[name=memo]').value") as? String
+        XCTAssertEqual(memo, "kept")
+    }
+
+    /// Links and forms that the runtime knows nothing about, as a library may bring them.
+    func testPlainLinksAndFormsKeepTheRuntime() async throws {
+        try await start()
+        let add = "const at = document.querySelector('#root');"
+        _ = try await js("\(add) at.insertAdjacentHTML('beforeend', '<form><input name=q><button>send</button></form>'); at.querySelector('form button').click()")
+        try await Task.sleep(for: .seconds(1))
+        let cart = try await text("#cart")
+        XCTAssertEqual(cart, "0", "the form replaced the page")
+        XCTAssertFalse(SceneDelegate.shared.metrics.contains { $0.name == "screen.recover" })
+        _ = try await js("\(add) at.insertAdjacentHTML('beforeend', '<a id=plain href=\"/items/7?from=link\">7</a>'); at.querySelector('#plain').click()")
+        try await waitVisible("/items/7?from=link")
+        XCTAssertEqual(shell.visibleScreen?.navigationItem.title, "アイテム 7")
+        stack.popViewController(animated: true)
+        try await waitVisible("/")
     }
 
     func testMemoryWarningKeepsOnlyTheVisibleScreen() async throws {
