@@ -14,6 +14,7 @@ import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec }
 import { startResults } from './results.ts';
 import type { ScreenDefinition, ScreenEntry } from './screen.ts';
 import { startScreenHandlers } from './screenHandlers.ts';
+import { startTyping } from './typing.ts';
 
 export interface AppConfig {
   /** `import { screens } from 'virtual:mnwui/screens'` */
@@ -51,6 +52,7 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
   startStoreSync();
   startQuerySync();
   startAuth();
+  startTyping();
   // iOS applies :active only when the document listens for touches.
   document.addEventListener('touchstart', () => {}, { passive: true });
   addEventListener('unhandledrejection', ({ reason }) => reportError(reason));
