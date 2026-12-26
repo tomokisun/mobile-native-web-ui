@@ -1,0 +1,38 @@
+name: Simulator experiment
+on:
+  pull_request:
+    paths: ['.github/workflows/sim-experiment.yml']
+jobs:
+  boot:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build -w @mnwui/integration-web && brew install xcodegen && cd ios/TestHost && xcodegen && xcodebuild build-for-testing -project TestHost.xcodeproj -scheme TestHost -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath DerivedData | tail -2
+      - run: nohup python3 .github/sim-sampler.py > "$RUNNER_TEMP/samples" 2>&1 &
+      - uses: ./.github/actions/ios-simulator
+      - name: Measure
+        run: |
+          cd ios/TestHost
+          tests() {
+            local s=$(date +%s)
+            xcodebuild test-without-building -project TestHost.xcodeproj -scheme TestHost -destination "id=$UDID" -derivedDataPath DerivedData -parallel-testing-enabled NO \
+              -only-testing:TestHostTests/UnitTests -only-testing:TestHostTests/ShellTests/testBackGuardAsksTheWeb -only-testing:TestHostTests/ShellTests/testSheetReturnsItsResult 2>&1 |
+              while IFS= read -r l; do case $l in *"Test Case"*|*"Testing started"*|*"to launch"*) echo "+$(( $(date +%s) - s )) $l";; esac; done | grep -E "Testing started|Shell|to launch" | cut -c1-160
+            echo "$1: TIME $(( $(date +%s) - s ))s"; date +%T
+          }
+          reboot_() { xcrun simctl shutdown "$UDID"; local s=$(date +%s); xcrun simctl bootstatus "$UDID" -b > /dev/null; echo "boot $(( $(date +%s) - s ))s"; }
+          date +%T; tests "restored, right after the boot"
+          tests "again, same boot"
+          reboot_; tests "second boot on this machine"
+          for s in $(xcrun simctl spawn "$UDID" launchctl list | awk 'NR>1{print $3}' | grep -E 'chronod|news|healthd|HealthBalance|searchd|spotlight|assetsd|photoanalysis|suggestd|biome|generativeexperiences|modelcatalog|ScreenTime|STExtraction|gamed|homed|tipsd|weather|calaccessd|appstored|itunescloud|amsaccounts|familycircle|callservices|corespeech|assistantd|siri|passd|bookmark|coreduet|dasd|proactive|intelligence|parsec|duet' | grep -v UIKitApplication); do
+            xcrun simctl spawn "$UDID" launchctl disable "user/$(id -u)/$s" 2>/dev/null; xcrun simctl spawn "$UDID" launchctl disable "system/$s" && echo "disabled $s"
+          done
+          reboot_; tests "services disabled"
+          xcrun simctl spawn "$UDID" launchctl list | wc -l
+      - if: always()
+        run: cat "$RUNNER_TEMP/samples"
