@@ -58,6 +58,8 @@ class ShellConfiguration(
     val push: PushProvider? = null,
     /** Shows notifications that arrive while the app is in front. */
     val showsNotificationsInForeground: Boolean = true,
+    /** Colours the bars like the web, when `mnwui({ theme })` is set. False keeps the colours of the app's theme. */
+    val followsWebTheme: Boolean = true,
     /** Native screens by the `native` name in the manifest. The shell draws the bar above them. */
     val nativeScreens: Map<String, (NativeScreenContext) -> View> = emptyMap(),
     /** Replaces or wraps bridge modules. */

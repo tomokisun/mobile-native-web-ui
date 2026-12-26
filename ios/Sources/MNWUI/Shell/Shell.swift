@@ -102,9 +102,15 @@ public final class Shell: NSObject {
         #endif
     }
 
+    private var themeTint: UIColor? {
+        guard configuration.followsWebTheme, let theme = manifest.theme?.ios,
+              let light = UIColor(hex: theme.light.accent), let dark = UIColor(hex: theme.dark.accent) else { return nil }
+        return UIColor { $0.userInterfaceStyle == .dark ? dark : light }
+    }
+
     /// Warms the first WebView and draws the first screen.
     public func start(in window: UIWindow) {
-        if let tint = configuration.tintColor { window.tintColor = tint }
+        if let tint = configuration.tintColor ?? themeTint { window.tintColor = tint }
         pool.start(in: window)
         applyLiveWindow()
         // The window is on screen by then, which UIKit needs to present anything.
@@ -617,7 +623,7 @@ public final class Shell: NSObject {
         return rooted(host + url.path(percentEncoded: true)) + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")
     }
 
-    private static func readManifest(_ directory: URL) -> Manifest {
+    static func readManifest(_ directory: URL) -> Manifest {
         do {
             let data = try Data(contentsOf: directory.appending(path: "mnwui.json"))
             guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {

@@ -122,6 +122,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     }
     private val updates = configuration.updates.takeIf { devServer == null }?.let { BundleUpdates.of(activity, configuration.webAssets, it) }
     internal val manifest: Manifest = configuration.manifest ?: updates?.directory?.let(::readManifest) ?: readManifest(activity, configuration.webAssets)
+    internal val colors = ShellColors.of(activity, manifest.theme.takeIf { configuration.followsWebTheme })
     internal val environment = WebEnvironment(activity.applicationContext, configuration.webAssets, updates?.directory, devServer, metrics)
     internal val pool = SparePool(activity, scope, environment, configuration.spareCount, ::openExternal, PageUi(this))
     internal val modules: NativeModuleSet = defaultModules(this).also(configuration.configureModules)
@@ -388,7 +389,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         val route = match?.route?.pattern ?: UNMATCHED
         val native = match?.route?.native?.let(configuration.nativeScreens::get)
         val screen = if (native != null) {
-            NativeScreen(activity, id, url, route, presentation, openerId, options).also {
+            NativeScreen(activity, colors, id, url, route, presentation, openerId, options).also {
                 it.setContent(native(NativeScreenContext(it, match.params, this)))
             }
         } else {
@@ -605,6 +606,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         manifest.tabs.forEachIndexed { index, tab ->
             bar.menu.add(0, index + 1, index, tab.title).icon = Icons.find(activity, tab.androidIcon, tab.systemIcon)
         }
+        colors?.applyTo(bar)
         bar.labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
         bar.selectedItemId = selected + 1
         bar.setOnItemSelectedListener { item ->

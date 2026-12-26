@@ -300,6 +300,8 @@ class MainActivity : ComponentActivity() {
 | `session` | なし | アクセストークン、ログイン、ログアウトの実装 |
 | `push`(Androidのみ) | なし | 通知の受け取り元。Firebaseなら `mnwui-fcm` の `FcmPush()` |
 | `showsNotificationsInForeground` | `true` | アプリを開いている間に届いた通知も表示する |
+| `followsWebTheme` | `true` | `mnwui.json` の `theme` の色をネイティブのバーにも使う |
+| `tintColor`(iOSのみ) | なし | ネイティブの部品の強調色。`theme` より優先する |
 | `nativeScreens` | 空 | `native` の名前からネイティブ画面を作る関数 |
 | `configureModules` | なし | ブリッジのモジュールの差し替え |
 | `onMetric` | なし | 計測イベントの受け取り |
@@ -307,7 +309,7 @@ class MainActivity : ComponentActivity() {
 
 シェルが出す文言(エラー画面、再試行、キャンセル)は端末の言語に合わせて日本語か英語になります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。
 
-強調色は、ネイティブの部品はiOSの `tintColor` とAndroidのテーマ、Webの部品は `mnwui({ theme: { color: '#0a7d4f' } })` で変えます([色を合わせる](guides/components.md#色を合わせる))。
+色は `mnwui({ theme: { color: '#0a7d4f' } })` で、Webの部品とネイティブのバーをまとめて変えます([色を合わせる](guides/components.md#色を合わせる))。
 
 | `Shell` | 役割 |
 |---|---|

@@ -85,7 +85,10 @@ public struct ShellConfiguration {
     /// Sends speed and errors in production. Nothing is sent without it, or from a dev server.
     public var telemetry: TelemetryConfiguration?
     public var strings = ShellStrings.standard
+    /// Comes before the colour of the web's theme.
     public var tintColor: UIColor?
+    /// Colours the bars like the web, when `mnwui({ theme })` is set.
+    public var followsWebTheme = true
 
     public init(webDirectory: URL) {
         self.webDirectory = webDirectory
