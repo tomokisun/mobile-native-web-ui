@@ -86,7 +86,7 @@ export class NativeShell {
 
   private close(page: Page): void {
     this.stack.splice(this.stack.indexOf(page), 1);
-    // The native shells keep the WebView until it has slid away. The page still waits for its answer, and the test for its click.
+    // A native shell removes the page after the animation. The click that left the screen has ended by then too.
     setTimeout(() => void page.close(), 350);
   }
 
