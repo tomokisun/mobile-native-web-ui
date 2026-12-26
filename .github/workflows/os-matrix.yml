@@ -47,14 +47,19 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 6
       matrix:
         include:
-          - { api: 34, target: google_apis, webview: factory, variant: loop }
-          - { api: 34, target: google_apis, webview: factory, variant: both }
-          - { api: 30, target: default, webview: '1333730', variant: loop }
-          - { api: 35, target: google_apis, webview: factory, variant: loop }
-          - { api: 33, target: google_apis, webview: factory, variant: loop }
+          - { api: 29, target: default, webview: latest, variant: none }
+          - { api: 29, target: default, webview: latest, variant: both }
+          - { api: 29, target: default, webview: latest, variant: apart }
+          - { api: 29, target: default, webview: latest, variant: steps }
+          - { api: 36, target: google_apis, webview: factory, variant: loop }
+          - { api: 36, target: google_apis, webview: factory, variant: steps }
+          - { api: 30, target: default, webview: '1333730', variant: both }
+          - { api: 30, target: default, webview: '1333730', variant: apart }
+          - { api: 30, target: default, webview: '1333730', variant: steps }
+          - { api: 34, target: google_apis, webview: factory, variant: apart }
     name: Android ${{ matrix.api }} (${{ matrix.variant }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -77,8 +82,8 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         env:
           VARIANT: ${{ matrix.variant }}
-          ONLY: ShellTest#rotationKeepsTheScreensAndFitsThem,dev.mnwui.testhost.ShellTest#restoredPageIsAlwaysReadable,dev.mnwui.testhost.ShellTest#memoryWarningKeepsOnlyTheVisibleScreen,dev.mnwui.testhost.ShellTest#notificationInTheBackgroundOpensOverTheScreensThatWereThere,dev.mnwui.testhost.ShellTest#notificationStartsTheApp
-          REPEAT: 12
+          ONLY: ShellTest#rotationKeepsTheScreensAndFitsThem,dev.mnwui.testhost.ShellTest#restoredPageIsAlwaysReadable,dev.mnwui.testhost.ShellTest#longListIsAlwaysReadable
+          REPEAT: 8
         with:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}

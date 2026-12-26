@@ -75,6 +75,26 @@ internal class ScreenWebView(
                 step();
                 return;
             }
+            if (variant === 'apart') {
+                const before = root.getAttribute('role');
+                root.setAttribute('role', before === 'main' ? 'region' : 'main');
+                setTimeout(() => {
+                    if (before === null) root.removeAttribute('role');
+                    else root.setAttribute('role', before);
+                }, 150);
+                setTimeout(() => {
+                    const added = [root, ...root.querySelectorAll('*:not(svg, svg *, select, select *):has(> *)')].slice(0, 1000).map((parent) => {
+                        const child = document.createElement('span');
+                        child.dataset.mnwuiPassing = '';
+                        child.textContent = '.';
+                        child.style.cssText = 'position:absolute;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
+                        parent.insertBefore(child, parent.lastElementChild);
+                        return child;
+                    });
+                    setTimeout(() => added.forEach((child) => child.remove()), 150);
+                }, 400);
+                return;
+            }
             const parents = variant === 'role' ? [root] : [root, ...root.querySelectorAll('*:not(svg, svg *, select, select *):has(> *)')].slice(0, 1000);
             const children = parents.map((parent) => {
                 const child = document.createElement('span');
