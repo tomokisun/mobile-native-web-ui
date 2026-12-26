@@ -1,6 +1,7 @@
-import type { HTMLAttributes, ReactNode } from 'react';
+import { Children, isValidElement, useId, type HTMLAttributes, type ReactNode } from 'react';
 import { useNavigation } from '../hooks.ts';
 import { cx } from './cx.ts';
+import { InList } from './ListItem.tsx';
 
 export interface ListProps extends HTMLAttributes<HTMLDivElement> {
   /** Rows reach the screen edges instead of sitting in rounded groups. */
@@ -8,7 +9,13 @@ export interface ListProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 function ListRoot({ plain, className, children, ...rest }: ListProps) {
-  return <div role="list" {...rest} className={cx('mnwui-list', plain && 'mnwui-list-plain', className)}>{children}</div>;
+  // With sections, each of them is a list. A list may not hold their headers.
+  const sectioned = Children.toArray(children).some((child) => isValidElement(child) && child.type === Section);
+  return (
+    <InList.Provider value={true}>
+      <div role={sectioned ? undefined : 'list'} {...rest} className={cx('mnwui-list', plain && 'mnwui-list-plain', className)}>{children}</div>
+    </InList.Provider>
+  );
 }
 
 export interface SectionProps {
@@ -18,10 +25,11 @@ export interface SectionProps {
 }
 
 function Section({ header, footer, children }: SectionProps) {
+  const headerId = useId();
   return (
     <section className="mnwui-section">
-      {header && <h2 className="mnwui-section-header">{header}</h2>}
-      <div className="mnwui-group">{children}</div>
+      {header && <h2 id={headerId} className="mnwui-section-header">{header}</h2>}
+      <div role="list" aria-labelledby={header ? headerId : undefined} className="mnwui-group">{children}</div>
       {footer && <p className="mnwui-section-footer">{footer}</p>}
     </section>
   );
