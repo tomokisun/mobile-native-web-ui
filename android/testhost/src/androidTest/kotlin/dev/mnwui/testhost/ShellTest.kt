@@ -41,6 +41,7 @@ import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import dev.mnwui.shell.ScreenPhase
+import dev.mnwui.shell.Shell
 import dev.mnwui.shell.ShellStatus
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.awaitCancellation
@@ -49,6 +50,7 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -569,6 +571,27 @@ class ShellTest {
     }
 
     @Test
+    fun leavingTheAppReportsWhatHappenedWithoutPersonalData() {
+        open("/items/secret-7")
+        waitVisible("/items/secret-7")
+        tap("例外")
+        waitFor("the error") { onMain { activity -> activity.metrics.any { it.name == "runtime.error" } } }
+        scenario.moveToState(Lifecycle.State.CREATED)
+        waitFor("a report") { onMain { it.reports.isNotEmpty() } }
+
+        val report = onMain { it.reports.single() }
+        val push = report.timings.single { it.name == "mnwui.push.duration" }
+        assertEquals("/items/:id", push.attributes["route"])
+        assertEquals("true", report.timings.single { it.name == "mnwui.launch.duration" }.attributes["ok"])
+        val error = report.errors.single()
+        assertEquals("RangeError at /items/:id", "${error.type} at ${error.route}")
+        assertTrue("${error.stack}", error.stack.first().contains(Regex("""\(assets/.+\.js:\d+:\d+\)""")))
+        assertEquals("dev.mnwui.testhost", report.resource["service.name"])
+        val attributes = report.timings.map { it.attributes } + report.counts.map { it.attributes }
+        assertTrue("$attributes $error", "secret" !in "$attributes ${error.stack} ${error.message}")
+    }
+
+    @Test
     fun reloadedPageComesBackWithItsState() {
         tap("アイテム 5")
         waitVisible("/items/5")
@@ -594,6 +617,45 @@ class ShellTest {
         assertEquals("アイテム 7", onMain { toolbar(it).title?.toString() })
         Espresso.pressBack()
         waitVisible("/")
+    }
+
+    @Test
+    fun formsCannotTakeThePageElsewhere() {
+        js("document.body.insertAdjacentHTML('beforeend', '<form id=out method=post action=\"https://example.com/\"><input name=q></form>'); document.querySelector('#out').submit()")
+        SystemClock.sleep(2_000)
+        assertEquals("https://app.mnwui.invalid", js("return location.origin"))
+        assertEquals("0", text("#cart"))
+        assertEquals(emptyList<String>(), onMain { activity -> activity.metrics.map { it.name }.filter { it == "screen.recover" || it == "screen.failed" } })
+    }
+
+    @Test
+    fun deepLinksAlwaysBecomeRoutes() {
+        val routes = mapOf(
+            "app://items/1?a=b" to "/items/1?a=b", "app:///items/1" to "/items/1", "app:" to "/", "https://example.com" to "/",
+            "https://example.com//evil.example/x" to "/evil.example/x", "app:////evil.example" to "/evil.example",
+            "app:https://evil.example/" to "/",
+        )
+        for ((url, route) in routes) assertEquals(url, route, Shell.routeFrom(Uri.parse(url)))
+    }
+
+    /** The screen asked for its data as the user who has left since. */
+    @Test
+    fun dataOfTheLastUserIsNotShared() {
+        val share = { hash: String -> call("store", "setQuery", "{ hash: '$hash', data: '1', updatedAt: 1 }") }
+        val isShared = { hash: String -> onMain { it.shell.store.query(hash) != null } }
+        assertEquals("ok", share("before"))
+        assertTrue(isShared("before"))
+        open("/slow?delay=hold")
+        waitFor("the push of the slow screen") { status().screens.last { it.isVisible }.url == "/slow?delay=hold" }
+        onMain { it.shell.sessionChanged(loggedIn = true) }
+        assertFalse(isShared("before"))
+        assertEquals("ok", share("late"))
+        assertEquals(ScreenPhase.Loading, status().screens.last { it.isVisible }.phase)
+        assertFalse(isShared("late"))
+        js("window.released = true")
+        waitVisible("/slow?delay=hold")
+        assertEquals("ok", share("after"))
+        assertTrue(isShared("after"))
     }
 
     /** Sends a call as the page would and returns `ok` or the code of the error. */

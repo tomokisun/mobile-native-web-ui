@@ -155,6 +155,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         let restoring = phase == .hibernated
         phase = .loading
         didLoaderFail = false
+        handle.missedSessionChange = false
         generation += 1
         let current = generation
         hideError()
@@ -174,14 +175,14 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             guard generation == current else { return }
             finish(phase: .ready, restoring: restoring)
             shell.metrics.mark(restoring ? "screen.restore" : "screen.render", [
-                "url": handle.url, "wv": taken.id, "hit": hit, "ms": Metrics.now() - started, "frameVia": result.frameVia.rawValue,
+                "wv": taken.id, "hit": hit, "ms": Metrics.now() - started, "frameVia": result.frameVia.rawValue,
                 "receivedAt": result.receivedAt, "committedAt": result.committedAt, "readyAt": result.readyAt,
-            ])
+            ], screen: handle)
             if !wantsLive { await hibernate() }
         } catch {
             guard generation == current else { return }
             didLoaderFail = (error as? BridgeError)?.code == "loader_failed"
-            fail((error as? BridgeError).map { "\($0.code): \($0.message)" } ?? error.localizedDescription)
+            fail((error as? BridgeError)?.code ?? "other", (error as? BridgeError).map { "\($0.code): \($0.message)" } ?? error.localizedDescription)
         }
     }
 
@@ -206,6 +207,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             keepAtTop()
             let events = handle.pendingEvents
             handle.pendingEvents = []
+            handle.missedSessionChange = false
             events.forEach { webView?.bridge.send($0) }
         }
         resumeWaiters()
@@ -382,7 +384,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         if let coveredScroll { state?.scrollY = coveredScroll }
         phase = .hibernated
         detach()
-        shell.metrics.mark("screen.hibernate", ["url": handle.url, "wv": current.id])
+        shell.metrics.mark("screen.hibernate", ["wv": current.id], screen: handle)
     }
 
     private func detach() {
@@ -400,8 +402,8 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         let now = Date()
         // Every change of the code may reload the page of a dev server.
         crashes = shell.configuration.devServer == nil ? crashes.filter { now.timeIntervalSince($0) < 30 } + [now] : []
-        shell.metrics.mark("screen.recover", ["url": handle.url, "crashes": crashes.count])
-        guard crashes.count <= 3 else { return fail("the web content process keeps crashing") }
+        shell.metrics.mark("screen.recover", ["crashes": crashes.count, "visible": shell.visibleScreen === self], screen: handle)
+        guard crashes.count <= 3 else { return fail("crashed", "the web content process keeps crashing") }
         phase = .hibernated
         if wantsLive { load() }
     }
@@ -430,7 +432,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         case .screenState(let next):
             state = next
         case .screenFailed(let error):
-            fail(error.message)
+            fail("component_error", error.message, error)
         default:
             break
         }
@@ -444,7 +446,9 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     /// Sends an event now, or as soon as the screen is drawn.
     func deliver(_ event: NativeEvent) {
-        if phase == .ready, let webView { webView.bridge.send(event) } else { handle.pendingEvents.append(event) }
+        if phase == .ready, let webView { return webView.bridge.send(event) }
+        if case .sessionChanged = event { handle.missedSessionChange = true }
+        handle.pendingEvents.append(event)
     }
 
     /// Asks the web whether the screen may close.
@@ -546,8 +550,13 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         }
     }
 
-    private func fail(_ message: String) {
-        shell.metrics.mark("screen.failed", ["url": handle.url, "message": message])
+    private func fail(_ reason: String, _ message: String, _ thrown: RuntimeErrorPayload? = nil) {
+        var fields = ["reason": reason, "message": message]
+        if let thrown {
+            fields["error"] = thrown.name ?? "Error"
+            fields["stack"] = thrown.stack ?? ""
+        }
+        shell.metrics.mark("screen.failed", fields, screen: handle)
         detach()
         finish(phase: .failed)
         loadViewIfNeeded()

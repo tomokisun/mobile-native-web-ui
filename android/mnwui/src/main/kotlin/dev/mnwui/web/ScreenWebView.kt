@@ -15,6 +15,7 @@ import android.webkit.WebViewClient
 import dev.mnwui.contract.BridgeException
 import dev.mnwui.contract.WebEvent
 import dev.mnwui.contract.WebScreenModuleCalls
+import dev.mnwui.shell.MetricSource
 import dev.mnwui.shell.Metrics
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -22,7 +23,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /** Where a WebView that shows a screen sends its calls and events. */
-internal interface ScreenWebViewOwner {
+internal interface ScreenWebViewOwner : MetricSource {
     suspend fun onCall(method: String, params: JSONObject): JSONObject?
     fun onEvent(event: WebEvent)
     /** A plain link in the page to a route. */
@@ -160,7 +161,7 @@ internal class ScreenWebView(
     private fun terminated() {
         if (state == State.Terminated) return
         state = State.Terminated
-        environment.metrics.mark("webview.terminated", "wv" to id)
+        environment.metrics.mark("webview.terminated", "wv" to id, source = owner)
         warm.complete(Unit)
         owner?.onTerminated() ?: onSpareTerminated?.invoke(this)
     }
@@ -185,9 +186,12 @@ internal class ScreenWebView(
                 warm.complete(Unit)
             }
             is WebEvent.DevManifest -> environment.onManifest?.invoke(event.value)
-            is WebEvent.AppMark -> environment.metrics.mark(event.value.name, "wv" to id, "data" to event.value.data, at = event.value.at)
+            is WebEvent.AppMark -> environment.metrics.mark(event.value.name, "wv" to id, "data" to event.value.data, source = owner, at = event.value.at)
             is WebEvent.RuntimeError ->
-                environment.metrics.mark("runtime.error", "wv" to id, "message" to event.value.message, "stack" to event.value.stack)
+                environment.metrics.mark(
+                    "runtime.error", "wv" to id, "error" to (event.value.name ?: "Error"), "message" to event.value.message, "stack" to event.value.stack,
+                    source = owner,
+                )
             else -> owner?.onEvent(event)
         }
     }
@@ -220,7 +224,7 @@ internal class ScreenWebView(
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame) return
-            environment.metrics.mark("webview.loadFailed", "wv" to id, "message" to error.description.toString())
+            environment.metrics.mark("webview.loadFailed", "wv" to id, "message" to error.description.toString(), source = owner)
             failure = "${request.url}: ${error.description}"
             terminated()
         }
