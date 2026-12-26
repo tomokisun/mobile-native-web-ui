@@ -10,10 +10,12 @@ const AT_END = 8;
 const AHEAD = 3;
 
 const page = () => document.documentElement;
-const toEnd = () => window.scrollTo(0, page().scrollHeight);
 /** iOS counts the area of the home indicator in `innerHeight` while a page scrolls, and leaves the keyboard out of it at times. */
 const visibleHeight = () => Math.min(window.innerHeight, page().clientHeight, window.visualViewport!.height);
-const distanceToEnd = () => page().scrollHeight - visibleHeight() - window.scrollY;
+const end = () => Math.max(0, page().scrollHeight - visibleHeight());
+const distanceToEnd = () => end() - window.scrollY;
+/** Never further than the end: while the keyboard opens, iOS goes past it when told to. */
+const toEnd = () => window.scrollTo(0, end());
 
 /**
  * A page grows downwards and starts at its top. A conversation starts at its end, stays there when
@@ -106,6 +108,6 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
     };
   }, [conversation, look, setPlace, follow]);
 
-  const scrollToEnd = useCallback(() => window.scrollTo({ top: page().scrollHeight, behavior: 'smooth' }), []);
+  const scrollToEnd = useCallback(() => window.scrollTo({ top: end(), behavior: 'smooth' }), []);
   return { isAtEnd, scrollToEnd };
 }
