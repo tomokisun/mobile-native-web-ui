@@ -41,9 +41,28 @@ final class PanTests: XCTestCase {
         XCTAssertNotEqual(values, left)
     }
 
-    func testTheRestOfThePageGoesBack() throws {
+    /// Drags to the right in the middle of the window. The log says which recognizers fired.
+    private func swipeBack(_ path: String, title: String, from start: CGFloat = 0.3, y: CGFloat = 0.75) -> Bool {
+        app.launchArguments = ["-gestures", "-open", path]
+        app.launch()
+        let bar = app.navigationBars[title]
+        XCTAssertTrue(bar.waitForExistence(timeout: 120))
+        sleep(2)
+        app.coordinate(withNormalizedOffset: CGVector(dx: start, dy: y))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: y)), withVelocity: .fast, thenHoldForDuration: 0)
+        sleep(2)
+        let isBack = !bar.exists
+        print("warning: MNWUI swipe \(path) from \(start): \(isBack ? "went back" : "stayed"); \(app.staticTexts["gestures"].firstMatch.label)")
+        return isBack
+    }
+
+    func testSwipesGoBack() throws {
         guard #available(iOS 26, *) else { throw XCTSkip("only iOS 26 goes back from anywhere") }
-        drag(app.buttons["余白"], from: 0.2, to: 0.95, velocity: .fast)
-        XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
+        continueAfterFailure = true
+        XCTAssertTrue(swipeBack("/about", title: "このアプリについて"), "native screen, middle")
+        XCTAssertTrue(swipeBack("/pan", title: "横の操作", from: 0.001), "page, left edge")
+        XCTAssertTrue(swipeBack("/pan", title: "横の操作"), "page, middle")
+        _ = swipeBack("/pan?raw=1", title: "横の操作")
+        _ = swipeBack("/sticky", title: "長いページ")
     }
 }
