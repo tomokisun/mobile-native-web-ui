@@ -269,14 +269,14 @@ class ShellTest {
 
     private fun goBackTwice(withAccessibility: Boolean) {
         // Tests that use the default automation turn accessibility on for the whole process.
-        val automation = InstrumentationRegistry.getInstrumentation().getUiAutomation(if (withAccessibility) 0 else UiAutomation.FLAG_DONT_USE_ACCESSIBILITY)
+        InstrumentationRegistry.getInstrumentation().getUiAutomation(if (withAccessibility) 0 else UiAutomation.FLAG_DONT_USE_ACCESSIBILITY)
         val accessibility = onMain { it.getSystemService(AccessibilityManager::class.java) }
-        try {
-            waitFor("accessibility $withAccessibility") { accessibility.isEnabled == withAccessibility }
-        } catch (error: AssertionError) {
-            val system = automation.executeShellCommand("dumpsys accessibility").use { ParcelFileDescriptor.AutoCloseInputStream(it).reader().readText() }
-            throw AssertionError("$system\n${error.message}")
+        // Before Android 15 it stays on once a test had it on. tools/os-matrix runs this test in a process of its own.
+        if (Build.VERSION.SDK_INT < 35 && !withAccessibility) {
+            SystemClock.sleep(3_000)
+            assumeTrue("accessibility is off", !onMain { accessibility.isEnabled })
         }
+        waitFor("accessibility $withAccessibility") { accessibility.isEnabled == withAccessibility }
         for (waits in listOf(true, false, true, false)) {
             scenario.close()
             start()

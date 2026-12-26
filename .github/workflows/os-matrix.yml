@@ -46,10 +46,7 @@ jobs:
         # "factory" is the WebView the image came with, as on a phone that never got an update.
         # The others are builds of Chromium: 1333730 is version 129, the oldest one there is for x86_64.
         include:
-          - { api: 33, target: google_apis, webview: factory, only: 'ShellTest#goingBackTwiceKeepsTheScrollPosition' }
-          - { api: 34, target: google_apis, webview: factory, only: 'ShellTest#closedScreensAndActivitiesAreFreed', repeat: 15 }
-          - { api: 30, target: default, webview: '1333730', only: 'ShellTest#restoredPageIsAlwaysReadable', repeat: 15 }
-          - { api: 35, target: google_apis, webview: factory, only: 'ShellTest#memoryWarningKeepsOnlyTheVisibleScreen', repeat: 15 }
+          - { api: 34, target: google_apis, webview: factory, only: 'ShellTest#closedScreensAndActivitiesAreFreed' }
     name: Android ${{ matrix.api }} (${{ matrix.webview }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
