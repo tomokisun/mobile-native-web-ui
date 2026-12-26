@@ -356,6 +356,22 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         return screen
     }
 
+    /** How high the page of a screen that is not on a stack yet will be. Null when only its stack can tell. */
+    internal fun pageHeight(screen: WebScreen): Int? {
+        val insets = ViewCompat.getRootWindowInsets(view) ?: return null
+        val isModal = screen.presentation == Presentation.Modal
+        val bar = tabBar?.takeIf { !isModal && topStack.modal == null && screen.options.tabBarHidden != true }
+        val height = when {
+            screen.presentation == Presentation.Sheet -> return null
+            isModal -> view.height
+            topStack.modal != null -> topStack.height
+            else -> main.height - (bar?.height ?: 0)
+        }
+        if (view.width == 0 || height <= 0 || bar?.height == 0) return null
+        screen.layout.bottomIsCovered = bar != null
+        return screen.layout.bodyHeight(view.width, height, insets).takeIf { it > 0 }
+    }
+
     /** Refills the pool, unless a screen is on its way in; [open] calls this again once it arrived. */
     internal fun replenishSpares() {
         // Closing the shell ends draws in progress, and those come here too.

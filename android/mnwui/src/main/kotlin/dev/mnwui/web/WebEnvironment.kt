@@ -52,6 +52,15 @@ internal class WebEnvironment(
         mkdirs()
     }
 
+    /**
+     * Whether a page beside an app bar learns how far the system bars cover it, as `safe-area-inset-*`.
+     * https://developer.android.com/develop/ui/views/layout/webapps/understand-window-insets
+     */
+    val pagesKnowInsets: Boolean by lazy {
+        val version = WebViewCompat.getCurrentWebViewPackage(context)?.versionName
+        (version?.substringBefore('.')?.toIntOrNull() ?: 0) >= 144
+    }
+
     // The bundle sits at the root of the origin, so `/` and `/assets/…` resolve like on a server.
     private val bundle: (String) -> WebResourceResponse? = run {
         if (webDirectory != null) return@run WebViewAssetLoader.InternalStoragePathHandler(context, webDirectory)::handle

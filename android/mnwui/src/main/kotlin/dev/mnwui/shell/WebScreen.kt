@@ -89,6 +89,7 @@ internal class WebScreen(
     }
 
     init {
+        layout.keepsBodyClear = !shell.environment.pagesKnowInsets
         refresher.addView(webViewHost, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         layout.body.addView(snapshotView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         layout.body.addView(refresher, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -144,7 +145,7 @@ internal class WebScreen(
     private fun adopt(taken: ScreenWebView) {
         webView = taken
         taken.owner = this
-        if (layout.parent != null) installWebView() else shell.pool.park(taken)
+        if (layout.parent != null) installWebView() else shell.pool.park(taken, shell.pageHeight(this))
     }
 
     private fun finish(next: ScreenPhase) {

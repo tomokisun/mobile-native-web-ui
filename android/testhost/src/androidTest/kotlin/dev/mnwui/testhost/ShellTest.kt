@@ -715,6 +715,21 @@ class ShellTest {
     }
 
     @Test
+    fun barAtTheBottomStaysAboveTheSystemBar() {
+        open("/bottom")
+        waitVisible("/bottom")
+        SystemClock.sleep(500)
+        val bottom = (js("return document.querySelector('#bar').getBoundingClientRect().bottom * devicePixelRatio") as Number).toDouble()
+        val (page, limit) = onMain { activity ->
+            val top = IntArray(2).also(webView(activity)::getLocationInWindow)[1]
+            val bars = ViewCompat.getRootWindowInsets(activity.shell.view)!!.getInsets(WindowInsetsCompat.Type.systemBars())
+            top to activity.shell.view.rootView.height - bars.bottom
+        }
+        assertTrue("the bar ends at ${page + bottom}, the system bar starts at $limit", page + bottom <= limit + 2)
+        assertEquals("the page was drawn at another height first", js("return String(innerHeight)"), text("#first"))
+    }
+
+    @Test
     fun screenOpenedWhileTheReplacementLoadsComesOnTop() {
         open("/redirect?then=/items/2")
         waitVisible("/items/2")
