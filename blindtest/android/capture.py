@@ -56,10 +56,17 @@ def shoot(name: str, wait: float = 1.5) -> None:
 def pressed(label: str, name: str) -> None:
     """A finger resting on the control, once its feedback has settled, and lifted outside of it."""
     x, y = find(label)
-    shell(f"input motionevent DOWN {x} {y}")
-    shoot(name, 1)
-    shell(f"input motionevent CANCEL {x} {y}")
-    time.sleep(0.5)
+    shoot(name)
+    before = (OUT / f"{name}.png").read_bytes()
+    # The emulator sometimes drops the touch.
+    for _ in range(5):
+        shell(f"input motionevent DOWN {x} {y}")
+        shoot(name, 1)
+        shell(f"input motionevent CANCEL {x} {y}")
+        time.sleep(0.5)
+        if (OUT / f"{name}.png").read_bytes() != before:
+            return
+    sys.exit(f"{label} shows no press")
 
 
 def launch(variant: str) -> None:
