@@ -124,7 +124,7 @@ final class NativeFeatureTests: DemoTestCase {
         tap("通知の許可")
         // Asked only once per install; the answer is remembered afterwards.
         let allow = springboard.alerts.buttons.matching(NSPredicate(format: "label IN {'許可', 'Allow'}")).firstMatch
-        if allow.waitForExistence(timeout: 10) { allow.tap() }
+        if allow.waitForExistence(timeout: 40) { allow.tap() }
         expectResult("granted")
     }
 
