@@ -734,12 +734,14 @@ class ShellTest {
         waitVisible("/bottom")
         SystemClock.sleep(500)
         val bottom = (js("return document.querySelector('#bar').getBoundingClientRect().bottom * devicePixelRatio") as Number).toDouble()
+        // A page is a whole number of CSS pixels high.
+        val density = onMain { it.resources.displayMetrics.density }
         val (page, limit) = onMain { activity ->
             val top = IntArray(2).also(webView(activity)::getLocationInWindow)[1]
             val bars = ViewCompat.getRootWindowInsets(activity.shell.view)!!.getInsets(WindowInsetsCompat.Type.systemBars())
             top to activity.shell.view.rootView.height - bars.bottom
         }
-        assertTrue("the bar ends at ${page + bottom}, the system bar starts at $limit", page + bottom <= limit + 2)
+        assertTrue("the bar ends at ${page + bottom}, the system bar starts at $limit", page + bottom < limit + density)
         assertEquals("the page was drawn at another height first", js("return String(innerHeight)"), text("#first"))
     }
 
