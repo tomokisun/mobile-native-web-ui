@@ -300,7 +300,14 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         steadyChecks = 0
         holdScroll()
         holding?.cancel()
+        let page = webView?.webView
         holding = Task { [weak self] in
+            // A page that is still busy scrolls to its old position when it gets to it.
+            _ = try? await page?.callAsyncJavaScript(
+                "await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))", contentWorld: .defaultClient
+            )
+            guard !Task.isCancelled else { return }
+            self?.steadyChecks = 0
             // The page may have become shorter for good, so this ends.
             for _ in 0..<50 {
                 try? await Task.sleep(for: .milliseconds(100))
