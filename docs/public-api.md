@@ -8,7 +8,7 @@ SDKを使うアプリが触れる面を1枚にまとめたものです。アプ�
 
 | 場所 | 中身 |
 |---|---|
-| `packages/bridge` | `@mnwui/bridge`。ブリッジの定義(`contract.ts`)、通信路、ブラウザ用シェル、テスト用シェル |
+| `packages/bridge` | `@mnwui/bridge`。ブリッジの定義(`contract.ts`)、通信路、ブラウザ用シェル、テスト用シェル。アプリが直接使うのは `@mnwui/bridge/testing` だけ |
 | `packages/react` | `@mnwui/react`。画面の定義、フック、UIキット、ランタイム |
 | `packages/vite` | `@mnwui/vite`。画面を集めて `mnwui.json`(ルートマニフェスト)を作るViteプラグイン |
 | `packages/adapters` | `@mnwui/adapters`。React Router、TanStack Router、wouter、Next.jsのコードを画面で動かす部品と、ストアの共有 |
@@ -73,15 +73,15 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 
 | API | 役割 |
 |---|---|
-| `useNavigation()` | `push` `present` `replace` `pop` `popToRoot` `dismiss` `setResult` `switchTab` `share` |
+| `useNavigation()` | `push` `present` `replace` `pop` `popToRoot` `dismiss` `setResult` `switchTab` |
 | `useRoute()` | `params` `query` `url` `pattern` |
 | `useLoaderData<typeof loader>()` | loaderの結果。`query()` を返したものは更新に追従する |
 | `useScreenOptions({...})` | タイトル、左右のボタン(`onPress`、`menu`)、`onBack`(戻るガード)、`onRefresh`(引っ張って更新) |
 | `useScreenLifecycle({...})` | `onAppear` `onDisappear` `onFocus` `onBlur` `onAppState` `onMemoryWarning` `onDeepLink` `onNotification` `onNotificationOpen` |
 | `useScreenState(key, initial)` | 休眠やプロセス終了をまたいで残る状態 |
 | `useScreenResult(fn)` | 開いた画面の結果。自分が休眠した場合も届く |
-| `useAppState(key, initial)` | 全画面で共有する状態。正はネイティブが持つ |
-| `useNative()` | `alert` `actionSheet` `menu` `datePicker` `toast` `haptics` `share` `pickImage` `getPosition` `authenticate` `getPermission` `requestPermission` `notifications` `storage` `login` `logout` `openExternal` `openSettings` `supports` |
+| `useAppState(key, initial)` | 全画面で共有する状態。正はネイティブが持つ。`useScreenState` と同じく、前の値から次を決める関数も渡せる |
+| `useNative()` | `alert` `actionSheet` `menu` `datePicker` `toast` `haptics` `share` `pickImage` `getPosition` `authenticate` `getPermission` `requestPermission` `notifications` `storage` `login` `logout` `openExternal` `openSettings` |
 
 `nav.push()` と `nav.present()` は、開いた画面が閉じたときに、その結果で解決します。
 
@@ -128,9 +128,21 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `storage.get(key)` `storage.set(key, value)` `storage.remove(key)` | KeychainとKeystoreで暗号化した保存 |
 | `login()` `logout()` | `login` はログインしたかどうか |
 | `openExternal(url)` `openSettings()` | アプリ内ブラウザか、OSの設定画面を開く |
-| `supports(name, version)` | このシェルに機能があるか。例: `supports('ui.datePicker', 2)` |
 
-失敗したときは `BridgeError` を投げます。`code` で理由を見分けます。
+失敗したときは `BridgeError` を投げます。両OSで同じ `code` なので、理由を見分けられます。
+
+| `code` | 理由 |
+|---|---|
+| `permission_denied` | カメラか位置情報を利用者が断っている。`openSettings()` で設定画面へ案内する |
+| `unavailable` | この端末かアプリの設定では使えない。カメラがない、画面ロックがない、`push` を設定していないなど |
+| `location_failed` `storage_failed` | 位置を測れなかった、保存できなかった |
+| `no_session` | `ShellConfiguration` に `session` がない |
+| `not_visible` | いちばん手前の画面でしか呼べない |
+| `bad_params` | 引数の誤り。ないタブを指定したときも |
+| `not_found` | このシェルにない機能を呼んだ。先に `supports('ui.datePicker', 2)` で確かめられる |
+| `timeout` | OSから返事がなかった |
+| `no_shell` | シェルのないところで呼んだ |
+| `native_error` | そのほか。ネイティブ側のアプリのコードが投げたエラーもここに入る |
 
 ### プッシュ通知
 
@@ -159,7 +171,7 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `getAccessToken({ forceRefresh })` | アクセストークン。ログアウト中は `undefined` |
 | `appState.get` `appState.set` `appState.subscribe` | Reactの外から使う `useAppState`。`null` を入れると消える |
 | `mark(name, data)` | 計測イベントを送る |
-| `shell()` `isNative()` | シェルの版やOSの情報、ネイティブの中で動いているか |
+| `shell()` `isNative()` `supports(name, version)` | シェルの版やOSの情報、ネイティブの中で動いているか、シェルに機能があるか |
 
 ### 部品
 
@@ -170,7 +182,7 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `List.Section` | `header` `footer` `onMove(from, to)`(行につまみを付けて並べ替える) |
 | `List.Row` | `to` `onPress` `subtitle` `detail` `leading` `accessory` `destructive` `disabled` `actions`(左へのスワイプで出る操作) |
 | `VirtualRows` | `items` `keyOf` `onEndReached` `estimate` `name`。中身は `(item, index) => <List.Row>`。画面の近くの行だけを描くので、何千行でも軽い |
-| `Button` | `variant`(`filled` `tinted` `plain`) `destructive` |
+| `Button` | `onPress` `variant`(`filled` `tinted` `plain`) `destructive` |
 | `Switch` | `checked` `onChange` `label` `name` `disabled` |
 | `SegmentedControl` | `value` `options` `onChange` `label` |
 | `SearchField` | `value` `onChange` `placeholder` `onSubmit` |
@@ -209,7 +221,7 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `@mnwui/adapters/wouter` | ルートを `<ScreenRouter>` で囲む |
 | `@mnwui/adapters/next` | Viteの `plugins` に `nextAdapter()` を足す。`next/link` などのimportはそのままで動く |
 | `@mnwui/adapters/next/page` | `nextPage(Page)`。`params` と `searchParams` を受け取るページを画面の `component` にする |
-| `@mnwui/adapters/stores` | `shareStore(name, store, keys)` で、ZustandやReduxの指定した値を全画面でそろえる。値はJSONにできるものに限る。Reduxは `shared(rootReducer)` も使う。Jotaiは `atomWithStorage(key, 初期値, sharedStorage())` |
+| `@mnwui/adapters/stores` | `shareStore(name, store, keys)` で、ZustandやReduxの指定した値を全画面でそろえる。値はJSONにできるものに限る。Reduxは `sharedReducer(rootReducer)` も使う。Jotaiは `atomWithStorage(key, 初期値, sharedStorage())` |
 
 ```ts
 export const useCart = create<Cart>()((set) => ({ items: [], add: (id) => set((s) => ({ items: [...s.items, id] })) }));

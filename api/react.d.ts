@@ -33,8 +33,10 @@ export interface BarButtonOptions extends Omit<BarButton, 'menu'> {
 }
 export { type BarButtonStyle } from '@mnwui/bridge';
 export { BridgeError } from '@mnwui/bridge';
-export function Button({ variant, destructive, className, ...rest }: ButtonProps): import("react").JSX.Element;
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+export { type BridgeErrorCode } from '@mnwui/bridge';
+export function Button({ variant, destructive, onPress, className, ...rest }: ButtonProps): import("react").JSX.Element;
+export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> {
+  onPress?: () => void;
   variant?: 'filled' | 'tinted' | 'plain';
   destructive?: boolean;
 }
@@ -95,6 +97,24 @@ export const List: typeof ListRoot & {
 export interface ListProps extends HTMLAttributes<HTMLDivElement> {
   plain?: boolean;
 }
+export interface ListRowProps {
+  children: ReactNode;
+  subtitle?: ReactNode;
+  detail?: ReactNode;
+  leading?: ReactNode;
+  accessory?: ReactNode;
+  to?: string;
+  onPress?: () => void;
+  destructive?: boolean;
+  disabled?: boolean;
+  actions?: RowAction[];
+}
+export interface ListSectionProps {
+  header?: ReactNode;
+  footer?: ReactNode;
+  onMove?: (from: number, to: number) => void;
+  children?: ReactNode;
+}
 export type Loader = (args: LoaderArgs) => unknown;
 export interface LoaderArgs {
   url: string;
@@ -119,7 +139,6 @@ export interface Navigation {
   dismiss(result?: Json): Promise<void>;
   setResult(result: Json): Promise<void>;
   switchTab(id: string): Promise<void>;
-  share(content: string | ShareParams): Promise<boolean>;
 }
 export { type NotificationFeedback } from '@mnwui/bridge';
 export { type NotificationPayload } from '@mnwui/bridge';
@@ -173,18 +192,6 @@ export interface RowAction {
   destructive?: boolean;
   color?: string;
 }
-export interface RowProps {
-  children: ReactNode;
-  subtitle?: ReactNode;
-  detail?: ReactNode;
-  leading?: ReactNode;
-  accessory?: ReactNode;
-  to?: string;
-  onPress?: () => void;
-  destructive?: boolean;
-  disabled?: boolean;
-  actions?: RowAction[];
-}
 export interface ScreenDefinition<L extends Loader = Loader> {
   route: string;
   presentation?: Presentation;
@@ -218,12 +225,6 @@ export interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElem
   onChange: (value: string) => void;
   placeholder: string;
   onSubmit?: () => void;
-}
-export interface SectionProps {
-  header?: ReactNode;
-  footer?: ReactNode;
-  onMove?: (from: number, to: number) => void;
-  children?: ReactNode;
 }
 export function SegmentedControl<T extends string>({ value, options, onChange, label }: SegmentedControlProps<T>): import("react").JSX.Element;
 export interface SegmentedControlProps<T extends string> {
@@ -318,7 +319,7 @@ export function startApp({ screens, bundleVersion, wrapper }: AppConfig): Promis
 export { supports } from '@mnwui/bridge';
 export function useAppState<T>(key: string, initial: T): [
   T,
-  (value: T | null) => Promise<void>
+  (next: T | null | ((previous: T) => T | null)) => Promise<void>
 ];
 export { useInfiniteQuery } from '@tanstack/react-query';
 export function useLoaderData<T = any>(): DataOf<T>;
@@ -330,7 +331,7 @@ export function useRoute<P extends Record<string, string> = Record<string, strin
   params: P;
 };
 export function useScreenLifecycle(callbacks: ScreenLifecycle): void;
-export function useScreenOptions(options: DynamicScreenOptions, _deps?: DependencyList): void;
+export function useScreenOptions(options: DynamicScreenOptions): void;
 export function useScreenResult<T = Json>(listener: (result: T | undefined, url: string) => void): void;
 export function useScreenState<T>(key: string, initial: T): [
   T,
@@ -352,8 +353,8 @@ interface Range {
 type Resolved<T> = T extends QuerySpec<infer D> ? D : T extends object ? {
   [K in keyof T]: T[K] extends QuerySpec<infer D> ? D : T[K];
 } : T;
-function Row({ children, subtitle, detail, leading, accessory, to, onPress, destructive, disabled, actions }: RowProps): import("react").JSX.Element;
-function Section({ header, footer, onMove, children }: SectionProps): import("react").JSX.Element;
+function Row({ children, subtitle, detail, leading, accessory, to, onPress, destructive, disabled, actions }: ListRowProps): import("react").JSX.Element;
+function Section({ header, footer, onMove, children }: ListSectionProps): import("react").JSX.Element;
 interface Toggle {
   checked: boolean;
   onChange: (checked: boolean) => void;
@@ -362,7 +363,6 @@ interface Toggle {
   disabled?: boolean;
 }
 const api: {
-  supports: typeof supports;
   alert: (params: Omit<AlertParams, 'buttons'> & {
     buttons?: AlertParams['buttons'];
   }) => Promise<string | undefined>;

@@ -2,7 +2,6 @@
 
 // ---- @mnwui/vite ----
 
-export const MANIFEST_FILE = "mnwui.json";
 export { type ManifestRoute } from '@mnwui/bridge/contract';
 export { type ManifestTab } from '@mnwui/bridge/contract';
 export interface MnwuiOptions {
@@ -21,7 +20,6 @@ export interface Theme {
   darkColor?: string;
   radius?: number;
 }
-export { mnwui as default };
 export function mnwui(options?: MnwuiOptions): Plugin[];
 
 // ---- @mnwui/vite/check ----

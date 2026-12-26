@@ -52,9 +52,10 @@ export interface BarButton {
 }
 export type BarButtonStyle = 'plain' | 'prominent' | 'destructive';
 export class BridgeError extends Error {
-  readonly code: string;
-  constructor(code: string, message: string, options?: ErrorOptions);
+  readonly code: BridgeErrorCode | (string & {});
+  constructor(code: BridgeErrorCode | (string & {}), message: string, options?: ErrorOptions);
 }
+export type BridgeErrorCode = 'bad_params' | 'not_found' | 'unavailable' | 'permission_denied' | 'location_failed' | 'storage_failed' | 'no_session' | 'not_visible' | 'timeout' | 'no_shell' | 'native_error';
 export interface ButtonPressPayload {
   id: string;
   menuItemId?: string;

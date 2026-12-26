@@ -177,7 +177,7 @@ export interface SettableStore<S> {
   subscribe(listener: () => void): () => void;
 }
 export function shareStore<S extends object>(name: string, store: SettableStore<S> | DispatchStore<S>, keys: (keyof S & string)[]): () => void;
-export function shared<S, A extends {
+export function sharedReducer<S, A extends {
   type: string;
 }>(reducer: (state: S | undefined, action: A) => S): (state: S | undefined, action: A) => S;
 export function sharedStorage<T>(): {
