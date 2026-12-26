@@ -1,0 +1,96 @@
+name: Demo apps
+
+# Builds the apps people can try. On main they replace the files of the release "demo".
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'demo/**'
+      - 'packages/**'
+      - 'ios/**'
+      - 'android/**'
+      - 'package-lock.json'
+      - '.github/workflows/demo-apps.yml'
+  pull_request:
+    paths:
+      - 'demo/ios/try.sh'
+      - 'demo/ios/project.yml'
+      - 'demo/android/**/*.gradle.kts'
+      - '.github/workflows/demo-apps.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: demo-apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build -w @mnwui/demo-web
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - working-directory: demo/android
+        run: ./gradlew :app:assembleRelease -PdemoVersionCode=${{ github.run_number }}
+      - run: mv demo/android/app/build/outputs/apk/release/app-release.apk mnwui-demo.apk && ls -l mnwui-demo.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: mnwui-demo.apk
+
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build -w @mnwui/demo-web
+      - name: Build for the simulator
+        working-directory: demo/ios
+        run: |
+          which xcodegen || brew install xcodegen > /dev/null
+          xcodegen
+          xcodebuild build -project MNWUIDemo.xcodeproj -scheme MNWUIDemo -configuration Release \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData > build.log 2>&1 || { grep error: build.log; tail -20 build.log; exit 1; }
+          ditto -ck --keepParent DerivedData/Build/Products/Release-iphonesimulator/MNWUIDemo.app ../../mnwui-demo-ios-simulator.zip
+          lipo -archs DerivedData/Build/Products/Release-iphonesimulator/MNWUIDemo.app/MNWUIDemo
+      - name: Start it the way people do
+        run: |
+          demo/ios/try.sh mnwui-demo-ios-simulator.zip
+          sleep 60
+          xcrun simctl spawn booted launchctl list | grep com.example.mnwui.MNWUIDemo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: mnwui-demo-ios-simulator.zip
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: |
+          gh release view demo > /dev/null 2>&1 || gh release create demo --prerelease --target "$GITHUB_SHA" --title "デモアプリ" --notes ""
+          printf 'mainの %s から作りました。試し方は [demo/README.md](https://github.com/%s/blob/main/demo/README.md) にあります。\n' "$GITHUB_SHA" "$GITHUB_REPOSITORY" > notes.md
+          gh release upload demo mnwui-demo.apk mnwui-demo-ios-simulator.zip --clobber
+          gh release edit demo --notes-file notes.md
