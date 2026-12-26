@@ -11,16 +11,37 @@ on:
     paths: ['Package.swift', 'android/**/*.gradle.kts', 'android/**/gradle.properties', 'packages/**/package.json', 'packages/tsconfig*.json', 'packages/vite/**', 'examples/**', 'tools/**', 'docs/getting-started.md', 'docs/public-api.md', 'docs/monitoring.md', 'docs/releasing.md', '.github/workflows/distribution.yml']
   workflow_call:
 
+permissions:
+  contents: read
+
 concurrency:
   group: distribution-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   npm:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      swiftpm-key: ${{ steps.swiftpm.outputs.key }}
+      swiftpm: ${{ steps.swiftpm.outputs.run }}
+      maven-key: ${{ steps.maven.outputs.key }}
+      maven: ${{ steps.maven.outputs.run }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: swiftpm
+        uses: ./.github/actions/tested
+        with:
+          name: swiftpm
+          paths: Package.swift ios/Sources android/gradle.properties packages examples/starter tools package.json package-lock.json .github/workflows/distribution.yml
+          pull-request-paths: Package.swift examples/starter/ios .github/workflows/distribution.yml
+      - id: maven
+        uses: ./.github/actions/tested
+        with:
+          name: maven
+          paths: android packages examples/starter tools package.json package-lock.json .github/workflows/distribution.yml
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -38,6 +59,7 @@ jobs:
 
   swiftpm:
     needs: npm
+    if: needs.npm.outputs.swiftpm == 'true'
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -72,9 +94,17 @@ jobs:
           grep -E "error:|mobile-native-web-ui: |Test Case.*(passed|failed)|\*\* TEST" test.log | sort -u | head -60 || true
           if [ "${STATUS:-0}" != 0 ]; then tail -80 test.log; fi
           exit "${STATUS:-0}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.npm.outputs.swiftpm-key }}
+          path: .github/actions/tested/action.yml
+          include-hidden-files: true
+          retention-days: 3
+          overwrite: true
 
   maven:
     needs: npm
+    if: needs.npm.outputs.maven == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -117,3 +147,10 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: python3 tools/check-android.py "$RUNNER_TEMP/app/android/app/build/outputs/apk/release/app-release.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.npm.outputs.maven-key }}
+          path: .github/actions/tested/action.yml
+          include-hidden-files: true
+          retention-days: 3
+          overwrite: true

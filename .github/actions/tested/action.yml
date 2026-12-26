@@ -1,0 +1,30 @@
+# Tells whether the same files have already passed a job, on any branch, so that merging main or
+# merging a pull request does not repeat a long run. The job records a pass by uploading an
+# artifact named `key` as its last step.
+name: Tested
+inputs:
+  name:
+    required: true
+  paths:
+    description: Git pathspecs of everything the job depends on. Markdown is left out.
+    required: true
+  pull-request-paths:
+    description: On a pull request, the job runs only when one of these changed. The rest is tested on main. Needs fetch-depth 2.
+    default: ''
+outputs:
+  key:
+    value: ${{ steps.look.outputs.key }}
+  run:
+    description: Whether the job has to run.
+    value: ${{ steps.look.outputs.run }}
+runs:
+  using: composite
+  steps:
+    - id: look
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        NAME: ${{ inputs.name }}
+        PATHS: ${{ inputs.paths }}
+        PULL_REQUEST_PATHS: ${{ inputs.pull-request-paths }}
+      run: .github/actions/tested/look.sh
