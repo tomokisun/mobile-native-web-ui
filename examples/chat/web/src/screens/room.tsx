@@ -1,5 +1,5 @@
 import {
-  defineScreen, useAppState, useLoaderData, useNative, useNavigation, useRoute, useScreenLifecycle, useScreenOptions, type LoaderArgs,
+  defineScreen, mark, useAppState, useLoaderData, useNative, useNavigation, useRoute, useScreenLifecycle, useScreenOptions, type LoaderArgs,
 } from '@mnwui/react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Bubble, entryOf, entryOfUnsent } from '../Bubble.tsx';
@@ -80,7 +80,7 @@ function RoomScreen() {
         ...(entry.unsent ? [{ id: 'discard', title: '送信をやめる', systemIcon: 'trash', destructive: true }] : []),
       ],
     });
-    if (choice === 'copy') await navigator.clipboard.writeText(entry.text!).catch(() => native.toast('コピーできませんでした'));
+    if (choice === 'copy') await navigator.clipboard.writeText(entry.text!).then(() => mark('chat.copied'), (e) => { mark('chat.copyFailed', String(e)); return native.toast('コピーできませんでした'); });
     if (choice === 'retry') { await retry(entry.unsent!); void connection.sendWaiting(); }
     if (choice === 'discard') await discard(entry.unsent!);
     if (choice === 'retry' || choice === 'discard') await conversation.readUnsent();
