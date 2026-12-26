@@ -48,11 +48,20 @@ targets:
         link: false
     settings:
       GENERATE_INFOPLIST_FILE: YES
+  TestHostUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: TestHost
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
 schemes:
   TestHost:
     build:
       targets:
         TestHost: all
         TestHostTests: [test]
+        TestHostUITests: [test]
     test:
-      targets: [TestHostTests]
+      targets: [TestHostTests, TestHostUITests]

@@ -14,9 +14,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window = (scene as? UIWindowScene).map(UIWindow.init(windowScene:))
         window?.rootViewController = UIViewController()
         window?.makeKeyAndVisible()
+        // UI tests launch the app with `-open /path`.
+        if let path = UserDefaults.standard.string(forKey: "open") { startShell().open(URL(string: "app://\(path)")!) }
     }
 
     /// Each test gets a fresh shell in the same window.
+    @discardableResult
     func startShell(restoring activity: NSUserActivity? = nil, _ customize: (inout ShellConfiguration) -> Void = { _ in }) -> Shell {
         var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: "dist", withExtension: nil)!)
         metrics = []
