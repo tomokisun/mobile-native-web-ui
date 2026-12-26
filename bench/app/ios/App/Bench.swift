@@ -62,11 +62,13 @@ final class Bench {
         let render = first("screen.render")?.fields
         var from = start
         for (step, end) in [
-            ("open", page?["opened"] as? Double), ("evaluate", page?["evaluated"] as? Double), ("warm", first("webview.warm")?.at),
+            ("open", page?["opened"] as? Double),
+            ("html", page?["html"] as? Double), ("parse", page?["parse"] as? Double), ("script", page?["script"] as? Double),
+            ("evaluate", page?["evaluated"] as? Double), ("warm", first("webview.warm")?.at),
             ("request", render?["receivedAt"] as? Double), ("commit", render?["committedAt"] as? Double),
             ("paint", render?["readyAt"] as? Double), ("settle", readyAt),
         ] {
-            guard let end else { return }
+            guard let end else { continue }
             add("launch.step.\(step)", end - from)
             from = end
         }

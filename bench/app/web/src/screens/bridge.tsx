@@ -2,7 +2,7 @@ import { native } from '@mnwui/bridge';
 import { defineScreen, mark } from '@mnwui/react';
 import { useEffect } from 'react';
 
-export default defineScreen({ route: '/bridge', options: { title: 'ブリッジ' }, component: Bridge });
+export default defineScreen({ route: '/bridge', preload: true, options: { title: 'ブリッジ' }, component: Bridge });
 
 /** Times round trips for a tiny value and for the 1,000 rows the host app put in the store. */
 function Bridge() {
