@@ -34,7 +34,7 @@ function main(): void {
   } else if (command === 'add') {
     const { version } = JSON.parse(readFileSync(join(import.meta.dirname, '../package.json'), 'utf8')) as { version: string };
     const { dir, notes } = addMobile(root, version, names);
-    console.log(`${show(dir)} を作りました。元のコードは変えていません。\n\nWeb      cd ${show(dir)}/web && npm install && npm run dev\n${NATIVE(show(dir))}\n`);
+    console.log(`${show(dir)} を作りました。元のコードは変えていません。\n\nWeb      cd ${show(dir)}/web && npm install && npm run dev\n${NATIVE(show(dir))}\n\niOSとAndroidを動かす前に、${show(dir)}/web で npm run build を実行します。\n`);
     if (notes.length > 0) console.log(`続きの作業\n${notes.map((note) => `- ${note}`).join('\n')}\n`);
     console.log(formatReport(checkProject(root)));
   } else if (command === 'check') {

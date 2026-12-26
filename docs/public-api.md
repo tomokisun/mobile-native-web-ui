@@ -9,11 +9,14 @@ SDKを使うアプリが触れる面を1枚にまとめたものです。アプ�
 | `packages/bridge` | `@mnwui/bridge`。ブリッジの定義(`contract.ts`)、通信路、ブラウザ用シェル、テスト用シェル |
 | `packages/react` | `@mnwui/react`。画面の定義、フック、UIキット、ランタイム |
 | `packages/vite` | `@mnwui/vite`。画面を集めて `mnwui.json`(ルートマニフェスト)を作るViteプラグイン |
+| `packages/adapters` | `@mnwui/adapters`。React Router、TanStack Router、wouter、Next.jsのコードを画面で動かす部品と、ストアの共有 |
+| `packages/cli` | `@mnwui/cli`。新しいアプリの作成、既存のReactアプリへの追加、動かない書き方の検査 |
 | `packages/release` | `mnwui-release`。Webバンドルの署名、段階配信、ロールバックをするCLI |
 | `packages/codegen` | `contract.ts` からSwift・Kotlinを生成 |
 | `ios` | Swift Package `MNWUI`(iOS 17以降) |
 | `android` | Gradleプロジェクト。`:mnwui`(minSdk 29)と、Android SDKなしでテストできる `:contract` |
 | `demo` | 全機能を使うデモアプリ |
+| `compat` | 主なライブラリと既存アプリの形を、画面と同じ条件で動かすテスト |
 | `examples/starter` | リポジトリの外から組み込む最小のアプリ。導入ガイドのコードの元 |
 
 npmはリポジトリ直下のworkspacesです。`npm install` は直下で1回だけ実行し、`demo/*` にロックファイルを置きません。
@@ -60,13 +63,9 @@ export default defineScreen({
 });
 ```
 
-<<<<<<< HEAD
 React 18.3以降と19で動きます。SDKの既定のCSS(文字を選択できなくする、リンクの色を消すなど)はカスケードレイヤー `mnwui` に入れてあり、アプリのCSSが必ず勝ちます。Tailwind CSSのようにレイヤーを使うものも同じです。
 
-TypeScriptの設定では `allowImportingTsExtensions` と `noEmit` を有効にし、`types` に `@mnwui/vite/client` を足します。
-=======
 TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。このリポジトリの中のアプリは、SDKをTypeScriptのまま読むので `allowImportingTsExtensions` と `noEmit` も要ります。
->>>>>>> origin/claude/project-thread-p7ijxb
 
 ### フック
 
@@ -153,6 +152,36 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `SegmentedControl` | `value` `options` `onChange` `label` |
 | `SearchField` | `value` `onChange` `placeholder` `onSubmit` |
 | `EmptyState` | `title` `message` `icon` `action` |
+
+### ルーターとストアの橋渡し
+
+`@mnwui/adapters` は、Webアプリとして書いたコードを画面の中で動かします。同じパスのまま検索条件などを変えるとその画面に留まり、別のパスへ移るとネイティブの画面が開きます。対応する範囲は[対応表](compatibility.md)にあります。
+
+| import | 使い方 |
+|---|---|
+| `@mnwui/adapters/react-router` | `<BrowserRouter>` を `<ScreenRouter>` に、`<RouterProvider router={createBrowserRouter(routes)}>` を `<ScreenRouterProvider routes={routes}>` に替える |
+| `@mnwui/adapters/tanstack-router` | `<RouterProvider router={router}>` を `<ScreenRouterProvider router={router}>` に替える |
+| `@mnwui/adapters/wouter` | ルートを `<ScreenRouter>` で囲む |
+| `@mnwui/adapters/next` | Viteの `plugins` に `nextAdapter()` を足す。`next/link` などのimportはそのままで動く |
+| `@mnwui/adapters/next/page` | `nextPage(Page)`。`params` と `searchParams` を受け取るページを画面の `component` にする |
+| `@mnwui/adapters/stores` | `shareStore(name, store, keys)` で、ZustandやReduxの指定した値を全画面でそろえる。値はJSONにできるものに限る。Reduxは `shared(rootReducer)` も使う。Jotaiは `atomWithStorage(key, 初期値, sharedStorage())` |
+
+```ts
+export const useCart = create<Cart>()((set) => ({ items: [], add: (id) => set((s) => ({ items: [...s.items, id] })) }));
+shareStore('cart', useCart, ['items']);
+```
+
+### コマンド
+
+| コマンド | 役割 |
+|---|---|
+| `mnwui new <フォルダ>` | Web、iOS、Androidのそろった新しいアプリを作る |
+| `mnwui add [フォルダ]` | 既存のReactアプリに `mobile` フォルダを足す。元のコードとビルドには触らない |
+| `mnwui check [フォルダ]` | アプリの中では動かない書き方を、直し方と一緒に出す |
+
+`new` と `add` は `--title` でアプリの名前、`--id` でBundle IDと `applicationId` を決めます。
+
+`check` と同じ検査はViteプラグインにも入っていて、開発サーバーとビルドで警告します。`mnwui({ check: false })` で止まります。1か所だけ止めるときは、その行か1つ上の行に `// mnwui-ignore` と書きます。`mnwui({ jsxInJs: true })` は `.js` ファイルの中のJSXを通します。
 
 ### 復元
 

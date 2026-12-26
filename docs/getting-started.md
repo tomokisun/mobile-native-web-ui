@@ -6,11 +6,22 @@
 
 > まだnpmとMaven Centralには公開していません。公開までは「[公開前に試す](#公開前に試す)」の手順でパッケージを用意してください。
 
+## コマンドで作る
+
+```sh
+npx @mnwui/cli new my-app   # 新しいアプリ
+npx @mnwui/cli add          # 既存のReactアプリのフォルダで実行する
+```
+
+`add` は `mobile/` に `web`、`ios`、`android` を作り、元のコンポーネントを読み込んで画面にします。元のアプリがNext.jsやwebpackで動いていても、そのビルドは変わりません。Vite 8を使うのは `mobile/web` だけです。
+
+使っているライブラリやルーターが動くかどうかは[対応表](compatibility.md)で確かめられます。手作業で組み込む場合は、次の節から順に進めます。
+
 ## 必要な環境
 
 | 対象 | 条件 |
 |---|---|
-| Web | Node.js 22以上、React 19、Vite 8 |
+| Web | Node.js 22以上、React 18.3以上、Vite 8 |
 | iOS | iOS 17以上、Swift 6対応のXcode |
 | Android | minSdk 29以上、compileSdk 36以上、Kotlin 2.2以上 |
 
@@ -353,10 +364,13 @@ cd ../../my-app/android && ./gradlew -I ../../sdk/tools/local-maven.init.gradle.
   -PlocalMaven="$(cd ../../sdk/android/build/maven && pwd)" installDebug
 ```
 
+コマンドは、別のフォルダに `npm install ../sdk/.release/npm/*.tgz` で入れて `npx mnwui new my-app` のように使います。`new` や `add` が作った `web` でも、`npm install` に同じ `*.tgz` を渡します。
+
 iOSは、版のタグが付くまで、Xcodeのパッケージ追加画面でブランチ `main` を選びます。
 
 ## 次に読むもの
 
+- [対応表](compatibility.md): 使えるライブラリと、動かない機能の代わり
 - [公開API](public-api.md): フック、部品、`Shell` と `ShellConfiguration` の一覧
 - [Webバンドルの更新](public-api.md#webバンドルの更新): 審査を待たずに画面を直す
 - [公開の手順](releasing.md): SDK自体の版を出す人向け
