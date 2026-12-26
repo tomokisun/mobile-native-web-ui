@@ -69,7 +69,7 @@ Reactのコードのうち、画面の中で動くものと動かないものの
 | `location` で現在地を読む | `useRoute()` | ○ |
 | `history` の操作 | `useNavigation()` | ○ |
 | Cookie | ログインは `authFetch()`、保存は `useNative().storage` | ○ |
-| Service Worker、Webの通知 | 資産は同梱済み。通知の受信はネイティブ側で実装する | ○ |
+| Service Worker、Webの通知 | 資産は同梱済み。通知の受信は `useNative().notifications` と `useScreenLifecycle()` | ○ |
 | `sessionStorage` での画面間の受け渡し | `useAppState()` | ○ |
 | `beforeunload` | `useScreenOptions({ onBack })` | ○ |
 | `process.env` | `import.meta.env` | ○ |

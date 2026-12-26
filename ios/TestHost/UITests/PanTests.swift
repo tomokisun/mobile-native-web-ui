@@ -58,6 +58,6 @@ final class PanTests: XCTestCase {
     func testTheRestOfThePageGoesBack() throws {
         guard #available(iOS 26, *) else { throw XCTSkip("only iOS 26 goes back from anywhere") }
         drag(app.buttons["余白"], from: 0.2, to: 0.95)
-        XCTAssertTrue(bar.waitForNonExistence(withTimeout: 5))
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
     }
 }

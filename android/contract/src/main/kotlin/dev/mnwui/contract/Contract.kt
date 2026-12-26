@@ -1257,6 +1257,59 @@ data class OpenUrlParams(
     }
 }
 
+enum class PushService(val wire: String) {
+    Apns("apns"),
+    Fcm("fcm"),;
+
+    companion object {
+        fun fromJson(value: Any): PushService =
+            entries.firstOrNull { it.wire == value } ?: throw BridgeException("bad_params", "PushService: $value")
+    }
+}
+
+/** Where a server sends notifications for this device. */
+data class PushRegistration(
+    val service: PushService,
+    /** The device token of APNs in hex, or the Firebase installation ID that FCM takes as `fid`. */
+    val token: String,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("service", service.wire)
+        json.put("token", token)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): PushRegistration {
+            val json = JsonField.record(value)
+            return PushRegistration(
+                service = JsonField.read(json, "service", PushService::fromJson),
+                token = JsonField.read(json, "token", JsonField::string),
+            )
+        }
+    }
+}
+
+data class BadgeParams(
+    val count: Int,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("count", count)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): BadgeParams {
+            val json = JsonField.record(value)
+            return BadgeParams(
+                count = JsonField.read(json, "count", JsonField::int),
+            )
+        }
+    }
+}
+
 data class ConfirmBackResult(
     val allow: Boolean,
 ) {
@@ -1369,6 +1422,39 @@ data class DeepLinkPayload(
             val json = JsonField.record(value)
             return DeepLinkPayload(
                 url = JsonField.read(json, "url", JsonField::string),
+            )
+        }
+    }
+}
+
+data class NotificationPayload(
+    val id: String,
+    val title: String? = null,
+    val body: String? = null,
+    /** The `url` in the message's data: the screen a tap opens. */
+    val url: String? = null,
+    /** The app's own part of the message. FCM only carries strings. */
+    val data: JSONObject,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("id", id)
+        title?.let { json.put("title", it) }
+        body?.let { json.put("body", it) }
+        url?.let { json.put("url", it) }
+        json.put("data", data)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): NotificationPayload {
+            val json = JsonField.record(value)
+            return NotificationPayload(
+                id = JsonField.read(json, "id", JsonField::string),
+                title = JsonField.readOrNull(json, "title", JsonField::string),
+                body = JsonField.readOrNull(json, "body", JsonField::string),
+                url = JsonField.readOrNull(json, "url", JsonField::string),
+                data = JsonField.read(json, "data", JsonField::record),
             )
         }
     }
@@ -1817,6 +1903,15 @@ interface AppModule {
     suspend fun openSettings(screen: ScreenHandle)
 }
 
+interface NotificationsModule {
+    /** Asks APNs or FCM for the address of this device. It can change, so call it at every launch. */
+    suspend fun register(screen: ScreenHandle): PushRegistration
+    /** The number on the app icon. Android has none: its launchers follow the notifications on display. */
+    suspend fun setBadge(params: BadgeParams, screen: ScreenHandle)
+    /** Removes the app's notifications from the notification centre. */
+    suspend fun clear(screen: ScreenHandle)
+}
+
 /** The handlers behind every web → native call. Replace a property to customise a module. */
 class NativeModuleSet(
     var navigation: NavigationModule,
@@ -1828,6 +1923,7 @@ class NativeModuleSet(
     var storage: StorageModule,
     var device: DeviceModule,
     var app: AppModule,
+    var notifications: NotificationsModule,
 ) {
     suspend fun dispatch(method: String, params: JSONObject, screen: ScreenHandle): JSONObject? {
         when (method) {
@@ -1869,6 +1965,9 @@ class NativeModuleSet(
             "device.requestPermission" -> return this.device.requestPermission(PermissionParams.fromJson(params), screen).toJson()
             "app.openExternal" -> this.app.openExternal(OpenUrlParams.fromJson(params), screen)
             "app.openSettings" -> this.app.openSettings(screen)
+            "notifications.register" -> return this.notifications.register(screen).toJson()
+            "notifications.setBadge" -> this.notifications.setBadge(BadgeParams.fromJson(params), screen)
+            "notifications.clear" -> this.notifications.clear(screen)
             else -> throw BridgeException("not_found", method)
         }
         return null
@@ -1904,6 +2003,10 @@ sealed class NativeEvent(val topic: String, val payload: JSONObject) {
     class AppMemoryWarning : NativeEvent("app.memoryWarning", JSONObject())
     /** Sent to the visible screen after the shell opened the link. */
     class AppDeepLink(val value: dev.mnwui.contract.DeepLinkPayload) : NativeEvent("app.deepLink", value.toJson())
+    /** Sent to the visible screen when a notification arrives while the app is in front. */
+    class NotificationsReceived(val value: dev.mnwui.contract.NotificationPayload) : NativeEvent("notifications.received", value.toJson())
+    /** Sent to the visible screen after a tap on a notification, once the shell opened its `url`. */
+    class NotificationsOpened(val value: dev.mnwui.contract.NotificationPayload) : NativeEvent("notifications.opened", value.toJson())
     class SessionChanged(val value: dev.mnwui.contract.SessionResult) : NativeEvent("session.changed", value.toJson())
     class StoreChanged(val value: dev.mnwui.contract.StoreSetParams) : NativeEvent("store.changed", value.toJson())
     class StoreQueryChanged(val value: dev.mnwui.contract.QueryChangedPayload) : NativeEvent("store.queryChanged", value.toJson())
@@ -1983,5 +2086,8 @@ object ContractCapabilities {
         "device.requestPermission" to 1,
         "app.openExternal" to 1,
         "app.openSettings" to 1,
+        "notifications.register" to 1,
+        "notifications.setBadge" to 1,
+        "notifications.clear" to 1,
     )
 }

@@ -1,4 +1,4 @@
-import { BridgeError, native, now, on, type AppState, type BarButton, type Json, type OpenParams, type Presentation, type ScreenOptions, type ShareParams } from '@mnwui/bridge';
+import { BridgeError, native, now, on, type AppState, type BarButton, type Json, type NotificationPayload, type OpenParams, type Presentation, type ScreenOptions, type ShareParams } from '@mnwui/bridge';
 import { useQueries } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DependencyList } from 'react';
 import { useScreenContext, type Route } from './context.ts';
@@ -142,6 +142,10 @@ export interface ScreenLifecycle {
   onAppState?: (state: AppState) => void;
   onMemoryWarning?: () => void;
   onDeepLink?: (url: string) => void;
+  /** A notification arrived while the app is in front. */
+  onNotification?: (notification: NotificationPayload) => void;
+  /** The user tapped a notification. The shell has already opened its `url`. */
+  onNotificationOpen?: (notification: NotificationPayload) => void;
 }
 
 export function useScreenLifecycle(callbacks: ScreenLifecycle): void {
@@ -155,6 +159,8 @@ export function useScreenLifecycle(callbacks: ScreenLifecycle): void {
       on('app.state', ({ state }) => latest.current.onAppState?.(state)),
       on('app.memoryWarning', () => latest.current.onMemoryWarning?.()),
       on('app.deepLink', ({ url }) => latest.current.onDeepLink?.(url)),
+      on('notifications.received', (notification) => latest.current.onNotification?.(notification)),
+      on('notifications.opened', (notification) => latest.current.onNotificationOpen?.(notification)),
     ];
     return () => offs.forEach((off) => off());
   }, [latest]);
