@@ -44,39 +44,9 @@ jobs:
       - if: always()
         run: node demo/tools/coverage.mjs web demo/web/test-results/junit.xml
 
-  ios:
-    runs-on: macos-26
-    # A run in progress finishes, because its results are worth more than the time it holds a runner.
-    concurrency: demo-ios-${{ github.ref }}
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - name: Build the web bundle
-        run: npm ci && npm run build -w @mnwui/demo-web && node demo/tools/make-releases.mjs
-      - name: Generate Xcode project
-        working-directory: demo/ios
-        run: |
-          for tool in xcodegen ffmpeg; do which $tool || brew install $tool; done > /dev/null
-          xcodegen
-      - name: Run UI tests on a simulator
-        run: demo/ios/run-tests.sh
-      - name: Check every item
-        if: always()
-        run: node demo/tools/coverage.mjs ios demo/ios/results/*.json demo/ios/results/*.xml
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: demo-ios
-          path: |
-            demo/ios/results
-            !demo/ios/results/*.xcresult
-
   android:
     runs-on: ubuntu-latest
+    # A run in progress finishes, because its results are worth more than the time it holds a runner.
     concurrency: demo-android-${{ github.ref }}
     timeout-minutes: 90
     steps:

@@ -1,0 +1,55 @@
+name: Demo iOS
+
+# Takes about an hour on one of the few macOS runners, so a pull request runs it only when the demo itself changes.
+# Changes to the SDK are checked on main, or by starting this by hand on their branch.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'demo/ios/**'
+      - 'demo/web/**'
+      - 'demo/tools/**'
+      - 'packages/**'
+      - 'ios/**'
+      - 'docs/verification.md'
+      - 'package-lock.json'
+      - '.github/workflows/demo-ios.yml'
+  pull_request:
+    paths:
+      - 'demo/ios/**'
+      - 'demo/web/**'
+      - 'demo/tools/**'
+      - '.github/workflows/demo-ios.yml'
+  workflow_dispatch:
+
+jobs:
+  ios:
+    runs-on: macos-26
+    # A run in progress finishes, because its results are worth more than the time it holds a runner.
+    concurrency: demo-ios-${{ github.ref }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build the web bundle
+        run: npm ci && npm run build -w @mnwui/demo-web && node demo/tools/make-releases.mjs
+      - name: Generate Xcode project
+        working-directory: demo/ios
+        run: |
+          for tool in xcodegen ffmpeg; do which $tool || brew install $tool; done > /dev/null
+          xcodegen
+      - name: Run UI tests on a simulator
+        run: demo/ios/run-tests.sh
+      - name: Check every item
+        if: always()
+        run: node demo/tools/coverage.mjs ios demo/ios/results/*.json demo/ios/results/*.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo-ios
+          path: |
+            demo/ios/results
+            !demo/ios/results/*.xcresult
