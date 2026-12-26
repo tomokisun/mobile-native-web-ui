@@ -55,12 +55,23 @@ export function convertEntry(code: string, file: string, rebase: (source: string
     if (statement.type === 'ImportDeclaration') {
       const source = statement.source.value as string;
       if (/^react-dom(\/client)?$/.test(source)) { replace(statement, ''); continue; }
+      if (source.startsWith('virtual:')) {
+        statement.specifiers.forEach((s: Node) => container.add(s.local.name));
+        replace(statement, '');
+        notes.push(`${file} の \`${source}\` は、元のViteの設定にあるプラグインのものなので写していません`);
+        continue;
+      }
       if (/reportWebVitals|serviceWorker/i.test(source)) { statement.specifiers.forEach((s: Node) => container.add(s.local.name)); replace(statement, ''); continue; }
       if (source.startsWith('.')) replace(statement.source, JSON.stringify(rebase(source)).replaceAll('"', "'"));
     }
     // The root and its container, `serviceWorker.unregister()` and the like.
     const text = code.slice(statement.start, statement.end);
     if (statement.type === 'VariableDeclaration' && /createRoot\(|hydrateRoot\(|getElementById\(|querySelector\(/.test(text)) replace(statement, '');
+    // `const update = registerSW(...)`, and later `update()`.
+    if (statement.type === 'VariableDeclaration' && statement.declarations.length === 1 && container.has(statement.declarations[0].init?.callee?.name)) {
+      container.add(statement.declarations[0].id.name);
+      replace(statement, '');
+    }
     if (statement.type === 'IfStatement' && /[rR]oot|container/i.test(code.slice(statement.test.start, statement.test.end))) replace(statement, '');
     if (statement.type === 'ExpressionStatement' && container.has(statement.expression.callee?.name ?? statement.expression.callee?.object?.name)) replace(statement, '');
   }

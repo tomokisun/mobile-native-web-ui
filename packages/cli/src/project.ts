@@ -59,13 +59,33 @@ export const majorOf = (range: string | undefined): number | undefined => {
   return found ? Number(found[1]) : undefined;
 };
 
-/** What the app or the workspace around it asks for. */
+const PACKAGE_DEPTH = 3;
+
+/** The top of the monorepo the app is in, or the app itself. */
+export function workspaceOf(root: string): string {
+  for (let dir = root; dir !== dirname(dir); dir = dirname(dir)) {
+    const file = join(dir, 'package.json');
+    if (existsSync(join(dir, 'pnpm-workspace.yaml')) || (existsSync(file) && (JSON.parse(readFileSync(file, 'utf8')) as PackageJson).workspaces)) return dir;
+    if (existsSync(join(dir, '.git'))) break;
+  }
+  return root;
+}
+
+/** What the app, or else another package of its workspace, asks for. */
 export function rangeOf(name: string, root: string): string | undefined {
-  for (let dir = root; ; dir = dirname(dir)) {
+  const find = (dir: string, depth: number): string | undefined => {
     const file = join(dir, 'package.json');
     const range = existsSync(file) ? dependenciesOf(JSON.parse(readFileSync(file, 'utf8')) as PackageJson)[name] : undefined;
-    if (range || dir === dirname(dir) || existsSync(join(dir, '.git'))) return range;
-  }
+    if (range || depth === 0) return range;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith('.') || SKIPPED.has(entry.name)) continue;
+      const found = find(join(dir, entry.name), depth - 1);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  const top = workspaceOf(root);
+  return find(root, 0) ?? (top === root ? undefined : find(top, PACKAGE_DEPTH));
 }
 
 /** `catalog:` and `workspace:` mean something only inside the workspace, so this takes the installed version. */

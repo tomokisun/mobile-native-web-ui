@@ -23,7 +23,7 @@ export function checkProject(root: string): Report {
   const config = viteConfigs(root);
   const next = config.includes('@mnwui/adapters/next');
   const routers = config.includes('@mnwui/adapters/routers');
-  const isEnvDefined = (name: string) => (next && name.startsWith('NEXT_PUBLIC_')) || (config.includes("'REACT_APP_'") && name.startsWith('REACT_APP_'));
+  const isEnvDefined = (name: string) => (next && name.startsWith('NEXT_PUBLIC_')) || ['REACT_APP_', 'VITE_'].some((prefix) => config.includes(`'${prefix}'`) && name.startsWith(prefix));
   const own = join(root, 'mobile/web/src');
   const adapters = adaptersIn([...files.map((file) => join(root, file)), ...(existsSync(own) ? sourceFiles(own).map((file) => join(own, file)) : [])]
     .map((path) => readFileSync(path, 'utf8')));

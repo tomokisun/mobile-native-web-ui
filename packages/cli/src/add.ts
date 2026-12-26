@@ -1,16 +1,18 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, posix } from 'node:path';
+import { basename, dirname, join, posix, relative } from 'node:path';
 import { convertEntry } from './entry.ts';
 import { appPage } from './html.ts';
 import { layoutProviders } from './layout.ts';
 import { checkId, copyStarter, defaultNames, replace, type AppNames } from './native.ts';
 import { takesProps } from './next.ts';
-import { allowsMinor, dependenciesOf, entryOf, majorOf, outsideWorkspace, rangeOf, readPackage, sourceFiles } from './project.ts';
+import { allowsMinor, dependenciesOf, entryOf, majorOf, outsideWorkspace, rangeOf, readPackage, sourceFiles, workspaceOf } from './project.ts';
+import { readViteConfig, type WebConfig } from './vite-config.ts';
 
 /** Packages that must be there once, whichever side imports them. */
 const SHARED = ['react', 'react-dom', 'react-router', 'react-router-dom', '@tanstack/react-router', '@tanstack/react-query', 'wouter', 'jotai', 'zustand', 'react-redux'];
 /** What Vite needs to read the styles of the web app. */
 const STYLES = ['sass', 'sass-embedded', 'less', 'stylus'];
+const SVGR = 'vite-plugin-svgr';
 /** `routerAdapter()` replaces what reads the URL in these. */
 const ROUTERS = ['react-router', 'react-router-dom', '@tanstack/react-router'];
 /** From `mobile/web/src` to the web app. */
@@ -25,7 +27,15 @@ export function addMobile(root: string, version: string, options: Partial<AppNam
   for (const name of [...SHARED, 'tailwindcss']) if (dependencies[name]) dependencies[name] = outsideWorkspace(name, dependencies[name], root);
   for (const name of STYLES) {
     const range = rangeOf(name, root);
-    if (range) dependencies[name] = outsideWorkspace(name, range, root);
+    // Vite needs the API that Sass got in 1.70.
+    if (range) dependencies[name] = name === 'sass' && !allowsMinor(range, 1, 70) ? '^1.70.0' : outsideWorkspace(name, range, root);
+  }
+  const web = readViteConfig(root);
+  if (web.hasSvgr) {
+    // Older ones refuse Vite 8.
+    const range = outsideWorkspace(SVGR, rangeOf(SVGR, root) ?? '^4.5.0', root);
+    dependencies[SVGR] = (majorOf(range) ?? 4) < 5 ? '^4.5.0' : range;
+    web.hasNamedSvgr = (majorOf(range) ?? 4) < 4;
   }
   if (!dependencies.react) throw new Error('package.json に react がありません。Reactアプリのフォルダで実行してください');
   if ((majorOf(dependencies.react) ?? 18) < 18) throw new Error(`React ${dependencies.react} では動きません。先に18.3以降へ上げてください`);
@@ -48,13 +58,14 @@ export function addMobile(root: string, version: string, options: Partial<AppNam
     writeFileSync(path, text);
   };
   try {
+    const page = appPage(root, web.publicDir);
+    app.files['src/main.tsx'] = page.styles.map((file) => `import '${posix.join(UP, file)}';\n`).join('') + app.files['src/main.tsx'];
     for (const [file, text] of Object.entries(app.files)) write(file, text);
     write('package.json', packageJson(names, version, dependencies));
-    write('vite.config.ts', viteConfig(root, names, dependencies));
+    write('vite.config.ts', viteConfig(root, names, dependencies, web));
     write('tsconfig.json', tsconfig(root));
-    const page = appPage(root);
     write('index.html', page.html);
-    app.notes.push(...page.notes, ...leftBehind(root, dependencies));
+    app.notes.push(...page.notes, ...leftBehind(root, dependencies, web));
     write('.gitignore', 'node_modules/\ndist/\n');
     for (const part of ['ios', 'android'] as const) copyStarter(part, dir, names, withoutExamples);
   } catch (error) {
@@ -132,13 +143,14 @@ export default defineScreen({
 `;
 
 /** What the web app has and `mobile/` does not, where that may matter. */
-function leftBehind(root: string, dependencies: Record<string, string>): string[] {
+function leftBehind(root: string, dependencies: Record<string, string>, web: WebConfig): string[] {
   const notes: string[] = [];
   const read = (pattern: RegExp) => readdirSync(root).filter((file) => pattern.test(file)).map((file) => ({ file, text: readFileSync(join(root, file), 'utf8') }));
   for (const { file, text } of read(/^vite\.config\.[cm]?[jt]s$/)) {
-    const known = /^(@vitejs\/|@tailwindcss\/vite$|vite$|vitest|vite-tsconfig-paths$|vite-plugin-pwa$|vite-plugin-eslint$|rollup-plugin-visualizer$|@vitest\/|(node:)?(path|url|fs|process)$)/;
+    const known = /^(@vitejs\/|@tailwindcss\/vite$|vite$|vitest|vite-tsconfig-paths$|vite-plugin-svgr$|vite-plugin-pwa$|vite-plugin-checker$|vite-plugin-sitemap$|vite-plugin-eslint$|rollup-plugin-visualizer$|@vitest\/|(node:)?(path|url|fs|process)$)/;
     const plugins = [...text.matchAll(/^import .*?from\s*['"]([^'"]+)['"]/gm)].map(([, source]) => source).filter((source) => !known.test(source));
-    const parts = [...(plugins.length > 0 ? [`プラグイン(${plugins.join('、')})`] : []), ...(/^\s*define\s*:/m.test(text) ? ['`define`'] : [])];
+    const defines = web.defines.filter((name) => !name.startsWith('process.env'));
+    const parts = [...(plugins.length > 0 ? [`プラグイン(${plugins.join('、')})`] : []), ...(defines.length > 0 ? [`\`define\`(${defines.join('、')})`] : [])];
     if (parts.length > 0) notes.push(`${file} の${parts.join('と')}は写していません。画面の表示に要るものだけを mobile/web/vite.config.ts に足してください`);
   }
   if (read(/^tsconfig\.json$/).some(({ text }) => /"include"\s*:\s*\[[^\]]*"(\.\/)?\*\*\//.test(text))) notes.push('元の tsconfig.json の `exclude` に "mobile" を足してください。今は、元のアプリの型チェックに mobile も入ります');
@@ -196,7 +208,9 @@ export default defineScreen({
   const fromFile = (file: string) => (source: string) => posix.join(UP, posix.dirname(file), source);
   const layouts = sourceFiles(root).filter((f) => /^(src\/)?(app\/(.*\/)?layout|pages\/_app)\.[jt]sx?$/.test(f))
     .sort((x, y) => x.split('/').length - y.split('/').length);
-  const css = layouts.flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/import ['"](\.[^'"]+\.(?:css|scss|sass))['"]/g)].map(([, source]) => fromFile(f)(source)));
+  // A package or an alias like `@/styles/globals.css` resolves from here too.
+  const css = layouts.flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/^import ['"]([^'"]+\.(?:css|scss|sass|less|styl))['"]/gm)]
+    .map(([, source]) => (source.startsWith('.') ? fromFile(f)(source) : source)));
   // The same wrapper goes around every screen, so only layouts that all the pages share can be in it.
   const isShared = (f: string) => /\/_app\.|^_app\./.test(f) || pages.every((page) => !/^(src\/)?app\//.test(page) || page.startsWith(`${posix.dirname(f)}/`));
   const wrappers: string[] = [];
@@ -257,28 +271,31 @@ function packageJson(names: AppNames, version: string, dependencies: Record<stri
       '@mnwui/cli': `^${version}`, '@mnwui/vite': `^${version}`,
       ...(dependencies.tailwindcss && (majorOf(dependencies.tailwindcss) ?? 0) >= 4 && { '@tailwindcss/vite': dependencies.tailwindcss, tailwindcss: dependencies.tailwindcss }),
       ...(majorOf(dependencies.tailwindcss) === 3 && { tailwindcss: dependencies.tailwindcss }),
-      ...Object.fromEntries(STYLES.filter((name) => dependencies[name]).map((name) => [name, dependencies[name]])),
+      ...Object.fromEntries([...STYLES, SVGR].filter((name) => dependencies[name]).map((name) => [name, dependencies[name]])),
       '@types/react': `^${major}.0.0`, '@types/react-dom': `^${major}.0.0`, '@vitejs/plugin-react': '^6.3.1', typescript: '^7.1.2', vite: '^8.4.4',
     },
   }, null, 2)}\n`;
 }
 
-function viteConfig(root: string, names: AppNames, dependencies: Record<string, string>): string {
+function viteConfig(root: string, names: AppNames, dependencies: Record<string, string>, web: WebConfig): string {
   const isNext = dependencies.next !== undefined;
   const isCra = dependencies['react-scripts'] !== undefined;
+  // As a plain object, so that a variable without a value is undefined, as in the web app.
+  const envPrefix = isCra ? 'REACT_APP_' : web.defines.some((name) => name.startsWith('process.env')) ? 'VITE_' : undefined;
   const hasRouter = ROUTERS.some((name) => dependencies[name]);
   const tailwind = majorOf(dependencies.tailwindcss) ?? 0;
   const tailwindConfig = readdirSync(root).find((file) => /^tailwind\.config\.[cm]?[jt]s$/.test(file));
   const isOldTailwind = tailwind === 3 && tailwindConfig !== undefined;
   const hasJsx = sourceFiles(root).some((file) => file.endsWith('.js') && /<[A-Za-z>]/.test(readFileSync(join(root, file), 'utf8')));
   const imports = [
-    (tailwind >= 4 || isOldTailwind || isCra) && "import { resolve } from 'node:path';",
+    (tailwind >= 4 || isOldTailwind || envPrefix) && "import { resolve } from 'node:path';",
     isNext && "import { nextAdapter } from '@mnwui/adapters/next';",
     hasRouter && "import { routerAdapter } from '@mnwui/adapters/routers';",
     "import { mnwui } from '@mnwui/vite';",
     tailwind >= 4 && "import tailwindcss from '@tailwindcss/vite';",
     "import react from '@vitejs/plugin-react';",
-    `import { defineConfig${isCra ? ', loadEnv' : ''}${tailwind >= 4 ? ', type Plugin' : ''} } from 'vite';`,
+    web.hasSvgr && `import svgr from '${SVGR}';`,
+    `import { ${web.conditions.length > 0 ? 'defaultClientConditions, ' : ''}defineConfig${envPrefix ? ', loadEnv' : ''}${tailwind >= 4 ? ', type Plugin' : ''} } from 'vite';`,
     isOldTailwind && "import tailwindcss from 'tailwindcss';",
   ].filter(Boolean).join('\n');
   const setup = [
@@ -293,7 +310,7 @@ const tailwindSource: Plugin = {
 // The paths in its config start at the web app.
 process.chdir(resolve(import.meta.dirname, '../..'));`,
   ].filter(Boolean).join('\n');
-  const plugins = ['react()', tailwind >= 4 && 'tailwindSource, tailwindcss()', isNext && 'nextAdapter()', hasRouter && 'routerAdapter()'].filter(Boolean).join(', ');
+  const plugins = ['react()', web.hasSvgr && (web.hasNamedSvgr ? "svgr({ include: '**/*.svg', svgrOptions: { exportType: 'named' } })" : 'svgr()'), tailwind >= 4 && 'tailwindSource, tailwindcss()', isNext && 'nextAdapter()', hasRouter && 'routerAdapter()'].filter(Boolean).join(', ');
   const shared = ['@mnwui/react', '@mnwui/adapters', ...SHARED.filter((name) => dependencies[name])];
   const config = `{${isOldTailwind ? '\n  root: import.meta.dirname,' : ''}
   plugins: [${plugins}, mnwui({
@@ -301,16 +318,17 @@ process.chdir(resolve(import.meta.dirname, '../..'));`,
     tabs: [{ id: 'home', title: 'ホーム', url: '/', systemIcon: 'house' }],${hasJsx ? '\n    jsxInJs: true,' : ''}
   })],
   // The code, the public files and the .env files of the web app.
-  publicDir: '../../public',
-  envDir: '../..',
+  publicDir: '${posix.join('../..', web.publicDir)}',
+  envDir: '${posix.join('../..', web.envDir)}',
   resolve: {
-    tsconfigPaths: true,
+    tsconfigPaths: true,${web.conditions.length > 0 ? `
+    conditions: [${web.conditions.map((name) => `'${name}'`).join(', ')}, ...defaultClientConditions],` : ''}
     // The web app has its own copy of these. There must be one of each.
     dedupe: ${JSON.stringify(shared).replaceAll('"', "'").replaceAll(',', ', ')},
   },
-  server: { fs: { allow: ['../..'] } },${isOldTailwind ? `
-  css: { postcss: { plugins: [tailwindcss({ config: './${tailwindConfig}' })] } },` : ''}${isCra ? `
-  define: Object.fromEntries(Object.entries(loadEnv(mode, resolve(import.meta.dirname, '../..'), 'REACT_APP_')).map(([key, value]) => [\`process.env.\${key}\`, JSON.stringify(value)])),` : ''}
+  server: { fs: { allow: ['${relative(join(root, 'mobile/web'), workspaceOf(root)).replaceAll('\\', '/')}'] } },${isOldTailwind ? `
+  css: { postcss: { plugins: [tailwindcss({ config: './${tailwindConfig}' })] } },` : ''}${envPrefix ? `
+  define: { 'process.env': loadEnv(mode, resolve(import.meta.dirname, '${posix.join('../..', web.envDir)}'), '${envPrefix}') },` : ''}
 }`;
-  return `${imports}\n${setup ? `${setup}\n` : ''}\nexport default defineConfig(${isCra ? `({ mode }) => (${config})` : config});\n`;
+  return `${imports}\n${setup ? `${setup}\n` : ''}\nexport default defineConfig(${envPrefix ? `({ mode }) => (${config})` : config});\n`;
 }

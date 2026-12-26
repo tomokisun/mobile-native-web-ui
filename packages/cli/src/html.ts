@@ -1,7 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 
-export interface Page { html: string; notes: string[] }
+export interface Page {
+  html: string;
+  /** Style sheets that Vite has to build, from the web app. */
+  styles: string[];
+  notes: string[];
+}
 
 const page = (htmlAttributes: string, head: string[], bodyAttributes: string, root: string, before: string[]) => `<!doctype html>
 <html${htmlAttributes}>
@@ -24,18 +29,19 @@ const isExternal = (url: string) => /^(https?:)?\/\//.test(url);
  * styles, scripts, and the attributes of `<html>` and `<body>`. Icons and what is for search
  * engines stay behind.
  */
-export function appPage(root: string): Page {
+export function appPage(root: string, publicDir = 'public'): Page {
   const file = ['index.html', 'public/index.html'].map((path) => join(root, path)).find(existsSync);
-  if (!file) return { html: page(' lang="ja"', [], '', '<div id="root"></div>', []), notes: [] };
+  if (!file) return { html: page(' lang="ja"', [], '', '<div id="root"></div>', []), styles: [], notes: [] };
   const html = readFileSync(file, 'utf8').replace(/<!--(?!\[)[\s\S]*?-->/g, '').replace(/<noscript[\s\S]*?<\/noscript>/gi, '').replaceAll('%PUBLIC_URL%', '');
   const bodyAt = html.search(/<body[\s>]/i);
   const head: string[] = [];
   const before: string[] = [];
+  const styles: string[] = [];
   const notes: string[] = [];
 
   /** From the root of the app, where the public files are. */
   const local = (url: string) => posix.join('/', url);
-  const isPublic = (url: string) => existsSync(join(root, 'public', local(url).split(/[?#]/)[0]));
+  const isPublic = (url: string) => existsSync(join(root, publicDir, local(url).split(/[?#]/)[0]));
 
   for (const { 0: tag, index } of html.matchAll(/<link\b[^>]*>|<style\b[^>]*>[\s\S]*?<\/style>|<script\b[^>]*>[\s\S]*?<\/script>/gi)) {
     const name = /^<(\w+)/.exec(tag)![1].toLowerCase();
@@ -47,6 +53,8 @@ export function appPage(root: string): Page {
       continue;
     }
     if (url !== undefined && !isExternal(url) && !/^data:/.test(url) && !isPublic(url)) {
+      const path = posix.join('.', `./${url.split(/[?#]/)[0]}`);
+      if (name === 'link' && /stylesheet/i.test(attribute(tag, 'rel') ?? '') && existsSync(join(root, path))) { styles.push(path); continue; }
       notes.push(`index.html の ${url} は public フォルダにないので、写していません。必要なら mobile/web/index.html に足してください`);
       continue;
     }
@@ -61,5 +69,5 @@ export function appPage(root: string): Page {
   if (head.some((tag) => isExternal(attribute(tag, 'href') ?? attribute(tag, 'src') ?? ''))) {
     notes.push('index.html で読み込んでいる外部のフォントやスクリプトは、通信がないと使えません。アプリに同梱すると起動も速くなります');
   }
-  return { html: page(attributesOf(html, 'html') || ' lang="ja"', head, attributesOf(html, 'body'), element, before), notes };
+  return { html: page(attributesOf(html, 'html') || ' lang="ja"', head, attributesOf(html, 'body'), element, before), styles, notes };
 }

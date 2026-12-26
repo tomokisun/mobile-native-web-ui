@@ -173,13 +173,13 @@ describe('addMobile', () => {
     write({
       'package.json': '{"name":"n","dependencies":{"next":"^16.0.0","react":"^19.0.0"}}',
       'middleware.ts': '',
-      'app/[locale]/layout.tsx': "import './globals.css';\nimport { Theme } from './theme';\nexport default ({ children }) => <Theme>{children}</Theme>;",
+      'app/[locale]/layout.tsx': "import './globals.css';\nimport '@/other.css';\nimport { Theme } from './theme';\nexport default ({ children }) => <Theme>{children}</Theme>;",
       'app/[locale]/shop/layout.tsx': "import { Cart } from './cart';\nexport default ({ children }) => <Cart>{children}</Cart>;",
       'app/[locale]/page.tsx': "'use client';\nexport default () => null;",
       'app/[locale]/shop/page.tsx': "'use client';\nexport default () => null;",
     });
     const { notes } = addMobile(root, '1.2.3');
-    expect(read('mobile/web/src/main.tsx')).toContain("import '../../../app/[locale]/globals.css';");
+    expect(read('mobile/web/src/main.tsx')).toContain("import '../../../app/[locale]/globals.css';\nimport '@/other.css';");
     expect(read('mobile/web/src/providers.tsx')).toContain('<Theme>{children}</Theme>');
     expect(notes.join('\n')).toMatch(/app\/\[locale\]\/shop\/layout\.tsx/);
     expect(notes.join('\n')).toContain('ミドルウェア');
@@ -187,17 +187,26 @@ describe('addMobile', () => {
 
   it('finds the entry in index.html and brings the style languages of a workspace', () => {
     write({
-      'package.json': '{"name":"all","devDependencies":{"sass":"^1.90.0"}}',
+      'package.json': '{"name":"all","workspaces":["*"]}',
+      'editor/package.json': '{"name":"editor","devDependencies":{"sass":"1.51.0"}}',
+      'public/a.js': '',
+      'editor/fonts.css': '',
+      'app/vite.config.mts': "import svgr from 'vite-plugin-svgr';\nexport default defineConfig(({ mode }) => ({ envDir: '../', publicDir: '../public', resolve: { conditions: ['source'] }, define: { 'process.env': env, __SHA__: sha } }));",
       'app/package.json': '{"name":"draw","dependencies":{"react":"catalog:"}}',
       'app/node_modules/react/package.json': '{"version":"19.2.1"}',
-      'app/index.html': '<body><div id="root"></div><script type="module" src="index.tsx"></script></body>',
-      'app/index.tsx': "import './a.scss';\nimport { App } from './App';\ncreateRoot(el).render(<App />);",
+      'app/index.html': '<head><link rel="stylesheet" href="../editor/fonts.css" /></head><body><div id="root"></div><script type="module" src="index.tsx"></script></body>',
+      'app/index.tsx': "import './a.scss';\nimport { registerSW } from 'virtual:pwa-register';\nimport { App } from './App';\nconst update = registerSW();\nupdate();\ncreateRoot(el).render(<App />);",
       'app/App.tsx': 'export const App = () => document.cookie;',
       'app/other.ts': 'document.cookie;',
     });
-    addMobile(join(root, 'app'), '1.2.3');
+    const { notes } = addMobile(join(root, 'app'), '1.2.3');
+    expect(notes.join('\n')).toMatch(/`virtual:pwa-register`[\s\S]*`define`\(__SHA__\)/);
+    expect(read('app/mobile/web/src/app.tsx')).not.toMatch(/registerSW|update/);
+    expect(read('app/mobile/web/src/main.tsx')).toMatch(/^import '\.\.\/\.\.\/\.\.\/\.\.\/editor\/fonts\.css';/);
+    const config = read('app/mobile/web/vite.config.ts');
+    for (const line of ["publicDir: '../../../public'", "envDir: '../../..'", "conditions: ['source', ...defaultClientConditions]", "allow: ['../../..']", 'svgr()', "'process.env': loadEnv("]) expect(config).toContain(line);
     expect(read('app/mobile/web/src/app.tsx')).toContain("import { App } from '../../../App';");
-    expect(JSON.parse(read('app/mobile/web/package.json'))).toMatchObject({ dependencies: { react: '^19.2.1' }, devDependencies: { sass: '^1.90.0' } });
+    expect(JSON.parse(read('app/mobile/web/package.json'))).toMatchObject({ dependencies: { react: '^19.2.1' }, devDependencies: { sass: '^1.70.0' } });
     expect(checkProject(join(root, 'app')).findings.map((f) => f.file)).toEqual(['App.tsx']);
   });
 
