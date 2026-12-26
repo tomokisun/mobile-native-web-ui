@@ -17,6 +17,7 @@ export interface ScreenDefinition<L extends Loader = Loader> {
   route: string;
   presentation?: Presentation;
   options?: ScreenOptions;
+  /** Spare WebViews evaluate the screen ahead, and touching a link to it starts its loader. */
   preload?: boolean;
   native?: string;
   /** Runs as soon as the shell asks for the screen, before the push animation. */

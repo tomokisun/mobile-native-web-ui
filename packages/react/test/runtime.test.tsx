@@ -1,4 +1,4 @@
-import { BridgeError, type RenderParams } from '@mnwui/bridge';
+import { BridgeError, type QueryEntry, type RenderParams } from '@mnwui/bridge';
 import { installTestShell, type ShellHandlers, type TestShell } from '@mnwui/bridge/testing';
 import { act, useEffect } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -242,4 +242,34 @@ it('replaces a screen that redirects before it is on the stack', async () => {
   isOnStack = true;
   shell.send('screen.appear', {});
   await vi.waitFor(() => expect(replace).toHaveBeenCalledTimes(2));
+});
+
+it('starts the loader of a preloaded route when a link to it is touched', async () => {
+  const fetcher = vi.fn(async () => 'detail');
+  const detail = defineScreen({ route: '/items/:id', loader: ({ params }) => query(['item', params.id], fetcher), component: () => null });
+  const plain = defineScreen({ route: '/plain', loader: () => query(['plain'], fetcher), component: () => null });
+  const home = defineScreen({
+    route: '/', component: () => <><List><List.Row to="/items/3">row</List.Row></List><Link to="/plain">plain</Link><Link to="https://example.com/items/4">web</Link></>,
+  });
+  document.body.innerHTML = '<div id="root"></div>';
+  const shell = installTestShell({}, { platform: 'ios' });
+  await startApp({ screens: [entry(home), { ...entry(detail), preload: true }, entry(plain)] });
+  await render(shell, { url: '/' });
+
+  for (const link of document.querySelectorAll('a, button')) link.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  await vi.waitFor(() => expect(shell.calls.find((c) => c.method === 'store.setQuery')?.params).toMatchObject({ hash: '["item","3"]' }));
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it('takes data that another screen fetched meanwhile', async () => {
+  let entry: QueryEntry | undefined;
+  const shell = await start(defineScreen({
+    route: '/items/:id', loader: () => query(['b'], () => new Promise<string>(() => {})), component: () => <p>{useLoaderData<string>()}</p>,
+  }), { store: { getQuery: () => ({ entry }) } });
+  const done = render(shell);
+  await vi.waitFor(() => expect(queryClient.isFetching()).toBe(1));
+  entry = { hash: '["b"]', data: '"theirs"', updatedAt: Date.now() };
+  await act(async () => shell.send('store.queryChanged', { hash: '["b"]', updatedAt: Date.now() }));
+  await done;
+  expect(text()).toBe('theirs');
 });

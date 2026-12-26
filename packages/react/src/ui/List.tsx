@@ -1,5 +1,6 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 import { useNavigation } from '../hooks.ts';
+import { prefetch } from '../prefetch.ts';
 import { cx } from './cx.ts';
 
 export interface ListProps extends HTMLAttributes<HTMLDivElement> {
@@ -61,7 +62,17 @@ function Row({ children, subtitle, detail, leading, accessory, to, onPress, dest
   return (
     <div role="listitem" className="mnwui-row-item">
       {press
-        ? <button type="button" className={cx(className, 'mnwui-pressable')} disabled={disabled} onClick={press}>{content}</button>
+        ? (
+          <button
+            type="button"
+            className={cx(className, 'mnwui-pressable')}
+            disabled={disabled}
+            onPointerDown={to === undefined ? undefined : () => prefetch(to)}
+            onClick={press}
+          >
+            {content}
+          </button>
+        )
         : <div className={className}>{content}</div>}
     </div>
   );
