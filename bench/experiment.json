@@ -1,22 +1,24 @@
 {
-  "question": "タブの初回表示と切替、2つのタブを開いたときのメモリはどれだけか。iOSの離れる画面の見た目を残す変更(PR 26、27)の前後で変わったか",
-  "primary": "tab.switch.tapToShown",
-  "rounds": 24,
+  "question": "iOSで、WebViewをウインドウから外さずに画面へ移すと、タップから画素が見えるまでが縮むか",
+  "primary": "push.tapToPainted",
+  "rounds": 14,
   "shards": {
-    "ios": 1,
-    "android": 1
+    "ios": 2
   },
   "sections": [
-    "tab"
+    "tab",
+    "push",
+    "burst",
+    "restore"
   ],
   "variants": [
     {
-      "name": "before",
-      "ref": "08fe797"
+      "name": "now",
+      "ref": "d73e37b"
     },
     {
-      "name": "now",
-      "ref": "41886b5"
+      "name": "inside",
+      "ref": "1b5b0c4"
     }
   ]
 }
