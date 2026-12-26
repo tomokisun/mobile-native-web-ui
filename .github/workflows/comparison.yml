@@ -16,7 +16,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Taking main in also brings changes to these files; only a commit of the branch itself is measured.
+  own:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.own.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: own
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE=origin/main
+          commits=$(git log --no-merges --format=%h "$BEFORE..HEAD" ^origin/main -- comparison ':!comparison/**.md' .github/workflows/comparison.yml)
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ -z "$commits" ]; then echo run=false; else echo run=true; fi | tee -a "$GITHUB_OUTPUT"
+
   build:
+    needs: own
+    if: needs.own.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
