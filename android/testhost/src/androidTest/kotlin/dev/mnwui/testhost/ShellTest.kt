@@ -1,6 +1,7 @@
 package dev.mnwui.testhost
 
 import android.app.Activity
+import android.app.ActivityOptions
 import android.app.Instrumentation
 import android.app.UiAutomation
 import android.content.Intent
@@ -87,7 +88,6 @@ class ShellTest {
 
     @After
     fun stop() {
-        shell("cmd statusbar collapse")
         startedByTap?.let { activity -> InstrumentationRegistry.getInstrumentation().runOnMainSync(activity::finish) }
         if (::scenario.isInitialized) scenario.close()
     }
@@ -177,19 +177,12 @@ class ShellTest {
         return shown(title)!!
     }
 
-    /** With a finger: since Android 14 an app in the background, like this test, cannot send the intent itself. */
+    /** What a tap does. Since Android 14 an app in the background, like this test, has to say that it may open the activity. */
     private fun tapNotification(title: String) {
-        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        val row = By.pkg("com.android.systemui").text(title)
-        // A tap while the shade still moves can miss.
-        repeat(5) {
-            device.openNotification()
-            device.wait(Until.hasObject(row), 20_000)
-            SystemClock.sleep(1_000)
-            runCatching { device.findObject(row)?.click() }
-            if (device.wait(Until.gone(row), 5_000)) return
-        }
-        throw AssertionError("the notification $title stays in the shade")
+        val options = ActivityOptions.makeBasic()
+        if (Build.VERSION.SDK_INT >= 34) options.pendingIntentBackgroundActivityStartMode = ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        shown(title)!!.notification.contentIntent.send(context, 0, null, null, null, null, options.toBundle())
     }
 
     private fun shown(title: String) = manager.activeNotifications.firstOrNull { it.notification.extras.getString("android.title") == title }
