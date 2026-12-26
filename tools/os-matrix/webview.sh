@@ -12,7 +12,7 @@ unzip -qj "$directory/chrome.zip" '*/apks/SystemWebView.apk' -d "$directory"
 rm "$directory/chrome.zip"
 
 . "$(dirname "$0")/system.sh"
-adb root; adb wait-for-device
+root
 # The image's own WebView is signed with another key, so it cannot be updated, only taken away. Its partition is
 # read-only on some versions: an empty directory over it, and Android starts again without the package.
 path=$(adb shell pm path com.android.webview | head -1 | tr -d '\r' | sed 's/^package://')

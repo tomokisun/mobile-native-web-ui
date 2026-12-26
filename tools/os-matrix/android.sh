@@ -8,7 +8,7 @@ if [ "$1" != factory ]; then
   bash tools/os-matrix/webview.sh "$1" || exit 1
 elif [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 29 ]; then
   # Android 10 now and then starts before the emulator has told it the size of its heap, and dies with 16 MB.
-  adb root; adb wait-for-device
+  root
   stop_system; start_system
 fi
 api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')

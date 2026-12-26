@@ -8,3 +8,12 @@ start_system() {
   adb shell input keyevent 82
   adb shell wm dismiss-keyguard
 }
+
+# Right after the start, adb now and then closes the connection instead.
+root() {
+  for _ in 1 2 3 4 5; do
+    if adb root; then adb wait-for-device; return; fi
+    sleep 5
+  done
+  return 1
+}
