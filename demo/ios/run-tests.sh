@@ -36,7 +36,8 @@ run() {
 app_log() { xcrun simctl spawn "$UDID" log show --last 2h --style compact --predicate 'process == "MNWUIDemo" AND eventMessage BEGINSWITH "demo:"' | grep 'demo:' | sed 's/^.*\([0-9][0-9]:[0-9][0-9]:[0-9][0-9]\.[0-9]*\).*demo:/\1 demo:/' | tail -900; }
 
 OFFLINE=MNWUIDemoUITests/OfflineTests/testOFF01_opensWithoutNetwork
-# Needs an app that no test has ended before: the simulator stops bringing scenes back after the first time.
+# Needs an app that no test has ended before. Once the test runner has ended an app, the simulator can stop
+# keeping its scenes; ended with simctl or a signal, the same app came back every time.
 RESTORED=MNWUIDemoUITests/StateTests/testLIF03_returnsToSameScreenAfterProcessDeath
 RECORDED=MNWUIDemoUITests/WebViewLifetimeTests/testWVW07_transitionsForRecording
 
@@ -45,7 +46,7 @@ RECORDED=MNWUIDemoUITests/WebViewLifetimeTests/testWVW07_transitionsForRecording
 xcodebuild test-without-building -project MNWUIDemo.xcodeproj -scheme MNWUIDemo -destination "id=$UDID" \
   -derivedDataPath DerivedData -parallel-testing-enabled NO -only-testing:MNWUIDemoUITests/WarmUp > results/warm-up.log 2>&1
 
-# ONLY="Class/test Class/test" runs just those, REPEAT times.
+# ONLY="Class/test Class/test" runs just those, REPEAT times each.
 if [ -n "${ONLY:-}" ]; then
   run only $(printf -- '-only-testing:MNWUIDemoUITests/%s ' $ONLY) ${REPEAT:+-test-iterations $REPEAT}
   app_log; exit $STATUS
