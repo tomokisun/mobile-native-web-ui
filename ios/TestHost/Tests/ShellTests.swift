@@ -708,11 +708,17 @@ final class ShellTests: XCTestCase {
         let full = window.windowScene!.coordinateSpace.bounds
         window.frame = CGRect(x: 0, y: 0, width: width ?? full.width, height: full.height)
         if width == nil { window.traitOverrides.remove(UITraitHorizontalSizeClass.self) } else { window.traitOverrides.horizontalSizeClass = .compact }
-        try await wait("the page fits", seconds: 10) {
-            guard let web = shell.visibleScreen?.webView?.webView else { return false }
+        var seen = ""
+        let deadline = Date().addingTimeInterval(10)
+        while true {
+            let web = try XCTUnwrap(shell.visibleScreen?.webView?.webView)
             let inset = web.scrollView.adjustedContentInset
-            let inner = try await js("return innerWidth") as? Double
-            return web.bounds.width <= window.bounds.width && inner == web.bounds.width - inset.left - inset.right
+            let inner = try await js("return innerWidth") as? Double ?? 0
+            seen = "window \(window.bounds.width), view \(web.bounds.width), insets \(inset.left) \(inset.right), page \(inner)"
+            // The page counts whole pixels.
+            if web.bounds.width <= window.bounds.width, abs(inner - (web.bounds.width - inset.left - inset.right)) < 1 { break }
+            guard Date() < deadline else { return XCTFail("the page does not fit: \(seen)") }
+            try await Task.sleep(for: .milliseconds(50))
         }
         try await Task.sleep(for: .seconds(1))
     }
@@ -737,13 +743,14 @@ final class ShellTests: XCTestCase {
         let read = try await js(top) as? Int
         let paragraph = try XCTUnwrap(read)
         let full = SceneDelegate.shared.window!.bounds.width
-        for width in [full * 0.6, nil, full * 0.8, nil] as [CGFloat?] {
+        let narrow = (full * 0.6).rounded()
+        for width in [narrow, nil, (full * 0.8).rounded(), nil] as [CGFloat?] {
             try await resizeWindow(width: width)
             let now = try await js(top) as? Int
             XCTAssertEqual(Double(now ?? -1), Double(paragraph), accuracy: 1, "at \(width ?? full)")
             XCTAssertTrue(shell.visibleScreen?.webView?.webView === page)
         }
-        try await resizeWindow(width: full * 0.6)
+        try await resizeWindow(width: narrow)
         screenshot("narrow")
         stack.popViewController(animated: true)
         try await waitVisible("/items/5")
