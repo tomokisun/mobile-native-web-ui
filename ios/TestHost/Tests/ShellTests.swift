@@ -287,6 +287,71 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(shell.status.screens.count, 2)
     }
 
+    func testLeavingWhileTheReplacementLoadsStaysOnTheScreenBelow() async throws {
+        try await start { $0.readyTimeout = .seconds(5) }
+        shell.open(URL(string: "app:///items/1")!)
+        try await waitVisible("/items/1")
+        let screen = try XCTUnwrap(shell.visibleScreen?.handle)
+        let replacing = Task { try await shell.replace(screen, url: "/slow?delay=1500") }
+        try await Task.sleep(for: .milliseconds(200))
+        shell.close(screen)
+        _ = try await replacing.value
+        try await Task.sleep(for: .milliseconds(500))
+        try await waitVisible("/")
+        XCTAssertEqual(shell.status.screens.map(\.url), ["/", "/settings"])
+    }
+
+    func testScreenCanRedirectAsSoonAsItIsDrawn() async throws {
+        try await start()
+        shell.open(URL(string: "app:///redirect")!)
+        try await waitVisible("/items/7")
+        XCTAssertEqual(stack.viewControllers.count, 2)
+        stack.popViewController(animated: true)
+        try await waitVisible("/")
+    }
+
+    func testDeepLinkSurvivesTheModalItArrivedOn() async throws {
+        try await start { $0.readyTimeout = .seconds(5) }
+        shell.open(URL(string: "app:///pick")!)
+        try await waitVisible("/pick")
+        let modal = try XCTUnwrap(shell.visibleScreen?.handle)
+        shell.open(URL(string: "app:///slow?delay=1500")!)
+        try await Task.sleep(for: .milliseconds(200))
+        shell.close(modal)
+        try await waitVisible("/slow?delay=1500")
+        XCTAssertNil(shell.rootViewController.presentedViewController)
+    }
+
+    /// The page asks for the next dialog as soon as it has the answer of the last one.
+    func testDialogsInARowAreAllShown() async throws {
+        try await start()
+        let screen = try XCTUnwrap(shell.visibleScreen?.handle)
+        let ui = shell.modules.ui
+        let answer = Task {
+            let date = try await ui.datePicker(DatePickerParams(mode: .date), from: screen)
+            let choice = try await ui.alert(AlertParams(title: "確認", buttons: [AlertButton(id: "ok", title: "OK")]), from: screen)
+            return (date.value, choice.id)
+        }
+        try await wait("date picker") { shell.topViewController is UINavigationController && !shell.topViewController.isBeingPresented }
+        let picker = try XCTUnwrap(shell.topViewController as? UINavigationController)
+        picker.topViewController?.navigationItem.rightBarButtonItem?.primaryAction?.performWithSender(nil, target: nil)
+        try await wait("alert", seconds: 10) { shell.topViewController is UIAlertController && !shell.topViewController.isBeingPresented }
+        shell.rootViewController.dismiss(animated: false)
+        let (date, choice) = try await answer.value
+        XCTAssertNotNil(date)
+        XCTAssertNil(choice)
+    }
+
+    func testDialogsAtOnceAreAllShown() async throws {
+        try await start()
+        let screen = try XCTUnwrap(shell.visibleScreen?.handle)
+        for title in ["1", "2"] {
+            Task { try await shell.modules.ui.alert(AlertParams(title: title, buttons: [AlertButton(id: "ok", title: "OK")]), from: screen) }
+        }
+        try await wait("both alerts", seconds: 10) { shell.topViewController.presentingViewController is UIAlertController && shell.topViewController is UIAlertController }
+        shell.rootViewController.dismiss(animated: false)
+    }
+
     func testAlertClosedByATabSwitchAnswersTheWeb() async throws {
         try await start()
         let screen = try XCTUnwrap(shell.visibleScreen?.handle)
@@ -300,6 +365,30 @@ final class ShellTests: XCTestCase {
     }
 
     /// VoiceOver skips views whose alpha is 0, also while they fade out later.
+    /// Whatever closes a native dialog, the page that waits for it goes on.
+    func testDialogsAlwaysAnswerTheWeb() async throws {
+        try await start()
+        let url = shell.status.visibleURL
+        func call(_ module: String, _ method: String, _ params: String) async throws {
+            _ = try await js("""
+                window.answer = undefined;
+                webkit.messageHandlers.mnwuiBridge.postMessage({ v: 1, kind: 'call', id: 't', module: '\(module)', method: '\(method)', params: \(params) })
+                    .then((result) => { window.answer = result.ok ? 'ok' : result.error.code; });
+            """)
+        }
+        for (module, method, params) in [("device", "share", "{ text: 'a' }"), ("device", "pickImage", "{ source: 'library' }")] {
+            try await call(module, method, params)
+            try await wait("\(method) opens") { shell.rootViewController.presentedViewController.map { !$0.isBeingPresented } ?? false }
+            shell.rootViewController.dismiss(animated: false)
+            try await wait("\(method) answers", seconds: 10) { try await js("return window.answer") as? String == "ok" }
+        }
+        try await call("ui", "menu", "{ items: [], anchor: { x: 0, y: 0, width: 40, height: 40 } }")
+        try await wait("an empty menu answers", seconds: 10) { try await js("return window.answer") as? String == "ok" }
+        try await call("device", "pickImage", "{ source: 'library', maxSize: 0 }")
+        try await wait("bad params", seconds: 10) { try await js("return window.answer") as? String == "bad_params" }
+        XCTAssertEqual(shell.status.visibleURL, url)
+    }
+
     func testToastIsVisibleToVoiceOver() async throws {
         try await start()
         let window = SceneDelegate.shared.window!
@@ -522,6 +611,35 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(memo, "kept")
     }
 
+    func testReloadedPageComesBackWithItsState() async throws {
+        try await start()
+        try await tap("アイテム 5")
+        try await waitVisible("/items/5")
+        _ = try await js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true }))")
+        try await Task.sleep(for: .milliseconds(500))
+        shell.visibleScreen?.webView?.webView.evaluateJavaScript("location.reload()", completionHandler: nil)
+        try await wait("recovery") { SceneDelegate.shared.metrics.contains { $0.name == "screen.recover" } }
+        try await waitVisible("/items/5")
+        let memo = try await js("return document.querySelector('[name=memo]').value") as? String
+        XCTAssertEqual(memo, "kept")
+    }
+
+    /// Links and forms that the runtime knows nothing about, as a library may bring them.
+    func testPlainLinksAndFormsKeepTheRuntime() async throws {
+        try await start()
+        let add = "const at = document.querySelector('#root');"
+        _ = try await js("\(add) at.insertAdjacentHTML('beforeend', '<form><input name=q><button>send</button></form>'); at.querySelector('form button').click()")
+        try await Task.sleep(for: .seconds(1))
+        let cart = try await text("#cart")
+        XCTAssertEqual(cart, "0", "the form replaced the page")
+        XCTAssertFalse(SceneDelegate.shared.metrics.contains { $0.name == "screen.recover" })
+        _ = try await js("\(add) at.insertAdjacentHTML('beforeend', '<a id=plain href=\"/items/7?from=link\">7</a>'); at.querySelector('#plain').click()")
+        try await waitVisible("/items/7?from=link")
+        XCTAssertEqual(shell.visibleScreen?.navigationItem.title, "アイテム 7")
+        stack.popViewController(animated: true)
+        try await waitVisible("/")
+    }
+
     func testMemoryWarningKeepsOnlyTheVisibleScreen() async throws {
         try await start()
         try await tap("アイテム 5")
@@ -533,6 +651,57 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/")
     }
 
+    func testClosedScreensAreFreed() async throws {
+        try await start()
+        weak var pushed: UIViewController?
+        weak var modal: UIViewController?
+        shell.open(URL(string: "app:///items/1")!)
+        try await waitVisible("/items/1")
+        pushed = shell.visibleScreen
+        shell.open(URL(string: "app:///pick")!)
+        try await waitVisible("/pick")
+        modal = shell.visibleScreen?.navigationController
+        shell.close(shell.visibleScreen!.handle)
+        try await waitVisible("/items/1")
+        shell.close(shell.visibleScreen!.handle)
+        try await waitVisible("/")
+        // UIKit lets go of the last transition with the next one.
+        shell.open(URL(string: "app:///items/2")!)
+        try await waitVisible("/items/2")
+        try await wait("freed", seconds: 10) { pushed == nil && modal == nil }
+    }
+
+    func testRotationFitsEveryScreen() async throws {
+        try await start()
+        try await tap("アイテム 1")
+        try await waitVisible("/items/1")
+        try await tap("次へ")
+        try await waitVisible("/items/11")
+        let scene = SceneDelegate.shared.window!.windowScene!
+        func rotate(_ orientation: UIInterfaceOrientationMask, _ isDone: @escaping (CGSize) -> Bool) async throws {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { XCTFail("\($0)") }
+            try await wait("rotation") { isDone(SceneDelegate.shared.window!.bounds.size) && shell.visibleScreen?.view.window != nil }
+        }
+        func assertFits(_ line: UInt = #line) async throws {
+            try await wait("the page fits", seconds: 10, line: line) {
+                let width = try await js("return innerWidth") as? Double
+                return width == shell.visibleScreen.map { $0.view.bounds.width - $0.webView!.webView.scrollView.adjustedContentInset.left - $0.webView!.webView.scrollView.adjustedContentInset.right }
+                    && shell.visibleScreen?.webView?.webView.frame == shell.visibleScreen?.view.bounds
+            }
+        }
+        try await rotate(.landscapeRight) { $0.width > $0.height }
+        try await assertFits()
+        screenshot("landscape")
+        stack.popViewController(animated: true)
+        try await waitVisible("/items/1")
+        try await assertFits()
+        try await rotate(.portrait) { $0.width < $0.height }
+        try await assertFits()
+        stack.popViewController(animated: true)
+        try await waitVisible("/")
+        try await assertFits()
+    }
+
     func testUnknownURLShowsAnErrorScreen() async throws {
         try await start()
         shell.open(URL(string: "app:///nowhere")!)
@@ -540,6 +709,43 @@ final class ShellTests: XCTestCase {
         try await wait("transition") { shell.visibleScreen?.transitionCoordinator == nil }
         stack.popViewController(animated: true)
         try await waitVisible("/")
+    }
+
+    /// Players read media in parts, and seek only when the server can answer for a part.
+    func testMediaInTheBundleCanSeek() async throws {
+        try await start()
+        _ = try await js("""
+                const audio = window.audio = new Audio('/tone.wav');
+                audio.onloadedmetadata = () => { audio.currentTime = 1.5; };
+                audio.onseeked = () => { window.heard = audio.currentTime + '/' + audio.duration; };
+                audio.onerror = () => { window.heard = 'error ' + audio.error.message; };
+                audio.preload = 'auto'; audio.load();
+                fetch('/tone.wav', { headers: { Range: 'bytes=0-3' } }).then(async (r) => { window.part = r.status + ' ' + r.headers.get('content-range') + ' ' + await r.text(); });
+            """)
+        try await wait("seeked", seconds: 20) { try await js("return window.heard && window.part") != nil }
+        let heard = try await js("return window.heard") as? String
+        XCTAssertEqual(heard, "1.5/2")
+        let part = try await js("return window.part") as? String
+        XCTAssertEqual(part, "206 bytes 0-3/16044 RIFF")
+    }
+
+    func testBrowserDialogsAreNative() async throws {
+        try await start()
+        let answers: [(script: String, button: Int, expected: String)] = [
+            ("alert('a')", 0, "undefined"), ("confirm('b')", 1, "true"), ("confirm('b')", 0, "false"), ("prompt('c', 'd')", 1, "d"),
+        ]
+        for (script, button, expected) in answers {
+            _ = try await js("window.said = undefined; setTimeout(() => { window.said = String(\(script)); })")
+            try await wait("dialog of \(script)", seconds: 10) { (shell.topViewController as? UIAlertController).map { !$0.isBeingPresented } ?? false }
+            let alert = try XCTUnwrap(shell.topViewController as? UIAlertController)
+            XCTAssertEqual(alert.message, String(script.split(separator: "'")[1]))
+            let action = alert.actions[button]
+            typealias Handler = @convention(block) (UIAlertAction) -> Void
+            let handler = unsafeBitCast(action.value(forKey: "handler") as AnyObject, to: Handler.self)
+            await withCheckedContinuation { done in alert.dismiss(animated: false) { done.resume() } }
+            handler(action)
+            try await wait("answer of \(script)", seconds: 10) { try await js("return window.said") as? String == expected }
+        }
     }
 
     func testKeyboardHasNoFormBar() async throws {

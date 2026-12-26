@@ -93,7 +93,12 @@ export async function receive(envelope: Envelope): Promise<ResultEnvelope | unde
 
 async function deliver(envelope: Envelope): Promise<ResultEnvelope | undefined> {
   if (envelope.kind === 'event') {
-    for (const listener of [...(listeners.get(envelope.topic) ?? [])]) listener(envelope.payload);
+    for (const listener of [...(listeners.get(envelope.topic) ?? [])]) {
+      // One broken listener must not keep the others, the runtime's own among them, from the event.
+      try { listener(envelope.payload); } catch (error) {
+        emit('runtime.error', error instanceof Error ? { message: error.message, stack: error.stack } : { message: String(error) });
+      }
+    }
     return undefined;
   }
   if (envelope.kind !== 'call') return undefined;
