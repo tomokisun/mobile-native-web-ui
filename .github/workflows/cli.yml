@@ -1,4 +1,5 @@
-# Runs `mnwui new` and `mnwui add` outside the repository, tests the screens they make and builds the apps.
+# Runs `mnwui new` and `mnwui add` outside the repository, and tests the apps they make in Chromium, on a
+# simulator and on an emulator.
 name: CLI
 
 on:
@@ -12,9 +13,12 @@ on:
       - compat/apps/**
       - compat/app-tests/**
       - compat/build-apps.sh
+      - compat/device/**
       - compat/playwright.apps.config.ts
       - tools/pack-npm.mjs
+      - tools/android_ui.py
       - .github/workflows/cli.yml
+      - .github/actions/tested/**
   pull_request:
     paths: *paths
 
@@ -23,6 +27,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.tested.outputs.key }}
+      change: ${{ steps.tested.outputs.change }}
+      run: ${{ steps.tested.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: tested
+        uses: ./.github/actions/tested
+        with:
+          name: cli-ios
+          paths: >-
+            ios Package.swift packages/adapters packages/bridge packages/cli packages/react packages/vite package-lock.json
+            examples/starter compat/apps compat/build-apps.sh compat/device/ios tools/pack-npm.mjs android/gradle.properties .github/workflows/cli.yml
+          # Changes to the adapters are tested in Chromium here, and on a simulator on main.
+          pull-request-paths: packages/cli compat/apps compat/device/ios .github/workflows/cli.yml
+
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -49,16 +74,17 @@ jobs:
       - run: npx playwright test -c playwright.apps.config.ts
         working-directory: compat
       # An archive, because the artifact would lose the mode of gradlew.
-      - run: tar -C "$APPS" --exclude node_modules -czf apps.tgz new vite/mobile
+      - run: tar -C "$APPS" --exclude node_modules -czf apps.tgz new vite/mobile cra/mobile next/mobile rr5/mobile
       - uses: actions/upload-artifact@v4
         with:
           name: apps
           path: apps.tgz
 
   ios:
-    needs: web
+    needs: [web, changes]
+    if: needs.changes.outputs.run == 'true'
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -76,7 +102,7 @@ jobs:
         run: |
           (which xcodegen || brew install xcodegen) > /dev/null
           tar -C "$RUNNER_TEMP" -xzf apps.tgz
-          for app in new vite/mobile; do
+          for app in new vite/mobile cra/mobile next/mobile rr5/mobile; do
             cd "$RUNNER_TEMP/$app/ios"
             xcodegen
             scheme=$(basename *.xcodeproj .xcodeproj)
@@ -84,11 +110,27 @@ jobs:
               -derivedDataPath "$RUNNER_TEMP/DerivedData-$scheme" -scmProvider system ARCHS=arm64 > build.log 2>&1 || { grep -E 'error:' build.log | sort -u; tail -60 build.log; exit 1; }
             tail -2 build.log
           done
+      - name: Test on a simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
+          xcrun simctl bootstatus "$UDID" -b > /dev/null
+          for app in "$RUNNER_TEMP"/DerivedData-*/Build/Products/Debug-iphonesimulator/*.app; do
+            case $app in *-Runner.app) ;; *) xcrun simctl install "$UDID" "$app"; echo "installed $(basename "$app")";; esac
+          done
+          cd compat/device/ios && xcodegen
+          xcodebuild test -project Apps.xcodeproj -scheme Apps -destination "id=$UDID" -parallel-testing-enabled NO > test.log 2>&1 || STATUS=$?
+          grep -E "error:|Test Case.*(passed|failed)|\*\* TEST" test.log | sort -u | head -60 || true
+          if [ "${STATUS:-0}" != 0 ]; then grep -E "^ +t = |label:|value:|title:|WebView|Test Case|error:" test.log | grep -v "scroll bar" | cut -c1-220 | tail -400; fi
+          exit "${STATUS:-0}"
+      - uses: ./.github/actions/tested/record
+        with:
+          key: ${{ needs.changes.outputs.key }}
+          change: ${{ needs.changes.outputs.change }}
 
   android:
     needs: web
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -105,6 +147,21 @@ jobs:
       - name: Build
         run: |
           tar -C "$RUNNER_TEMP" -xzf apps.tgz
-          for app in new vite/mobile; do
+          for app in new vite/mobile cra/mobile next/mobile rr5/mobile; do
             (cd "$RUNNER_TEMP/$app/android" && ./gradlew -I "$GITHUB_WORKSPACE/tools/local-maven.init.gradle.kts" -PlocalMaven="$GITHUB_WORKSPACE/android/build/maven" assembleRelease)
           done
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test the release builds on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 compat/device/android.py "$RUNNER_TEMP"

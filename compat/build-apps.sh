@@ -17,13 +17,22 @@ build() {
 
 mnwui new "$out/new" --title 'A & B' --id com.acme.starterkit > /dev/null
 (build "$out/new/web") & pids=($!)
-for app in vite cra next; do
+for app in vite cra next rr5; do
   cp -R "$root/compat/apps/$app" "$out/$app"
   (
     cd "$out/$app"
     # Their own build tools are not needed.
     npm install --silent --no-fund --no-audit --omit=dev
     mnwui add > add.log
+    if [ "$app" = vite ]; then
+      # The step that `mnwui check` asks for.
+      cat >> mobile/web/src/main.tsx <<'TS'
+
+import { shareStore } from '@mnwui/adapters/stores';
+import { useCart } from '../../../src/cart';
+shareStore('cart', useCart, ['count']);
+TS
+    fi
     build "$out/$app/mobile/web"
   ) & pids+=($!)
 done

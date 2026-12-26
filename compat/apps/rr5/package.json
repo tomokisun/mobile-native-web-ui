@@ -1,0 +1,12 @@
+{
+  "name": "rr5",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "history": "4.10.1",
+    "react": "18.2.0",
+    "react-dom": "18.2.0",
+    "react-router": "5.3.4",
+    "react-router-dom": "5.3.4"
+  }
+}

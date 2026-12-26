@@ -1,5 +1,5 @@
 import { useRoute } from '@mnwui/react';
-import { useMemo, type ComponentType } from 'react';
+import { useMemo, type ComponentType, type ReactElement, type ReactNode } from 'react';
 import { useScreenPlace } from '../place.ts';
 
 type Values = Record<string, string | string[]>;
@@ -8,7 +8,7 @@ type Values = Record<string, string | string[]>;
 const settled = (value: Values) => Object.assign(Promise.resolve(value), { status: 'fulfilled', value }, value);
 
 /** Turns a client `page.tsx` into the component of a screen, with its `params` and `searchParams`. */
-export function nextPage(Page: ComponentType<any>): ComponentType {
+export function nextPage(Page: ComponentType<any> & { getLayout?(page: ReactElement): ReactNode }): ComponentType {
   return function NextPage() {
     const { params } = useRoute();
     const [{ url }] = useScreenPlace();
@@ -16,6 +16,8 @@ export function nextPage(Page: ComponentType<any>): ComponentType {
     const props = useMemo(() => ({
       params: settled(params), searchParams: settled(Object.fromEntries(new URLSearchParams(search))),
     }), [params, search]);
-    return <Page {...props} />;
+    // The usual way to give a page of the Pages Router a layout of its own.
+    const page = <Page {...props} />;
+    return Page.getLayout ? Page.getLayout(page) : page;
   };
 }

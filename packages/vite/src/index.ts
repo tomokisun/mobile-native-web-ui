@@ -2,7 +2,7 @@ import type { Manifest, ManifestRoute, ManifestTab } from '@mnwui/bridge/contrac
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { transformWithOxc, type Plugin, type ResolvedConfig, type UserConfig } from 'vite';
-import { checkModule } from './check.ts';
+import { adaptersIn, checkModule } from './check.ts';
 import { browserCode, serveDevTools } from './dev/server.ts';
 import { readScreenMeta } from './screenMeta.ts';
 
@@ -50,6 +50,7 @@ const ACCEPT_SELF = 'import.meta.hot.accept((nextExports)';
 export function mnwui(options: MnwuiOptions = {}): Plugin[] {
   const { tabs = [], routes = [], bundleVersion = '0.0.0', minShellVersion = '0.1.0' } = options;
   let config: ResolvedConfig;
+  let adapters = new Set<string>();
   /** What the pages of the dev server know about the screens. Undefined while a screen cannot be read. */
   let served: ManifestRoute[] | undefined;
   const dir = () => resolve(config.root, options.screensDir ?? 'src/screens');
@@ -100,6 +101,12 @@ export function mnwui(options: MnwuiOptions = {}): Plugin[] {
       test: { server: { deps: { inline: [/[\\/]@mnwui[\\/]/] } } },
     } as UserConfig),
     configResolved(resolved) { config = resolved; },
+    buildStart() {
+      const src = resolve(config.root, 'src');
+      if (options.check === false || !existsSync(src)) return;
+      const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((file) => /\.[jt]sx?$/.test(file));
+      adapters = adaptersIn(files.map((file) => readFileSync(join(src, file), 'utf8')));
+    },
     resolveId(id) { return id === VIRTUAL ? RESOLVED : id === DEV_CLIENT ? RESOLVED_DEV_CLIENT : undefined; },
     transform: {
       // Before TypeScript and JSX are gone, so that the lines are those of the file.
@@ -109,8 +116,9 @@ export function mnwui(options: MnwuiOptions = {}): Plugin[] {
         if (options.check !== false) {
           const file = relative(process.cwd(), id);
           const next = config.plugins.some((plugin) => plugin.name === 'mnwui:next');
-          const isEnvDefined = (name: string) => `process.env.${name}` in (config.define ?? {});
-          for (const { line, message, rule } of checkModule(code, file, { next, isEnvDefined })) this.warn(`${file}:${line} ${message} (${rule})`);
+          const routers = config.plugins.some((plugin) => plugin.name === 'mnwui:routers');
+          const isEnvDefined = (name: string) => 'process.env' in (config.define ?? {}) || `process.env.${name}` in (config.define ?? {});
+          for (const { line, message, rule } of checkModule(code, file, { next, routers, isEnvDefined, adapters })) this.warn(`${file}:${line} ${message} (${rule})`);
         }
         if (!options.jsxInJs || !id.endsWith('.js')) return undefined;
         return transformWithOxc(code, id, { lang: 'jsx', jsx: { runtime: 'automatic', development: !config.isProduction } });
