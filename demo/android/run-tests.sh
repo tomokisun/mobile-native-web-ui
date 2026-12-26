@@ -19,8 +19,9 @@ run() {
   ./gradlew :uitests:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.$2" > "results/$1.log" 2>&1 || STATUS=1
   find uitests/build/outputs/androidTest-results -name '*.xml' -exec cp {} "results/$1.xml" \;
   adb logcat -d > "results/$1-logcat.txt"
-  python3 - "results/$1.xml" <<'PY' || tail -40 "results/$1.log"
-import sys, xml.etree.ElementTree as ET
+  python3 - "results/$1.xml" "results/$1-logcat.txt" <<'PY' || tail -40 "results/$1.log"
+import re, sys, xml.etree.ElementTree as ET
+log = open(sys.argv[2], errors='replace').read().splitlines()
 for case in ET.parse(sys.argv[1]).iter('testcase'):
     failure = case.find('failure')
     print(('FAIL ' if failure is not None else 'ok   ') + case.get('name'), case.get('time') + 's')
@@ -28,6 +29,12 @@ for case in ET.parse(sys.argv[1]).iter('testcase'):
     lines = (failure.text or '').splitlines()
     trace = next((i for i, line in enumerate(lines) if line.startswith('at ') or line.startswith('\tat ')), len(lines))
     print('     ' + '\n     '.join(lines[:trace] + [line for line in lines[trace:] if '.uitests.' in line and 'reportScreen' not in line][:4]))
+    # What the app logged during the test.
+    name = re.escape(case.get('name'))
+    edges = [i for i, line in enumerate(log) if re.search(rf'TestRunner *: (started|finished): {name}\(', line)]
+    if len(edges) == 2:
+        said = [line for line in log[edges[0]:edges[1]] if re.search(r' (MNWUI|chromium|TestRunner|AndroidRuntime|ActivityManager: Kill\w*) *:', line)]
+        print('     log: ' + '\n     log: '.join(line[:220] for line in said[:40]))
 PY
 }
 
