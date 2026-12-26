@@ -121,6 +121,7 @@ private final class MenuAnchor: UIButton {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    @available(iOS 17.4, *)
     func open() {
         performPrimaryAction()
         // Something else may be in the way, for example a menu that is still closing.
