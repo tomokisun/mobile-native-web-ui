@@ -1,0 +1,8 @@
+{
+  "shadcn-admin": {"repo": "satnaing/shadcn-admin", "commit": "de00d9aecf83d50a2aba9770fdf25c4811b39281", "dir": ".", "install": "npx -y pnpm@10 install --ignore-scripts --frozen-lockfile"},
+  "bulletproof-react": {"repo": "alan2207/bulletproof-react", "commit": "9506629ed003a561c6627735480cce4994244bb4", "dir": "apps/react-vite", "install": "sed -i -E 's#https://registry.npmmirror.com/(.*)/download/#https://registry.npmjs.org/\\1/-/#' yarn.lock && npx -y yarn@1 install --ignore-scripts --frozen-lockfile"},
+  "memos": {"repo": "usememos/memos", "commit": "d45e355dfd0b7c292b8e25dfdbf005816b562613", "dir": "web", "install": "npx -y pnpm@10 install --ignore-scripts --frozen-lockfile"},
+  "atomic-crm": {"repo": "marmelab/atomic-crm", "commit": "7ebab3fdc99f6af907fe228bc5b0f28471747b18", "dir": ".", "install": "npm ci --ignore-scripts --no-fund --no-audit"},
+  "cypress-realworld-app": {"repo": "cypress-io/cypress-realworld-app", "commit": "ac056987cc64c848d4c3791475bb4fb9863db4f6", "dir": ".", "install": "npx -y yarn@1 install --ignore-scripts --frozen-lockfile && npx patch-package"},
+  "chatbot-ui": {"repo": "mckaywrigley/chatbot-ui", "commit": "81328b61d2a4ab597a7a057be70e785cf756d9f8", "dir": ".", "install": "npm ci --ignore-scripts --no-fund --no-audit"}
+}
