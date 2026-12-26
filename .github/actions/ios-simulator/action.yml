@@ -24,22 +24,20 @@ runs:
       run: mv "$RUNNER_TEMP/new-simulator" "$DATA"
       env:
         DATA: ${{ steps.pick.outputs.data }}
-    - if: steps.restore.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || github.head_ref == 'claude/project-thread-v3gcd8')
+    - if: steps.restore.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
       shell: bash
       run: |
         xcrun simctl bootstatus "$UDID" -b > /dev/null
         # Widgets, indexes and the like are still being prepared after the boot.
         sleep 60
         xcrun simctl shutdown "$UDID"
-    - if: steps.restore.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || github.head_ref == 'claude/project-thread-v3gcd8')
+    - if: steps.restore.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
       uses: actions/cache/save@v4
       with:
         path: ${{ steps.pick.outputs.data }}
         key: ${{ steps.pick.outputs.key }}
     - shell: bash
       run: |
-        # It copies every log line and takes about a third of the machine.
-        sudo launchctl unload -w /System/Library/LaunchDaemons/com.apple.diagnosticd.plist || true
         SECONDS=0
         xcrun simctl bootstatus "$UDID" -b > boot.log || { cat boot.log; exit 1; }
         rm boot.log
