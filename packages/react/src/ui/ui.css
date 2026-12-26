@@ -196,6 +196,7 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 .mnwui-button-tinted { background: color-mix(in srgb, var(--mnwui-tint) 15%, transparent); color: var(--mnwui-tint); }
 .mnwui-button-plain { background: none; color: var(--mnwui-tint); }
 .mnwui-button-filled.mnwui-destructive { background: var(--mnwui-destructive); }
+.mnwui-button-tinted.mnwui-destructive { background: color-mix(in srgb, var(--mnwui-destructive) 15%, transparent); }
 .mnwui-button-tinted.mnwui-destructive, .mnwui-button-plain.mnwui-destructive { color: var(--mnwui-destructive); }
 :root:not([data-platform='android']) .mnwui-button:active { opacity: .6; }
 .mnwui-button:disabled { opacity: .4; }
