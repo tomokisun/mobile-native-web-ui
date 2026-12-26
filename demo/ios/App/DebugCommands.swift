@@ -53,7 +53,8 @@ struct DebugCommands {
     private func exitInBackground() {
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
             _ = UIApplication.shared.beginBackgroundTask()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { exit(0) }
+            // The system ends apps with SIGKILL, long after it has saved their scenes.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { kill(getpid(), SIGKILL) }
         }
     }
 

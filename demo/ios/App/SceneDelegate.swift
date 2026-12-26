@@ -17,6 +17,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let address = defaults.string(forKey: "demoUpdateURL"), let url = URL(string: address), let key = defaults.string(forKey: "demoUpdateKey") {
             configuration.updates = UpdateConfiguration(url: url, publicKey: key)
         }
+        NSLog("demo: scene connects, saved screens: %@", session.stateRestorationActivity?.activityType ?? "none")
         shell = Shell(configuration: configuration, restoring: session.stateRestorationActivity)
 
         let window = UIWindow(windowScene: scene)
@@ -35,7 +36,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         options.urlContexts.first.map { shell.open($0.url) }
     }
 
-    func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? { shell.stateRestorationActivity }
+    func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? {
+        NSLog("demo: scene asked for its screens")
+        return shell.stateRestorationActivity
+    }
 
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
         contexts.first.map { shell.open($0.url) }
