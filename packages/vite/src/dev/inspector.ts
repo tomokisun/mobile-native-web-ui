@@ -133,6 +133,10 @@ function draw(): void {
 }
 
 function drawDevices(): void {
+  // New buttons only when they differ, so that a click is not lost.
+  const key = JSON.stringify([selected, ...[...devices].map(([name, { status }]) => [name, status?.model])]);
+  if (deviceButtons.dataset.key === key) return;
+  deviceButtons.dataset.key = key;
   deviceButtons.replaceChildren(...[...devices].map(([name, { status }]) => {
     const item = button(status?.model ? `${status.model} (${name})` : name, () => { selected = name; draw(); });
     item.setAttribute('aria-pressed', String(name === selected));

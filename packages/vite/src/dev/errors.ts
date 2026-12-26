@@ -13,11 +13,11 @@ export async function explain(environment: DevEnvironment, report: ErrorReport, 
   const compile = report.module === undefined ? undefined : await findCompileError(environment, report.module);
   if (compile) {
     const { message, id, loc } = compile;
+    const frame = compile.frame && plain(compile.frame);
     const file = loc?.file ?? id;
     return {
-      name: 'Error', message: stripFrame(message, compile.frame),
-      stack: file ? [{ name: '', file, line: loc?.line ?? 1, column: loc?.column ?? 0 }] : [],
-      frame: compile.frame,
+      name: 'Error', message: stripFrame(plain(message), frame), frame, isCompileError: true,
+      stack: file && loc ? [{ name: '', file, line: loc.line, column: loc.column }] : [],
     };
   }
   const frames: Frame[] = [];
@@ -75,6 +75,8 @@ async function findCompileError(environment: DevEnvironment, url: string, seen =
   return undefined;
 }
 
+/** Without the colours for the terminal. */
+const plain = (text: string) => text.replace(/\x1b\[[\d;]*m/g, '');
 const stripFrame = (message: string, frame?: string) => (frame ? message.replace(frame, '') : message).trim();
 
 /** For the terminal. */

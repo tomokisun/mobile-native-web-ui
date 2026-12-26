@@ -44,6 +44,7 @@ export function replaced(index: number, module: unknown): void {
   if (entries[index] === shown) changed = true;
 }
 
+hot.on('vite:beforeUpdate', () => runtime?.keep());
 hot.on('vite:afterUpdate', async () => {
   // A component that is a module of its own is swapped by React alone.
   if (!changed && !broken) return closeOverlay();
@@ -158,7 +159,7 @@ function startWithoutRuntime(): void {
   const ios = window.webkit?.messageHandlers?.mnwuiBridge;
   const android = window.mnwuiBridge;
   if (runtime || (!ios && !android)) return;
-  runtime = { update: async () => location.reload(), setOptions: () => {}, emit: () => {} };
+  runtime = { keep: () => {}, update: async () => location.reload(), setOptions: () => {}, emit: () => {} };
   broken = true;
   let state: Json = { scrollY: 0, values: {}, fields: {} };
   const answer = (method: string, params: any): unknown => {

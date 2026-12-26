@@ -63,7 +63,7 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
   }
   document.documentElement.dataset.platform = shell().platform;
   if (shell().platform === 'ios') startBelowTheBars();
-  devClient()?.start({ update: () => runtime.update(), setOptions: (options) => void native.screen.setOptions(options), emit });
+  devClient()?.start({ keep: () => runtime.keep(), update: () => runtime.update(), setOptions: (options) => void native.screen.setOptions(options), emit });
   emit('runtime.ready', { at: now(), bundleVersion });
 
   if (shell().platform === 'browser') {
@@ -113,6 +113,10 @@ class Runtime {
     }
   }
 
+  keep(): void {
+    if (this.rendered && !this.broken) this.kept = this.captureState();
+  }
+
   /** The code changed while the dev server runs. */
   update(): Promise<void> {
     const next = this.updating.then(() => this.redraw());
@@ -130,7 +134,6 @@ class Runtime {
         this.context = { ...this.context!, data, options: match.route.options ?? {} };
         const wasBroken = this.broken;
         if (wasBroken) this.attempt += 1;
-        else this.kept = this.captureState();
         this.broken = false;
         this.commit(screen);
         if (wasBroken && this.kept) {

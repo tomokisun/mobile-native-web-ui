@@ -55,7 +55,7 @@ export function serveDevTools(server: ViteDevServer, isSdk: (file: string) => bo
       const report = await readJson<ErrorReport>(request);
       const error = await explain(client, report, isSdk);
       const device = deviceName(report.device);
-      server.config.logger.error(printable(`[${device}] ${report.url} ${describe(error, server.config.root)}`), { timestamp: true });
+      if (!error.isCompileError) server.config.logger.error(printable(`[${device}] ${report.url} ${describe(error, server.config.root)}`), { timestamp: true });
       publish({ type: 'error', device, url: report.url, at: Date.now(), error });
       response.setHeader('Content-Type', 'application/json');
       response.end(JSON.stringify(error));

@@ -36,6 +36,8 @@ export interface ErrorDetails {
   stack: Frame[];
   /** The lines around the first one. */
   frame?: string;
+  /** Vite has already said this in the terminal. */
+  isCompileError?: boolean;
 }
 
 export interface BridgeMessage {

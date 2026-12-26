@@ -17,6 +17,8 @@ export interface DevClient {
 }
 
 export interface DevRuntime {
+  /** Called before the code changes. What the page holds now comes back if the new code breaks it. */
+  keep(): void;
   /** Draws the screen again with the code there is now, keeping its state where React can. Rejects when that fails. */
   update(): Promise<void>;
   setOptions(options: ScreenOptions): void;
