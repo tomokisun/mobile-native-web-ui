@@ -76,7 +76,7 @@ const EVENTS: Record<string, [string, Rule]> = {
 };
 
 /** Cheap test before parsing. Most modules use nothing of this. */
-const SUSPECT = /\blocation\b|\bhistory\b|cookie|serviceWorker|Notification|PushManager|geolocation|\.share\b|mediaDevices|sessionStorage|\brequire\b|popstate|hashchange|beforeunload|process\.env|use server|['"](server-only|next|next\/|@remix-run|@react-router\/|gatsby|astro|react-native|expo|react-router|@tanstack\/react-router|zustand|redux|@reduxjs)|\bQueryClient\b|\bfetch\s*\(|\baxios\b|\bbaseURL\b/;
+const SUSPECT = /\blocation\b|\bhistory\b|cookie|serviceWorker|Notification|PushManager|geolocation|\.share\b|mediaDevices|sessionStorage|\brequire\b|popstate|hashchange|beforeunload|process\.env|use server|['"](server-only|next|next\/|@remix-run|@react-router\/|gatsby|astro|react-native|expo|react-router|@tanstack\/react-router|zustand|redux|@reduxjs)|\bQueryClient\b|\bopen\s*\(|\bfetch\s*\(|\baxios\b|\bbaseURL\b/;
 
 /**
  * Finds what works on the web but not in a screen of the app. A name the module declares itself
@@ -124,6 +124,7 @@ export function checkModule(code: string, file: string, options: CheckOptions = 
         const event = EVENTS[node.arguments[0]?.value];
         if (event) report(node, ...event);
       }
+      if (node.type === 'CallExpression' && node.callee.object?.name === 'window' && node.callee.property.name === 'open' && /^#?\//.test(textOf(node.arguments[0]))) report(node, 'history', error('アプリの中の画面は `window.open` では開きません。`useNavigation()` の `push` か、ルーターの移動を使います'));
       if (isUsed('@mnwui/adapters/api')) return;
       if (node.type === 'CallExpression' && /^(fetch|axios(\.\w+)?)$/.test(nameOf(node.callee)) && isPath(node.arguments[0])) report(node, 'api', error(API));
       if (node.type === 'Property' && node.key.name === 'baseURL' && isPath(node.value)) report(node, 'api', error(API));
@@ -145,7 +146,8 @@ export function checkModule(code: string, file: string, options: CheckOptions = 
 
 const nameOf = (node: Node): string => (node.type === 'MemberExpression' ? `${nameOf(node.object)}.${node.property.name}` : node.name ?? '').replace(/^(window|globalThis)\./, '');
 /** `'/api/items'` or `/api/items/${id}`, but not `//cdn.example.com`. */
-const isPath = (node?: Node) => /^\/(?!\/)/.test(node?.type === 'TemplateLiteral' ? node.quasis[0].value.raw : typeof node?.value === 'string' ? node.value : '');
+const isPath = (node?: Node) => /^\/(?!\/)/.test(textOf(node));
+const textOf = (node?: Node): string => (node?.type === 'TemplateLiteral' ? node.quasis[0].value.raw : typeof node?.value === 'string' ? node.value : '');
 
 /** The adapters that modules import, for `CheckOptions.adapters`. */
 export const adaptersIn = (modules: Iterable<string>): Set<string> =>

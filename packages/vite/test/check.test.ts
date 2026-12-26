@@ -52,6 +52,10 @@ process.env.REACT_APP_API;
 history.back();`)).toEqual(['1 cookie', '2 service-worker', '3 notification', '4 history', '5 require', '6 env', '7 history']);
   });
 
+  it('finds windows that would be screens', () => {
+    expect(rules("window.open('#/reader');\nwindow.open(`/items/${id}`);\nwindow.open('https://example.com');\nopen('/mine');")).toEqual(['1 history', '2 history']);
+  });
+
   it('allows asking whether something is there', () => {
     expect(rules("if ('serviceWorker' in navigator && typeof Notification !== 'undefined' && process.env.NODE_ENV) f();")).toEqual([]);
   });
