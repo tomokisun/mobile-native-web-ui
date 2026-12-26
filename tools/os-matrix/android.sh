@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Runs the SDK's tests on the running emulator and reports its versions.
+#   android.sh factory|1333730|latest
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+[ "$1" = factory ] || bash tools/os-matrix/webview.sh "$1" || exit 1
+api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+release=$(adb shell getprop ro.build.version.release | tr -d '\r')
+webview=$(adb shell dumpsys webviewupdate | grep -m1 'Current WebView package' | sed -E 's/.*, ([0-9.]+)\).*/\1/' | tr -d '\r')
+echo "Android $release (API $api), WebView $webview"
+timeout 1500 bash android/testhost/run-tests.sh > run.log 2>&1 && result=OK || result=NG
+tail -150 run.log
+failed=$(grep -oE '^[0-9]+\) [A-Za-z0-9_]+\(' run.log | sed -E 's/^[0-9]+\) (.*)\(/\1/' | sort -u | paste -sd, -)
+echo "RESULT Android $release (API $api), WebView $webview: $result $failed"
+echo "| $release (API $api) | $webview | $result | $failed |" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+[ $result = OK ]

@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Runs the SDK's tests on the given iOS versions, one after the other, with one build.
+#   ios.sh 17.5 18.6     ("latest" is the newest one installed)
+# A version that is not installed is downloaded, which needs Xcode 26: Xcode 27 only offers iOS 26 and later.
+set -uo pipefail
+cd "$(dirname "$0")/../../ios/TestHost"
+mkdir -p results
+summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
+xcodebuild -version
+df -h / | tail -1
+
+# Prints "identifier version" of the runtime, or nothing.
+runtime() {
+  xcrun simctl list runtimes available -j | python3 -c '
+import json, sys
+want = sys.argv[1]
+found = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS"]
+found.sort(key=lambda r: [int(n) for n in r["version"].split(".")])
+found = [r for r in found if want == "latest" or (r["version"] + ".").startswith(want + ".")]
+if found: print(found[-1]["identifier"], found[-1]["version"])' "$1"
+}
+
+# The first iPhone the runtime supports: an old one, since those are what old versions run on.
+device() {
+  xcrun simctl list runtimes available -j | python3 -c '
+import json, sys
+r = next(r for r in json.load(sys.stdin)["runtimes"] if r["identifier"] == sys.argv[1] and r["version"] == sys.argv[2])
+phones = [d for d in r["supportedDeviceTypes"] if d["productFamily"] == "iPhone" and "SE" not in d["name"]]
+print(phones[0]["identifier"])' "$@"
+}
+
+(which xcodegen || brew install xcodegen) > /dev/null
+xcodegen > /dev/null
+xcodebuild build-for-testing -project TestHost.xcodeproj -scheme TestHost -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath DerivedData > results/build.log 2>&1 || { grep -E "error:|\*\*" results/build.log | sort -u | head -40; tail -40 results/build.log; exit 1; }
+grep -E "warning: " results/build.log | grep MNWUI | sort -u | head -40 || true
+
+status=0
+echo "| iOS | 端末 | 結果 | 落ちたテスト |
+|---|---|---|---|" >> "$summary"
+for want in "$@"; do
+  echo "::group::iOS $want"
+  read -r id version <<< "$(runtime "$want")"
+  if [ -z "${id:-}" ]; then
+    time xcodebuild -downloadPlatform iOS -buildVersion "$want" 2>&1 | tail -3
+    read -r id version <<< "$(runtime "$want")"
+  fi
+  if [ -z "${id:-}" ]; then
+    echo "::endgroup::"; echo "::error::iOS $want is not available"; xcrun simctl list runtimes
+    echo "| $want | | 入手できない | |" >> "$summary"; status=1; continue
+  fi
+  type=$(device "$id" "$version")
+  udid=$(xcrun simctl create "matrix $version" "$type" "$id")
+  export TEST_RUNNER_SCREENSHOT_DIR="$PWD/results/$version"
+  mkdir -p "$TEST_RUNNER_SCREENSHOT_DIR"
+  log="results/$version.log"
+  # A simulator that is still booting stalls WebKit's processes for seconds.
+  time xcrun simctl bootstatus "$udid" -b > /dev/null
+  xcodebuild test-without-building -project TestHost.xcodeproj -scheme TestHost -destination "id=$udid" \
+    -derivedDataPath DerivedData -parallel-testing-enabled NO > "$log" 2>&1 && result=OK || { result=NG; status=1; }
+  xcrun simctl delete "$udid"
+  echo "::endgroup::"
+  failed=$(grep -oE "Test Case '.*' failed" "$log" | sed -E "s/.*\.([A-Za-z]+ [A-Za-z0-9_]+)\]' failed/\1/" | sort -u | paste -sd, -)
+  echo "iOS $version on ${type##*.}: $result ${failed}"
+  grep -E "error:|Executed|\*\* TEST" "$log" | sort -u | head -60
+  if [ "$result" = NG ]; then grep -A16 "timed out:" "$log" | head -80; echo "::group::log tail"; tail -40 "$log"; echo "::endgroup::"; fi
+  echo "| $version | ${type##*.} | $result | ${failed} |" >> "$summary"
+done
+exit $status
