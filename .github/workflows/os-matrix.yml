@@ -47,12 +47,14 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 5
       matrix:
-        api: [29]
-        target: [default]
-        webview: [latest]
-        variant: [none, role, loop, both]
+        include:
+          - { api: 34, target: google_apis, webview: factory, variant: loop }
+          - { api: 34, target: google_apis, webview: factory, variant: both }
+          - { api: 30, target: default, webview: '1333730', variant: loop }
+          - { api: 35, target: google_apis, webview: factory, variant: loop }
+          - { api: 33, target: google_apis, webview: factory, variant: loop }
     name: Android ${{ matrix.api }} (${{ matrix.variant }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -75,8 +77,8 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         env:
           VARIANT: ${{ matrix.variant }}
-          ONLY: ShellTest#rotationKeepsTheScreensAndFitsThem
-          REPEAT: 25
+          ONLY: ShellTest#rotationKeepsTheScreensAndFitsThem,dev.mnwui.testhost.ShellTest#restoredPageIsAlwaysReadable,dev.mnwui.testhost.ShellTest#memoryWarningKeepsOnlyTheVisibleScreen,dev.mnwui.testhost.ShellTest#notificationInTheBackgroundOpensOverTheScreensThatWereThere,dev.mnwui.testhost.ShellTest#notificationStartsTheApp
+          REPEAT: 12
         with:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}
@@ -91,7 +93,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-${{ matrix.variant }}
+          name: android-${{ matrix.api }}-${{ matrix.variant }}
           path: |
             run.log
             android/testhost/results

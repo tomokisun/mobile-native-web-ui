@@ -28,7 +28,7 @@ if [ -z "${ONLY:-}" ] && [ "$api" -lt 35 ]; then
   ONLY=ShellTest#goingBackTwiceKeepsTheScrollPosition timeout 300 bash android/testhost/run-tests.sh >> run.log 2>&1 || result=NG
 fi
 timeout 1500 bash android/testhost/run-tests.sh >> run.log 2>&1 || result=NG
-grep -a 'runs failed\|^OK\|^Tests run' run.log
+grep -a 'runs failed\|^OK\|^Tests run\|^[0-9]*) ' run.log
 tail -150 run.log
 [ $result = OK ] || adb shell dumpsys window | grep mCurrentFocus
 failed=$(grep -aoE '^[0-9]+\) [A-Za-z0-9_]+\(' run.log | sed -E 's/^[0-9]+\) (.*)\(/\1/' | sort -u | paste -sd, -)
