@@ -346,6 +346,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
         val stack = (opener as? Screen)?.stack ?: topStack
         if (stack.isOpening) return OpenResult()
+        // The second tap of two fast ones can get here after the first screen has arrived.
+        if (opener != null && opener !== topStack.top && (params.tappedAt ?: received) < stack.openedAt) return OpenResult()
         stack.isOpening = true
         val screen: Screen
         try {
@@ -374,6 +376,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
                 while (opener == null && modals.any { it.isClosing }) delay(16)
                 (if (opener == null) topStack else stack).push(screen)
             }
+            stack.openedAt = Metrics.now()
             // Drawing it blocks the main thread, so not while the user waits for the next screen.
             below?.saveSnapshot()
         } finally {

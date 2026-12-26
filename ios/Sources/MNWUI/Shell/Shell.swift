@@ -300,7 +300,8 @@ public final class Shell: NSObject {
         let stack = openerStack ?? topStack
         guard !stack.isOpening else { return OpenResult() }
         // The second tap of two fast ones: the first screen is already sliding in.
-        if let opener, stack.transitionCoordinator != nil, stack.topViewController !== opener.viewController { return OpenResult() }
+        if let opener, opener.viewController !== topStack.topViewController,
+           stack.transitionCoordinator != nil || params.tappedAt ?? received < stack.openedAt { return OpenResult() }
         stack.isOpening = true
         defer { stack.isOpening = false }
 
@@ -326,6 +327,7 @@ public final class Shell: NSObject {
         // Without an opener the screen goes where the user is by now, which may no longer be the modal it started from.
         default: (openerStack ?? topStack).pushViewController(controller, animated: true)
         }
+        stack.openedAt = startedAt
         metrics.mark("push", [
             "presentation": presentation.rawValue, "via": inTime ? "ready" : "timeout", "spareHit": hit, "ahead": ahead != nil,
             "tapToPush": params.tappedAt.map { startedAt - $0 } ?? -1, "nativeToPush": startedAt - received,

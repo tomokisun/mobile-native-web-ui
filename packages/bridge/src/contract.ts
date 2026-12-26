@@ -100,7 +100,7 @@ export interface OpenParams {
   url: string;
   /** Overrides the presentation in the route manifest. */
   presentation?: Presentation;
-  /** Epoch milliseconds of the tap, for the tap-to-push metric. */
+  /** Epoch milliseconds of the tap. Tells the second of two fast taps, and how long the push took. */
   tappedAt?: number;
 }
 

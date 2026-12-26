@@ -272,6 +272,23 @@ class ShellTest {
         assertEquals(true, onMain { activity -> activity.metrics.last { it.name == "push" } }.fields["ahead"])
     }
 
+    /** On a slow device the page hears of the second tap after the first one's screen has arrived. */
+    @Test
+    fun theSecondOfTwoFastTapsOpensNothing() {
+        js(
+            """
+            const push = (id, tappedAt) => window.mnwuiBridge.postMessage(JSON.stringify({
+                v: 1, kind: 'call', id, module: 'navigation', method: 'push', params: { url: '/items/1', tappedAt },
+            }));
+            push('first', Date.now());
+            setTimeout(push, 2500, 'second', Date.now() + 60);
+            """,
+        )
+        waitVisible("/items/1")
+        SystemClock.sleep(5_000)
+        assertEquals(1, status().screens.count { it.url == "/items/1" })
+    }
+
     /** The first screen is drawn again while the second is still sliding in. */
     @Test
     fun goingBackTwiceKeepsTheScrollPosition() = goBackTwice(withAccessibility = false)

@@ -284,7 +284,7 @@ data class OpenParams(
     val url: String,
     /** Overrides the presentation in the route manifest. */
     val presentation: Presentation? = null,
-    /** Epoch milliseconds of the tap, for the tap-to-push metric. */
+    /** Epoch milliseconds of the tap. Tells the second of two fast taps, and how long the push took. */
     val tappedAt: Double? = null,
 ) {
     fun toJson(): JSONObject {

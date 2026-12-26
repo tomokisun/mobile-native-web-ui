@@ -138,6 +138,20 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(SceneDelegate.shared.metrics.last { $0.name == "push" }?.fields["ahead"] as? Bool, true)
     }
 
+    /// On a slow device the page hears of the second tap after the first one's screen has arrived.
+    func testTheSecondOfTwoFastTapsOpensNothing() async throws {
+        try await start()
+        let home = try XCTUnwrap(shell.visibleScreen?.handle)
+        let tappedAt = Metrics.now()
+        _ = try await shell.open(OpenParams(url: "/items/1", tappedAt: tappedAt), from: home, forcePresent: false)
+        try await waitVisible("/items/1")
+        try await wait("the end of the push") { stack.transitionCoordinator == nil }
+        _ = try await shell.open(OpenParams(url: "/items/1", tappedAt: tappedAt + 1), from: home, forcePresent: false)
+        XCTAssertEqual(shell.status.screens.count { $0.url == "/items/1" }, 1)
+        _ = try await shell.open(OpenParams(url: "/items/2", tappedAt: Metrics.now()), from: home, forcePresent: false)
+        try await waitVisible("/items/2")
+    }
+
     /// The page fits the screen without the bars, so off screen there is nothing to scroll.
     func testShortPageKeepsItsPosition() async throws {
         try await start()

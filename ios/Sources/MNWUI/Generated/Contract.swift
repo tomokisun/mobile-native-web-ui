@@ -290,7 +290,7 @@ public struct OpenParams: JSONModel {
     public var url: String
     /// Overrides the presentation in the route manifest.
     public var presentation: Presentation?
-    /// Epoch milliseconds of the tap, for the tap-to-push metric.
+    /// Epoch milliseconds of the tap. Tells the second of two fast taps, and how long the push took.
     public var tappedAt: Double?
 
     public init(url: String, presentation: Presentation? = nil, tappedAt: Double? = nil) {
