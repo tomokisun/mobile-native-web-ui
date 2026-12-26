@@ -145,16 +145,19 @@ it('reports the last input at once when the app is left', async () => {
   expect(states()).toHaveLength(1);
 });
 
-it('lays every row out while it restores the scroll position', async () => {
+it('leaves rows out of view for later only while a screen opens at its top', async () => {
   const { dataset } = document.documentElement;
   let whileRendering: string | undefined;
-  const screen = defineScreen({ route: '/items/:id', component: () => { whileRendering = dataset.restoring; return <p>row</p>; } });
-  await render(await start(screen));
-  expect(whileRendering).toBeUndefined();
+  const screen = defineScreen({ route: '/items/:id', component: () => { whileRendering = dataset.opening; return <p>row</p>; } });
+  const shell = await start(screen);
+  await render(shell);
+  expect(whileRendering).toBe('');
+  expect(dataset.opening).toBe('');
+  shell.send('screen.focus', {});
+  expect(dataset.opening).toBeUndefined();
 
   await render(await start(screen), { state: { scrollY: 300, values: {}, fields: {} } });
-  expect(whileRendering).toBe('');
-  expect(dataset.restoring).toBeUndefined();
+  expect(whileRendering).toBeUndefined();
 });
 
 it('delivers bar buttons, the back guard and refresh to the latest handlers', async () => {

@@ -170,12 +170,12 @@ class Runtime {
       stateChanged: () => this.stateChanged(),
     };
     const { dataset } = document.documentElement;
-    // Until the page is where it was, ui.css lays out the rows out of view too.
-    if (this.context.state.scrollY > 0) dataset.restoring = '';
+    // A page that goes back to where it was needs the heights of all its rows at once.
+    if (this.context.state.scrollY === 0) dataset.opening = '';
     try {
       this.commit(screen);
     } catch (error) {
-      delete dataset.restoring;
+      delete dataset.opening;
       flushSync(() => this.root.render(null));
       throw error;
     }
@@ -186,7 +186,7 @@ class Runtime {
       window.scrollTo(0, state.scrollY);
     }
     const frameVia = await presentedFrame();
-    delete dataset.restoring;
+    on('screen.focus', () => { delete dataset.opening; });
     const result: RenderResult = { url, receivedAt, committedAt, readyAt: now(), frameVia };
     emit('screen.ready', result);
     addEventListener('scroll', () => this.stateChanged(), { passive: true });
