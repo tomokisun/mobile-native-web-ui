@@ -49,6 +49,7 @@ void startApp({ screens, bundleVersion });
 `src/screens/` 以下で `defineScreen(...)` をdefault exportしたファイルが1画面になります。`route`、`presentation`、`options`、`preload`、`native` はビルド時に読むので、リテラルか同じファイルの定数で書きます。
 
 ```tsx
+// 引数は url, params, query。画面が復元されるときは、useScreenState の値が restored に入る
 const loader = ({ params }) => query(['item', params.id], () => api.getItem(params.id));
 
 export default defineScreen({

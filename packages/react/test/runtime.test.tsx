@@ -145,6 +145,15 @@ it('reports the last input at once when the app is left', async () => {
   expect(states()).toHaveLength(1);
 });
 
+it('gives the loader the saved values of a restored screen', async () => {
+  const loader = vi.fn(async () => null);
+  const screen = defineScreen({ route: '/items/:id', loader, component: () => null });
+  await render(await start(screen));
+  expect(loader).toHaveBeenLastCalledWith(expect.objectContaining({ restored: undefined }));
+  await render(await start(screen), { state: { scrollY: 0, values: { oldest: 40 }, fields: {} } });
+  expect(loader).toHaveBeenLastCalledWith(expect.objectContaining({ restored: { oldest: 40 } }));
+});
+
 it('lays every row out while it restores the scroll position', async () => {
   const { dataset } = document.documentElement;
   let whileRendering: string | undefined;

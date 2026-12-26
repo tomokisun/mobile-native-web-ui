@@ -100,7 +100,7 @@ class Runtime {
     }, FALLBACK_DELAY);
     let data: LoaderData;
     try {
-      data = await load(await screen.loader?.({ url, params: match.params, query: searchParams }));
+      data = await load(await screen.loader?.({ url, params: match.params, query: searchParams, restored: state?.values }));
     } catch (error) {
       if (Skeleton) flushSync(() => this.root.render(null));
       throw new BridgeError('loader_failed', error instanceof Error ? error.message : String(error));
