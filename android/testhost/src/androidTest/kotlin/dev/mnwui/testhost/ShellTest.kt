@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.app.NotificationManager
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -205,9 +206,11 @@ class ShellTest {
         if (node == null) "" else "${" ".repeat(depth)}${node.className} ${node.text ?: ""} ${node.contentDescription ?: ""} ${node.extras.getCharSequence("AccessibilityNodeInfo.chromeRole") ?: ""} ${node.isVisibleToUser}\n" +
             (0 until node.childCount).joinToString("") { outline(node.getChild(it), depth + 1) }
 
-    private fun readable(node: AccessibilityNodeInfo?, label: String): Boolean =
-        node != null && (node.text?.contains(label) == true || node.contentDescription?.contains(label) == true ||
-            (0 until node.childCount).any { readable(node.getChild(it), label) })
+    private fun readable(node: AccessibilityNodeInfo?, label: String): Boolean = find(node, label) != null
+
+    private fun find(node: AccessibilityNodeInfo?, label: String): AccessibilityNodeInfo? =
+        if (node == null || node.text?.contains(label) == true || node.contentDescription?.contains(label) == true) node
+        else (0 until node.childCount).firstNotNullOfOrNull { find(node.getChild(it), label) }
 
     private fun screenshot(name: String) {
         SystemClock.sleep(300)
@@ -823,6 +826,13 @@ class ShellTest {
         }
         assertTrue("the bar ends at ${page + bottom}, the system bar starts at $limit", page + bottom < limit + density)
         assertEquals("the page was drawn at another height first", js("return String(innerHeight)"), text("#first"))
+
+        // TalkBack must be told of the height the page has now, not of an earlier one.
+        assertReadable("送信", "")
+        val window = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
+        val told = Rect().also(find(window, "送信")!!::getBoundsInScreen).bottom
+        val drawn = onMain { IntArray(2).also(webView(it)::getLocationOnScreen)[1] } + bottom
+        assertEquals("the end of the bar for TalkBack", drawn, told.toDouble(), 2.0 * density)
     }
 
     @Test
