@@ -162,7 +162,7 @@ internal class ScreenWebView(
     }
 
     private inner class Client : WebViewClient() {
-        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = environment.intercept(request.url)
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = environment.intercept(request)
 
         /** The runtime page is the only document. Links to a route open like any screen; the rest opens outside. */
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {

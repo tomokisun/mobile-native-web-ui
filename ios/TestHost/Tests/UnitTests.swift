@@ -69,6 +69,14 @@ final class UnitTests: XCTestCase {
         XCTAssertEqual(JPEG(UIImage(contentsOfFile: file.path)!, maxSize: 100).size, CGSize(width: 50, height: 100))
     }
 
+    func testPartsOfAFile() {
+        XCTAssertEqual(AssetSchemeHandler.part("bytes=0-3", of: 10), 0..<4)
+        XCTAssertEqual(AssetSchemeHandler.part("bytes=4-", of: 10), 4..<10)
+        XCTAssertEqual(AssetSchemeHandler.part("bytes=-3", of: 10), 7..<10)
+        XCTAssertEqual(AssetSchemeHandler.part("bytes=8-99", of: 10), 8..<10)
+        for whole in [nil, "bytes=10-", "bytes=5-2", "bytes=0-1,3-4", "bytes=-", "lines=0-1"] { XCTAssertNil(AssetSchemeHandler.part(whole, of: 10), whole ?? "nil") }
+    }
+
     func testKeychain() throws {
         let storage = KeychainStorage(service: "test")
         let screen = ScreenHandle(url: "/", presentation: .push, openerID: nil)

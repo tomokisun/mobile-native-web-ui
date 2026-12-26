@@ -43,12 +43,24 @@ final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
             return task.didFailWithError(URLError(.fileDoesNotExist))
         }
         let mime = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-        task.didReceive(HTTPURLResponse(
-            url: url, statusCode: 200, httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Type": mime, "Content-Length": String(data.count), "Cache-Control": "no-cache"]
-        )!)
-        task.didReceive(data)
+        var headers = ["Content-Type": mime, "Cache-Control": "no-cache", "Accept-Ranges": "bytes"]
+        // Players read media in parts.
+        let part = Self.part(task.request.value(forHTTPHeaderField: "Range"), of: data.count)
+        if let part { headers["Content-Range"] = "bytes \(part.lowerBound)-\(part.upperBound - 1)/\(data.count)" }
+        let body = part.map { data[$0] } ?? data
+        headers["Content-Length"] = String(body.count)
+        task.didReceive(HTTPURLResponse(url: url, statusCode: part == nil ? 200 : 206, httpVersion: "HTTP/1.1", headerFields: headers)!)
+        task.didReceive(body)
         task.didFinish()
+    }
+
+    /// The bytes a `Range` header asks for. Nil for anything but one satisfiable range, which gets the whole file.
+    static func part(_ range: String?, of count: Int) -> Range<Int>? {
+        guard let bounds = range?.wholeMatch(of: /bytes=(\d*)-(\d*)/)?.output else { return nil }
+        let (first, last) = (Int(bounds.1), Int(bounds.2))
+        let start = first ?? max(0, count - (last ?? 0))
+        let end = first == nil ? count : min(last ?? count - 1, count - 1) + 1
+        return start < end ? start..<end : nil
     }
 
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
