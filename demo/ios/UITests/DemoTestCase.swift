@@ -37,6 +37,15 @@ class DemoTestCase: XCTestCase {
         return app
     }
 
+    /// Starts the app from outside the test runner, the way a tap on its icon would.
+    func launchFromHost(reset: Bool) {
+        app = XCUIApplication()
+        var address = URLComponents(string: "http://127.0.0.1:8790/launch")!
+        address.queryItems = arguments(reset: reset).map { URLQueryItem(name: "argument", value: $0) }
+        get(address.string!)
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+    }
+
     func arguments(reset: Bool) -> [String] {
         ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP", "-demoDebugServer", "YES"] + (reset ? ["-demoReset", "YES"] : [])
     }

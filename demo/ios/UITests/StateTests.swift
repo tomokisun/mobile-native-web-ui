@@ -71,18 +71,18 @@ final class StateTests: DemoTestCase {
     }
 
     func testLIF03_returnsToSameScreenAfterProcessDeath() {
-        launch()
+        get("http://127.0.0.1:8790/terminate")
+        launchFromHost(reset: true)
         openItem("トートバッグ 1")
         let memo = element("メモ", in: .textField)
         memo.tap()
         app.typeText("keep")
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
-        // The system saves the scene a moment after the app has left the screen. An app that kills itself
-        // looks like a crash and can lose the saved scene, so it is ended from outside, as iOS does.
+        // The system saves the scene a moment after the app has left the screen.
         RunLoop.current.run(until: Date().addingTimeInterval(8))
-        app.terminate()
-        launch(reset: false)
+        get("http://127.0.0.1:8790/terminate")
+        launchFromHost(reset: false)
         expect(bar("トートバッグ 1"), timeout: 20)
         eventually("input was lost") { memo.exists && memo.value as? String == "keep" }
         goBack()

@@ -36,9 +36,6 @@ run() {
 app_log() { xcrun simctl spawn "$UDID" log show --last 2h --style compact --predicate 'process == "MNWUIDemo" AND eventMessage BEGINSWITH "demo:"' | grep 'demo:' | sed 's/^.*\([0-9][0-9]:[0-9][0-9]:[0-9][0-9]\.[0-9]*\).*demo:/\1 demo:/' | tail -900; }
 
 OFFLINE=MNWUIDemoUITests/OfflineTests/testOFF01_opensWithoutNetwork
-# Needs an app that no test has ended before. Once the test runner has ended an app, the simulator can stop
-# keeping its scenes; ended with simctl or a signal, the same app came back every time.
-RESTORED=MNWUIDemoUITests/StateTests/testLIF03_returnsToSameScreenAfterProcessDeath
 RECORDED=MNWUIDemoUITests/WebViewLifetimeTests/testWVW07_transitionsForRecording
 
 # The first page on a simulator that has just booted takes minutes, which is not what the tests are about.
@@ -65,11 +62,8 @@ for path in sorted(glob.glob(os.path.expanduser('~/Library/Logs/DiagnosticReport
 PY
 fi
 
-run main "-skip-testing:$OFFLINE" "-skip-testing:$RECORDED" "-skip-testing:$RESTORED" -skip-testing:MNWUIDemoUITests/WarmUp
+run main "-skip-testing:$OFFLINE" "-skip-testing:$RECORDED" -skip-testing:MNWUIDemoUITests/WarmUp
 echo "::group::What the app said"; app_log; echo "::endgroup::"
-
-xcrun simctl uninstall "$UDID" com.example.mnwui.MNWUIDemo
-run restored "-only-testing:$RESTORED"
 
 # The simulator follows the host's proxy settings, so a dead proxy takes it offline.
 SERVICE=$(networksetup -listallnetworkservices | sed -n 2p)
