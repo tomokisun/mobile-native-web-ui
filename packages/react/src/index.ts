@@ -4,7 +4,7 @@ import './ui/ui.css';
 export { startApp, type AppConfig } from './runtime.tsx';
 export { defineScreen, type Loader, type LoaderArgs, type ScreenDefinition, type ScreenEntry } from './screen.ts';
 export {
-  useLoaderData, useNavigation, useRoute, useScreenLifecycle, useScreenOptions, useScreenResult, useScreenState,
+  useLoaderData, useNativeEvent, useNavigation, useRoute, useScreenLifecycle, useScreenOptions, useScreenResult, useScreenState,
   type BarButtonOptions, type DynamicScreenOptions, type Navigation, type OpenOptions, type ScreenLifecycle,
 } from './hooks.ts';
 export { invalidateQueries, query, queryClient, type QuerySpec } from './query.ts';
@@ -30,5 +30,5 @@ export {
   Avatar, Badge, Card, Chip, ChipGroup, Tag,
   type AvatarProps, type BadgeProps, type CardProps, type ChipGroupProps, type ChipProps, type TagProps,
 } from './ui/display.tsx';
-export { BridgeError, isNative, shell, supports, type NotificationPayload } from '@mnwui/bridge';
+export { BridgeError, isNative, native, shell, supports, type NotificationPayload } from '@mnwui/bridge';
 export { useMutation, useQuery, useInfiniteQuery } from '@tanstack/react-query';

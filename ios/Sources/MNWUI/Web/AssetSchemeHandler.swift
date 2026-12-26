@@ -23,6 +23,19 @@ final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
         return Self.filesPath + name
     }
 
+    func publish(copying file: URL) throws -> String {
+        let name = file.pathExtension.isEmpty ? UUID().uuidString : "\(UUID().uuidString).\(file.pathExtension)"
+        try FileManager.default.copyItem(at: file, to: filesDirectory.appending(path: name))
+        return Self.filesPath + name
+    }
+
+    /// The file behind a URL `publish` returned, as the page sees it: with or without the origin.
+    func publishedFile(_ url: String) -> URL? {
+        guard let path = URL(string: url)?.path(percentEncoded: false), path.hasPrefix(Self.filesPath), let file = file(for: path),
+              FileManager.default.fileExists(atPath: file.path) else { return nil }
+        return file
+    }
+
     func file(for path: String) -> URL? {
         let directory: URL
         let relative: String

@@ -2020,6 +2020,8 @@ public enum NativeEvent {
     case storeChanged(StoreSetParams)
     case storeQueryChanged(QueryChangedPayload)
     case storeQueriesInvalidated(QueryInvalidateParams)
+    /// An event of the app itself.
+    case custom(topic: String, payload: [String: Any])
 
     public var topic: String {
         switch self {
@@ -2038,6 +2040,7 @@ public enum NativeEvent {
         case .storeChanged: return "store.changed"
         case .storeQueryChanged: return "store.queryChanged"
         case .storeQueriesInvalidated: return "store.queriesInvalidated"
+        case .custom(let topic, _): return topic
         }
     }
 
@@ -2058,6 +2061,7 @@ public enum NativeEvent {
         case .storeChanged(let payload): return payload.json
         case .storeQueryChanged(let payload): return payload.json
         case .storeQueriesInvalidated(let payload): return payload.json
+        case .custom(_, let payload): return payload
         }
     }
 }

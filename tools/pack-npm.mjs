@@ -8,12 +8,14 @@ import { join } from 'node:path';
 const root = join(import.meta.dirname, '..');
 const out = join(root, '.release');
 const tarballs = join(out, 'npm');
-const PACKAGES = ['bridge', 'react', 'vite', 'adapters', 'release', 'cli'];
+const PACKAGES = ['bridge', 'react', 'vite', 'adapters', 'release', 'cli', 'codegen', 'extras'];
 const DESCRIPTIONS = {
   bridge: 'Typed bridge between a native shell and React screens',
   react: 'React screens for the MobileNativeWebUI shell',
   vite: 'Vite plugin that collects screens into a route manifest',
   adapters: 'Connects web routers, Next.js components and stores to native screens',
+  codegen: 'Turns the TypeScript contract of a native module into Swift and Kotlin',
+  extras: 'Clipboard, files, codes, contacts and calendar for React screens',
   cli: 'Starts an app, adds one to an existing React app and finds what will not work in it',
   release: 'Signs web bundles and rolls them out to apps',
 };

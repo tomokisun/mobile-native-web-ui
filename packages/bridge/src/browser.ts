@@ -1,12 +1,15 @@
 import { receive } from './bridge.ts';
 import type { AccessToken, BarButton, Json, NativeEvents, ScreenOptions, StoreSetParams } from './contract.ts';
 import { BridgeError, type NativeTopic } from './envelope.ts';
-import { installHandlers } from './testing.ts';
+import { contractCapabilities } from './generated/capabilities.ts';
+import { installHandlers, type ShellHandlers } from './testing.ts';
 
 export interface BrowserShellOptions {
   /** Static options for a path, normally from the route table. */
   optionsFor?: (path: string) => ScreenOptions | undefined;
   accessToken?: () => AccessToken | Promise<AccessToken>;
+  /** For the app's own modules. */
+  handlers?: ShellHandlers;
 }
 
 const send = <T extends NativeTopic>(topic: T, payload: NativeEvents[T]) => void receive({ v: 1, kind: 'event', topic, payload });
@@ -18,7 +21,7 @@ const RESULT = 'mnwui.result';
  * tested without a device. Every navigation is a page load: one screen, one JS context,
  * as in the app.
  */
-export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOptions = {}): { store: Record<string, Json> } {
+export function installBrowserShell({ optionsFor, accessToken, handlers = {} }: BrowserShellOptions = {}): { store: Record<string, Json> } {
   const store = readJson<Record<string, Json>>(localStorage, STORE) ?? {};
   let current: ScreenOptions = optionsFor?.(location.pathname) ?? {};
   let guarded = false;
@@ -123,9 +126,14 @@ export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOpt
     },
     notifications: { register: () => { throw new BridgeError('unavailable', 'a browser has no push notifications'); } },
     app: { openExternal: ({ url }) => void window.open(url, '_blank', 'noopener') },
-  });
+    ...handlers,
+  }, { capabilities: { ...contractCapabilities, ...capabilitiesOf(handlers) } });
   return { store };
 }
+
+const capabilitiesOf = (handlers: ShellHandlers) => Object.fromEntries(
+  Object.entries(handlers).flatMap(([module, methods]) => Object.keys(methods).map((method) => [`${module}.${method}`, 1])),
+);
 
 function choose({ title, items }: { title?: string; items: { id: string; title: string; disabled?: boolean }[] }) {
   const enabled = items.filter((i) => !i.disabled);

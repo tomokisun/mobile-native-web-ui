@@ -19,9 +19,9 @@ public protocol JSONModel {
 }
 
 extension JSONModel {
-    var jsonValue: Any { json }
+    public var jsonValue: Any { json }
 
-    init(jsonValue: Any) throws {
+    public init(jsonValue: Any) throws {
         guard let object = jsonValue as? [String: Any] else {
             throw BridgeError(code: "bad_params", message: "\(Self.self) must be an object")
         }
@@ -32,9 +32,9 @@ extension JSONModel {
 public protocol JSONEnum: RawRepresentable where RawValue == String {}
 
 extension JSONEnum {
-    var jsonValue: Any { rawValue }
+    public var jsonValue: Any { rawValue }
 
-    init(jsonValue: Any) throws {
+    public init(jsonValue: Any) throws {
         guard let raw = jsonValue as? String, let value = Self(rawValue: raw) else {
             throw BridgeError(code: "bad_params", message: "\(Self.self): \(jsonValue)")
         }
@@ -42,7 +42,8 @@ extension JSONEnum {
     }
 }
 
-enum JSONField {
+/// Field access shared by the generated types.
+public enum JSONField {
     private static func present(_ json: [String: Any], _ key: String) -> Any? {
         guard let value = json[key], !(value is NSNull) else { return nil }
         return value
@@ -52,47 +53,50 @@ enum JSONField {
         BridgeError(code: "bad_params", message: "missing or invalid field: \(key)")
     }
 
-    static func value<T>(_ json: [String: Any], _ key: String) throws -> T {
+    public static func value<T>(_ json: [String: Any], _ key: String) throws -> T {
         guard let value = json[key] as? T else { throw invalid(key) }
         return value
     }
 
-    static func valueIfPresent<T>(_ json: [String: Any], _ key: String) throws -> T? {
+    public static func valueIfPresent<T>(_ json: [String: Any], _ key: String) throws -> T? {
         guard let raw = present(json, key) else { return nil }
         guard let value = raw as? T else { throw invalid(key) }
         return value
     }
 
-    static func model<T: JSONModel>(_ json: [String: Any], _ key: String, _: T.Type) throws -> T {
+    public static func model<T: JSONModel>(_ json: [String: Any], _ key: String, _: T.Type) throws -> T {
         guard let raw = present(json, key) else { throw invalid(key) }
         return try T(jsonValue: raw)
     }
 
-    static func modelIfPresent<T: JSONModel>(_ json: [String: Any], _ key: String, _: T.Type) throws -> T? {
+    public static func modelIfPresent<T: JSONModel>(_ json: [String: Any], _ key: String, _: T.Type) throws -> T? {
         try present(json, key).map(T.init(jsonValue:))
     }
 
-    static func array<T: JSONModel>(_ json: [String: Any], _ key: String, _: T.Type) throws -> [T] {
+    public static func array<T: JSONModel>(_ json: [String: Any], _ key: String, _: T.Type) throws -> [T] {
         guard let raw = present(json, key) as? [Any] else { throw invalid(key) }
         return try raw.map(T.init(jsonValue:))
     }
 
-    static func arrayIfPresent<T: JSONModel>(_ json: [String: Any], _ key: String, _ type: T.Type) throws -> [T]? {
+    public static func arrayIfPresent<T: JSONModel>(_ json: [String: Any], _ key: String, _ type: T.Type) throws -> [T]? {
         present(json, key) == nil ? nil : try array(json, key, type)
     }
 
-    static func model<T: JSONEnum>(_ json: [String: Any], _ key: String, _: T.Type) throws -> T {
+    public static func model<T: JSONEnum>(_ json: [String: Any], _ key: String, _: T.Type) throws -> T {
         guard let raw = present(json, key) else { throw invalid(key) }
         return try T(jsonValue: raw)
     }
 
-    static func modelIfPresent<T: JSONEnum>(_ json: [String: Any], _ key: String, _: T.Type) throws -> T? {
+    public static func modelIfPresent<T: JSONEnum>(_ json: [String: Any], _ key: String, _: T.Type) throws -> T? {
         try present(json, key).map(T.init(jsonValue:))
     }
 
-    static func arrayIfPresent<T: JSONEnum>(_ json: [String: Any], _ key: String, _: T.Type) throws -> [T]? {
-        guard let raw = present(json, key) else { return nil }
-        guard let items = raw as? [Any] else { throw invalid(key) }
-        return try items.map(T.init(jsonValue:))
+    public static func array<T: JSONEnum>(_ json: [String: Any], _ key: String, _: T.Type) throws -> [T] {
+        guard let raw = present(json, key) as? [Any] else { throw invalid(key) }
+        return try raw.map(T.init(jsonValue:))
+    }
+
+    public static func arrayIfPresent<T: JSONEnum>(_ json: [String: Any], _ key: String, _ type: T.Type) throws -> [T]? {
+        present(json, key) == nil ? nil : try array(json, key, type)
     }
 }

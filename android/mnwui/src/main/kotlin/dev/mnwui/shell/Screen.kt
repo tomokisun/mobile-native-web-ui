@@ -31,6 +31,12 @@ internal abstract class Screen(
             field = value
             stack?.backStateChanged()
         }
+    /** Android looks at this only while the view is visible, so other tabs and closed screens do not count. */
+    var keepsAwake = false
+        set(value) {
+            field = value
+            layout.keepScreenOn = value && stack?.top.let { it == null || it === this }
+        }
     var navigation = ScreenLayout.Navigation.None
         set(value) {
             field = value

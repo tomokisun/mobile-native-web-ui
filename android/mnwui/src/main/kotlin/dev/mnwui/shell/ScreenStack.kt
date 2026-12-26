@@ -163,6 +163,7 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
                 translationX = 0f
                 alpha = 1f
                 resetPreview(this)
+                keepScreenOn = screen.keepsAwake && !covered
                 importantForAccessibility =
                     if (covered) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             }

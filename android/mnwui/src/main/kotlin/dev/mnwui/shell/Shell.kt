@@ -16,6 +16,7 @@ import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -47,6 +48,7 @@ import dev.mnwui.contract.ScreenHandle
 import dev.mnwui.contract.ScreenOptions
 import dev.mnwui.contract.ScreenState
 import dev.mnwui.contract.SessionResult
+import dev.mnwui.core.ExtensionSet
 import dev.mnwui.core.RouteTable
 import dev.mnwui.core.SharedStore
 import dev.mnwui.core.UpdateResult
@@ -57,6 +59,7 @@ import dev.mnwui.push.PushNotifications
 import dev.mnwui.web.SparePool
 import dev.mnwui.web.WebEnvironment
 import dev.mnwui.web.isDebuggable
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -66,6 +69,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 
 /**
@@ -115,6 +119,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     internal val environment = WebEnvironment(activity.applicationContext, configuration.webAssets, updates?.directory, configuration.devServer, metrics)
     internal val pool = SparePool(activity, scope, environment, configuration.spareCount, ::openExternal, PageUi(this))
     internal val modules: NativeModuleSet = defaultModules(this).also(configuration.configureModules)
+    private val extensions = ExtensionSet(configuration.extensions(this))
 
     private val launchedAt = Metrics.now()
     private val routes = RouteTable(manifest.routes)
@@ -149,6 +154,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     init {
         activity.enableEdgeToEdge()
+        environment.capabilities = extensions.capabilities
         store.broadcast = ::broadcast
 
         val saved = activity.savedStateRegistry.consumeRestoredStateForKey(STATE_KEY)?.getString("state")?.let(::JSONObject)
@@ -296,6 +302,42 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     /** Ways to force conditions that are hard to reach by hand. Null in release builds of the app. */
     val debug: ShellDebug? = if (activity.isDebuggable) ShellDebug(this) else null
+
+    // endregion
+    // region For the app's own modules
+
+    /** Sends one of the app's events to a screen, or to every screen that has a WebView. */
+    fun send(event: NativeEvent, to: ScreenHandle? = null) {
+        if (to == null) broadcast(event, null) else screens[to.id]?.deliver(event)
+    }
+
+    /** Keeps the display on while no other screen covers this one. */
+    fun keepAwake(screen: ScreenHandle, enabled: Boolean) {
+        screens[screen.id]?.keepsAwake = enabled
+    }
+
+    /** Starts another activity, or asks for a permission, and waits for its result. */
+    suspend fun <I, O> launch(contract: ActivityResultContract<I, O>, input: I): O {
+        val result = CompletableDeferred<O>()
+        val launcher = activity.activityResultRegistry.register(UUID.randomUUID().toString(), contract) { result.complete(it) }
+        try {
+            launcher.launch(input)
+            return result.await()
+        } finally {
+            launcher.unregister()
+        }
+    }
+
+    /** An empty place for a file the web can load from [urlOf] until the app restarts. */
+    fun newFile(extension: String): File = environment.newFile(extension)
+
+    fun urlOf(file: File): String = environment.urlOf(file)
+
+    /** The file behind a URL from [urlOf] or `pickImage`. */
+    fun fileOf(url: String): File? = environment.fileOf(url)
+
+    internal suspend fun dispatch(method: String, params: JSONObject, screen: ScreenHandle): JSONObject? =
+        extensions.dispatch(method, params, screen) { modules.dispatch(method, params, screen) }
 
     // endregion
     // region Opening

@@ -417,5 +417,6 @@ iOSは、版のタグが付くまで、Xcodeのパッケージ追加画面でブ
 
 - [対応表](compatibility.md): 使えるライブラリと、動かない機能の代わり
 - [公開API](public-api.md): フック、部品、`Shell` と `ShellConfiguration` の一覧
+- [アプリ独自のネイティブ機能](native-modules.md): SDKにない機能をSwiftとKotlinで足す
 - [Webバンドルの更新](public-api.md#webバンドルの更新): 審査を待たずに画面を直す
 - [公開の手順](releasing.md): SDK自体の版を出す人向け

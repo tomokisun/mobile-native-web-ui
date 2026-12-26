@@ -1966,6 +1966,8 @@ sealed class NativeEvent(val topic: String, val payload: JSONObject) {
     class StoreChanged(val value: dev.mnwui.contract.StoreSetParams) : NativeEvent("store.changed", value.toJson())
     class StoreQueryChanged(val value: dev.mnwui.contract.QueryChangedPayload) : NativeEvent("store.queryChanged", value.toJson())
     class StoreQueriesInvalidated(val value: dev.mnwui.contract.QueryInvalidateParams) : NativeEvent("store.queriesInvalidated", value.toJson())
+    /** An event of the app itself. */
+    class Custom(topic: String, payload: JSONObject) : NativeEvent(topic, payload)
 }
 
 /** Web → native events. */

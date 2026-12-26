@@ -1,7 +1,14 @@
-import { pascal, type Contract, type Event, type Field, type TypeRef } from './model.ts';
+import { camel, pascal, type Contract, type Event, type Extension, type Field, type Module, type TypeRef } from './model.ts';
 
+const RESERVED = new Set([
+  'as', 'break', 'class', 'continue', 'do', 'else', 'false', 'for', 'fun', 'if', 'in', 'interface', 'is', 'null', 'object', 'package',
+  'return', 'super', 'this', 'throw', 'true', 'try', 'typealias', 'typeof', 'val', 'var', 'when', 'while',
+]);
+const ident = (s: string) => (RESERVED.has(s) ? `\`${s}\`` : s);
+// Comments nest in Kotlin, so the `/*` in `image/*` would open one.
+const plain = (line: string) => line.replace(/\/\*/g, '/&#42;').replace(/\*\//g, '&#42;/');
 const doc = (lines: string[], pad: string) =>
-  lines.length === 0 ? '' : lines.length === 1 ? `${pad}/** ${lines[0]} */\n` : `${pad}/**\n${lines.map((l) => `${pad} * ${l}\n`).join('')}${pad} */\n`;
+  lines.length === 0 ? '' : lines.length === 1 ? `${pad}/** ${plain(lines[0])} */\n` : `${pad}/**\n${lines.map((l) => `${pad} * ${plain(l)}\n`).join('')}${pad} */\n`;
 
 function typeName(t: TypeRef): string {
   switch (t.kind) {
@@ -43,8 +50,8 @@ function write(f: Field): string {
     return v;
   };
   return f.optional
-    ? `        ${f.name}?.let { json.put("${f.name}", ${value('it')}) }`
-    : `        json.put("${f.name}", ${value(f.name)})`;
+    ? `        ${ident(f.name)}?.let { json.put("${f.name}", ${value('it')}) }`
+    : `        json.put("${f.name}", ${value(ident(f.name))})`;
 }
 
 // Event classes can share a name with their payload, such as ScreenState.
@@ -55,7 +62,7 @@ function eventClass(name: string, summary: string, events: Event[], direction: '
   const cases = events.map((e) => {
     const parent = direction === 'encode' ? `${name}("${e.topic}", ${e.empty ? 'JSONObject()' : 'value.toJson()'})` : `${name}()`;
     return `${doc(e.doc, '    ')}    ${e.empty ? `class ${pascal(e.topic)}` : `class ${pascal(e.topic)}(val value: ${qualified(e.payload)})`} : ${parent}`;
-  }).join('\n');
+  }).concat(direction === 'encode' ? [`    /** An event of the app itself. */\n    class Custom(topic: String, payload: JSONObject) : ${name}(topic, payload)`] : []).join('\n');
   const decode = direction === 'encode' ? '' : `
 
     companion object {
@@ -68,8 +75,10 @@ ${events.map((e) => `            "${e.topic}" -> ${pascal(e.topic)}(${e.empty ? 
   return `/** ${summary} */\n${base} {\n${cases}${decode}\n}`;
 }
 
-export function generateKotlin(c: Contract, header: string): string {
-  const types = c.types.map((t) => {
+const head = (header: string, pkg: string, imports: string[]) =>
+  `${header.split('\n').map((l) => `// ${l}`).join('\n')}\n\npackage ${pkg}\n\n${imports.map((name) => `import ${name}`).join('\n')}`;
+
+const typesOf = (c: Pick<Contract, 'types'>) => c.types.map((t) => {
     if (t.kind === 'enum') {
       return `${doc(t.doc, '')}enum class ${t.name}(val wire: String) {
 ${t.values.map((v) => `    ${pascal(v)}("${v}"),`).join('\n')};
@@ -81,7 +90,7 @@ ${t.values.map((v) => `    ${pascal(v)}("${v}"),`).join('\n')};
 }`;
     }
     return `${doc(t.doc, '')}data class ${t.name}(
-${t.fields.map((f) => `${doc(f.doc, '    ')}    val ${f.name}: ${kotlinType(f)}${f.optional ? ' = null' : ''},`).join('\n')}
+${t.fields.map((f) => `${doc(f.doc, '    ')}    val ${ident(f.name)}: ${kotlinType(f)}${f.optional ? ' = null' : ''},`).join('\n')}
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
@@ -93,15 +102,58 @@ ${t.fields.map(write).join('\n')}
         fun fromJson(value: Any): ${t.name} {
             val json = JsonField.record(value)
             return ${t.name}(
-${t.fields.map((f) => `                ${f.name} = ${read(f)},`).join('\n')}
+${t.fields.map((f) => `                ${ident(f.name)} = ${read(f)},`).join('\n')}
             )
         }
     }
 }`;
-  });
+});
 
+const methodsOf = (m: Module) => m.methods.map((x) =>
+  `${doc(x.doc, '    ')}    suspend fun ${ident(x.name)}(${[x.params && `params: ${x.params}`, 'screen: ScreenHandle'].filter(Boolean).join(', ')})${x.result ? `: ${x.result}` : ''}`).join('\n');
+
+/** The branches of a `when` over method names. */
+const handlers = (m: Module, target: string, label: (name: string) => string) => m.methods.map((x) => {
+  // `screen` is both a module and the caller.
+  const call = `${target}${ident(x.name)}(${[x.params && `${x.params}.fromJson(params)`, 'screen'].filter(Boolean).join(', ')})`;
+  return `            "${label(x.name)}" -> ${x.result ? `return ${call}.toJson()` : call}`;
+}).join('\n');
+
+/** Interfaces for an app's own modules. An app implements them and lists them in `ShellConfiguration.extensions`. */
+export function generateKotlinExtension(c: Extension, header: string, pkg: string): string {
+  const modules = c.nativeModules.map((m) => `interface ${m.name} : NativeExtension {
+${methodsOf(m)}
+
+    override val extensionName: String get() = "${m.key}"
+    override val extensionVersions: Map<String, Int> get() = mapOf(${m.methods.map((x) => `"${x.name}" to ${x.version}`).join(', ')})
+
+    override suspend fun dispatch(method: String, params: JSONObject, screen: ScreenHandle): JSONObject? {
+        when (method) {
+${handlers(m, 'this.', (name) => name)}
+            else -> throw BridgeException("not_found", "${m.key}.$method")
+        }
+        return null
+    }
+}`);
+  const events = c.nativeModules.flatMap((m) => {
+    const own = c.nativeEvents.filter((e) => e.topic.startsWith(`${m.key}.`));
+    if (own.length === 0) return [];
+    return [`/** Events for \`Shell.send\`. */
+object ${pascal(m.key)}Events {
+${own.map((e) => `${doc(e.doc, '    ')}    fun ${ident(camel(e.topic.slice(m.key.length + 1)))}(${e.empty ? '' : `payload: ${e.payload}`}): NativeEvent =
+        NativeEvent.Custom("${e.topic}", ${e.empty ? 'JSONObject()' : 'payload.toJson()'})`).join('\n\n')}
+}`];
+  });
+  const body = [...typesOf(c), ...modules, ...events].join('\n\n');
+  const uses = (name: string) => new RegExp(`\\b${name}\\b`).test(body);
+  const support = ['BridgeException', 'JsonField', 'NativeEvent', 'NativeExtension', 'ScreenHandle'].filter(uses);
+  const imports = [...[...support, ...c.imported].sort().map((name) => `dev.mnwui.contract.${name}`), ...['JSONArray', 'JSONObject'].filter(uses).map((name) => `org.json.${name}`)];
+  return `${head(header, pkg, imports)}\n\n${body}\n`;
+}
+
+export function generateKotlin(c: Contract, header: string): string {
   const interfaces = c.nativeModules.map((m) => `interface ${m.name} {
-${m.methods.map((x) => `${doc(x.doc, '    ')}    suspend fun ${x.name}(${[x.params && `params: ${x.params}`, 'screen: ScreenHandle'].filter(Boolean).join(', ')})${x.result ? `: ${x.result}` : ''}`).join('\n')}
+${methodsOf(m)}
 }`);
 
   const dispatch = `/** The handlers behind every web → native call. Replace a property to customise a module. */
@@ -110,11 +162,7 @@ ${c.nativeModules.map((m) => `    var ${m.key}: ${m.name},`).join('\n')}
 ) {
     suspend fun dispatch(method: String, params: JSONObject, screen: ScreenHandle): JSONObject? {
         when (method) {
-${c.nativeModules.flatMap((m) => m.methods.map((x) => {
-    // `screen` is both a module and the caller.
-    const call = `this.${m.key}.${x.name}(${[x.params && `${x.params}.fromJson(params)`, 'screen'].filter(Boolean).join(', ')})`;
-    return `            "${m.key}.${x.name}" -> ${x.result ? `return ${call}.toJson()` : call}`;
-  })).join('\n')}
+${c.nativeModules.map((m) => handlers(m, `this.${m.key}.`, (name) => `${m.key}.${name}`)).join('\n')}
             else -> throw BridgeException("not_found", method)
         }
         return null
@@ -125,8 +173,8 @@ ${c.nativeModules.flatMap((m) => m.methods.map((x) => {
 class ${m.name}Calls(private val bridge: WebCaller) {
 ${m.methods.map((x) => {
     const call = `bridge.call("${m.key}", "${x.name}", ${x.params ? 'params.toJson()' : 'JSONObject()'})`;
-    const head = `    suspend fun ${x.name}(${x.params ? `params: ${x.params}` : ''})`;
-    return x.result ? `${head}: ${x.result} =\n        ${x.result}.fromJson(${call})` : `${head} {\n        ${call}\n    }`;
+    const start = `    suspend fun ${x.name}(${x.params ? `params: ${x.params}` : ''})`;
+    return x.result ? `${start}: ${x.result} =\n        ${x.result}.fromJson(${call})` : `${start} {\n        ${call}\n    }`;
   }).join('\n\n')}
 }`);
 
@@ -138,8 +186,8 @@ ${c.nativeModules.flatMap((m) => m.methods.map((x) => `        "${m.key}.${x.nam
 }`;
 
   return [
-    `${header.split('\n').map((l) => `// ${l}`).join('\n')}\n\npackage dev.mnwui.contract\n\nimport org.json.JSONArray\nimport org.json.JSONObject`,
-    ...types, ...interfaces, dispatch, ...webCalls,
+    head(header, 'dev.mnwui.contract', ['org.json.JSONArray', 'org.json.JSONObject']),
+    ...typesOf(c), ...interfaces, dispatch, ...webCalls,
     eventClass('NativeEvent', 'Native → web events.', c.nativeEvents, 'encode'),
     eventClass('WebEvent', 'Web → native events.', c.webEvents, 'decode'),
     capabilities,

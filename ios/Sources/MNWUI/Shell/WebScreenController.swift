@@ -415,7 +415,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     // MARK: Bridge
 
     func handleCall(_ method: String, _ params: [String: Any]) async throws -> [String: Any]? {
-        try await shell.modules.dispatch(method, params, from: handle)
+        try await shell.dispatch(method, params, from: handle)
     }
 
     func handleEvent(_ event: WebEvent) {

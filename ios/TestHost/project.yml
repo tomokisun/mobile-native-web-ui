@@ -22,10 +22,12 @@ targets:
         buildPhase: resources
     dependencies:
       - package: MNWUI
+        products: [MNWUI, MNWUIDevice, MNWUIScanner, MNWUIOrganizer]
     info:
       path: App/Info.plist
       properties:
         UILaunchScreen: {}
+        NSCameraUsageDescription: Tests
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
           UISceneConfigurations:

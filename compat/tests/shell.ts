@@ -74,8 +74,8 @@ export class NativeShell {
 
   private close(page: Page): void {
     this.stack.splice(this.stack.indexOf(page), 1);
-    // After the answer, which the page still waits for.
-    setTimeout(() => void page.close());
+    // The native shells keep the WebView until it has slid away. The page still waits for its answer, and the test for its click.
+    setTimeout(() => void page.close(), 350);
   }
 
   private post(page: Page, envelope: Envelope): Promise<void> {

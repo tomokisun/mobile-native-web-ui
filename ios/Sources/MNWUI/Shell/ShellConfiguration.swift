@@ -81,6 +81,8 @@ public struct ShellConfiguration {
     public var nativeScreens: [String: @MainActor (NativeScreenContext) -> UIViewController] = [:]
     /// Replaces or wraps bridge modules.
     public var configureModules: (@MainActor (inout NativeModuleSet) -> Void)?
+    /// The app's own bridge modules. Keep the shell `unowned` in them.
+    public var extensions: (@MainActor (Shell) -> [any NativeExtension])?
     public var onMetric: ((ShellMetric) -> Void)?
     public var strings = ShellStrings.standard
     public var tintColor: UIColor?

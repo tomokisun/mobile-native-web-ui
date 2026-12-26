@@ -587,7 +587,7 @@ class ShellTest {
             window.answer = undefined;
             port.onmessage = (event) => {
                 const { id, ok, error } = JSON.parse(event.data);
-                if (id === 'test') window.answer = ok ? 'ok' : error.code; else receive(event);
+                if (id === 'test') { window.answer = ok ? 'ok' : error.code; window.value = JSON.parse(event.data).value; } else receive(event);
             };
             port.postMessage(JSON.stringify({ v: 1, kind: 'call', id: 'test', module: '$module', method: '$method', params: $params }));
             """,
@@ -625,6 +625,95 @@ class ShellTest {
         scenario.close()
         start()
         memoryWarningKeepsOnlyTheVisibleScreen()
+    }
+
+    @Test
+    fun theAppsOwnModuleAnswersAndSendsEvents() {
+        open("/settings")
+        waitVisible("/settings")
+        tap("独自機能")
+        waitFor("answers") { text("#probed") == "true | 3 | /settings | メモ | probe_failed: as asked" }
+        waitFor("events") { text("#ticks") == "123" }
+
+        // An event for everyone also reaches a screen in another tab.
+        open("/")
+        waitVisible("/")
+        onMain { it.shell.send(ProbeEvents.tick(Tick(4, ""))) }
+        open("/settings")
+        waitVisible("/settings")
+        waitFor("events for every screen") { text("#ticks") == "1234" }
+
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val answer = Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().putExtra("text", "answered"))
+        val monitor = instrumentation.addMonitor(IntentFilter(Probe.ACTION_ASK), answer, true)
+        try {
+            assertEquals("ok", call("probe", "ask"))
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
+    }
+
+    /** Answers the next activity for [action] in place of the app it would open. */
+    private fun answering(action: String, data: Uri?, block: () -> Unit) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val monitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent) =
+                if (intent.action == action) Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(data)) else null
+        }
+        instrumentation.addMonitor(monitor)
+        try {
+            block()
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
+    }
+
+    @Test
+    fun filesGoBothWays() {
+        val uri = onMain {
+            val file = File(it.cacheDir, "mnwui-files/報告.txt").apply { writeText("picked") }
+            FileProvider.getUriForFile(it, "${it.packageName}.mnwui.files", file)
+        }
+        answering(Intent.ACTION_OPEN_DOCUMENT, uri) { assertEquals("ok", call("files", "pick", "{ types: ['text/plain'] }")) }
+        assertEquals("報告.txt|text/plain|6", js("const f = window.value.files[0]; return [f.name, f.type, f.size].join('|')"))
+        js("fetch(window.value.files[0].url).then((r) => r.text()).then((t) => { window.loaded = t; })")
+        waitFor("the picked file", 10_000) { js("return window.loaded ?? null") == "picked" }
+
+        answering(Intent.ACTION_CREATE_DOCUMENT, uri) {
+            assertEquals("ok", call("files", "save", "{ name: 'a.txt', type: 'text/plain', data: btoa('new') }"))
+        }
+        assertEquals("new", onMain { it.contentResolver.openInputStream(uri)!!.use { input -> input.reader().readText() } })
+        answering(Intent.ACTION_CHOOSER, null) {
+            assertEquals("ok", call("files", "share", "{ name: 'a.txt', type: 'text/plain', data: btoa('shared') }"))
+        }
+        assertEquals("bad_params", call("files", "save", "{ name: 'a.txt', type: 'text/plain', url: '/index.html' }"))
+        assertEquals("bad_params", call("files", "save", "{ name: '..', type: 'text/plain', data: '' }"))
+    }
+
+    @Test
+    fun organizerOpensTheSystemsScreens() {
+        answering(Intent.ACTION_PICK, null) { assertEquals("ok", call("contacts", "pick", "{ field: 'phone' }")) }
+        assertEquals(false, js("return 'contact' in window.value"))
+        answering(Intent.ACTION_INSERT, null) { assertEquals("ok", call("calendar", "addEvent", "{ title: 'a', start: Date.now() }")) }
+        assertEquals("bad_params", call("calendar", "addEvent", "{ title: 'a', start: 2, end: 1 }"))
+    }
+
+    @Test
+    fun clipboardAndDisplay() {
+        fun awake() = onMain { activity -> findAll(activity.shell.view) { it.keepScreenOn && it.isShown }.isNotEmpty() }
+        assertEquals("ok", call("clipboard", "write", "{ text: 'copied' }"))
+        assertEquals("ok", call("clipboard", "read"))
+        assertEquals("copied", js("return window.value.text"))
+        assertEquals("ok", call("display", "keepAwake", "{ enabled: true }"))
+        assertTrue(awake())
+        open("/items/3")
+        waitVisible("/items/3")
+        waitFor("a covered screen lets the display sleep", 10_000) { !awake() }
+        Espresso.pressBack()
+        waitVisible("/")
+        assertTrue(awake())
+        assertEquals("ok", call("display", "keepAwake", "{ enabled: false }"))
+        assertTrue(!awake())
     }
 
     @Test

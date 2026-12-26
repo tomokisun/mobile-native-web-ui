@@ -3,7 +3,7 @@ import { installTestShell, type ShellHandlers, type TestShell } from '@mnwui/bri
 import { act, useEffect } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
-  Link, List, defineScreen, query, queryClient, startApp, useAppState, useLoaderData, useNavigation, useRoute, useScreenLifecycle, useScreenOptions,
+  Link, List, defineScreen, native, query, queryClient, startApp, useAppState, useLoaderData, useNativeEvent, useNavigation, useRoute, useScreenLifecycle, useScreenOptions,
   useScreenState, type ScreenDefinition,
 } from '../src/index.ts';
 
@@ -257,4 +257,20 @@ it('replaces a screen that redirects before it is on the stack', async () => {
   isOnStack = true;
   shell.send('screen.appear', {});
   await vi.waitFor(() => expect(replace).toHaveBeenCalledTimes(2));
+});
+
+it('calls and hears the modules an app adds', async () => {
+  const shell = await start(defineScreen({
+    route: '/items/:id',
+    component: function Item() {
+      const [found, setFound] = useScreenState('found', '');
+      useNativeEvent('everything.changed', ({ name }) => setFound(name));
+      return <button onClick={async () => setFound((await native.everything.make()).name)}>{found}</button>;
+    },
+  }), { everything: { make: () => ({ name: 'made' }) } });
+  await render(shell);
+  await act(async () => document.querySelector('button')!.click());
+  expect(text()).toBe('made');
+  await act(async () => shell.send('everything.changed', { name: 'sent' }));
+  expect(text()).toBe('sent');
 });

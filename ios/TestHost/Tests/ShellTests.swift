@@ -729,6 +729,93 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(part, "206 bytes 0-3/16044 RIFF")
     }
 
+    func testTheAppsOwnModuleAnswersAndSendsEvents() async throws {
+        try await start()
+        try await shell.selectTab(id: "settings")
+        try await waitVisible("/settings")
+        try await tap("独自機能")
+        try await wait("answers") { try await text("#probed") == "true | 3 | /settings | メモ | probe_failed: as asked" }
+        try await wait("events") { try await text("#ticks") == "123" }
+
+        // An event for everyone also reaches a screen in another tab.
+        try await shell.selectTab(id: "home")
+        try await waitVisible("/")
+        shell.send(.probeTick(Tick(index: 4, screenUrl: "")))
+        try await shell.selectTab(id: "settings")
+        try await waitVisible("/settings")
+        try await wait("events for every screen") { try await text("#ticks") == "1234" }
+    }
+
+    func testTheAppsOwnControllerAlwaysAnswers() async throws {
+        try await start()
+        for answered in [true, false] {
+            _ = try await js("window.asked = undefined; window.webkit.messageHandlers.mnwuiBridge.postMessage({ v: 1, kind: 'call', id: 'ask', module: 'probe', method: 'ask', params: {} }).then((reply) => { window.asked = reply.value.text })")
+            try await wait("controller", seconds: 10) { (shell.topViewController as? AskController).map { !$0.isBeingPresented } ?? false }
+            var controller = shell.topViewController as? AskController
+            if answered { controller?.answer?.send(Note(url: "", text: "answered")) }
+            controller?.dismiss(animated: false)
+            controller = nil
+            try await wait("answer", seconds: 10) { try await js("return window.asked") as? String == (answered ? "answered" : "closed") }
+        }
+    }
+
+    /// Calls a module as the web does. The reply lands in `window.reply` as JSON text.
+    private func call(_ module: String, _ method: String, _ params: String = "{}") async throws {
+        _ = try await js("""
+            window.reply = undefined;
+            window.webkit.messageHandlers.mnwuiBridge.postMessage({ v: 1, kind: 'call', id: 'test', module: '\(module)', method: '\(method)', params: \(params) })
+                .then(({ ok, value, error }) => { window.reply = JSON.stringify(ok ? value : error.code); });
+            """)
+    }
+
+    private func waitForReply(_ expected: String, line: UInt = #line) async throws {
+        try await wait("reply \(expected)", seconds: 20, line: line) { try await js("return window.reply") as? String == expected }
+    }
+
+    func testPickersThatGoAwayAnswerTheWeb() async throws {
+        try await start()
+        let pickers = [
+            ("files", "pick", "{ types: ['image/*', 'application/pdf'] }", "UIDocumentPickerViewController", #"{"files":[]}"#),
+            ("files", "save", "{ name: 'a.txt', type: 'text/plain', data: btoa('a') }", "UIDocumentPickerViewController", #"{"completed":false}"#),
+            ("files", "share", "{ name: 'a.txt', type: 'text/plain', data: btoa('a') }", "UIActivityViewController", #"{"completed":false}"#),
+            ("contacts", "pick", "{ field: 'phone' }", "CNContactPickerViewController", "{}"),
+            ("calendar", "addEvent", "{ title: 'a', start: Date.now() }", "EKEventEditViewController", #"{"saved":false}"#),
+        ]
+        for (module, method, params, controller, expected) in pickers {
+            try await call(module, method, params)
+            try await wait("\(controller) of \(module).\(method)", seconds: 20) {
+                shell.topViewController.isKind(of: NSClassFromString(controller)!) && !shell.topViewController.isBeingPresented
+            }
+            shell.rootViewController.dismiss(animated: false)
+            try await waitForReply(expected)
+            try await wait("\(module) is gone", seconds: 10) { shell.rootViewController.presentedViewController == nil }
+        }
+        try await call("files", "save", "{ name: 'a.txt', type: 'text/plain', url: '/index.html' }")
+        try await waitForReply(#""bad_params""#)
+        try await call("scanner", "scan")
+        try await waitForReply(#""unavailable""#)
+    }
+
+    func testClipboardAndDisplay() async throws {
+        try await start()
+        try await call("clipboard", "write", "{ text: 'copied' }")
+        try await waitForReply("null")
+        XCTAssertTrue(UIPasteboard.general.hasStrings)
+
+        try await call("display", "keepAwake", "{ enabled: true }")
+        try await waitForReply("null")
+        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
+        try await tap("アイテム 3")
+        try await waitVisible("/items/3")
+        try await wait("a covered screen lets the display sleep", seconds: 10) { !UIApplication.shared.isIdleTimerDisabled }
+        stack.popViewController(animated: true)
+        try await waitVisible("/")
+        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
+        try await call("display", "keepAwake", "{ enabled: false }")
+        try await waitForReply("null")
+        XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+    }
+
     func testBrowserDialogsAreNative() async throws {
         try await start()
         let answers: [(script: String, button: Int, expected: String)] = [
