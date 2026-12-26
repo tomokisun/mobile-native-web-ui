@@ -30,9 +30,23 @@ jobs:
       - run: npm test -- --trace off
         working-directory: examples/chat/web
 
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.tested.outputs.key }}
+      run: ${{ steps.tested.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tested
+        uses: ./.github/actions/tested
+        with:
+          name: chat-ios
+          paths: ios/Sources ios/Package.swift examples/chat packages/bridge packages/react packages/vite package.json package-lock.json .github/workflows/chat.yml
+
   ios:
-    needs: web
-    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[ios]')
+    needs: [web, changes]
+    if: needs.changes.outputs.run == 'true' && (github.event_name != 'push' || contains(github.event.head_commit.message, '[ios]'))
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -49,8 +63,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: chat-ios
+          name: chat-ios-results
           path: examples/chat/ios/results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.changes.outputs.key }}
+          path: .github/actions/tested/action.yml
+          include-hidden-files: true
+          retention-days: 3
+          overwrite: true
 
   android:
     needs: web

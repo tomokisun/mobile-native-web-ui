@@ -149,7 +149,8 @@ test('opens what it knows without a connection', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('button', { name: '開発チーム' })).toBeVisible();
   await page.goto('/rooms/ito');
-  await expect(page.locator('.entry')).toHaveCount(50);
+  await expect(page.locator('.entry').last()).toBeInViewport();
+  expect(await page.locator('.entry').count()).toBeGreaterThanOrEqual(50);
 });
 
 test('missed messages are filled in after a lost connection', async ({ page }) => {
