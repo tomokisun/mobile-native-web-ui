@@ -1,32 +1,11 @@
 {
-  "question": "Androidで、触れた時点の読み込みが他の計測を遅くしないか。WebViewの破棄を1秒後にすると連続タップが速くなるか。oldはPR 33より前の版で、PR 33の影響を見る",
-  "primary": "push.tapToPush",
-  "rounds": 9,
-  "shards": {
-    "android": 3
-  },
-  "sections": [
-    "push",
-    "burst",
-    "touch"
-  ],
+  "question": "リンクに指が触れている間に次の画面を描き終えておくと、指を離してからpushまでが縮むか",
+  "primary": "touch.tapToPush",
+  "rounds": 10,
+  "shards": { "android": 2 },
+  "sections": ["push", "burst", "touch"],
   "variants": [
-    {
-      "name": "now",
-      "ref": "8621d19"
-    },
-    {
-      "name": "touch",
-      "ref": "8de411f"
-    },
-    {
-      "name": "later",
-      "ref": "8621d19",
-      "patch": "patches/android-destroy-later.patch"
-    },
-    {
-      "name": "old",
-      "ref": "3ec6bb5"
-    }
+    { "name": "now", "ref": "33edefd" },
+    { "name": "ahead", "ref": "849629c" }
   ]
 }

@@ -398,6 +398,29 @@ export interface AppModule {
   openSettings(): void;
 }
 
+export type PushService = 'apns' | 'fcm';
+
+/** Where a server sends notifications for this device. */
+export interface PushRegistration {
+  service: PushService;
+  /** The device token of APNs in hex, or the Firebase installation ID that FCM takes as `fid`. */
+  token: string;
+}
+
+export interface BadgeParams {
+  /** @int */
+  count: number;
+}
+
+export interface NotificationsModule {
+  /** Asks APNs or FCM for the address of this device. It can change, so call it at every launch. */
+  register(): PushRegistration;
+  /** The number on the app icon. Android has none: its launchers follow the notifications on display. */
+  setBadge(params: BadgeParams): void;
+  /** Removes the app's notifications from the notification centre. */
+  clear(): void;
+}
+
 /** Everything a screen can call on the shell. */
 export interface NativeModules {
   navigation: NavigationModule;
@@ -409,6 +432,7 @@ export interface NativeModules {
   storage: StorageModule;
   device: DeviceModule;
   app: AppModule;
+  notifications: NotificationsModule;
 }
 
 // ---------------------------------------------------------------------------
@@ -461,6 +485,16 @@ export interface DeepLinkPayload {
   url: string;
 }
 
+export interface NotificationPayload {
+  id: string;
+  title?: string;
+  body?: string;
+  /** The `url` in the message's data: the screen a tap opens. */
+  url?: string;
+  /** The app's own part of the message. FCM only carries strings. */
+  data: Record<string, Json>;
+}
+
 export interface QueryChangedPayload {
   hash: string;
   updatedAt: number;
@@ -478,6 +512,10 @@ export interface NativeEvents {
   'app.memoryWarning': EmptyPayload;
   /** Sent to the visible screen after the shell opened the link. */
   'app.deepLink': DeepLinkPayload;
+  /** Sent to the visible screen when a notification arrives while the app is in front. */
+  'notifications.received': NotificationPayload;
+  /** Sent to the visible screen after a tap on a notification, once the shell opened its `url`. */
+  'notifications.opened': NotificationPayload;
   'session.changed': SessionResult;
   'store.changed': StoreSetParams;
   'store.queryChanged': QueryChangedPayload;

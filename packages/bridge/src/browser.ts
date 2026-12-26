@@ -1,6 +1,6 @@
 import { receive } from './bridge.ts';
 import type { AccessToken, BarButton, Json, NativeEvents, ScreenOptions, StoreSetParams } from './contract.ts';
-import type { NativeTopic } from './envelope.ts';
+import { BridgeError, type NativeTopic } from './envelope.ts';
 import { installHandlers } from './testing.ts';
 
 export interface BrowserShellOptions {
@@ -122,6 +122,7 @@ export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOpt
       getPermission: () => ({ status: 'granted' }),
       requestPermission: () => ({ status: 'granted' }),
     },
+    notifications: { register: () => { throw new BridgeError('unavailable', 'a browser has no push notifications'); } },
     app: { openExternal: ({ url }) => void window.open(url, '_blank', 'noopener') },
   });
   return { store };

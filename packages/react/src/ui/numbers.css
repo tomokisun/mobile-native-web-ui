@@ -1,0 +1,22 @@
+.mnwui-slider { --thumb: 28px; --at: calc(var(--filled) * (100% - var(--thumb)) + var(--thumb) / 2); appearance: none; display: block; width: 100%; height: 44px; margin: -8px 0; background: none; touch-action: pan-y; }
+.mnwui-slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--mnwui-tint) var(--at), var(--mnwui-fill) 0); }
+.mnwui-slider::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; margin-top: -12px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 .5px rgb(0 0 0 / 4%), 0 3px 8px rgb(0 0 0 / 15%), 0 1px 3px rgb(0 0 0 / 10%); }
+.mnwui-slider:disabled { opacity: .4; }
+
+[data-platform='android'] .mnwui-slider { --thumb: 4px; height: 48px; }
+[data-platform='android'] .mnwui-slider::-webkit-slider-runnable-track { height: 16px; border-radius: 8px; background: linear-gradient(to right, var(--mnwui-tint) calc(var(--at) - 8px), transparent 0 calc(var(--at) + 8px), var(--mnwui-segment) 0); }
+[data-platform='android'] .mnwui-slider::-webkit-slider-thumb { width: 4px; height: 44px; margin-top: -14px; border-radius: 2px; background: var(--mnwui-tint); box-shadow: none; }
+
+.mnwui-stepper { position: relative; flex: none; display: inline-flex; margin: -4px 0; }
+.mnwui-step { position: relative; width: 47px; height: 32px; padding: 0; border: 0; border-radius: 8px 0 0 8px; background: var(--mnwui-fill); color: var(--mnwui-label); }
+.mnwui-step-up { border-radius: 0 8px 8px 0; }
+.mnwui-step::before, .mnwui-step-up::after { content: ''; position: absolute; inset: 0; width: 14px; height: 2px; margin: auto; border-radius: 1px; background: currentColor; }
+.mnwui-step-up::after { transform: rotate(90deg); }
+.mnwui-step:active { background: var(--mnwui-pressed); }
+.mnwui-step:disabled { background: var(--mnwui-fill); }
+.mnwui-step:disabled::before, .mnwui-step:disabled::after { opacity: .3; }
+.mnwui-step-up { box-shadow: inset 1px 0 var(--mnwui-separator); }
+
+[data-platform='android'] .mnwui-stepper { gap: 8px; }
+[data-platform='android'] .mnwui-step { width: 40px; height: 40px; border-radius: 20px; background: var(--mnwui-segment); box-shadow: none; }
+[data-platform='android'] .mnwui-step:active { background: color-mix(in srgb, var(--mnwui-label) 10%, var(--mnwui-segment)); }

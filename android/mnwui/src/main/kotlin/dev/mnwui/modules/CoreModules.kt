@@ -53,6 +53,7 @@ internal fun defaultModules(shell: Shell) = NativeModuleSet(
     storage = KeystoreStorage(shell.activity.applicationContext),
     device = ShellDevice(shell),
     app = ShellApp(shell),
+    notifications = ShellNotifications(shell),
 )
 
 internal class ShellNavigation(private val shell: Shell) : NavigationModule {
