@@ -112,7 +112,7 @@ final class NavigationTests: DemoTestCase {
         tap("評価する")
         expect(bar("評価"))
         tap("5点")
-        element("コメント", in: .textView).tap()
+        focus(element("コメント", in: .textView))
         app.typeText("good")
         app.navigationBars["評価"].buttons["送信"].tap()
         expectGone(bar("評価"))
@@ -125,7 +125,7 @@ final class NavigationTests: DemoTestCase {
         tap("評価する")
         expect(bar("評価"))
         let comment = element("コメント", in: .textView)
-        comment.tap()
+        focus(comment)
         app.typeText("draft")
 
         app.navigationBars["評価"].buttons["閉じる"].tap()

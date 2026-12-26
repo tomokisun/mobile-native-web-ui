@@ -44,6 +44,7 @@ struct DebugCommands {
             "url": status.visibleURL ?? "", "depth": visibleStack?.viewControllers.count ?? 0,
             "live": status.liveWebViews, "spares": status.warmSpareWebViews, "hibernated": status.hibernatedScreens,
             "bundle": status.bundleVersion,
+            "moving": visibleStack?.transitionCoordinator != nil,
             "dark": shell.rootViewController.traitCollection.userInterfaceStyle == .dark,
         ]
         return String(decoding: (try? JSONSerialization.data(withJSONObject: object)) ?? Data(), as: UTF8.self)

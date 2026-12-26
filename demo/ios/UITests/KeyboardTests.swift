@@ -12,9 +12,8 @@ final class KeyboardTests: DemoTestCase {
 
     func testKEY01_focusedFieldStaysAboveKeyboard() {
         let field = openForm()
-        field.tap()
+        focus(field)
         let keyboard = app.keyboards.firstMatch
-        expect(keyboard)
         eventually("field is behind the keyboard") { field.frame.maxY <= keyboard.frame.minY + 1 }
         app.typeText("abc")
         expect(element("入力値 abc"))
@@ -26,21 +25,19 @@ final class KeyboardTests: DemoTestCase {
         let first = element("氏名", in: .textField)
         expect(first)
         let before = first.frame
-        first.tap()
-        expect(app.keyboards.firstMatch)
+        focus(first)
         closeKeyboard()
         eventually("layout did not return") { abs(first.frame.minY - before.minY) < 1 }
     }
 
     func testKEY03_noAccessoryBar() {
-        openForm().tap()
-        expect(app.keyboards.firstMatch)
+        focus(openForm())
         XCTAssertFalse(app.toolbars.firstMatch.exists, "the form accessory bar is visible")
     }
 
     func testKEY04_japaneseInputMatchesValue() {
         let field = openForm()
-        field.tap()
+        focus(field)
         app.typeText("日本語の入力")
         expect(element("入力値 日本語の入力"))
         XCTAssertEqual(field.value as? String, "日本語の入力")

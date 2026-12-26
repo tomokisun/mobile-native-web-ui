@@ -88,6 +88,18 @@ class DemoTestCase: XCTestCase {
         target.tap()
     }
 
+    /// Taps a field and waits for its keyboard. UIKit drops touches while a screen slides in, and XCUITest does not
+    /// always wait for that on a slow machine.
+    func focus(_ field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        expect(field, file: file, line: line)
+        eventually("the screen is still moving") { (try? self.shellState().moving) == false }
+        debug("watch-touches")
+        field.tap()
+        guard !app.keyboards.firstMatch.waitForExistence(timeout: 15) else { return }
+        let touches = debug("touches").map { String(decoding: $0, as: UTF8.self) } ?? "no answer"
+        XCTFail("no keyboard after a tap, the page got: \(touches)", file: file, line: line)
+    }
+
     /// Where the tab bar or the keyboard starts.
     private var visibleBottom: CGFloat {
         [app.keyboards.firstMatch, app.tabBars.firstMatch].filter(\.exists).map(\.frame.minY).min() ?? app.frame.maxY
@@ -140,6 +152,7 @@ class DemoTestCase: XCTestCase {
         let spares: Int
         let hibernated: Int
         let bundle: String
+        let moving: Bool
         let dark: Bool
     }
 

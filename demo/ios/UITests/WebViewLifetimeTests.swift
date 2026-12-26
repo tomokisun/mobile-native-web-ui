@@ -30,7 +30,7 @@ final class WebViewLifetimeTests: DemoTestCase {
         launch()
         openItem("トートバッグ 1")
         let memo = element("メモ", in: .textField)
-        memo.tap()
+        focus(memo)
         app.typeText("keep")
         closeKeyboard()
         scrollDown()
@@ -72,7 +72,7 @@ final class WebViewLifetimeTests: DemoTestCase {
         launch()
         openItem("トートバッグ 1")
         let memo = element("メモ", in: .textField)
-        memo.tap()
+        focus(memo)
         app.typeText("keep")
         // The page hands its state to the shell once typing pauses for a moment.
         RunLoop.current.run(until: Date().addingTimeInterval(1))
