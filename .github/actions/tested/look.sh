@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pull requests need a checkout with fetch-depth 2: HEAD is the merge and HEAD^1 is main.
+# On pull requests HEAD is the merge and HEAD^1 is main.
 set -euo pipefail
 read -ra paths <<< "${PATHS//$'\n'/ }"
 for path in "${paths[@]}"; do
@@ -27,7 +27,7 @@ skip() {
 key="tested-$NAME-$(git ls-files -s -- "${paths[@]}" | sha256sum | cut -c1-40)"
 change=
 if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-  git rev-parse -q --verify HEAD^2 > /dev/null || { echo "::error::check out with fetch-depth 2"; exit 1; }
+  git rev-parse -q --verify HEAD^2 > /dev/null || git fetch -q --depth=2 origin "$GITHUB_SHA"
   # The patch without line numbers. Patches do not show what is in binary files.
   change=$({
     git diff HEAD^1 HEAD -- "${paths[@]}" | git patch-id --verbatim | cut -d' ' -f1
