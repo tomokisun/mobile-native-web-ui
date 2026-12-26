@@ -807,7 +807,8 @@ final class ShellTests: XCTestCase {
             ("alert('a')", 0, "undefined"), ("confirm('b')", 1, "true"), ("confirm('b')", 0, "false"), ("prompt('c', 'd')", 1, "d"),
         ]
         for (script, button, expected) in answers {
-            _ = try await js("window.said = undefined; setTimeout(() => { window.said = String(\(script)); })")
+            // Not awaited: the page answers nothing while its dialog is open.
+            shell.visibleScreen?.webView?.webView.evaluateJavaScript("window.said = undefined; setTimeout(() => { window.said = String(\(script)); }, 100); 0", completionHandler: nil)
             try await wait("dialog of \(script)", seconds: 10) { (shell.topViewController as? UIAlertController).map { !$0.isBeingPresented } ?? false }
             let alert = try XCTUnwrap(shell.topViewController as? UIAlertController)
             XCTAssertEqual(alert.message, String(script.split(separator: "'")[1]))
