@@ -1,5 +1,6 @@
 import { appState, useNavigation, useRoute, useScreenState } from '@mnwui/react';
 import type { Json } from '@mnwui/bridge/contract';
+import { on } from '@mnwui/bridge';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
 /** Where a screen is, as a web router sees it. */
@@ -31,6 +32,13 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 
+/** Another screen covers this one. On the web its components would be gone. */
+let isCovered = false;
+/** Where this screen is going, until it got there or came back. */
+let target: string | undefined;
+on('screen.disappear', () => { isCovered = true; });
+on('screen.appear', () => { isCovered = false; target = undefined; });
+
 /**
  * One screen is one history entry. Going back always leaves the screen, whatever changed in its
  * query, so that the back button in the bar and the swipe do what `navigate(-1)` does.
@@ -57,8 +65,14 @@ export function useScreenPlace(): [Place, PlaceControls] {
         listeners.forEach((listener) => listener());
         return true;
       }
+      // A guard and a handler often go to the same place at once, and a covered screen may still have
+      // a request running that ends with a navigation. Both would open a screen too many.
+      if (isCovered || target === next.url) return false;
+      const { url } = next;
+      target = url;
+      const settled = () => { if (target === url) target = undefined; };
       if (next.state !== undefined && next.state !== null) void appState.set(stateKey(next.url), next.state);
-      void (replace ? nav.replace(next.url) : nav.push(next.url));
+      (replace ? nav.replace(url) : nav.push(url)).then(settled, (error) => { settled(); throw error; });
       return false;
     },
     back: () => void nav.pop(),

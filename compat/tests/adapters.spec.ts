@@ -143,3 +143,26 @@ test('an API at a path of the web app, and a query client shared by the screens'
   await second.getByRole('button', { name: 'set' }).click();
   await has(first, 'todos optimistic');
 });
+
+test('a screen goes to one place at a time, and nowhere while another one covers it', async ({ shell }) => {
+  const login = await shell.open('/twice/login');
+  const paths = () => shell.calls.filter((call) => call.method.startsWith('navigation.')).map((call) => `${call.method} ${call.params.url ?? ''}`.trim());
+
+  await login.getByRole('button', { name: 'double' }).click();
+  await has(await opened(shell, '/twice/app'), 'app');
+  await shell.top.getByText('back').click();
+  await expect.poll(() => shell.stack.length).toBe(1);
+  expect(paths()).toEqual(['navigation.push /twice/app', 'navigation.pop']);
+
+  // The same place again, after coming back.
+  await login.getByRole('button', { name: 'open' }).click();
+  await expect.poll(() => shell.stack.length).toBe(2);
+  await login.waitForTimeout(1200);
+  expect(shell.urls).not.toContain('/twice/late');
+  await shell.top.getByText('back').click();
+  await expect.poll(() => shell.stack.length).toBe(1);
+
+  await login.getByRole('button', { name: 'login' }).click();
+  await expect.poll(() => shell.stack.length === 1 && shell.top !== login).toBe(true);
+  expect(paths().filter((path) => path.startsWith('navigation.replace'))).toEqual(['navigation.replace /twice/app']);
+});
