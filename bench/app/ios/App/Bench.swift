@@ -116,8 +116,8 @@ final class Bench {
             await open(i % 2 == 0 ? "/more" : "/")
             add("\(name).tapToShown", Self.now() - tapped)
             let tabs = shell.rootViewController as? UITabBarController ?? shell.rootViewController.children.lazy.compactMap { $0 as? UITabBarController }.first
-            guard let page = tabs?.selectedViewController.flatMap({ webViews(in: $0.view).first }) else { continue }
-            while !painted(page), Self.now() - tapped < 1000 { await settle(2) }
+            func isPainted() -> Bool { tabs?.selectedViewController.flatMap { webViews(in: $0.view).first }.map(painted) ?? false }
+            while !isPainted(), Self.now() - tapped < 1000 { await settle(2) }
             add("\(name).tapToPainted", Self.now() - tapped)
         }
         await settle(500)
