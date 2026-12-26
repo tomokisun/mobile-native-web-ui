@@ -48,7 +48,7 @@ jobs:
     runs-on: macos-26
     # A run in progress finishes, because its results are worth more than the time it holds a runner.
     concurrency: demo-ios-${{ github.ref }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
