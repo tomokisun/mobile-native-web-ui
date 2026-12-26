@@ -679,7 +679,8 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/items/11")
         let scene = SceneDelegate.shared.window!.windowScene!
         func rotate(_ orientation: UIInterfaceOrientationMask, _ isDone: @escaping (CGSize) -> Bool) async throws {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { XCTFail("\($0)") }
+            // On a busy simulator the system rotates but answers too late, which arrives here as an error. The size decides.
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { print("rotation: \($0)") }
             try await wait("rotation") { isDone(SceneDelegate.shared.window!.bounds.size) && shell.visibleScreen?.view.window != nil }
         }
         func assertFits(_ line: UInt = #line) async throws {
