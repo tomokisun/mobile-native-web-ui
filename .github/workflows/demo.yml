@@ -75,22 +75,6 @@ jobs:
             demo/ios/results
             !demo/ios/results/*.xcresult
 
-  ios-probe:
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci && npm run build -w @mnwui/demo-web && node demo/tools/make-releases.mjs
-      - working-directory: demo/ios
-        run: |
-          for tool in xcodegen ffmpeg; do which $tool || brew install $tool; done > /dev/null
-          xcodegen
-      - run: demo/ios/probe.sh
-
   android:
     runs-on: ubuntu-latest
     concurrency: demo-android-${{ github.ref }}
@@ -108,6 +92,9 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Branches would otherwise download everything each time, and Maven Central limits that.
+          cache-read-only: false
       - name: Build app and UI tests
         working-directory: demo/android
         run: ./gradlew :app:assembleDebug :uitests:assembleDebug
