@@ -29,7 +29,13 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - working-directory: android
-        run: ./gradlew :testhost:assembleDebug :testhost:assembleDebugAndroidTest
+        # Maven Central now and then answers 429 for a minute.
+        run: |
+          for wait in 60 120 0; do
+            ./gradlew :testhost:assembleDebug :testhost:assembleDebugAndroidTest && exit
+            sleep $wait
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: builds
