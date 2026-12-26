@@ -117,6 +117,7 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
         leaving.forEach { it.isLeaving = true }
         val next = screens[index]
         next.layout.isVisible = true
+        (next as? WebScreen)?.installWebView()
         // Screens in between would show through while the top one fades.
         leaving.dropLast(1).forEach { it.layout.isVisible = false }
         if (next.layout.translationX == 0f) next.layout.translationX = -shift
@@ -125,7 +126,7 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
             next.deliver(NativeEvent.ScreenAppear())
         }
         // The screens the user can go back to next are drawn while this one slides away.
-        shell.keepLive(screens.subList(0, index + 1))
+        shell.drawEarly(screens.subList(0, index + 1))
         next.layout.animate().translationX(0f).setDuration(CLOSE_MS).setInterpolator(EMPHASIZED).start()
         val closed = CompletableDeferred<Unit>().also { closing = it }
         try {
@@ -166,6 +167,7 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
                     if (covered) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             }
         }
+        screens.takeLast(2).forEach { (it as? WebScreen)?.installWebView() }
         // TalkBack announces the new screen and moves its focus to the top.
         top?.let { ViewCompat.setAccessibilityPaneTitle(it.layout, it.options.title) }
         shell.stackChanged()
