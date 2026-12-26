@@ -492,6 +492,12 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             bar.menu.add(0, index + 1, index, tab.title).icon = Icons.find(activity, tab.androidIcon, tab.systemIcon)
         }
         bar.labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
+        // The sizes of Material 3's current navigation bar. The library still has the earlier ones.
+        val density = activity.resources.displayMetrics.density
+        bar.itemActiveIndicatorWidth = (56 * density).toInt()
+        bar.activeIndicatorLabelPadding = (2 * density).toInt()
+        bar.itemPaddingTop = (11 * density).toInt()
+        bar.setItemTextAppearanceActiveBoldEnabled(false)
         bar.selectedItemId = selected + 1
         bar.setOnItemSelectedListener { item ->
             showTab(item.itemId - 1)
