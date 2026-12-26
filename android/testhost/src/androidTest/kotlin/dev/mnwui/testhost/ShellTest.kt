@@ -554,6 +554,15 @@ class ShellTest {
         tap("独自機能")
         waitFor("answers") { text("#probed") == "true | 3 | /settings | メモ | probe_failed: as asked" }
         waitFor("events") { text("#ticks") == "123" }
+
+        // An event for everyone also reaches a screen in another tab.
+        open("/")
+        waitVisible("/")
+        onMain { it.shell.send(ProbeEvents.tick(Tick(4, ""))) }
+        open("/settings")
+        waitVisible("/settings")
+        waitFor("events for every screen") { text("#ticks") == "1234" }
+
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val answer = Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().putExtra("text", "answered"))
         val monitor = instrumentation.addMonitor(IntentFilter(Probe.ACTION_ASK), answer, true)

@@ -736,6 +736,14 @@ final class ShellTests: XCTestCase {
         try await tap("独自機能")
         try await wait("answers") { try await text("#probed") == "true | 3 | /settings | メモ | probe_failed: as asked" }
         try await wait("events") { try await text("#ticks") == "123" }
+
+        // An event for everyone also reaches a screen in another tab.
+        try await shell.selectTab(id: "home")
+        try await waitVisible("/")
+        shell.send(.probeTick(Tick(index: 4, screenUrl: "")))
+        try await shell.selectTab(id: "settings")
+        try await waitVisible("/settings")
+        try await wait("events for every screen") { try await text("#ticks") == "1234" }
     }
 
     func testTheAppsOwnControllerAlwaysAnswers() async throws {
