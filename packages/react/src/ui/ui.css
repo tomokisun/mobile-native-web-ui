@@ -122,9 +122,9 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 .mnwui-segmented::before { content: ''; position: absolute; inset: 2px auto 2px 2px; width: calc((100% - 4px) / var(--count)); border-radius: 7px; background: var(--mnwui-segment); box-shadow: 0 3px 8px rgb(0 0 0 / 12%); transform: translateX(calc(100% * var(--index))); transition: transform .25s cubic-bezier(.3, .7, .3, 1); }
 .mnwui-segment { position: relative; display: grid; place-items: center; min-height: 32px; font-size: .8em; font-weight: 500; }
 .mnwui-segment input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
-[data-platform='android'] .mnwui-segmented { padding: 0; border: 1px solid var(--mnwui-outline); border-radius: 100px; background: none; overflow: hidden; }
+[data-platform='android'] .mnwui-segmented { min-height: 40px; margin-block: 4px; padding: 0; border: 1px solid var(--mnwui-outline); border-radius: 100px; background: none; overflow: hidden; }
 [data-platform='android'] .mnwui-segmented::before { display: none; }
-[data-platform='android'] .mnwui-segment { min-height: 38px; font-size: .875em; line-height: calc(20 / 14); letter-spacing: .1px; transition: background .2s; }
+[data-platform='android'] .mnwui-segment { min-height: 0; padding-block: 8px; font-size: .875em; line-height: calc(20 / 14); letter-spacing: .1px; transition: background .2s; }
 [data-platform='android'] .mnwui-segment + .mnwui-segment { border-inline-start: 1px solid var(--mnwui-outline); }
 [data-platform='android'] .mnwui-segment:has(:checked) { background: var(--mnwui-tonal); color: var(--mnwui-on-tonal); }
 [data-platform='android'] .mnwui-segment span { display: flex; align-items: center; }
@@ -144,7 +144,7 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 :root:not([data-platform='android']) .mnwui-button:active { opacity: .6; }
 .mnwui-button:disabled { opacity: .4; }
 /* The margin and ::before make the 48px that a finger needs. */
-[data-platform='android'] .mnwui-button { min-height: 40px; margin-block: 4px; border-radius: 100px; font-size: .875em; font-weight: 500; line-height: calc(20 / 14); letter-spacing: .1px; }
+[data-platform='android'] .mnwui-button { min-height: 40px; margin-block: 4px; padding-block: 8px; border-radius: 100px; font-size: .875em; font-weight: 500; line-height: calc(20 / 14); letter-spacing: .1px; }
 [data-platform='android'] .mnwui-button::before { content: ''; position: absolute; inset: -4px 0; }
 [data-platform='android'] .mnwui-button-tinted:not(.mnwui-destructive) { background: var(--mnwui-tonal); color: var(--mnwui-on-tonal); }
 
