@@ -95,14 +95,7 @@ jobs:
             case $app in *-Runner.app) ;; *) xcrun simctl install "$UDID" "$app"; echo "installed $(basename "$app")";; esac
           done
           cd compat/device/ios && xcodegen
-          for round in $(seq 10); do
-            for app in "$RUNNER_TEMP"/DerivedData-*/Build/Products/Debug-iphonesimulator/*.app; do
-              id=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist"); xcrun simctl uninstall "$UDID" "$id"; xcrun simctl install "$UDID" "$app"
-            done
-            xcodebuild test -project Apps.xcodeproj -scheme Apps -destination "id=$UDID" -parallel-testing-enabled NO > round.log 2>&1 || STATUS=$?
-            cat round.log >> test.log
-            grep -E "Test Case.*(passed|failed)" round.log | sort -u
-          done
+          xcodebuild test -project Apps.xcodeproj -scheme Apps -destination "id=$UDID" -parallel-testing-enabled NO > test.log 2>&1 || STATUS=$?
           grep -E "error:|Test Case.*(passed|failed)|\*\* TEST" test.log | sort -u | head -60 || true
           if [ "${STATUS:-0}" != 0 ]; then grep -E "^ +t = |label:|value:|title:|WebView|Test Case|error:" test.log | grep -v "scroll bar" | cut -c1-220 | tail -400; fi
           exit "${STATUS:-0}"
