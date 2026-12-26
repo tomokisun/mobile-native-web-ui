@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build/
+.gradle/
+.kotlin/
+ionic/android/
+react-native/android/
+out/
+local.properties
+__pycache__/
