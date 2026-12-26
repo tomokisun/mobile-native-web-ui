@@ -39,9 +39,9 @@ OFFLINE=MNWUIDemoUITests/OfflineTests/testOFF01_opensWithoutNetwork
 RECORDED=MNWUIDemoUITests/WebViewLifetimeTests/testWVW07_transitionsForRecording
 
 # The first page on a simulator that has just booted takes minutes, which is not what the tests are about.
-xcrun simctl install "$UDID" DerivedData/Build/Products/Debug-iphonesimulator/MNWUIDemo.app
-xcrun simctl launch "$UDID" com.example.mnwui.MNWUIDemo > /dev/null && sleep 45
-xcrun simctl terminate "$UDID" com.example.mnwui.MNWUIDemo
+# The test runner is just as slow the first time, so the warm-up is a test of its own that covers no item.
+xcodebuild test-without-building -project MNWUIDemo.xcodeproj -scheme MNWUIDemo -destination "id=$UDID" \
+  -derivedDataPath DerivedData -parallel-testing-enabled NO -only-testing:MNWUIDemoUITests/WarmUp > results/warm-up.log 2>&1
 
 # ONLY="Class/test Class/test" runs just those, REPEAT times.
 if [ -n "${ONLY:-}" ]; then
@@ -62,7 +62,7 @@ for path in sorted(glob.glob(os.path.expanduser('~/Library/Logs/DiagnosticReport
 PY
 fi
 
-run main "-skip-testing:$OFFLINE" "-skip-testing:$RECORDED"
+run main "-skip-testing:$OFFLINE" "-skip-testing:$RECORDED" -skip-testing:MNWUIDemoUITests/WarmUp
 echo "::group::What the app said"; app_log; echo "::endgroup::"
 
 # The simulator follows the host's proxy settings, so a dead proxy takes it offline.
