@@ -53,6 +53,8 @@ export class NativeShell {
       const bridge = { onmessage: null, postMessage: (message: string) => void (window as any).__toShell(message) };
       Object.assign(window, { __MNWUI_SHELL__: shell, mnwuiBridge: bridge });
     });
+    // A browser asks for it, a WebView does not.
+    await page.route('**/favicon.ico', (route) => route.fulfill({ status: 204 }));
     await page.goto(this.origin);
     await ready.promise;
     const screenId = `s${++this.nextId}`;
