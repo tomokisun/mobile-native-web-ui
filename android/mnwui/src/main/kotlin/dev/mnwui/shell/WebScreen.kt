@@ -23,6 +23,7 @@ import dev.mnwui.contract.NativeEvent
 import dev.mnwui.contract.OpenParams
 import dev.mnwui.contract.Presentation
 import dev.mnwui.contract.RenderParams
+import dev.mnwui.contract.RuntimeErrorPayload
 import dev.mnwui.contract.ScreenOptions
 import dev.mnwui.contract.ScreenState
 import dev.mnwui.contract.WebEvent
@@ -44,10 +45,10 @@ import com.google.android.material.R as MaterialR
  */
 internal class WebScreen(
     private val context: Context, private val shell: Shell,
-    id: String, url: String, presentation: Presentation, openerId: String?, options: ScreenOptions,
+    id: String, url: String, route: String, presentation: Presentation, openerId: String?, options: ScreenOptions,
     /** State saved before the activity was recreated. */
     restored: ScreenState? = null,
-) : Screen(context, id, url, presentation, openerId, options), ScreenWebViewOwner {
+) : Screen(context, id, url, route, presentation, openerId, options), ScreenWebViewOwner {
     override var phase = if (restored == null) ScreenPhase.Idle else ScreenPhase.Hibernated
         private set
     /** The web started, but its loader failed. That is the server or the network, not the bundle. */
@@ -68,6 +69,10 @@ internal class WebScreen(
     private var generation = 0
     private val crashes = ArrayDeque<Long>()
     private val pendingEvents = mutableListOf<NativeEvent>()
+
+    /** The page began to load before the last login or logout, so its data may be another user's. */
+    var missedSessionChange = false
+        private set
     private var settled = CompletableDeferred<Unit>()
     private var spinnerJob: Job? = null
 
@@ -105,6 +110,7 @@ internal class WebScreen(
         val restoring = phase == ScreenPhase.Hibernated
         phase = ScreenPhase.Loading
         didLoaderFail = false
+        missedSessionChange = false
         settled = CompletableDeferred()
         val current = ++generation
         hideError()
@@ -125,8 +131,9 @@ internal class WebScreen(
             finish(ScreenPhase.Ready)
             shell.metrics.mark(
                 if (restoring) "screen.restore" else "screen.render",
-                "url" to url, "wv" to taken.id, "hit" to hit, "ms" to Metrics.now() - started, "frameVia" to result.frameVia.wire,
+                "wv" to taken.id, "hit" to hit, "ms" to Metrics.now() - started, "frameVia" to result.frameVia.wire,
                 "receivedAt" to result.receivedAt, "committedAt" to result.committedAt, "readyAt" to result.readyAt,
+                source = this,
             )
             if (!wantsLive) hibernate()
         } catch (error: CancellationException) {
@@ -134,7 +141,7 @@ internal class WebScreen(
         } catch (error: Exception) {
             if (generation == current) {
                 didLoaderFail = (error as? BridgeException)?.code == "loader_failed"
-                fail((error as? BridgeException)?.let { "${it.code}: ${it.message}" } ?: error.toString())
+                fail((error as? BridgeException)?.code ?: "other", (error as? BridgeException)?.let { "${it.code}: ${it.message}" } ?: error.toString())
             }
         } finally {
             shell.replenishSpares()
@@ -156,6 +163,7 @@ internal class WebScreen(
             webView?.drawn()
             val events = pendingEvents.toList()
             pendingEvents.clear()
+            missedSessionChange = false
             events.forEach { webView?.bridge?.send(it) }
         }
         settled.complete(Unit)
@@ -218,7 +226,7 @@ internal class WebScreen(
         coverSnapshot = null
         phase = ScreenPhase.Hibernated
         detach()
-        shell.metrics.mark("screen.hibernate", "url" to url, "wv" to current.id)
+        shell.metrics.mark("screen.hibernate", "wv" to current.id, source = this)
     }
 
     private fun detach() {
@@ -235,8 +243,8 @@ internal class WebScreen(
         crashes.removeAll { now - it > 30_000 }
         // Every change of the code may reload the page of a dev server.
         if (shell.devServer == null) crashes += now
-        shell.metrics.mark("screen.recover", "url" to url, "crashes" to crashes.size)
-        if (crashes.size > 3) return fail("the renderer keeps crashing")
+        shell.metrics.mark("screen.recover", "crashes" to crashes.size, "visible" to (shell.topStack.top === this), source = this)
+        if (crashes.size > 3) return fail("crashed", "the renderer keeps crashing")
         phase = ScreenPhase.Hibernated
         if (wantsLive) load()
     }
@@ -262,7 +270,7 @@ internal class WebScreen(
                 onFallback?.invoke()
             }
             is WebEvent.ScreenState -> state = event.value
-            is WebEvent.ScreenFailed -> fail(event.value.message)
+            is WebEvent.ScreenFailed -> fail("component_error", event.value.message, event.value)
             else -> Unit
         }
     }
@@ -273,7 +281,9 @@ internal class WebScreen(
 
     override fun deliver(event: NativeEvent) {
         val current = webView
-        if (phase == ScreenPhase.Ready && current != null) current.bridge.send(event) else pendingEvents += event
+        if (phase == ScreenPhase.Ready && current != null) return current.bridge.send(event)
+        if (event is NativeEvent.SessionChanged) missedSessionChange = true
+        pendingEvents += event
     }
 
     override suspend fun confirmBack(): Boolean {
@@ -324,8 +334,8 @@ internal class WebScreen(
         }
     }
 
-    private fun fail(message: String) {
-        shell.metrics.mark("screen.failed", "url" to url, "message" to message)
+    private fun fail(reason: String, message: String, thrown: RuntimeErrorPayload? = null) {
+        shell.metrics.mark("screen.failed", "reason" to reason, "message" to message, "error" to thrown?.let { it.name ?: "Error" }, "stack" to thrown?.stack, source = this)
         detach()
         finish(ScreenPhase.Failed)
         snapshotView.setImageBitmap(null)

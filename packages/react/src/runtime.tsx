@@ -9,7 +9,7 @@ import { flushSync } from 'react-dom';
 import { hydrateStore, startStoreSync } from './appState.ts';
 import { startAuth } from './auth.ts';
 import { ScreenContext, type LoaderData, type ScreenContextValue } from './context.ts';
-import { captureFields, restoreFields } from './fields.ts';
+import { captureFields, rememberSecrets, restoreFields } from './fields.ts';
 import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec } from './query.ts';
 import { startResults } from './results.ts';
 import type { ScreenDefinition, ScreenEntry } from './screen.ts';
@@ -54,6 +54,8 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
   // iOS applies :active only when the document listens for touches.
   document.addEventListener('touchstart', () => {}, { passive: true });
   addEventListener('unhandledrejection', ({ reason }) => reportError(reason));
+  // Notices such as "ResizeObserver loop completed" come without an error.
+  addEventListener('error', ({ error }) => { if (error) reportError(error); });
 
   // Native shells never load this chunk.
   let store = {};
@@ -175,10 +177,13 @@ class Runtime {
     } catch (error) {
       delete dataset.restoring;
       flushSync(() => this.root.render(null));
+      // The reply only carries the message.
+      reportError((error as BridgeError).cause);
       throw error;
     }
     this.rendered = true;
     const committedAt = now();
+    rememberSecrets();
     if (state) {
       restoreFields(state.fields);
       window.scrollTo(0, state.scrollY);
@@ -294,7 +299,7 @@ function presentedFrame(): Promise<FrameSource> {
 }
 
 const toPayload = (error: unknown) =>
-  (error instanceof Error ? { message: error.message, stack: error.stack } : { message: String(error) });
+  (error instanceof Error ? { name: error.name, message: error.message, stack: error.stack } : { message: String(error) });
 const reportFailure = (error: unknown) => emit('screen.failed', toPayload(error));
 const reportError = (error: unknown) => emit('runtime.error', toPayload(error));
 
