@@ -8,6 +8,8 @@ export interface Situation {
   capabilities?: Record<string, number>;
   /** Logged out unless it has a token. */
   session?: TestSession;
+  /** `false` cuts every connection, whatever `api` says, and tells the screen (`useOnline`). */
+  online?: boolean;
   /** What the server answers, by `METHOD /path/:param`. Without a method, any method. */
   api?: ApiReplies;
   /** What the shell answers, in place of the defaults: `{ ui: { alert: { id: 'delete' } } }`. */

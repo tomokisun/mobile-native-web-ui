@@ -34,7 +34,7 @@ test('通信が切れたらエラー画面になり、やり直せる', async ({
   await app.waitForScreen('/items/2');
   await expect.poll(() => app.failure?.code).toBe('loader_failed');
 
-  app.change({ api: { 'GET /items/2': { id: '2', name: 'マグカップ', price: 2400 } } });
+  await app.change({ api: { 'GET /items/2': { id: '2', name: 'マグカップ', price: 2400 } } });
   await app.retry();
   await expect(app.screen.getByText('2400円')).toBeVisible();
   expect(app.failure).toBeUndefined();
@@ -85,4 +85,11 @@ test('リンクから開き、共有の失敗でも落ちない', async ({ app }
   await app.press('共有');
   await expect.poll(() => app.calls('device.share')).toHaveLength(1);
   await expect.poll(() => app.errors).toEqual(['cancelled']);
+});
+
+test('圏外で起動しても、電波が戻れば自動で読み直す', async ({ app }) => {
+  await app.start('/', { ...shop, online: false });
+  await expect.poll(() => app.failure?.code).toBe('loader_failed');
+  await app.change({ online: true });
+  await expect(app.screen.getByText('マグカップ')).toBeVisible();
 });

@@ -14,7 +14,7 @@ export interface OpenedScreen {
   presentation?: Presentation;
 }
 
-export interface MountOptions extends Situation, Pick<AppConfig, 'wrapper'> {
+export interface MountOptions extends Situation, Pick<AppConfig, 'wrapper' | 'writes'> {
   /** The screens of the app. Found through the Vite plugin when left out. */
   screens?: AppConfig['screens'];
   /** What the screen saved before, for example in a hibernated app. */
@@ -129,7 +129,7 @@ export class TestScreen {
 
   /** @internal */
   async mount(state = this.setup.state): Promise<void> {
-    const { wrapper } = this.setup;
+    const { wrapper, writes } = this.setup;
     const screens = this.setup.screens ?? (await import('virtual:mnwui/screens')).screens;
     this.current = { ...matchRoute(screens, new URL(this.url, 'https://mnwui.invalid').pathname)?.route.options };
     this.guarded = false;
@@ -155,7 +155,7 @@ export class TestScreen {
         },
       },
     });
-    const restoreFetch = replaceFetch(() => this.device.api, this.settings.onMissing);
+    const restoreFetch = replaceFetch(this.device, this.settings.onMissing);
     let stopApp = () => {};
     this.stop = () => {
       stopApp();
@@ -168,9 +168,9 @@ export class TestScreen {
     };
     try {
       await this.settings.batch(async () => {
-        stopApp = await startApp({ screens, wrapper });
+        stopApp = await startApp({ screens, wrapper, writes });
         await this.request('render', {
-          screenId: 'test', url: this.url, presentation: 'push', store: copy(this.device.store),
+          screenId: 'test', url: this.url, presentation: 'push', store: copy(this.device.store), online: this.device.online,
           ...(state && { state: { scrollY: 0, values: {}, fields: {}, ...state } }),
         });
         this.receiver.send('screen.appear', {});

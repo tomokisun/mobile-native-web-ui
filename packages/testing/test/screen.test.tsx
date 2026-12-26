@@ -1,3 +1,4 @@
+import { defineScreen, defineWrite, useOnline, useWaitingWrites } from '@mnwui/react';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -107,4 +108,19 @@ it('gives fetch back', async () => {
   expect(globalThis.fetch).not.toBe(real);
   closeScreen();
   expect(globalThis.fetch).toBe(real);
+});
+
+it('keeps writes while there is no connection', async () => {
+  const like = defineWrite({ name: 'like', send: (id: string) => fetch(`https://api.example.com/likes/${id}`, { method: 'PUT' }) });
+  const Likes = () => <><p role="status">{useOnline() ? 'online' : 'offline'} {useWaitingWrites(like).length}</p><button onClick={() => void like.send('1')}>like</button></>;
+  const screens = [{ pattern: '/', presentation: 'push' as const, load: async () => ({ default: defineScreen({ route: '/', component: Likes }) }) }];
+  const sent: string[] = [];
+  const likes = await openScreen('/', { screens, writes: [like], online: false, api: { 'PUT /likes/:id': ({ params }: any) => { sent.push(params.id); return {}; } } });
+  await message('offline 0');
+  await userEvent.click(screen.getByText('like'));
+  await message('offline 1');
+  expect(sent).toEqual([]);
+  await likes.change({ online: true });
+  await message('online 0');
+  expect(sent).toEqual(['1']);
 });

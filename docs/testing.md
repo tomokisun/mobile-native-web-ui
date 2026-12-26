@@ -38,6 +38,7 @@ export const loggedIn: Situation = { ...shop, session: { token: 'token' } };
 | 項目 | 中身 | 省いたとき |
 |---|---|---|
 | `api` | サーバーの返事。キーは `GET /items/:id` の形で、`https://` から書くとそのサーバーだけに効く | 通信に手を加えない |
+| `online` | `false` は圏外。すべての通信が切れ、`useOnline` にも伝わる。`change({ online: true })` で戻る | つながっている |
 | `session` | `token`、401の後のトークン `refreshed`(`null` は更新の失敗)、`login`(`false` はログインの取りやめ) | ログインしていない |
 | `native` | ネイティブの返事。値か関数 | 下の表 |
 | `store` `storage` | `useAppState` と `useNative().storage` の初めの値 | 空 |
@@ -130,7 +131,7 @@ test('商品がなければ、エラー画面になる', async () => {
 | `change({...})` | 途中で状況を変える |
 | `send(topic, payload)` | そのほかのイベント |
 
-`startApp` に `wrapper` を渡しているアプリは、`openScreen(url, { wrapper })` にも同じものを渡します。
+`startApp` に `wrapper` や `writes` を渡しているアプリは、`openScreen` にも同じものを渡します。
 
 ## 画面をまたいで試す
 
@@ -167,7 +168,7 @@ test('通信が切れたらエラー画面になり、やり直せる', async ({
   await app.waitForScreen('/items/2');
   await expect.poll(() => app.failure?.code).toBe('loader_failed');
 
-  app.change({ api: { 'GET /items/2': { id: '2', name: 'マグカップ', price: 2400 } } });
+  await app.change({ api: { 'GET /items/2': { id: '2', name: 'マグカップ', price: 2400 } } });
   await app.retry();
   await expect(app.screen.getByText('2400円')).toBeVisible();
   expect(app.failure).toBeUndefined();

@@ -1,6 +1,6 @@
 import {
   BridgeError, contractCapabilities,
-  type AlertButton, type BarButton, type Json, type NativeEvents, type NativeTopic, type QueryEntry, type ScreenOptions, type ShellInfo,
+  type AlertButton, type BarButton, type Json, type NativeEvents, type NativeTopic, type PendingWrite, type QueryEntry, type ScreenOptions, type ShellInfo,
 } from '@mnwui/bridge';
 import type { Situation } from './situation.ts';
 
@@ -23,6 +23,9 @@ export class Device {
   readonly store: Record<string, Json>;
   private readonly storage: Map<string, string>;
   private readonly queries = new Map<string, QueryEntry>();
+  private writes: PendingWrite[] = [];
+  /** The write under way and the screen that sends it. */
+  private sending?: { id: string; by: Receiver };
   private token?: string;
   private situation: Situation;
   private readonly screens: () => Iterable<Receiver>;
@@ -38,6 +41,7 @@ export class Device {
   }
 
   get api() { return this.situation.api; }
+  get online(): boolean { return this.situation.online ?? true; }
 
   get info(): ShellInfo {
     const { platform = 'ios', capabilities } = this.situation;
@@ -49,6 +53,7 @@ export class Device {
 
   /** Changes the situation while the app runs. Screens hear about the store and the session. */
   change({ native = {}, api, store = {}, storage = {}, session, ...rest }: Situation): void {
+    const wasOnline = this.online;
     const merged = { ...this.situation.native } as Record<string, object>;
     for (const [module, replies] of Object.entries(native)) merged[module] = { ...merged[module], ...replies };
     this.situation = {
@@ -59,6 +64,7 @@ export class Device {
     for (const [key, value] of Object.entries(storage)) this.storage.set(key, value);
     for (const [key, value] of Object.entries(store)) this.setStore(key, value);
     if (session) this.setToken(session.token);
+    if (this.online !== wasOnline) this.broadcast('app.network', { online: this.online });
   }
 
   async answer(from: Receiver, method: string, params: any, navigate: Navigate): Promise<unknown> {
@@ -85,14 +91,23 @@ export class Device {
         return { token: this.token };
       case 'session.login':
         if (session.login !== false) this.setToken(session.login ?? 'test-token');
-        else this.broadcast('session.changed', { loggedIn: false });
+        else this.sessionChanged(false);
         return { loggedIn: session.login !== false };
       case 'session.logout': return this.setToken(undefined);
       case 'store.get': return { value: this.store[params.key] ?? null };
       case 'store.set': return this.setStore(params.key, params.value, from);
-      case 'store.getQuery': return { entry: this.queries.get(params.hash) };
+      case 'store.getQuery': return { entry: this.query(params.hash, params.offline) };
       case 'store.setQuery': return this.setQuery(params, from);
       case 'store.invalidateQueries': return this.invalidateQueries(params.keyPrefix, from);
+      case 'outbox.add': return this.setWrites([...this.writes, params]);
+      case 'outbox.list': return { writes: this.writes };
+      case 'outbox.take': return this.takeWrite(from);
+      case 'outbox.finish':
+        this.sending = undefined;
+        if (params.outcome === 'sent') return this.removeWrite(params.id);
+        return this.setWriteError(params.id, params.outcome === 'refused' ? params.error ?? '' : undefined);
+      case 'outbox.retry': return this.setWriteError(params.id, undefined);
+      case 'outbox.remove': return this.removeWrite(params.id);
       case 'storage.get': return { value: this.storage.get(params.key) };
       case 'storage.set': return void this.storage.set(params.key, params.value);
       case 'storage.remove': return void this.storage.delete(params.key);
@@ -115,8 +130,38 @@ export class Device {
 
   private setToken(token: string | undefined): void {
     this.token = token;
-    if (!token) this.queries.clear();
-    this.broadcast('session.changed', { loggedIn: token !== undefined });
+    this.sessionChanged(token !== undefined);
+  }
+
+  /** The next user must not see anything of the last one. */
+  private sessionChanged(loggedIn: boolean): void {
+    this.queries.clear();
+    this.sending = undefined;
+    this.setWrites([]);
+    this.broadcast('session.changed', { loggedIn });
+  }
+
+  private setWrites(writes: PendingWrite[]): void {
+    this.writes = writes;
+    this.broadcast('outbox.changed', {});
+  }
+  private removeWrite(id: string): void { this.setWrites(this.writes.filter((write) => write.id !== id)); }
+  private setWriteError(id: string, error: string | undefined): void {
+    this.setWrites(this.writes.map((write) => (write.id === id ? { ...write, error } : write)));
+  }
+
+  private takeWrite(by: Receiver): { write?: PendingWrite; busy?: boolean } {
+    // A screen that is gone sends nothing more.
+    if (this.sending && this.sending.by !== by && [...this.screens()].includes(this.sending.by)) return { busy: true };
+    const write = this.writes.find(({ error }) => error === undefined);
+    this.sending = write && { id: write.id, by };
+    return { write };
+  }
+
+  /** Data saved for use without a connection outlives an invalidation, for when nothing newer comes. */
+  private query(hash: string, offline?: boolean): QueryEntry | undefined {
+    const entry = this.queries.get(hash);
+    return entry?.updatedAt === 0 && !offline ? undefined : entry;
   }
 
   private setStore(key: string, value: Json, from?: Receiver): void {
@@ -134,8 +179,10 @@ export class Device {
 
   private invalidateQueries(keyPrefix: string, from: Receiver): void {
     const open = keyPrefix.slice(0, -1);
-    for (const hash of this.queries.keys()) {
-      if (open === '[' || hash === keyPrefix || hash.startsWith(`${open},`)) this.queries.delete(hash);
+    for (const [hash, entry] of this.queries) {
+      if (open !== '[' && hash !== keyPrefix && !hash.startsWith(`${open},`)) continue;
+      if (entry.offline) this.queries.set(hash, { ...entry, updatedAt: 0 });
+      else this.queries.delete(hash);
     }
     this.broadcast('store.queriesInvalidated', { keyPrefix }, from);
   }

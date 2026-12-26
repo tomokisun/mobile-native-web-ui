@@ -1,4 +1,5 @@
 import { matchRoute } from '@mnwui/bridge';
+import type { Device } from './device.ts';
 import { answerWith, type ApiAnswer, type ApiReplies, type ApiRequest } from './situation.ts';
 
 type RawRequest = { method: string; url: string; headers: Record<string, string>; body: string | null };
@@ -30,10 +31,11 @@ export const missing = (method: string, url: string) => `No reply for ${method} 
 export const hasBody = (code: number) => ![101, 204, 205, 304].includes(code);
 
 /** Answers `fetch` from the replies and returns the function that brings the real one back. */
-export function replaceFetch(replies: () => ApiReplies | undefined, onMissing: 'fail' | 'passThrough'): () => void {
+export function replaceFetch(device: Pick<Device, 'api' | 'online'>, onMissing: 'fail' | 'passThrough'): () => void {
   const real = globalThis.fetch;
   const fake: typeof fetch = async (input, init) => {
-    const api = replies();
+    const { api, online } = device;
+    if (!online) throw new TypeError('Failed to fetch');
     if (!api) return real(input, init);
     const url = new URL(input instanceof Request ? input.url : input, location.href).href;
     const request = input instanceof Request ? new Request(input, init) : new Request(url, init);

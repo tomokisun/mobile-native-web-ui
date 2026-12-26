@@ -138,7 +138,12 @@ export class TestApp {
   }
 
   /** Changes the situation from here on: `change({ api: { 'GET /items': offline } })`. */
-  change(situation: Situation): void { this.device.change(situation); }
+  async change(situation: Situation): Promise<void> {
+    const wasOnline = this.device.online;
+    this.device.change(situation);
+    // The shell loads a failed screen again once there is a connection.
+    if (!wasOnline && this.device.online && this.failure) await this.retry();
+  }
 
   /**
    * Presses a button in the bar, found by its title or label. `item` chooses from its menu.
@@ -361,7 +366,7 @@ export class TestApp {
     await page.goto(this.origin);
     await ready.promise;
     const { id: screenId, url, presentation, state } = screen;
-    const drawn = this.request(screen, 'render', { screenId, url, presentation, store: this.device.store, ...(state && { state }) }).then(
+    const drawn = this.request(screen, 'render', { screenId, url, presentation, store: this.device.store, online: this.device.online, ...(state && { state }) }).then(
       () => { screen.drawn = true; screen.flush(); },
       (error: BridgeError) => this.fail(screen, { code: error.code, message: error.message }),
     );
@@ -429,8 +434,10 @@ export class TestApp {
 
   private async route(route: Route): Promise<void> {
     const request = route.request();
-    const { api } = this.device;
-    if (!api || !['fetch', 'xhr'].includes(request.resourceType())) return route.fallback();
+    const { api, online } = this.device;
+    if (!['fetch', 'xhr'].includes(request.resourceType())) return route.fallback();
+    if (!online) return route.abort('internetdisconnected');
+    if (!api) return route.fallback();
     const [method, url, headers] = [request.method(), request.url(), request.headers()];
     const cors = {
       'access-control-allow-origin': headers.origin ?? '*',
