@@ -277,9 +277,15 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         checkpoint("deep")
         repeat(4) {
             val before = events.size
+            val tapped = now()
+            val frames = FrameMonitor()
             back()
             delay(900)
-            events.drop(before).filter { it.name == "screen.restore" }.forEach { add("restore.total", it.fields["ms"] as Double) }
+            add("restore.lateFrameMs", frames.stop())
+            events.drop(before).filter { it.name == "screen.restore" }.forEach {
+                add("restore.total", it.fields["ms"] as Double)
+                add("restore.backToReady", it.at - tapped)
+            }
         }
     }
 

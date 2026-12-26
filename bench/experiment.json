@@ -1,12 +1,12 @@
 {
-  "question": "iOSで戻ってすぐ次を開くと、閉じた画面のWebViewの再読み込みと重なって遅くなっている。再読み込みを少し待たせると速くなるか",
-  "primary": "burst300.tapToPush",
+  "question": "Androidで戻る動きの間に、その次に戻る画面の復元を始めると、続けて戻れるまでが縮むか。動きは乱れないか",
+  "primary": "restore.backToReady",
   "rounds": 14,
   "shards": {
-    "ios": 1
+    "android": 2
   },
   "sections": [
-    "burst"
+    "restore"
   ],
   "variants": [
     {
@@ -14,14 +14,9 @@
       "ref": "290ee74"
     },
     {
-      "name": "reload60",
+      "name": "early",
       "ref": "290ee74",
-      "patch": "patches/ios-reload-60.patch"
-    },
-    {
-      "name": "reload150",
-      "ref": "290ee74",
-      "patch": "patches/ios-reload-150.patch"
+      "patch": "patches/android-restore-early.patch"
     }
   ]
 }

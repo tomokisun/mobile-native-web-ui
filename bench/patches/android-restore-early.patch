@@ -1,0 +1,28 @@
+diff --git a/android/mnwui/src/main/kotlin/dev/mnwui/shell/ScreenStack.kt b/android/mnwui/src/main/kotlin/dev/mnwui/shell/ScreenStack.kt
+index a14884c..7bb39f7 100644
+--- a/android/mnwui/src/main/kotlin/dev/mnwui/shell/ScreenStack.kt
++++ b/android/mnwui/src/main/kotlin/dev/mnwui/shell/ScreenStack.kt
+@@ -116,6 +116,8 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
+             last.deliver(NativeEvent.ScreenBlur())
+             next.deliver(NativeEvent.ScreenAppear())
+         }
++        // The screens the user can go back to next are drawn while this one slides away.
++        shell.keepLive(screens.subList(0, index + 1))
+         next.layout.animate().translationX(0f).setDuration(CLOSE_MS).setInterpolator(EMPHASIZED).start()
+         animate(last.layout, CLOSE_MS) { it.translationX(last.layout.translationX + shift).alpha(0f) }
+         screens.removeAll(leaving)
+diff --git a/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt b/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt
+index 41186c7..06afe36 100644
+--- a/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt
++++ b/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt
+@@ -551,6 +551,10 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
+         metrics.mark("stack", "depth" to topStack.entries.size, "live" to status.liveWebViews, "spares" to pool.warmCount)
+     }
+ 
++    /** Draws the top screens of [stack] that hibernated. */
++    internal fun keepLive(stack: List<Screen>) =
++        stack.takeLast(configuration.liveWindow).asReversed().forEach { (it as? WebScreen)?.setWantsLive(true) }
++
+     internal fun backStateChanged() {
+         if (view.childCount == 0) return
+         val stack = topStack
