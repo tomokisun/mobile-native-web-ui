@@ -3,7 +3,7 @@ name: Android SDK
 on:
   push:
     branches: [main]
-    paths: &paths ['android/**', 'integration/**', 'packages/**', 'package-lock.json', '.github/workflows/android-sdk.yml']
+    paths: &paths ['android/**', 'integration/**', 'packages/**', 'package-lock.json', '.github/workflows/android-sdk.yml', '.github/actions/tested/**']
   pull_request:
     paths: *paths
 
@@ -12,7 +12,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.tested.outputs.key }}
+      run: ${{ steps.tested.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tested
+        uses: ./.github/actions/tested
+        with:
+          name: android-sdk
+          paths: android integration packages/bridge packages/react packages/vite packages/tsconfig.json package.json package-lock.json .github/workflows/android-sdk.yml
+
   test:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -51,3 +67,10 @@ jobs:
         with:
           name: android-sdk-test
           path: android/testhost/results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.changes.outputs.key }}
+          path: .github/actions/tested/action.yml
+          include-hidden-files: true
+          retention-days: 3
+          overwrite: true
