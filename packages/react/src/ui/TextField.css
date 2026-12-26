@@ -1,0 +1,29 @@
+.mnwui-field { flex-wrap: wrap; gap: 0 12px; }
+/* The value moves under a label that leaves it no room, as it does with large text. */
+.mnwui-field-label { flex: 0 1 auto; min-width: 30%; }
+.mnwui-field-value { flex: 1 1 9em; display: grid; min-width: 0; }
+.mnwui-field-value > *, .mnwui-field-value[data-value]::after { grid-area: 1 / 1; min-width: 0; width: 100%; margin: 0; padding: 0; border: 0; line-height: 1.35; }
+.mnwui-field-value > * { appearance: none; outline: 0; background: none; color: var(--mnwui-label); caret-color: var(--mnwui-tint); resize: none; overflow: hidden; text-align: start; }
+.mnwui-field-value[data-value]::after { content: attr(data-value) ' '; visibility: hidden; font-size: max(16px, 1em); white-space: pre-wrap; overflow-wrap: anywhere; }
+.mnwui-field ::placeholder { color: var(--mnwui-secondary); opacity: 1; }
+.mnwui-field :disabled { opacity: .4; }
+.mnwui-field-invalid .mnwui-field-label, .mnwui-field-note.mnwui-destructive { color: var(--mnwui-destructive); }
+.mnwui-field-note { margin: 0; padding: 0 var(--mnwui-gutter) 10px; font-size: .8em; color: var(--mnwui-secondary); }
+.mnwui-field-note:empty { display: none; }
+:not(.mnwui-group, .mnwui-list) > .mnwui-field-item > .mnwui-field { border-radius: var(--mnwui-group-radius); background: var(--mnwui-fill); }
+:not(.mnwui-group, .mnwui-list) > .mnwui-field-item > .mnwui-field-note { padding-top: 6px; }
+
+/* Material's filled text field. */
+[data-platform='android'] .mnwui-field-item { padding: 8px var(--mnwui-gutter); }
+:not(.mnwui-group, .mnwui-list) > .mnwui-field-item { padding-inline: 0; }
+[data-platform='android'] .mnwui-field-item > .mnwui-field { flex-flow: column nowrap; align-items: stretch; justify-content: center; padding-block: 8px; border-radius: 4px 4px 0 0; background: var(--mnwui-fill); box-shadow: inset 0 -1px var(--mnwui-secondary); }
+[data-platform='android'] .mnwui-field-item > .mnwui-field:focus-within { box-shadow: inset 0 -2px var(--mnwui-tint); }
+[data-platform='android'] .mnwui-field-item > .mnwui-field-invalid.mnwui-field { box-shadow: inset 0 -2px var(--mnwui-destructive); }
+[data-platform='android'] .mnwui-field-label { max-width: 75%; overflow: hidden; font-size: .75em; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; color: var(--mnwui-secondary); transform-origin: left center; transition: transform .15s; }
+[data-platform='android'] .mnwui-field-value { flex: none; }
+[data-platform='android'] .mnwui-field:focus-within .mnwui-field-label { color: var(--mnwui-tint); }
+[data-platform='android'] .mnwui-field-invalid.mnwui-field .mnwui-field-label { color: var(--mnwui-destructive); }
+/* At rest the label is the size of the text and in the middle. Its own height is the measure, so it stays there at any text size. */
+[data-platform='android'] .mnwui-field:has(:placeholder-shown:not(:focus)) .mnwui-field-label { transform: translateY(67%) scale(1.333); }
+[data-platform='android'] .mnwui-field :not(:focus)::placeholder { color: transparent; }
+[data-platform='android'] .mnwui-field-note { padding: 4px 16px 0; font-size: .75em; }
