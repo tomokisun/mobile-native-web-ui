@@ -1,0 +1,302 @@
+package dev.mnwui.compare.driver
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.app.UiAutomation
+import android.content.ComponentName
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Point
+import android.hardware.display.DisplayManager
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.util.Base64
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+
+private const val SCALE = 4
+/** A tenth of the full-width band. */
+private const val ENOUGH = 300
+private const val PRESS_MS = 80L
+private const val MISSED_MS = 3000L
+
+/**
+ * Uses one app the way a person does and times what appears on the screen.
+ * `component` is the app's activity; `mode` is `measure`, or `shots` for pictures of the three screens.
+ * The answer is one line of JSON in the instrumentation's result.
+ */
+class Driver : Instrumentation() {
+    private lateinit var arguments: Bundle
+    private lateinit var automation: UiAutomation
+    private lateinit var screen: Screen
+    private val app by lazy { ComponentName.unflattenFromString(arguments.getString("component")!!)!! }
+    private val samples = sortedMapOf<String, MutableList<Double>>()
+
+    override fun onCreate(arguments: Bundle) {
+        super.onCreate(arguments)
+        this.arguments = arguments
+        start()
+    }
+
+    override fun onStart() {
+        val result = Bundle()
+        try {
+            // An accessibility service changes how WebView apps work, so the driver must not look like one.
+            automation = getUiAutomation(UiAutomation.FLAG_DONT_USE_ACCESSIBILITY)
+            automation.adoptShellPermissionIdentity(
+                "android.permission.CAPTURE_VIDEO_OUTPUT",
+                "android.permission.START_ACTIVITIES_FROM_BACKGROUND",
+            )
+            val displays = context.getSystemService(DisplayManager::class.java)
+            val size = Point().also { @Suppress("DEPRECATION") displays.getDisplay(0).getRealSize(it) }
+            screen = Screen(displays, size.x / SCALE, size.y / SCALE, context.resources.displayMetrics.densityDpi / SCALE)
+            val answer = if (arguments.getString("mode") == "shots") shots() else measure()
+            result.putString("answer", answer.toString())
+        } catch (e: Throwable) {
+            result.putString("error", e.stackTraceToString().replace('\n', '|'))
+        }
+        shell("am force-stop ${app.packageName}")
+        finish(Activity.RESULT_OK, result)
+    }
+
+    private fun measure(): JSONObject {
+        launch()
+        val toDetail = tapPoint(Colour.ToDetail)
+        val toLong = tapPoint(Colour.ToLong)
+        Thread.sleep(3000)
+        memory("home")
+
+        repeat(6) {
+            open("detail", toDetail)
+            Thread.sleep(700)
+            back("back")
+            Thread.sleep(1500)
+        }
+        // Straight into the next screen again, before the app has recovered.
+        repeat(4) {
+            open("again", toDetail, settles = false)
+            Thread.sleep(500)
+            back("again.back", settles = false)
+            Thread.sleep(100)
+        }
+        quiet()
+        Thread.sleep(2000)
+        memory("used")
+
+        repeat(3) { round ->
+            open("long", toLong)
+            quiet()
+            if (round == 0) {
+                // The band leaves, so the rest of the list looks the same from here on.
+                swipe()
+                quiet()
+                repeat(4) { fling() }
+                blank()
+                quiet()
+                memory("long")
+            }
+            back(if (round == 0) "scrolledBack" else "longBack")
+            Thread.sleep(1500)
+        }
+
+        launch(measured = false)
+        firstTap(toDetail)
+        samples["check.frameDelay"] = screen.delays
+        return JSONObject(samples.mapValues { (_, values) -> JSONArray(values.map { Math.round(it * 100) / 100.0 }) })
+    }
+
+    // region Steps
+
+    /** From asking for the app, with its process gone, to its first screen. */
+    private fun launch(measured: Boolean = true) {
+        shell("am force-stop ${app.packageName}")
+        key(KeyEvent.KEYCODE_HOME)
+        Thread.sleep(2500)
+        screen.clear()
+        val from = System.nanoTime()
+        context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val shown = screen.first(from, 30_000) { it[Colour.Home].count >= ENOUGH } ?: error("the first screen never appeared")
+        add("launch.shown", from, shown.at)
+        if (measured) {
+            screen.settle(from, quietMs = 800, same = ::identical)
+            check(screen.latest[Colour.ToDetail].count > 0) { "no row to tap" }
+        }
+    }
+
+    /** A tap on the first screen as soon as it can be seen. */
+    private fun firstTap(at: Point) {
+        val from = tap(at)
+        add("firstTap.shown", from, shown(from, at, Colour.Opened))
+    }
+
+    private fun open(name: String, at: Point, settles: Boolean = true) {
+        screen.clear()
+        val from = tap(at)
+        add("$name.shown", from, shown(from, at, Colour.Opened))
+        if (!settles) return
+        val end = screen.settle(from) { a, b -> a[Colour.Opened].sameAs(b[Colour.Opened]) }
+        add("$name.settled", from, end)
+        val rows = screen.latest[Colour.Avatar].count
+        if (rows > 0) add("$name.filled", from, screen.since(from).first { it[Colour.Avatar].count >= rows * 0.9 }.at)
+    }
+
+    /** When the next screen showed. A tap the app ignored counts as [MISSED_MS] and is repeated. */
+    private fun shown(from: Long, at: Point, colour: Colour): Long {
+        screen.first(from, MISSED_MS) { it[colour].count >= ENOUGH }?.let { return it.at }
+        samples.getOrPut("missedTaps") { mutableListOf() } += 1.0
+        val again = tap(at)
+        screen.first(again, 10_000) { it[colour].count >= ENOUGH } ?: error("a tap opened nothing")
+        return from + MISSED_MS * 1_000_000
+    }
+
+    private fun back(name: String, settles: Boolean = true) {
+        screen.clear()
+        val from = key(KeyEvent.KEYCODE_BACK)
+        val shown = screen.first(from, 10_000) { it[Colour.Home].count >= ENOUGH } ?: error("back showed nothing")
+        add("$name.shown", from, shown.at)
+        if (settles) add("$name.settled", from, screen.settle(from) { a, b -> a[Colour.Home].sameAs(b[Colour.Home]) })
+    }
+
+    /** How evenly frames come while a flung list is still fast. */
+    private fun fling() {
+        screen.clear()
+        val from = swipe()
+        Thread.sleep(800)
+        val moves = screen.since(from).filter { it.at < from + 700_000_000 }.zipWithNext().filter { (a, b) -> a.hash != b.hash }.map { it.second.at }
+        val steps = moves.zipWithNext { a, b -> (b - a) / 1e6 }
+        if (steps.isNotEmpty()) {
+            samples.getOrPut("scroll.fps") { mutableListOf() } += 1000 / steps.average()
+            samples.getOrPut("scroll.worstMs") { mutableListOf() } += steps.max()
+        }
+        quiet()
+    }
+
+    /** Four quick flings in a row, and how much of the list had no rows in it, in percent. */
+    private fun blank() {
+        val rest = screen.latest.gaps
+        // The first and last gaps are the bars around the list.
+        val top = rest.first().last
+        val bottom = rest.last().first
+        val normal = rest.drop(1).dropLast(1).maxOf { it.count() }
+        screen.clear()
+        val from = System.nanoTime()
+        repeat(4) {
+            swipe()
+            Thread.sleep(200)
+        }
+        Thread.sleep(600)
+        val shares = screen.since(from).map { frame ->
+            frame.gaps.sumOf { gap ->
+                val size = minOf(gap.last, bottom) - maxOf(gap.first, top) + 1
+                if (size > normal * 1.5) size - normal else 0
+            } * 100.0 / (bottom - top)
+        }
+        samples["scroll.blankPercent"] = mutableListOf(shares.average())
+        samples["scroll.blankWorstPercent"] = mutableListOf(shares.max())
+    }
+
+    /** PSS in MB of the app, plus the renderer Android starts for its WebViews. */
+    private fun memory(point: String) {
+        val processes = shell("ps -A -o PID,NAME").lines().map { it.trim().split(Regex("\\s+"), 2) }.filter { it.size == 2 }
+        fun pss(matches: (String) -> Boolean) = processes.filter { matches(it[1]) }.sumOf { (pid) ->
+            Regex("TOTAL PSS:\\s*(\\d+)").find(shell("dumpsys meminfo $pid"))?.groupValues?.get(1)?.toDouble() ?: 0.0
+        } / 1024
+        val own = pss { it.startsWith(app.packageName) }
+        val renderer = pss { "sandboxed_process" in it }
+        samples["memory.$point.app"] = mutableListOf(own)
+        samples["memory.$point.renderer"] = mutableListOf(renderer)
+        samples["memory.$point.total"] = mutableListOf(own + renderer)
+    }
+
+    private fun shots(): JSONObject {
+        val shots = JSONObject()
+        fun shot(name: String) {
+            quiet()
+            Thread.sleep(1000)
+            val full = automation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+            val bytes = ByteArrayOutputStream()
+            Bitmap.createScaledBitmap(full, full.width / 2, full.height / 2, true).compress(Bitmap.CompressFormat.WEBP_LOSSY, 70, bytes)
+            shots.put(name, Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP))
+        }
+        launch()
+        val toDetail = tapPoint(Colour.ToDetail)
+        val toLong = tapPoint(Colour.ToLong)
+        shot("home")
+        open("detail", toDetail)
+        shot("detail")
+        back("back")
+        Thread.sleep(1500)
+        open("long", toLong)
+        shot("long")
+        return shots
+    }
+
+    // endregion
+    // region Input
+
+    /** Returns when the finger left the screen. */
+    private fun tap(at: Point): Long {
+        val down = SystemClock.uptimeMillis()
+        touch(MotionEvent.ACTION_DOWN, down, at.x.toFloat(), at.y.toFloat())
+        Thread.sleep(PRESS_MS)
+        val up = System.nanoTime()
+        touch(MotionEvent.ACTION_UP, down, at.x.toFloat(), at.y.toFloat())
+        return up
+    }
+
+    /** The same finger movement for every app: half the screen in 96 ms. */
+    private fun swipe(): Long {
+        val metrics = context.resources.displayMetrics
+        val x = metrics.widthPixels * 0.6f
+        val height = metrics.heightPixels
+        val down = SystemClock.uptimeMillis()
+        touch(MotionEvent.ACTION_DOWN, down, x, height * 0.8f)
+        for (step in 1..12) {
+            // Explicit times keep the speed the same when the machine is slow.
+            SystemClock.sleep(maxOf(0, down + step * 8L - SystemClock.uptimeMillis()))
+            touch(MotionEvent.ACTION_MOVE, down, x, height * (0.8f - 0.5f * step / 12), down + step * 8L)
+        }
+        val up = System.nanoTime()
+        touch(MotionEvent.ACTION_UP, down, x, height * 0.3f, down + 97)
+        return up
+    }
+
+    private fun touch(action: Int, down: Long, x: Float, y: Float, at: Long = SystemClock.uptimeMillis()) {
+        val event = MotionEvent.obtain(down, at, action, x, y, 0)
+        event.source = InputDevice.SOURCE_TOUCHSCREEN
+        automation.injectInputEvent(event, false)
+        event.recycle()
+    }
+
+    private fun key(code: Int): Long {
+        automation.injectInputEvent(KeyEvent(KeyEvent.ACTION_DOWN, code), true)
+        val up = System.nanoTime()
+        automation.injectInputEvent(KeyEvent(KeyEvent.ACTION_UP, code), false)
+        return up
+    }
+
+    // endregion
+
+    private operator fun Frame.get(colour: Colour) = marks[colour.ordinal]
+
+    private fun identical(a: Frame, b: Frame) = a.hash == b.hash
+
+    private fun quiet() {
+        screen.settle(System.nanoTime(), same = ::identical)
+    }
+
+    /** Beside the mark, on the row's text. */
+    private fun tapPoint(colour: Colour) = screen.latest[colour].center.let { Point((it.x + 40) * SCALE, it.y * SCALE) }
+
+    private fun add(name: String, from: Long, to: Long) {
+        samples.getOrPut(name) { mutableListOf() } += (to - from) / 1e6
+    }
+
+    private fun shell(command: String) =
+        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes().decodeToString() }
+}
