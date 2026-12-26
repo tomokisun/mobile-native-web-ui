@@ -11,6 +11,10 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     private let staticOptions: ScreenOptions
     private var dynamicOptions: ScreenOptions?
     private(set) var phase = Phase.idle
+    /// The web started, but its loader failed. That is the server or the network, not the bundle.
+    private(set) var didLoaderFail = false
+    /// The skeleton is up while the loader still runs.
+    var onFallback: (() -> Void)?
     private(set) var webView: ScreenWebView?
     /// False once the screen left its stack for good.
     private(set) var isOpen = true
@@ -44,6 +48,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     private var lastLook: UIView?
     private var lastLookStyle = UIUserInterfaceStyle.unspecified
     private var isOffScreen = false
+    private var isConfirming = false
     private var spinnerTask: Task<Void, Never>?
 
     var options: ScreenOptions { dynamicOptions.map(staticOptions.merging) ?? staticOptions }
@@ -147,6 +152,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         guard isOpen, phase != .loading, phase != .ready else { return }
         let restoring = phase == .hibernated
         phase = .loading
+        didLoaderFail = false
         generation += 1
         let current = generation
         hideError()
@@ -172,6 +178,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             if !wantsLive { await hibernate() }
         } catch {
             guard generation == current else { return }
+            didLoaderFail = (error as? BridgeError)?.code == "loader_failed"
             fail((error as? BridgeError).map { "\($0.code): \($0.message)" } ?? error.localizedDescription)
         }
     }
@@ -416,6 +423,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         case .screenFallback:
             spinnerTask?.cancel()
             spinner.stopAnimating()
+            onFallback?()
         case .screenState(let next):
             state = next
         case .screenFailed(let error):
@@ -423,6 +431,12 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         default:
             break
         }
+    }
+
+    /// A plain link in the page.
+    func openLink(_ url: URL) {
+        let route = url.path(percentEncoded: true) + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")
+        Task { _ = try? await shell.open(OpenParams(url: route), from: handle, forcePresent: false) }
     }
 
     /// Sends an event now, or as soon as the screen is drawn.
@@ -436,6 +450,10 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     /// Asks the web whether the screen may close.
     func confirmBack() async -> Bool {
         guard handle.guarded, phase == .ready, let webView else { return true }
+        // The page is still asking about the last time.
+        guard !isConfirming else { return false }
+        isConfirming = true
+        defer { isConfirming = false }
         return (try? await webView.calls.confirmBack().allow) ?? true
     }
 

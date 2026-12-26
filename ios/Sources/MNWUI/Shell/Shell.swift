@@ -48,9 +48,11 @@ public final class Shell: NSObject {
         rootViewController = container
         super.init()
 
+        let ui = ShellUI(shell: self)
+        environment.showDialog = { await ui.show($0) }
         modules = NativeModuleSet(shell: self)
         configuration.configureModules?(&modules)
-        environment.openExternal = { [weak self] in self?.openExternal($0) }
+        environment.openExternal = { [weak self] url in Task { try? await self?.openExternal(url) } }
         store.broadcast = { [weak self] event, origin in self?.broadcast(event, except: origin) }
 
         let roots = tabs.isEmpty ? ["/"] : tabs.map(\.url)
@@ -89,10 +91,16 @@ public final class Shell: NSObject {
         // The window is on screen by then, which UIKit needs to present anything.
         Task { restoreModals() }
         guard let first = currentStack.topViewController as? WebScreenController else { return }
+        first.onFallback = { [updater] in updater?.setWaiting(true) }
         Task {
             _ = await first.waitUntilSettled(timeout: .seconds(60))
+            first.onFallback = nil
             metrics.mark("launch.firstReady", ["ms": Metrics.now() - launchedAt, "url": first.handle.url])
-            if first.phase == .ready { updater?.confirm() }
+            if first.phase == .ready || first.didLoaderFail {
+                updater?.confirm()
+            } else if first.phase == .failed {
+                updater?.setWaiting(false)
+            }
             checkForUpdatesIfDue()
         }
     }
@@ -201,6 +209,7 @@ public final class Shell: NSObject {
 
     /// Tell the shell about a login or logout that happened outside the bridge.
     public func sessionChanged(loggedIn: Bool) {
+        (modules.session as? ShellSession)?.forgetRefresh()
         if !loggedIn { store.clearQueries() }
         broadcast(.sessionChanged(SessionResult(loggedIn: loggedIn)), except: nil)
     }
@@ -228,7 +237,7 @@ public final class Shell: NSObject {
         let received = Metrics.now()
         if Self.isAbsolute(params.url) {
             guard let url = URL(string: params.url) else { throw BridgeError(code: "bad_params", message: "not a URL: \(params.url)") }
-            openExternal(url)
+            try await openExternal(url)
             return OpenResult()
         }
         // A URL without a route opens too, and shows the error screen the user can go back from.
@@ -239,7 +248,7 @@ public final class Shell: NSObject {
             guard let url = URL(string: params.url, relativeTo: configuration.externalBaseURL), url.scheme != nil else {
                 throw BridgeError(code: "bad_params", message: "externalBaseURL is needed to open \(params.url)")
             }
-            openExternal(url)
+            try await openExternal(url)
             return OpenResult()
         }
         if presentation == .tabRoot, let index = manifest.tabs.firstIndex(where: { RouteTable.path(of: $0.url) == RouteTable.path(of: params.url) }) {
@@ -250,6 +259,8 @@ public final class Shell: NSObject {
         let openerStack = opener?.viewController?.navigationController as? StackController
         let stack = openerStack ?? topStack
         guard !stack.isOpening else { return OpenResult() }
+        // The second tap of two fast ones: the first screen is already sliding in.
+        if let opener, stack.transitionCoordinator != nil, stack.topViewController !== opener.viewController { return OpenResult() }
         stack.isOpening = true
         defer { stack.isOpening = false }
 
@@ -266,10 +277,13 @@ public final class Shell: NSObject {
             return OpenResult()
         }
 
+        if presentation == .modal || presentation == .sheet { await presentationsSettle() }
+
         let startedAt = Metrics.now()
         switch presentation {
         case .modal, .sheet: present([controller], as: presentation)
-        default: stack.pushViewController(controller, animated: true)
+        // Without an opener the screen goes where the user is by now, which may no longer be the modal it started from.
+        default: (openerStack ?? topStack).pushViewController(controller, animated: true)
         }
         metrics.mark("push", [
             "url": params.url, "presentation": presentation.rawValue, "via": inTime ? "ready" : "timeout", "spareHit": hit,
@@ -312,6 +326,25 @@ public final class Shell: NSObject {
         }
     }
 
+    /// UIKit drops a presentation that starts while another one still comes or goes.
+    func presentationsSettle() async {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while sequence(first: rootViewController, next: \.presentedViewController).contains(where: { $0.isBeingPresented || $0.isBeingDismissed }),
+              ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+    }
+
+    /// A page may navigate as soon as it is drawn, before its own push has started.
+    func waitUntilPlaced(_ screen: ScreenHandle) async {
+        guard screens[screen.id] === screen, screen.viewController?.navigationController == nil else { return }
+        while screens[screen.id] === screen, screen.viewController?.navigationController == nil {
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+        await (screen.viewController?.navigationController as? StackController)?.transitionEnds()
+        await presentationsSettle()
+    }
+
     // MARK: Closing
 
     func pop(_ screen: ScreenHandle, result: Any?) {
@@ -332,7 +365,7 @@ public final class Shell: NSObject {
     }
 
     func dismiss(_ stack: StackController) {
-        guard !stacks.contains(stack), let presenter = stack.presentingViewController else { return }
+        guard !stacks.contains(stack), !stack.isBeingDismissed, let presenter = stack.presentingViewController else { return }
         // Modals opened on top of this one go away with it.
         let closing = modalStacks.drop { $0 !== stack }
         presenter.dismiss(animated: true) { [weak self] in closing.reversed().forEach { self?.didDismiss($0) } }
@@ -357,12 +390,23 @@ public final class Shell: NSObject {
         guard let stack = screen.viewController?.navigationController as? StackController, stack.topViewController === screen.viewController else {
             throw BridgeError(code: "not_visible", message: "only the top screen can be replaced")
         }
+        guard !stack.isOpening else { return OpenResult() }
+        stack.isOpening = true
+        defer { stack.isOpening = false }
         // Keeping the id means the opener still gets the result of whatever ends up closing.
         let next = makeScreen(url: url, presentation: screen.presentation, openerID: screen.openerID, id: screen.id)
+        screens[screen.id] = screen
         if let web = next as? WebScreenController {
             web.load()
             _ = await web.waitUntilSettled(timeout: configuration.readyTimeout)
         }
+        await stack.transitionEnds()
+        // The user may have left while the next screen was being drawn.
+        guard stack.topViewController === screen.viewController, screens[screen.id] === screen, !stack.isBeingDismissed else {
+            (next as? WebScreenController)?.close()
+            return OpenResult()
+        }
+        screens[screen.id] = next.screenHandle
         stack.replaceTop(with: next)
         return OpenResult(screenId: screen.id)
     }
@@ -378,6 +422,7 @@ public final class Shell: NSObject {
 
     /// Returns once the tab is on screen.
     private func selectTab(_ index: Int) async {
+        await presentationsSettle()
         if rootViewController.presentedViewController != nil {
             let modals = modalStacks
             await withCheckedContinuation { continuation in rootViewController.dismiss(animated: true) { continuation.resume() } }
@@ -496,11 +541,12 @@ public final class Shell: NSObject {
 
     // MARK: Helpers
 
-    func openExternal(_ url: URL) {
+    func openExternal(_ url: URL) async throws {
         if url.scheme == "https" || url.scheme == "http" {
+            await presentationsSettle()
             topViewController.present(SFSafariViewController(url: url), animated: true)
-        } else {
-            UIApplication.shared.open(url)
+        } else if await !UIApplication.shared.open(url) {
+            throw BridgeError(code: "unavailable", message: "no app opens \(url)")
         }
     }
 

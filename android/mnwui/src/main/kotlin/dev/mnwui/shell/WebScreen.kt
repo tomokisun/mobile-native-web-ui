@@ -20,6 +20,7 @@ import dev.mnwui.R
 import dev.mnwui.contract.BridgeException
 import dev.mnwui.contract.ButtonPressPayload
 import dev.mnwui.contract.NativeEvent
+import dev.mnwui.contract.OpenParams
 import dev.mnwui.contract.Presentation
 import dev.mnwui.contract.RenderParams
 import dev.mnwui.contract.ScreenOptions
@@ -49,10 +50,16 @@ internal class WebScreen(
 ) : Screen(context, id, url, presentation, openerId, options), ScreenWebViewOwner {
     override var phase = if (restored == null) ScreenPhase.Idle else ScreenPhase.Hibernated
         private set
+    /** The web started, but its loader failed. That is the server or the network, not the bundle. */
+    var didLoaderFail = false
+        private set
+    /** The skeleton is up while the loader still runs. */
+    var onFallback: (() -> Unit)? = null
     var webView: ScreenWebView? = null
         private set
 
     private var isOpen = true
+    private var isConfirming = false
     /** The last state the web reported. */
     var state: ScreenState? = restored
         private set
@@ -97,6 +104,7 @@ internal class WebScreen(
         if (!isOpen || phase == ScreenPhase.Loading || phase == ScreenPhase.Ready) return
         val restoring = phase == ScreenPhase.Hibernated
         phase = ScreenPhase.Loading
+        didLoaderFail = false
         settled = CompletableDeferred()
         val current = ++generation
         hideError()
@@ -124,7 +132,10 @@ internal class WebScreen(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            if (generation == current) fail((error as? BridgeException)?.let { "${it.code}: ${it.message}" } ?: error.toString())
+            if (generation == current) {
+                didLoaderFail = (error as? BridgeException)?.code == "loader_failed"
+                fail((error as? BridgeException)?.let { "${it.code}: ${it.message}" } ?: error.toString())
+            }
         } finally {
             shell.replenishSpares()
         }
@@ -242,11 +253,16 @@ internal class WebScreen(
             is WebEvent.ScreenFallback -> {
                 spinnerJob?.cancel()
                 spinner.isVisible = false
+                onFallback?.invoke()
             }
             is WebEvent.ScreenState -> state = event.value
             is WebEvent.ScreenFailed -> fail(event.value.message)
             else -> Unit
         }
+    }
+
+    override fun onLink(route: String) {
+        shell.scope.launch { runCatching { shell.open(OpenParams(route), this@WebScreen, forcePresent = false) } }
     }
 
     override fun deliver(event: NativeEvent) {
@@ -259,7 +275,10 @@ internal class WebScreen(
     override suspend fun confirmBack(): Boolean {
         val current = webView
         if (!guarded || phase != ScreenPhase.Ready || current == null) return true
-        return runCatching { current.calls.confirmBack().allow }.getOrDefault(true)
+        // The page is still asking about the last time.
+        if (isConfirming) return false
+        isConfirming = true
+        return runCatching { current.calls.confirmBack().allow }.getOrDefault(true).also { isConfirming = false }
     }
 
     /** Makes room for the large title. */
