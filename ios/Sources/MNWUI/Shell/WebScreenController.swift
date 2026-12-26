@@ -156,6 +156,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         phase = .loading
         isPanning = false
         didLoaderFail = false
+        handle.missedSessionChange = false
         generation += 1
         let current = generation
         hideError()
@@ -207,6 +208,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             keepAtTop()
             let events = handle.pendingEvents
             handle.pendingEvents = []
+            handle.missedSessionChange = false
             events.forEach { webView?.bridge.send($0) }
         }
         resumeWaiters()
@@ -448,7 +450,9 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     /// Sends an event now, or as soon as the screen is drawn.
     func deliver(_ event: NativeEvent) {
-        if phase == .ready, let webView { webView.bridge.send(event) } else { handle.pendingEvents.append(event) }
+        if phase == .ready, let webView { return webView.bridge.send(event) }
+        if case .sessionChanged = event { handle.missedSessionChange = true }
+        handle.pendingEvents.append(event)
     }
 
     /// Asks the web whether the screen may close.
