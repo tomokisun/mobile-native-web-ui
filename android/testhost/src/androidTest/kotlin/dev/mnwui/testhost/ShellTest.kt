@@ -713,7 +713,7 @@ class ShellTest {
 
     @Test
     fun sheetFitsTheUnfoldedDisplay() {
-        open("/pick")
+        tap("選ぶ")
         waitVisible("/pick")
         SystemClock.sleep(600)
         fun assertMedium() = onMain { activity ->
