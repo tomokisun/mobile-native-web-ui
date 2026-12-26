@@ -1,3 +1,4 @@
+import os
 import SafariServices
 import UIKit
 
@@ -17,7 +18,7 @@ public final class Shell: NSObject {
     let environment: WebEnvironment
     let pool: SparePool
     private(set) var modules: NativeModuleSet!
-    private let routes: RouteTable
+    var routes: RouteTable
     private let tabController: UITabBarController?
     private var stacks: [StackController] = []
     private var savedModals: [[SavedStacks.Screen]] = []
@@ -28,10 +29,21 @@ public final class Shell: NSObject {
     private weak var focused: WebScreenController?
     private let launchedAt = Metrics.now()
     private let updater: BundleUpdater?
+    #if DEBUG
+    private var devConnection: DevConnection?
+    #endif
     private var lastUpdateCheck: ContinuousClock.Instant?
 
     /// - Parameter activity: The scene's `stateRestorationActivity`, to come back to the same screens.
     public init(configuration: ShellConfiguration, restoring activity: NSUserActivity? = nil) {
+        var configuration = configuration
+        #if !DEBUG
+        // Whatever answers at that address could use the whole bridge.
+        if configuration.devServer != nil {
+            Logger(subsystem: "dev.mnwui", category: "shell").error("ShellConfiguration.devServer is ignored in release builds")
+            configuration.devServer = nil
+        }
+        #endif
         self.configuration = configuration
         metrics = Metrics(handler: configuration.onMetric)
         let (updater, webDirectory) = Self.launchBundle(configuration)
@@ -81,6 +93,9 @@ public final class Shell: NSObject {
             stacks[0].didMove(toParent: container)
         }
         observeApp()
+        #if DEBUG
+        if let server = configuration.devServer { devConnection = DevConnection(server: server, shell: self) }
+        #endif
     }
 
     /// Warms the first WebView and draws the first screen.
@@ -219,7 +234,7 @@ public final class Shell: NSObject {
         let entries = allStacks.flatMap(\.viewControllers).compactMap { controller -> ShellStatus.Screen? in
             guard let handle = controller.screenHandle else { return nil }
             let phase = (controller as? WebScreenController).map { ShellStatus.ScreenPhase(rawValue: "\($0.phase)")! } ?? .native
-            return .init(id: handle.id, url: handle.url, phase: phase, isVisible: controller === visible)
+            return .init(id: handle.id, url: handle.url, presentation: handle.presentation, phase: phase, isVisible: controller === visible)
         }
         return ShellStatus(
             screens: entries,

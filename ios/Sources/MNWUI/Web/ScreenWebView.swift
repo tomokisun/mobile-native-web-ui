@@ -13,6 +13,8 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
     let bridge: Bridge
     private(set) var state = State.loading
     private(set) var bundleVersion: String?
+    /// Why the page did not load.
+    private(set) var failure: String?
     /// The page drew its screen, so its process is known to be responsive.
     private(set) var hasDrawn = false
 
@@ -36,6 +38,17 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.load(URLRequest(url: environment.origin.entry))
+        if environment.isDevServer { watchDevServer() }
+    }
+
+    /// A dev server can answer with a page that is not the app, and that would never report ready.
+    private func watchDevServer() {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(30))
+            guard let self, state == .loading, bundleVersion == nil else { return }
+            failure = "\(environment.origin.entry) did not start the app"
+            terminated()
+        }
     }
 
     var calls: WebScreenModuleCalls { WebScreenModuleCalls(bridge: bridge) }
@@ -112,11 +125,13 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
         switch event {
         case .runtimeReady(let ready):
             // The page reloaded itself, as the dev server asks it to. The screen on it is gone.
-            guard state == .loading else { return terminated() }
+            if state == .claimed { return terminated() }
             state = .warm
             bundleVersion = ready.bundleVersion
             environment.metrics.mark("webview.warm", ["wv": id, "ms": Metrics.now() - loadedAt, "reused": isReused])
             resumeWaiters()
+        case .devManifest(let manifest):
+            environment.onManifest?(manifest)
         case .appMark(let mark):
             environment.metrics.mark(mark.name, ["wv": id, "data": mark.data ?? NSNull()], at: mark.at)
         case .runtimeError(let error):
@@ -150,7 +165,13 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
         return .cancel
     }
 
+    /// A spare that reloads itself cannot take a screen until it is through.
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if state == .warm { state = .loading }
+    }
+
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        failure = "\(environment.origin.entry): \(error.localizedDescription)"
         environment.metrics.mark("webview.loadFailed", ["wv": id, "message": error.localizedDescription])
         terminated()
     }
