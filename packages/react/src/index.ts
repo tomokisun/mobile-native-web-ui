@@ -30,5 +30,5 @@ export {
   Avatar, Badge, Card, Chip, ChipGroup, Tag,
   type AvatarProps, type BadgeProps, type CardProps, type ChipGroupProps, type ChipProps, type TagProps,
 } from './ui/display.tsx';
-export { BridgeError, isNative, shell, supports } from '@mnwui/bridge';
+export { BridgeError, isNative, shell, supports, type NotificationPayload } from '@mnwui/bridge';
 export { useMutation, useQuery, useInfiniteQuery } from '@tanstack/react-query';
