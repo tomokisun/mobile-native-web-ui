@@ -43,6 +43,36 @@ run() {
 # What the app says about itself.
 app_log() { xcrun simctl spawn "$UDID" log show --last 2h --style compact --predicate 'process == "MNWUIDemo" AND eventMessage BEGINSWITH "demo:"' | grep 'demo:' | sed 's/^.*\([0-9][0-9]:[0-9][0-9]:[0-9][0-9]\.[0-9]*\).*demo:/\1 demo:/' | tail -900; }
 
+# record <theme>: goes through the transitions and judges every frame
+record() {
+  local theme=$1 RECORDER STARTED STOPPED
+  xcrun simctl ui "$UDID" appearance "$theme"
+  echo "appearance: $(xcrun simctl ui "$UDID" appearance)"
+  if [ "$theme" = dark ]; then
+    # Tells a simulator that ignores the setting from an app that does.
+    xcrun simctl launch "$UDID" com.apple.Preferences > /dev/null; sleep 5
+    xcrun simctl io "$UDID" screenshot --type=jpeg results/settings.jpg 2> /dev/null; sips -Z 400 results/settings.jpg > /dev/null
+    echo "settings in dark: data:image/jpeg;base64,$(base64 -i results/settings.jpg | tr -d '\n')"
+    xcrun simctl terminate "$UDID" com.apple.Preferences
+  fi
+  rm -f results/record.log
+  xcrun simctl io "$UDID" recordVideo --codec h264 --force "results/$theme.mp4" 2> results/record.log &
+  RECORDER=$!
+  until grep -qs "Recording started" results/record.log; do sleep 0.1; done
+  STARTED=$(python3 -c 'import time; print(time.time())')
+  # Only changes are recorded, so make one now: it pins the start of the file to this moment.
+  xcrun simctl status_bar "$UDID" override --time "$([ "$theme" = dark ] && echo 9:42 || echo 9:41)"
+  run "transitions-$theme" "-only-testing:$RECORDED"
+  STOPPED=$(python3 -c 'import time; print(time.time())')
+  kill -INT $RECORDER; wait $RECORDER
+  echo "recording: $(python3 -c "print(round($STOPPED - $STARTED, 1))")s by the clock, $(ffprobe -v error -show_entries format=start_time,duration -of csv=p=0 "results/$theme.mp4") in the file"
+  at() { sed -n "s/^.*WVW07 $1 \([0-9.]*\).*/\1/p" "results/transitions-$theme.log" | head -1; }
+  python3 ../tools/frames.py "results/$theme.mp4" --theme "$theme" --name "ios_$theme" --junit "results/frames-$theme.xml" \
+    --start "$(python3 -c "print($(at begin) - $STARTED)")" --end "$(python3 -c "print($(at end) - $STARTED)")" || STATUS=1
+  echo "Shell timings while recording ($theme):"
+  app_log | sed -n '/scene connects/h;/scene connects/!H;${x;p;}' | grep -E "demo: (push|screen|tab|webview)" | cut -c1-260
+}
+
 OFFLINE=MNWUIDemoUITests/OfflineTests/testOFF01_opensWithoutNetwork
 # Has to run before the others: when an app that just came back is ended in front, the simulator stops keeping
 # its scenes, even across a new install. That happens with any activity, not only with the shell's.
@@ -58,6 +88,12 @@ xcodebuild test-without-building -project MNWUIDemo.xcodeproj -scheme MNWUIDemo 
 if [ -n "${ONLY:-}" ]; then
   run only $(printf -- '-only-testing:MNWUIDemoUITests/%s ' $ONLY) ${REPEAT:+-test-iterations $REPEAT}
   app_log; exit $STATUS
+fi
+
+# RECORDINGS=3 checks just the transitions, three times in each theme.
+if [ -n "${RECORDINGS:-}" ]; then
+  for _ in $(seq "$RECORDINGS"); do for theme in light dark; do record $theme; done; done
+  exit $STATUS
 fi
 
 # When the app cannot even start, say why and stop there.
@@ -87,29 +123,6 @@ run offline "-only-testing:$OFFLINE"
 proxy off
 trap 'kill $SERVER' EXIT
 
-for theme in light dark; do
-  xcrun simctl ui "$UDID" appearance "$theme"
-  echo "appearance: $(xcrun simctl ui "$UDID" appearance)"
-  if [ "$theme" = dark ]; then
-    # Tells a simulator that ignores the setting from an app that does.
-    xcrun simctl launch "$UDID" com.apple.Preferences > /dev/null; sleep 5
-    xcrun simctl io "$UDID" screenshot --type=jpeg results/settings.jpg 2> /dev/null; sips -Z 400 results/settings.jpg > /dev/null
-    echo "settings in dark: data:image/jpeg;base64,$(base64 -i results/settings.jpg | tr -d '\n')"
-    xcrun simctl terminate "$UDID" com.apple.Preferences
-  fi
-  xcrun simctl io "$UDID" recordVideo --codec h264 --force "results/$theme.mp4" 2> results/record.log &
-  RECORDER=$!
-  until grep -q "Recording started" results/record.log; do sleep 0.1; done
-  STARTED=$(python3 -c 'import time; print(time.time())')
-  # Only changes are recorded, so make one now: it pins the start of the file to this moment.
-  xcrun simctl status_bar "$UDID" override --time "$([ "$theme" = dark ] && echo 9:42 || echo 9:41)"
-  run "transitions-$theme" "-only-testing:$RECORDED"
-  STOPPED=$(python3 -c 'import time; print(time.time())')
-  kill -INT $RECORDER; wait $RECORDER
-  echo "recording: $(python3 -c "print(round($STOPPED - $STARTED, 1))")s by the clock, $(ffprobe -v error -show_entries format=start_time,duration -of csv=p=0 "results/$theme.mp4") in the file"
-  at() { sed -n "s/^.*WVW07 $1 \([0-9.]*\).*/\1/p" "results/transitions-$theme.log" | head -1; }
-  python3 ../tools/frames.py "results/$theme.mp4" --theme "$theme" --name "ios_$theme" --junit "results/frames-$theme.xml" \
-    --start "$(python3 -c "print($(at begin) - $STARTED)")" --end "$(python3 -c "print($(at end) - $STARTED)")" || STATUS=1
-done
+for theme in light dark; do record $theme; done
 xcrun simctl ui "$UDID" appearance light
 exit $STATUS
