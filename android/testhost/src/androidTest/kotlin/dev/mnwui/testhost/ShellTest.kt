@@ -527,14 +527,15 @@ class ShellTest {
         val isShared = { hash: String -> onMain { it.shell.store.query(hash) != null } }
         assertEquals("ok", share("before"))
         assertTrue(isShared("before"))
-        open("/slow?delay=6000")
-        waitFor("the push of the slow screen") { status().screens.last { it.isVisible }.url == "/slow?delay=6000" }
+        open("/slow?delay=hold")
+        waitFor("the push of the slow screen") { status().screens.last { it.isVisible }.url == "/slow?delay=hold" }
         onMain { it.shell.sessionChanged(loggedIn = true) }
         assertFalse(isShared("before"))
         assertEquals("ok", share("late"))
         assertEquals(ScreenPhase.Loading, status().screens.last { it.isVisible }.phase)
         assertFalse(isShared("late"))
-        waitVisible("/slow?delay=6000")
+        js("window.released = true")
+        waitVisible("/slow?delay=hold")
         assertEquals("ok", share("after"))
         assertTrue(isShared("after"))
     }

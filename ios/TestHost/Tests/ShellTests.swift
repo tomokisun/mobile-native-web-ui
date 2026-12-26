@@ -661,7 +661,7 @@ final class ShellTests: XCTestCase {
         }
         try await share("before")
         XCTAssertNotNil(shell.store.query("before"))
-        let url = "/slow?delay=6000"
+        let url = "/slow?delay=hold"
         shell.open(URL(string: "app://\(url)")!)
         try await wait("the push of the slow screen") { shell.status.visibleURL == url && shell.visibleScreen?.webView != nil }
         shell.sessionChanged(loggedIn: true)
@@ -669,6 +669,7 @@ final class ShellTests: XCTestCase {
         try await share("late")
         XCTAssertEqual(shell.visibleScreen?.phase, .loading)
         XCTAssertNil(shell.store.query("late"))
+        _ = try await js("window.released = true")
         try await waitVisible(url)
         try await share("after")
         XCTAssertNotNil(shell.store.query("after"))
