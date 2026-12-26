@@ -737,7 +737,8 @@ final class ShellTests: XCTestCase {
         for (script, button, expected) in answers {
             // Not awaited: the page answers nothing while its dialog is open.
             shell.visibleScreen?.webView?.webView.evaluateJavaScript("window.said = undefined; setTimeout(() => { window.said = String(\(script)); }, 100); 0", completionHandler: nil)
-            try await wait("dialog of \(script)", seconds: 10) { (shell.topViewController as? UIAlertController).map { !$0.isBeingPresented } ?? false }
+            // The prompt brings up the keyboard, whose first launch is slow on a busy simulator.
+            try await wait("dialog of \(script)") { (shell.topViewController as? UIAlertController).map { !$0.isBeingPresented } ?? false }
             let alert = try XCTUnwrap(shell.topViewController as? UIAlertController)
             XCTAssertEqual(alert.message, String(script.split(separator: "'")[1]))
             let action = alert.actions[button]
@@ -745,7 +746,7 @@ final class ShellTests: XCTestCase {
             let handler = unsafeBitCast(action.value(forKey: "handler") as AnyObject, to: Handler.self)
             await withCheckedContinuation { done in alert.dismiss(animated: false) { done.resume() } }
             handler(action)
-            try await wait("answer of \(script)", seconds: 10) { try await js("return window.said") as? String == expected }
+            try await wait("answer of \(script)") { try await js("return window.said") as? String == expected }
         }
     }
 
