@@ -18,6 +18,7 @@ export {
   Button, EmptyState, SearchField, SegmentedControl, Switch,
   type ButtonProps, type EmptyStateProps, type SearchFieldProps, type SegmentedControlProps, type SwitchProps,
 } from './ui/controls.tsx';
+export type { RowAction } from './ui/swipe.tsx';
 export { TextField, type TextFieldProps } from './ui/TextField.tsx';
 export { Checkbox, CheckboxRow, RadioGroup, type CheckboxProps, type CheckboxRowProps, type RadioGroupProps } from './ui/choices.tsx';
 export { Slider, Stepper, type SliderProps, type StepperProps } from './ui/numbers.tsx';

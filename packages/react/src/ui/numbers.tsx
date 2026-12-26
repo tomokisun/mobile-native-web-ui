@@ -4,6 +4,7 @@ import { useLatest } from '../hooks.ts';
 import { cx } from './cx.ts';
 import { strings } from './strings.ts';
 import './numbers.css';
+import './unseen.css';
 
 interface Range {
   value: number;
