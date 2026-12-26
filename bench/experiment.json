@@ -1,12 +1,13 @@
 {
-  "question": "Androidで戻る動きの間に、その次に戻る画面の復元を始めると、続けて戻れるまでが縮むか。動きは乱れないか",
-  "primary": "restore.backToReady",
-  "rounds": 14,
+  "question": "iOSで閉じた画面の再読み込みを60ms待たせると、戻ってすぐ次を開くときが縮むか(測り直し)",
+  "primary": "burst500.tapToPush",
+  "rounds": 18,
+  "scale": 2,
   "shards": {
-    "android": 2
+    "ios": 2
   },
   "sections": [
-    "restore"
+    "burst"
   ],
   "variants": [
     {
@@ -14,9 +15,9 @@
       "ref": "290ee74"
     },
     {
-      "name": "early",
+      "name": "reload60",
       "ref": "290ee74",
-      "patch": "patches/android-restore-early.patch"
+      "patch": "patches/ios-reload-60.patch"
     }
   ]
 }
