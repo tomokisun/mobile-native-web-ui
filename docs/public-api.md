@@ -79,6 +79,7 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `useScreenState(key, initial)` | 休眠やプロセス終了をまたいで残る状態 |
 | `useScreenResult(fn)` | 開いた画面の結果。自分が休眠した場合も届く |
 | `useAppState(key, initial)` | 全画面で共有する状態。正はネイティブが持つ |
+| `useLocale()` | アプリの言語と向き、`setLocale`。[多言語と右から左の表示](languages.md)を参照 |
 | `useNative()` | `alert` `actionSheet` `menu` `datePicker` `toast` `haptics` `share` `pickImage` `getPosition` `authenticate` `getPermission` `requestPermission` `notifications` `storage` `login` `logout` `openExternal` `openSettings` `supports` |
 
 `nav.push()` と `nav.present()` は、開いた画面が閉じたときに、その結果で解決します。
@@ -156,6 +157,7 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `authFetch(input, init)` | アクセストークンを付けた `fetch`。401なら1回だけ取り直す |
 | `getAccessToken({ forceRefresh })` | アクセストークン。ログアウト中は `undefined` |
 | `appState.get` `appState.set` `appState.subscribe` | Reactの外から使う `useAppState`。`null` を入れると消える |
+| `format.date` `format.number` `format.relativeTime` | アプリの言語と端末の地域に合わせた日付、数、「5分前」 |
 | `mark(name, data)` | 計測イベントを送る |
 | `shell()` `isNative()` | シェルの版やOSの情報、ネイティブの中で動いているか |
 
@@ -274,7 +276,7 @@ class MainActivity : ComponentActivity() {
 | `configureModules` | なし | ブリッジのモジュールの差し替え |
 | `onMetric` | なし | 計測イベントの受け取り |
 
-シェルが出す文言(エラー画面、再試行、キャンセル)は端末の言語に合わせて日本語か英語になります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。
+シェルが出す文言(エラー画面、再試行、キャンセルなど)は22言語分あります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。[多言語と右から左の表示](languages.md#シェルの文言)に例があります。
 
 強調色は、ネイティブの部品はiOSの `tintColor` とAndroidのテーマ、Webの部品はCSSの `--mnwui-tint` で変えます。
 
@@ -285,6 +287,8 @@ class MainActivity : ComponentActivity() {
 | `close(screen, result)` | ネイティブの画面を閉じ、開いた画面に結果を渡す |
 | `status` | 画面のURL、生存中・予備・休眠の数 |
 | `store` | 共有状態の読み書き |
+| `language` `setLocale(tag)` | アプリの言語と、その変更 |
+| `context`(Androidのみ) | アプリの言語のリソースを持つActivityの `Context` |
 | `sessionChanged(loggedIn)` | ネイティブ側で起きたログイン・ログアウトを全画面に知らせる |
 | `checkForUpdates()` | Webバンドルの更新をいま確かめる |
 | `debug.killVisibleWebView()` | 表示中のWebViewのプロセスを落とす(開発ビルドのみ) |
