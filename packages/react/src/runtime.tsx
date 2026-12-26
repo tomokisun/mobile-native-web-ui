@@ -1,6 +1,6 @@
 import {
   BridgeError, emit, handle, hasTransport, matchRoute, now, on, shell,
-  type FrameSource, type RenderParams, type RenderResult, type ScreenState,
+  type FrameSource, type Manifest, type RenderParams, type RenderResult, type ScreenState,
 } from '@mnwui/bridge';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Component, type ReactNode } from 'react';
@@ -58,9 +58,16 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
   let store = {};
   if (!hasTransport()) {
     const { installBrowserShell } = await import('@mnwui/bridge/browser');
-    ({ store } = installBrowserShell({ optionsFor: (path) => matchRoute(screens, path)?.route.options }));
+    // Only the shells read the manifest otherwise. Tests and other servers may have none.
+    const manifest: Partial<Manifest> = await fetch('/mnwui.json').then((response) => response.json()).catch(() => ({}));
+    ({ store } = installBrowserShell({ locales: manifest.locales, optionsFor: (path) => matchRoute(screens, path)?.route.options }));
   }
   document.documentElement.dataset.platform = shell().platform;
+  const { language } = shell();
+  if (language) {
+    document.documentElement.lang = language.locale;
+    document.documentElement.dir = language.direction;
+  }
   if (shell().platform === 'ios') startBelowTheBars();
   emit('runtime.ready', { at: now(), bundleVersion });
 

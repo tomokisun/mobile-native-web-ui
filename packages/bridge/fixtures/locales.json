@@ -1,0 +1,24 @@
+{
+  "cases": [
+    { "name": "exact", "locales": ["en", "ja"], "preferred": ["ja"], "locale": "ja", "direction": "ltr", "formatLocale": "ja" },
+    { "name": "region of the device", "locales": ["en", "ja"], "preferred": ["en-GB", "ja-JP"], "locale": "en", "direction": "ltr", "formatLocale": "en-GB" },
+    { "name": "second language of the user", "locales": ["en", "ja"], "preferred": ["fr-FR", "ja-JP"], "locale": "ja", "direction": "ltr", "formatLocale": "ja-JP" },
+    { "name": "none of them", "locales": ["ja", "en"], "preferred": ["fr-FR"], "locale": "ja", "direction": "ltr", "formatLocale": "ja-FR" },
+    { "name": "no preference", "locales": ["ja", "en"], "preferred": [], "locale": "ja", "direction": "ltr", "formatLocale": "ja" },
+    { "name": "Arabic", "locales": ["en", "ar"], "preferred": ["ar-EG"], "locale": "ar", "direction": "rtl", "formatLocale": "ar-EG" },
+    { "name": "old code of Hebrew", "locales": ["en", "he"], "preferred": ["iw-IL"], "locale": "he", "direction": "rtl", "formatLocale": "he-IL" },
+    { "name": "old code of Indonesian", "locales": ["en", "id"], "preferred": ["in_ID"], "locale": "id", "direction": "ltr", "formatLocale": "id-ID" },
+    { "name": "Norwegian", "locales": ["en", "no"], "preferred": ["nb-NO"], "locale": "no", "direction": "ltr", "formatLocale": "no-NO" },
+    { "name": "Taiwan reads traditional Chinese", "locales": ["en", "zh-Hans", "zh-Hant"], "preferred": ["zh-TW"], "locale": "zh-Hant", "direction": "ltr", "formatLocale": "zh-Hant-TW" },
+    { "name": "Chinese without a script", "locales": ["en", "zh-Hant", "zh-Hans"], "preferred": ["zh"], "locale": "zh-Hans", "direction": "ltr", "formatLocale": "zh-Hans" },
+    { "name": "script over region", "locales": ["zh-Hans", "zh-Hant"], "preferred": ["zh-Hant-CN"], "locale": "zh-Hant", "direction": "ltr", "formatLocale": "zh-Hant-CN" },
+    { "name": "other region of the language", "locales": ["en", "pt-BR"], "preferred": ["pt-PT"], "locale": "pt-BR", "direction": "ltr", "formatLocale": "pt-BR" },
+    { "name": "same region first", "locales": ["pt-BR", "pt", "pt-PT"], "preferred": ["pt-PT"], "locale": "pt-PT", "direction": "ltr", "formatLocale": "pt-PT" },
+    { "name": "no region before another region", "locales": ["pt-BR", "pt"], "preferred": ["pt-PT"], "locale": "pt", "direction": "ltr", "formatLocale": "pt-PT" },
+    { "name": "script decides the direction", "locales": ["az-Arab", "az"], "preferred": ["az-Arab-IR"], "locale": "az-Arab", "direction": "rtl", "formatLocale": "az-Arab-IR" },
+    { "name": "Arabic language in Latin script", "locales": ["ar-Latn"], "preferred": ["ar"], "locale": "ar-Latn", "direction": "ltr", "formatLocale": "ar-Latn" },
+    { "name": "chosen in the app", "locales": ["en", "ja", "ar"], "preferred": ["ja-JP"], "chosen": "ar", "locale": "ar", "direction": "rtl", "formatLocale": "ar-JP" },
+    { "name": "chosen language is gone", "locales": ["en", "ja"], "preferred": ["ja-JP"], "chosen": "ar", "locale": "ja", "direction": "ltr", "formatLocale": "ja-JP" },
+    { "name": "extensions are not a script or region", "locales": ["en", "ja"], "preferred": ["en-US-u-hc-h23-mu-celsius"], "clock": "h23", "locale": "en", "direction": "ltr", "formatLocale": "en-US-u-hc-h23" }
+  ]
+}

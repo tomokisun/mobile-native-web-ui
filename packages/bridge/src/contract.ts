@@ -387,10 +387,17 @@ export interface OpenUrlParams {
   url: string;
 }
 
+export interface SetLocaleParams {
+  /** One of the manifest's `locales`. Absent to follow the device again. */
+  locale?: string;
+}
+
 export interface AppModule {
   /** In-app browser: SFSafariViewController or Custom Tabs. */
   openExternal(params: OpenUrlParams): void;
   openSettings(): void;
+  /** Keeps the language for the next launches and draws every screen again in it. */
+  setLocale(params: SetLocaleParams): void;
 }
 
 export type PushService = 'apns' | 'fcm';
@@ -553,6 +560,21 @@ export interface WebEvents {
 
 export type PlatformName = 'ios' | 'android' | 'browser';
 
+export type TextDirection = 'ltr' | 'rtl';
+
+/** The language the shell picked for the app. It stays the same as long as the page lives. */
+export interface ShellLanguage {
+  /** One of `locales`. */
+  locale: string;
+  direction: TextDirection;
+  /** `locale` with the region and the clock of the device, for `Intl`. */
+  formatLocale: string;
+  /** What the bundle is translated into. */
+  locales: string[];
+  /** The language chosen for this app. Absent while it follows the device. */
+  chosen?: string;
+}
+
 /** Injected as `window.__MNWUI_SHELL__` before any page script runs. */
 export interface ShellInfo {
   platform: PlatformName;
@@ -561,6 +583,8 @@ export interface ShellInfo {
   osVersion: string;
   /** Capability versions, for example `ui.datePicker: 1`. */
   capabilities: Record<string, Json>;
+  /** Absent when the manifest has no `locales`. */
+  language?: ShellLanguage;
 }
 
 // ---------------------------------------------------------------------------
@@ -587,6 +611,13 @@ export interface ManifestTab {
   androidIcon?: string;
 }
 
+export interface ManifestLocale {
+  /** BCP 47, for example `en` or `zh-Hant`. */
+  tag: string;
+  /** Translations of the titles in the manifest, by the title as it is written there. */
+  strings: Record<string, Json>;
+}
+
 export interface Manifest {
   /** @int */
   version: number;
@@ -597,6 +628,8 @@ export interface Manifest {
   builtAt?: number;
   tabs: ManifestTab[];
   routes: ManifestRoute[];
+  /** Languages of the bundle. The first one is used when the device has none of them. */
+  locales?: ManifestLocale[];
 }
 
 // ---- Updates ----

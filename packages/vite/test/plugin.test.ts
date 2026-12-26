@@ -7,6 +7,7 @@ import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mnwui } from '../src/index.ts';
 import { readScreenMeta } from '../src/screenMeta.ts';
+import { untranslated } from '../src/translations.ts';
 
 describe('readScreenMeta', () => {
   it('reads literals and top-level constants', () => {
@@ -27,6 +28,15 @@ describe('readScreenMeta', () => {
   });
 });
 
+it('lists the titles a language has no translation for', () => {
+  expect(untranslated({
+    version: 1, bundleVersion: '1', minShellVersion: '1',
+    tabs: [{ id: 'home', title: 'ホーム', url: '/' }],
+    routes: [{ pattern: '/', presentation: 'tab-root', options: { title: 'ホーム', rightButtons: [{ id: 'm', accessibilityLabel: '操作', menu: [{ id: 'd', title: '削除' }] }] } }],
+    locales: [{ tag: 'ja', strings: {} }, { tag: 'en', strings: { ホーム: 'Home', 操作: 'Actions', 削除: 'Delete' } }, { tag: 'ar', strings: { ホーム: 'الرئيسية' } }],
+  })).toEqual([{ tag: 'ar', titles: ['操作', '削除'] }]);
+});
+
 describe('build', () => {
   const outDir = mkdtempSync(join(tmpdir(), 'mnwui-'));
   beforeAll(() => build({
@@ -37,6 +47,7 @@ describe('build', () => {
       bundleVersion: '1.2.3',
       tabs: [{ id: 'home', title: 'ホーム', url: '/', systemIcon: 'house' }],
       routes: [{ pattern: '/help/*', presentation: 'external' }],
+      locales: { ja: {}, en: { ホーム: 'Home' } },
     })],
     build: { outDir, emptyOutDir: true },
   }));
@@ -46,6 +57,7 @@ describe('build', () => {
     const manifest = JSON.parse(readFileSync(join(outDir, 'mnwui.json'), 'utf8'));
     expect(manifest).toMatchObject({ version: 1, bundleVersion: '1.2.3', minShellVersion: '0.1.0' });
     expect(manifest.tabs).toHaveLength(1);
+    expect(manifest.locales).toEqual([{ tag: 'ja', strings: {} }, { tag: 'en', strings: { ホーム: 'Home' } }]);
     expect(manifest.routes).toEqual([
       { pattern: '/', presentation: 'tab-root', options: { title: 'ホーム', largeTitle: true } },
       { pattern: '/items/:id', presentation: 'push', options: { rightButtons: [{ id: 'share', systemIcon: 'square.and.arrow.up' }] }, preload: true },

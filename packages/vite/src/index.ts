@@ -4,6 +4,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { transformWithOxc, type Plugin, type ResolvedConfig, type UserConfig } from 'vite';
 import { checkModule } from './check.ts';
 import { readScreenMeta } from './screenMeta.ts';
+import { untranslated } from './translations.ts';
 
 export interface MnwuiOptions {
   /** Every module here that default-exports `defineScreen(...)` becomes a route. */
@@ -11,6 +12,12 @@ export interface MnwuiOptions {
   tabs?: ManifestTab[];
   /** Routes without a React screen: drawn natively or opened in the in-app browser. */
   routes?: ManifestRoute[];
+  /**
+   * Languages of the app and the translations of the titles of its tabs and screens, by the title as it
+   * is written in the code: `{ ja: {}, en: { 設定: 'Settings' } }`. The first language is the one the titles
+   * are written in, and the one for devices with none of them.
+   */
+  locales?: Record<string, Record<string, string>>;
   bundleVersion?: string;
   /** Oldest shell that can run this bundle. */
   minShellVersion?: string;
@@ -32,17 +39,19 @@ const buildTime = () => (process.env.SOURCE_DATE_EPOCH ? Number(process.env.SOUR
  * React and the SDK, except the browser shell that native apps never load. A spare WebView
  * evaluates this chunk while it waits, so opening a screen loads nothing but the screen.
  */
-const RUNTIME = /[\\/](?:node_modules[\\/](?:react|react-dom|scheduler|@tanstack[\\/](?:react-query|query-core))|(?:packages|@mnwui)[\\/](?:bridge|react)[\\/](?:src|dist)(?![\\/](?:browser|testing)\.))[\\/]/;
+const RUNTIME = /[\\/](?:node_modules[\\/](?:react|react-dom|scheduler|@tanstack[\\/](?:react-query|query-core))|(?:packages|@mnwui)[\\/](?:bridge|react)[\\/](?:src|dist)(?![\\/](?:browser|testing|locales)\.))[\\/]/;
 
 /** `packages/` here, `node_modules/@mnwui/` in an app. */
 const SDK = resolve(import.meta.dirname, '../..') + sep;
 /** Code of the app, also from outside the Vite root. */
 const isAppCode = (id: string) => /^[^\0?]+\.[cm]?[jt]sx?$/.test(id) && !/[\\/]node_modules[\\/]/.test(id) && !resolve(id).startsWith(SDK);
 
+const isLocale = (tag: string) => { try { return Intl.getCanonicalLocales(tag)[0] === tag; } catch { return false; } };
+
 type Screen = { file: string; meta: ManifestRoute };
 
 export function mnwui(options: MnwuiOptions = {}): Plugin {
-  const { tabs = [], routes = [], bundleVersion = '0.0.0', minShellVersion = '0.1.0' } = options;
+  const { tabs = [], routes = [], locales = {}, bundleVersion = '0.0.0', minShellVersion = '0.1.0' } = options;
   let config: ResolvedConfig;
   const dir = () => resolve(config.root, options.screensDir ?? 'src/screens');
   const isScreenFile = (file: string) => resolve(file).startsWith(dir() + sep) && /\.[jt]sx?$/.test(file);
@@ -65,6 +74,7 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
 
   const manifest = (): Manifest => ({
     version: 1, bundleVersion, minShellVersion, tabs, routes: [...scan().map((s) => s.meta), ...routes],
+    ...(Object.keys(locales).length > 0 && { locales: Object.entries(locales).map(([tag, strings]) => ({ tag, strings })) }),
   });
   const manifestText = () => JSON.stringify(manifest(), null, 2);
 
@@ -87,7 +97,10 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
       // Vitest hands packages to Node, which cannot import the CSS of @mnwui/react.
       test: { server: { deps: { inline: [/[\\/]@mnwui[\\/]/] } } },
     } as UserConfig),
-    configResolved(resolved) { config = resolved; },
+    configResolved(resolved) {
+      config = resolved;
+      for (const tag of Object.keys(locales)) if (!isLocale(tag)) throw new Error(`mnwui: \`${tag}\` in \`locales\` is not a language tag such as en or zh-Hant`);
+    },
     resolveId(id) { return id === VIRTUAL ? RESOLVED : undefined; },
     transform: {
       // Before TypeScript and JSX are gone, so that the lines are those of the file.
@@ -121,6 +134,7 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
       };
     },
     generateBundle() {
+      for (const { tag, titles } of untranslated(manifest())) this.warn(`no translation into ${tag} for ${titles.join(', ')}`);
       this.emitFile({ type: 'asset', fileName: MANIFEST_FILE, source: JSON.stringify({ ...manifest(), builtAt: buildTime() }, null, 2) });
     },
     configureServer(server) {

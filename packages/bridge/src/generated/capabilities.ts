@@ -39,6 +39,7 @@ export const contractCapabilities = {
   'device.requestPermission': 1,
   'app.openExternal': 1,
   'app.openSettings': 1,
+  'app.setLocale': 1,
   'notifications.register': 1,
   'notifications.setBadge': 1,
   'notifications.clear': 1,

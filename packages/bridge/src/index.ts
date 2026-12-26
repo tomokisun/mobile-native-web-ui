@@ -6,4 +6,5 @@ export { BridgeError } from './envelope.ts';
 export type { Envelope, NativeClient, NativeTopic, ResultEnvelope, WebTopic } from './envelope.ts';
 export { contractCapabilities, type Capability } from './generated/capabilities.ts';
 export { matchRoute, type RouteMatch } from './routes.ts';
+export { directionOf, pickLanguage, translateOptions } from './locales.ts';
 export type { Transport } from './transport.ts';
