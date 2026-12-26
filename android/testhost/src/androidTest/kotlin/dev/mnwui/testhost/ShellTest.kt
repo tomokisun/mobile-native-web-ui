@@ -15,6 +15,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
@@ -74,6 +75,8 @@ class ShellTest {
 
     @After
     fun stop() {
+        // The device would keep it for the next test.
+        if (startedByTap == null) runCatching { onMain { it.shell.setLocale(null) } }
         startedByTap?.let { activity -> InstrumentationRegistry.getInstrumentation().runOnMainSync(activity::finish) }
         scenario.close()
     }
@@ -748,6 +751,62 @@ class ShellTest {
         waitVisible("/")
         assertDrawn("アイテム 3")
         automation.setRotation(UiAutomation.ROTATION_UNFREEZE)
+    }
+
+    /** Where the screen on top is while it comes in, frame by frame. */
+    private fun entryOffsets(path: String): List<Float> {
+        val offsets = mutableListOf<Float>()
+        val listener = onMain { activity ->
+            val stack = generateSequence(webView(activity) as View) { it.parent as? View }.first { it.javaClass.simpleName == "ScreenStack" } as ViewGroup
+            ViewTreeObserver.OnPreDrawListener {
+                offsets += stack.children.last().translationX
+                true
+            }.also(activity.shell.view.viewTreeObserver::addOnPreDrawListener)
+        }
+        open(path)
+        waitVisible(path)
+        onMain { it.shell.view.viewTreeObserver.removeOnPreDrawListener(listener) }
+        return offsets
+    }
+
+    @Test
+    fun theLanguageChangesEveryScreen() {
+        assertEquals("ja", onMain { it.shell.language?.locale })
+        onMain { it.shell.store["cart"] = 3 }
+        val fromTheRight = entryOffsets("/items/5")
+        assertTrue("$fromTheRight", fromTheRight.any { it > 0 } && fromTheRight.none { it < 0 })
+        js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true }))")
+        open("/language")
+        waitVisible("/language")
+        SystemClock.sleep(500)
+
+        tap("العربية")
+        waitFor("Arabic page") { runCatching { text("#locale") }.getOrNull() == "ar rtl ar" }
+        waitVisible("/language")
+        assertEquals("rtl ar", js("return document.documentElement.dir + ' ' + document.documentElement.lang"))
+        onMain { activity ->
+            assertEquals("اللغة", toolbar(activity).title.toString())
+            val tabs = findAll(activity.shell.view) { it is BottomNavigationView }.single() as BottomNavigationView
+            assertEquals(listOf("الرئيسية", "الإعدادات"), List(tabs.menu.size()) { tabs.menu.getItem(it).title.toString() })
+            assertEquals("إعادة المحاولة", activity.shell.context.getString(dev.mnwui.R.string.mnwui_retry))
+            val back = toolbar(activity).children.single { it.contentDescription == "رجوع" }
+            assertTrue("back at ${back.left}", back.left > toolbar(activity).width / 2)
+            assertEquals(3, activity.shell.store["cart"])
+        }
+        screenshot("arabic")
+
+        val fromTheLeft = entryOffsets("/items/1")
+        assertTrue("$fromTheLeft", fromTheLeft.any { it < 0 } && fromTheLeft.none { it > 0 })
+        screenshot("arabic-item")
+        Espresso.pressBack()
+        waitVisible("/language")
+        Espresso.pressBack()
+        waitVisible("/items/5")
+        assertEquals("kept rtl", js("return document.querySelector('[name=memo]').value + ' ' + document.documentElement.dir"))
+
+        onMain { it.shell.setLocale(null) }
+        waitFor("Japanese page") { runCatching { js("return document.documentElement.dir") }.getOrNull() == "ltr" }
+        assertEquals(null, onMain { it.shell.language?.chosen })
     }
 
     @Test

@@ -18,6 +18,7 @@ import dev.mnwui.contract.BridgeException
 import dev.mnwui.contract.ContractCapabilities
 import dev.mnwui.contract.PlatformName
 import dev.mnwui.contract.ShellInfo
+import dev.mnwui.contract.ShellLanguage
 import dev.mnwui.core.partOf
 import dev.mnwui.shell.Metrics
 import dev.mnwui.shell.Shell
@@ -38,6 +39,7 @@ internal class WebEnvironment(
     /** A downloaded bundle that replaces the one in the assets. */
     webDirectory: File?,
     devServer: String?,
+    language: ShellLanguage?,
     val metrics: Metrics,
 ) {
     companion object {
@@ -67,7 +69,7 @@ internal class WebEnvironment(
     private val handshake: String = run {
         val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
         val capabilities = JSONObject(ContractCapabilities.versions)
-        val info = ShellInfo(PlatformName.Android, Shell.VERSION, packageInfo.versionName ?: "0", Build.VERSION.RELEASE, capabilities)
+        val info = ShellInfo(PlatformName.Android, Shell.VERSION, packageInfo.versionName ?: "0", Build.VERSION.RELEASE, capabilities, language)
         "window.__MNWUI_SHELL__ = ${info.toJson()};"
     }
 

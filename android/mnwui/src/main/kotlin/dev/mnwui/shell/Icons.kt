@@ -37,6 +37,7 @@ internal object Icons {
         "arrow.clockwise" to R.drawable.mnwui_refresh,
         "xmark" to R.drawable.mnwui_close,
         "chevron.left" to R.drawable.mnwui_back,
+        "chevron.backward" to R.drawable.mnwui_back,
     )
 
     // The drawable name comes from the web bundle, so it cannot be a compile-time reference.

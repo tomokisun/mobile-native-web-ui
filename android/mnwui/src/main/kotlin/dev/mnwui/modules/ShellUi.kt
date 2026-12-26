@@ -34,9 +34,10 @@ import kotlin.coroutines.resume
 
 internal class ShellUi(private val shell: Shell) : UiModule {
     private val activity get() = shell.activity
+    private val context get() = shell.context
 
     override suspend fun alert(params: AlertParams, screen: ScreenHandle): ChoiceResult = suspendCancellableCoroutine { continuation ->
-        val builder = MaterialAlertDialogBuilder(activity).setTitle(params.title).setMessage(params.message)
+        val builder = MaterialAlertDialogBuilder(context).setTitle(params.title).setMessage(params.message)
         val cancel = params.buttons.firstOrNull { it.style == AlertButtonStyle.Cancel }
         val others = params.buttons.filter { it !== cancel }
         if (others.size > 2) {
@@ -55,9 +56,9 @@ internal class ShellUi(private val shell: Shell) : UiModule {
     }
 
     override suspend fun actionSheet(params: MenuParams, screen: ScreenHandle): ChoiceResult = suspendCancellableCoroutine { continuation ->
-        val sheet = BottomSheetDialog(activity)
+        val sheet = BottomSheetDialog(context)
         sheet.setContentView(
-            ActionList(activity, params) { id ->
+            ActionList(context, params) { id ->
                 continuation.finish(ChoiceResult(id))
                 sheet.dismiss()
             },
@@ -76,7 +77,7 @@ internal class ShellUi(private val shell: Shell) : UiModule {
         val origin = IntArray(2).also(webView::getLocationInWindow)
         val rootOrigin = IntArray(2).also(shell.view::getLocationInWindow)
         // PopupMenu needs a view to sit under, so one is placed over the web control.
-        val target = View(activity)
+        val target = View(context)
         shell.view.addView(
             target,
             FrameLayout.LayoutParams((anchor.width * density).toInt(), (anchor.height * density).toInt()).apply {
@@ -87,11 +88,11 @@ internal class ShellUi(private val shell: Shell) : UiModule {
         )
         try {
             return suspendCancellableCoroutine { continuation ->
-                val popup = PopupMenu(activity, target)
+                val popup = PopupMenu(context, target)
                 popup.setForceShowIcon(true)
                 params.items.forEachIndexed { index, item ->
                     popup.menu.add(Menu.NONE, index, index, item.menuTitle(target)).apply {
-                        icon = Icons.find(activity, null, item.systemIcon)
+                        icon = Icons.find(context, null, item.systemIcon)
                         isEnabled = item.disabled != true
                         isCheckable = item.checked != null
                         isChecked = item.checked == true
@@ -124,7 +125,7 @@ internal class ShellUi(private val shell: Shell) : UiModule {
 
     private suspend fun pickDate(params: DatePickerParams, calendar: Calendar): Boolean = suspendCancellableCoroutine { continuation ->
         val dialog = DatePickerDialog(
-            activity,
+            context,
             { _, year, month, day ->
                 calendar.set(year, month, day)
                 continuation.finish(true)
@@ -140,7 +141,7 @@ internal class ShellUi(private val shell: Shell) : UiModule {
 
     private suspend fun pickTime(params: DatePickerParams, calendar: Calendar): Boolean = suspendCancellableCoroutine { continuation ->
         val dialog = TimePickerDialog(
-            activity,
+            context,
             { _, hour, minute ->
                 calendar.set(Calendar.HOUR_OF_DAY, hour)
                 calendar.set(Calendar.MINUTE, minute)
@@ -154,7 +155,7 @@ internal class ShellUi(private val shell: Shell) : UiModule {
     }
 
     override suspend fun toast(params: ToastParams, screen: ScreenHandle) {
-        Toast.makeText(activity, params.message, if (params.duration == ToastDuration.Long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, params.message, if (params.duration == ToastDuration.Long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
     }
 
     private fun show(dialog: Dialog, continuation: CancellableContinuation<*>) {
