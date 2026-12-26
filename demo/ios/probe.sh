@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
-# Temporary: finds out why a double tap sometimes opens nothing.
+# Temporary: repeats the tests that pass alone and fail in the full run.
 cd "$(dirname "$0")"
-ONLY=NavigationTests/testNAV16_doubleTapPushesOnce REPEAT=15 ./run-tests.sh
+ONLY="StateTests WebViewLifetimeTests/testWVW03_hibernatedScreenKeepsScrollAndInput" REPEAT=4 ./run-tests.sh
