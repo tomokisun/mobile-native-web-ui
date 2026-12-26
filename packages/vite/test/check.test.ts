@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { checkModule, type CheckOptions } from '../src/check.ts';
+import { adaptersIn, checkModule, type CheckOptions } from '../src/check.ts';
 
 const rules = (code: string, options?: CheckOptions) => checkModule(code, 'a.tsx', options).map((f) => `${f.line} ${f.rule}`);
 
@@ -58,6 +58,18 @@ history.back();`)).toEqual(['1 cookie', '2 service-worker', '3 notification', '4
 
   it('can be told to be quiet', () => {
     expect(rules('// mnwui-ignore: the web build\nlocation.pathname;\nlocation.search; // mnwui-ignore')).toEqual([]);
+  });
+
+  it('finds an API at a path of the web app', () => {
+    const code = "fetch('/api/items');\nfetch(`/api/items/${id}`);\naxios.get('/api');\naxios.create({ baseURL: '/api' });\nfetch('https://a.example');\nfetch('//a.example');\nfetch(url);";
+    expect(rules(code)).toEqual(['1 api', '2 api', '3 api', '4 api']);
+    expect(rules(code, { adapters: adaptersIn(["import { connectApi } from '@mnwui/adapters/api';"]) })).toEqual([]);
+  });
+
+  it('warns about a query client of its own', () => {
+    const code = "import { QueryClient } from '@tanstack/react-query';";
+    expect(rules(code)).toEqual(['1 queries']);
+    expect(rules(`${code}\nimport { shareQueries } from '@mnwui/adapters/queries';`)).toEqual([]);
   });
 
   it('warns about stores that are not shared', () => {

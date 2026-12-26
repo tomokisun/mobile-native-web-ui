@@ -2,7 +2,7 @@ import type { Manifest, ManifestRoute, ManifestTab } from '@mnwui/bridge/contrac
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { transformWithOxc, type Plugin, type ResolvedConfig, type UserConfig } from 'vite';
-import { checkModule } from './check.ts';
+import { adaptersIn, checkModule } from './check.ts';
 import { readScreenMeta } from './screenMeta.ts';
 
 export interface MnwuiOptions {
@@ -44,6 +44,7 @@ type Screen = { file: string; meta: ManifestRoute };
 export function mnwui(options: MnwuiOptions = {}): Plugin {
   const { tabs = [], routes = [], bundleVersion = '0.0.0', minShellVersion = '0.1.0' } = options;
   let config: ResolvedConfig;
+  let adapters = new Set<string>();
   const dir = () => resolve(config.root, options.screensDir ?? 'src/screens');
   const isScreenFile = (file: string) => resolve(file).startsWith(dir() + sep) && /\.[jt]sx?$/.test(file);
 
@@ -88,6 +89,12 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
       test: { server: { deps: { inline: [/[\\/]@mnwui[\\/]/] } } },
     } as UserConfig),
     configResolved(resolved) { config = resolved; },
+    buildStart() {
+      const src = resolve(config.root, 'src');
+      if (options.check === false || !existsSync(src)) return;
+      const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((file) => /\.[jt]sx?$/.test(file));
+      adapters = adaptersIn(files.map((file) => readFileSync(join(src, file), 'utf8')));
+    },
     resolveId(id) { return id === VIRTUAL ? RESOLVED : undefined; },
     transform: {
       // Before TypeScript and JSX are gone, so that the lines are those of the file.
@@ -98,7 +105,7 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
           const file = relative(process.cwd(), id);
           const next = config.plugins.some((plugin) => plugin.name === 'mnwui:next');
           const isEnvDefined = (name: string) => `process.env.${name}` in (config.define ?? {});
-          for (const { line, message, rule } of checkModule(code, file, { next, isEnvDefined })) this.warn(`${file}:${line} ${message} (${rule})`);
+          for (const { line, message, rule } of checkModule(code, file, { next, isEnvDefined, adapters })) this.warn(`${file}:${line} ${message} (${rule})`);
         }
         if (!options.jsxInJs || !id.endsWith('.js')) return undefined;
         return transformWithOxc(code, id, { lang: 'jsx', jsx: { runtime: 'automatic', development: !config.isProduction } });
