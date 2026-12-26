@@ -22,10 +22,18 @@ xcrun simctl location "$UDID" set 35.6812,139.7671
 
 # run <name> <xcodebuild test selection>...
 run() {
-  local name=$1; shift
-  xcodebuild test-without-building -project MNWUIDemo.xcodeproj -scheme MNWUIDemo -destination "id=$UDID" \
-    -derivedDataPath DerivedData -parallel-testing-enabled NO -resultBundlePath "results/$name.xcresult" "$@" \
-    > "results/$name.log" 2>&1 || STATUS=1
+  local name=$1 failed attempt; shift
+  for attempt in 1 2 3; do
+    failed=0
+    rm -rf "results/$name.xcresult"
+    xcodebuild test-without-building -project MNWUIDemo.xcodeproj -scheme MNWUIDemo -destination "id=$UDID" \
+      -derivedDataPath DerivedData -parallel-testing-enabled NO -resultBundlePath "results/$name.xcresult" "$@" \
+      > "results/$name.log" 2>&1 || failed=1
+    # xcodebuild sometimes loses sight of the booted simulator. No test has started then, so it may try again.
+    grep -q "Unable to find a device" "results/$name.log" || break
+    echo "$name: xcodebuild did not see the simulator"; sleep 20
+  done
+  [ $failed = 0 ] || STATUS=1
   grep -E "error:|audit issue|measured:|Test Case.*(passed|failed)|Executed" "results/$name.log" | awk '!seen[$0]++'
   sed -n '/^=== screen at failure/,/^=== end of screen/p' "results/$name.log" > "results/$name-screens.txt"
   echo "::group::$name: screens at failure"; cat "results/$name-screens.txt"; echo "::endgroup::"
