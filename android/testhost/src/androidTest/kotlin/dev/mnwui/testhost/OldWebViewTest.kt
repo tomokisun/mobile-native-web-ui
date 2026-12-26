@@ -15,7 +15,7 @@ import org.junit.Assume.assumeFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** [ShellTest] needs a WebView that can run a page. The one Android 10 or 11 was released with cannot. */
+/** [ShellTest] needs a WebView that can run a page. The ones Android 10 to 12 were released with cannot. */
 fun canRunPages(): Boolean =
     WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
 
