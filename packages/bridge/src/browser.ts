@@ -60,6 +60,10 @@ export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOpt
   });
   document.addEventListener('visibilitychange', () => send('app.state', { state: document.hidden ? 'background' : 'active' }));
 
+  const appear = () => { send('screen.appear', {}); send('screen.focus', {}); };
+  addEventListener('pagehide', () => { send('screen.blur', {}); send('screen.disappear', {}); });
+  addEventListener('pageshow', (event) => { if (event.persisted) appear(); });
+
   installHandlers({
     navigation: {
       push: ({ url }) => open(url),
@@ -123,7 +127,7 @@ export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOpt
     },
     notifications: { register: () => { throw new BridgeError('unavailable', 'a browser has no push notifications'); } },
     app: { openExternal: ({ url }) => void window.open(url, '_blank', 'noopener') },
-  });
+  }, {}, (topic) => { if (topic === 'screen.ready') setTimeout(appear); });
   return { store };
 }
 

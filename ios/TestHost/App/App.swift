@@ -22,6 +22,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private(set) static var shared: SceneDelegate!
     private(set) var metrics: [ShellMetric] = []
     private var shell: Shell?
+    private var gestures: GestureLog?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         Self.shared = self
@@ -32,9 +33,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         shell = startShell()
         if ProcessInfo.processInfo.arguments.contains("-notifications") { shell?.open(URL(string: "app:///notifications")!) }
+        if ProcessInfo.processInfo.arguments.contains("-gestures") { gestures = GestureLog(window!) }
+        // UI tests launch the app with `-open /path`.
+        if let path = UserDefaults.standard.string(forKey: "open") { shell?.open(URL(string: "app://\(path)")!) }
     }
 
     /// Each test gets a fresh shell in the same window.
+    @discardableResult
     func startShell(restoring activity: NSUserActivity? = nil, _ customize: (inout ShellConfiguration) -> Void = { _ in }) -> Shell {
         var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: "dist", withExtension: nil)!)
         metrics = []
@@ -46,4 +51,49 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         shell.start(in: window!)
         return shell
     }
+}
+
+/// Counts for a UI test, in a label, how often iOS began to go back. A swipe that iOS lets go of
+/// at its end leaves the screen in place too, so the screen alone does not tell.
+@MainActor
+final class GestureLog: NSObject {
+    private let window: UIWindow
+    private let label = UILabel(frame: CGRect(x: 0, y: 0, width: 40, height: 10))
+    private var watched = Set<ObjectIdentifier>()
+    private var edge = 0
+    private var content = 0
+
+    init(_ window: UIWindow) {
+        self.window = window
+        super.init()
+        label.isAccessibilityElement = true
+        label.accessibilityIdentifier = "gestures"
+        Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.look() } }
+    }
+
+    private func look() {
+        if window.subviews.last !== label { window.addSubview(label) }
+        if let stack = topStack(in: window.rootViewController) {
+            watch(stack.interactivePopGestureRecognizer, #selector(edgeFired))
+            if #available(iOS 26, *) { watch(stack.interactiveContentPopGestureRecognizer, #selector(contentFired)) }
+        }
+        label.accessibilityLabel = "edge \(edge), content \(content)"
+    }
+
+    private func topStack(in controller: UIViewController?) -> UINavigationController? {
+        if let stack = controller as? UINavigationController { return stack }
+        if let tabs = controller as? UITabBarController { return topStack(in: tabs.selectedViewController) }
+        for child in controller?.children ?? [] {
+            if let stack = topStack(in: child) { return stack }
+        }
+        return nil
+    }
+
+    private func watch(_ recognizer: UIGestureRecognizer?, _ action: Selector) {
+        guard let recognizer, watched.insert(ObjectIdentifier(recognizer)).inserted else { return }
+        recognizer.addTarget(self, action: action)
+    }
+
+    @objc private func edgeFired(_ recognizer: UIGestureRecognizer) { if recognizer.state == .began { edge += 1 } }
+    @objc private func contentFired(_ recognizer: UIGestureRecognizer) { if recognizer.state == .began { content += 1 } }
 }

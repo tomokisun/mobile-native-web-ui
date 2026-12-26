@@ -48,6 +48,8 @@ export async function call(module: string, method: string, params: unknown = {})
   dev?.trace('web', envelope);
   const result = await transport.call(envelope);
   dev?.trace('native', result);
+  // Nobody waits for the answer: the page is about to go, and an error would count as one of the app.
+  if (!result.ok && result.error.code === 'screen_closed') return new Promise(() => {});
   if (!result.ok) throw new BridgeError(result.error.code, result.error.message);
   return result.value;
 }

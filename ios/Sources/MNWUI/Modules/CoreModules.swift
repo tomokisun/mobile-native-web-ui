@@ -45,6 +45,7 @@ final class ShellNavigation: NavigationModule {
     }
 
     func setResult(_ params: CloseParams, from screen: ScreenHandle) { screen.result = params.result }
+    func setTabBadge(_ params: TabBadgeParams, from screen: ScreenHandle) async throws { try shell.setTabBadge(params.text, onTab: params.id) }
     func switchTab(_ params: SwitchTabParams, from screen: ScreenHandle) async throws { try await shell.selectTab(id: params.id) }
 
     func setBackGuard(_ params: BackGuardParams, from screen: ScreenHandle) {

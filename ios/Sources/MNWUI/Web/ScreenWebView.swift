@@ -130,6 +130,8 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
     // MARK: BridgeDelegate
 
     func bridge(_ bridge: Bridge, call method: String, params: [String: Any]) async throws -> [String: Any]? {
+        // The page of the closed screen runs until the next one replaces it.
+        if screen == nil, isReused, state == .loading { throw BridgeError(code: "screen_closed", message: method) }
         guard let screen else { throw BridgeError(code: "no_screen", message: "the WebView is not showing a screen") }
         return try await screen.handleCall(method, params)
     }

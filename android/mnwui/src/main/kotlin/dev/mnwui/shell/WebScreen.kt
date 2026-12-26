@@ -89,6 +89,7 @@ internal class WebScreen(
     }
 
     init {
+        layout.keepsBodyClear = !shell.environment.pagesKnowInsets
         refresher.addView(webViewHost, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         layout.body.addView(snapshotView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         layout.body.addView(refresher, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -145,7 +146,7 @@ internal class WebScreen(
         webView = taken
         taken.owner = this
         // A page in a layout that is gone has no size and gets no frames, so it cannot scroll to where it was.
-        if (layout.parent != null && layout.isVisible) installWebView() else shell.pool.park(taken)
+        if (layout.parent != null && layout.isVisible) installWebView() else shell.pool.park(taken, shell.pageHeight(this))
     }
 
     private fun finish(next: ScreenPhase) {

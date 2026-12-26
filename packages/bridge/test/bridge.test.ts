@@ -18,6 +18,16 @@ it('calls iOS through the reply handler', async () => {
   expect(postMessage).toHaveBeenCalledWith({ v: 1, kind: 'call', id: 'w1', module: 'ui', method: 'alert', params: { buttons: [] } });
 });
 
+it('leaves calls of a closed screen unanswered', async () => {
+  const postMessage = async (e: any) => ({ v: 1, kind: 'result', id: e.id, ok: false, error: { code: 'screen_closed', message: '' } });
+  window.webkit = { messageHandlers: { mnwuiBridge: { postMessage } } };
+  const { native } = await import('../src/index.ts');
+  const settled = vi.fn();
+  native.screen.setOptions({ title: 'late' }).then(settled, settled);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(settled).not.toHaveBeenCalled();
+});
+
 it('matches Android results by id and answers native calls on the same port', async () => {
   const sent: any[] = [];
   window.mnwuiBridge = { postMessage: (m) => sent.push(JSON.parse(m)), onmessage: null };

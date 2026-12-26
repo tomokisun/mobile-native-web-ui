@@ -49,6 +49,7 @@ void startApp({ screens, bundleVersion });
 `src/screens/` 以下で `defineScreen(...)` をdefault exportしたファイルが1画面になります。別のフォルダに置くときは `mnwui({ screensDir: 'app/screens' })` と書きます。`route`、`presentation`、`options`、`preload`、`native` はビルド時に読むので、リテラルか同じファイルの定数で書きます。
 
 ```tsx
+// 引数は url, params, query。画面が復元されるときは、useScreenState の値が restored に入る
 const loader = ({ params }) => query(['item', params.id], () => api.getItem(params.id));
 
 export default defineScreen({
@@ -71,7 +72,7 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 
 | API | 役割 |
 |---|---|
-| `useNavigation()` | `push` `present` `replace` `pop` `popToRoot` `dismiss` `setResult` `switchTab` `share` |
+| `useNavigation()` | `push` `present` `replace` `pop` `popToRoot` `dismiss` `setResult` `switchTab` `setTabBadge` `share` |
 | `useRoute()` | `params` `query` `url` `pattern` |
 | `useLoaderData<typeof loader>()` | loaderの結果。`query()` を返したものは更新に追従する |
 | `useScreenOptions({...})` | タイトル、左右のボタン(`onPress`、`menu`)、`onBack`(戻るガード)、`onRefresh`(引っ張って更新) |
@@ -101,6 +102,10 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `backgroundColor` `backgroundColorDark` | WebViewの後ろの色。`#rrggbb` |
 | `sheetDetents` `sheetGrabber` | シートの高さ(`medium` `large`)とつまみ |
 
+iOS 26では、画面のどこを右へスワイプしても前の画面に戻ります。`<input type="range">` と、右へ戻せる横スクロールの上では戻りません。自作のスライダーや地図のように指で横に動かす部品には `data-mnwui-pan-x` 属性を付けてください。左端からのスワイプはいつでも効きます。
+
+画面の下端に固定する欄は `position: sticky; bottom: var(--mnwui-bottom-inset)` と書きます。`bottom: 0` では、スクロールの途中でホームインジケータやジェスチャーバーに重なります。
+
 `systemIcon` はSF Symbolsの名前です。Androidでは主なものを同梱のアイコンに置き換え、`androidIcon` を書くとアプリのdrawableを使います。
 
 ### ネイティブの機能
@@ -127,6 +132,8 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `login()` `logout()` | `login` はログインしたかどうか |
 | `openExternal(url)` `openSettings()` | アプリ内ブラウザか、OSの設定画面を開く |
 | `supports(name, version)` | このシェルに機能があるか。例: `supports('ui.datePicker', 2)` |
+
+メニューやダイアログの答えを待った後は、ブラウザから見るとタップの続きではなくなります。iOSでは `navigator.clipboard.writeText()` のような、タップの中でしか使えないWebのAPIが失敗します。
 
 失敗したときは `BridgeError` を投げます。`code` で理由を見分けます。
 

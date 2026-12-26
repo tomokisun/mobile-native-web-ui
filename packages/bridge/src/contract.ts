@@ -120,6 +120,12 @@ export interface SwitchTabParams {
   id: string;
 }
 
+export interface TabBadgeParams {
+  id: string;
+  /** Absent removes the badge. */
+  text?: string;
+}
+
 export interface BackGuardParams {
   enabled: boolean;
 }
@@ -139,6 +145,8 @@ export interface NavigationModule {
   /** Stores a result that is delivered however the screen ends up closing. */
   setResult(params: CloseParams): void;
   switchTab(params: SwitchTabParams): void;
+  /** Shows a short text on the tab, such as an unread count, until it is replaced or the app ends. */
+  setTabBadge(params: TabBadgeParams): void;
   /** While enabled, the shell asks `screen.confirmBack` before leaving the screen. */
   setBackGuard(params: BackGuardParams): void;
 }
@@ -533,6 +541,10 @@ export interface MarkPayload {
   data?: Json;
 }
 
+export interface PanPayload {
+  active: boolean;
+}
+
 export interface WebEvents {
   /** React, the SDK and the app's shared chunks are evaluated; the WebView can take a screen. */
   'runtime.ready': RuntimeReadyPayload;
@@ -544,6 +556,8 @@ export interface WebEvents {
   'screen.failed': RuntimeErrorPayload;
   /** Sent when scrolling or input settles, so a killed process can be restored. */
   'screen.state': ScreenState;
+  /** A finger is on something that moves sideways, so swiping there must not go back. iOS only. */
+  'screen.pan': PanPayload;
   'app.mark': MarkPayload;
   /** The routes as they are now. Only pages of a dev server send it, and only shells that load one listen. */
   'dev.manifest': Manifest;

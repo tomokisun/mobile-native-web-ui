@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.app.NotificationManager
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -205,9 +206,11 @@ class ShellTest {
         if (node == null) "" else "${" ".repeat(depth)}${node.className} ${node.text ?: ""} ${node.contentDescription ?: ""} ${node.extras.getCharSequence("AccessibilityNodeInfo.chromeRole") ?: ""} ${node.isVisibleToUser}\n" +
             (0 until node.childCount).joinToString("") { outline(node.getChild(it), depth + 1) }
 
-    private fun readable(node: AccessibilityNodeInfo?, label: String): Boolean =
-        node != null && (node.text?.contains(label) == true || node.contentDescription?.contains(label) == true ||
-            (0 until node.childCount).any { readable(node.getChild(it), label) })
+    private fun readable(node: AccessibilityNodeInfo?, label: String): Boolean = find(node, label) != null
+
+    private fun find(node: AccessibilityNodeInfo?, label: String): AccessibilityNodeInfo? =
+        if (node == null || node.text?.contains(label) == true || node.contentDescription?.contains(label) == true) node
+        else (0 until node.childCount).firstNotNullOfOrNull { find(node.getChild(it), label) }
 
     private fun screenshot(name: String) {
         SystemClock.sleep(300)
@@ -608,6 +611,20 @@ class ShellTest {
     }
 
     @Test
+    fun tabShowsItsBadge() {
+        fun badge() = onMain { activity ->
+            (findAll(activity.shell.view) { it is BottomNavigationView }.single() as BottomNavigationView).getBadge(2)?.let { if (it.hasNumber()) "${it.number}" else it.text }
+        }
+        assertEquals("ok", call("navigation", "setTabBadge", "{ id: 'settings', text: '3' }"))
+        assertEquals("3", badge())
+        assertEquals("ok", call("navigation", "setTabBadge", "{ id: 'settings', text: 'new' }"))
+        assertEquals("new", badge())
+        assertEquals("ok", call("navigation", "setTabBadge", "{ id: 'settings' }"))
+        assertEquals(null, badge())
+        assertEquals("bad_params", call("navigation", "setTabBadge", "{ id: 'nowhere', text: '1' }"))
+    }
+
+    @Test
     fun memoryWarningKeepsOnlyTheVisibleScreen() {
         tap("アイテム 5")
         waitVisible("/items/5")
@@ -792,6 +809,37 @@ class ShellTest {
         SystemClock.sleep(1_500)
         waitVisible("/")
         assertEquals(listOf("/", "/settings"), status().screens.map { it.url })
+    }
+
+    @Test
+    fun barAtTheBottomStaysAboveTheSystemBar() {
+        open("/bottom")
+        waitVisible("/bottom")
+        SystemClock.sleep(500)
+        val bottom = (js("return document.querySelector('#bar').getBoundingClientRect().bottom * devicePixelRatio") as Number).toDouble()
+        // A page is a whole number of CSS pixels high.
+        val density = onMain { it.resources.displayMetrics.density }
+        val (page, limit) = onMain { activity ->
+            val top = IntArray(2).also(webView(activity)::getLocationInWindow)[1]
+            val bars = ViewCompat.getRootWindowInsets(activity.shell.view)!!.getInsets(WindowInsetsCompat.Type.systemBars())
+            top to activity.shell.view.rootView.height - bars.bottom
+        }
+        assertTrue("the bar ends at ${page + bottom}, the system bar starts at $limit", page + bottom < limit + density)
+        assertEquals("the page was drawn at another height first", js("return String(innerHeight)"), text("#first"))
+
+        // TalkBack must be told of the height the page has now, not of an earlier one.
+        assertReadable("送信", "")
+        val window = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
+        val told = Rect().also(find(window, "送信")!!::getBoundsInScreen).bottom
+        val drawn = onMain { IntArray(2).also(webView(it)::getLocationOnScreen)[1] } + bottom
+        assertEquals("the end of the bar for TalkBack", drawn, told.toDouble(), 2.0 * density)
+    }
+
+    @Test
+    fun screenOpenedWhileTheReplacementLoadsComesOnTop() {
+        open("/redirect?then=/items/2")
+        waitVisible("/items/2")
+        assertEquals(listOf("/", "/items/7", "/items/2"), status().screens.map { it.url }.filter { it != "/settings" })
     }
 
     @Test

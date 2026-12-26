@@ -10,6 +10,7 @@ export const contractCapabilities = {
   'navigation.dismiss': 1,
   'navigation.setResult': 1,
   'navigation.switchTab': 1,
+  'navigation.setTabBadge': 1,
   'navigation.setBackGuard': 1,
   'screen.setOptions': 1,
   'ui.alert': 1,

@@ -49,6 +49,8 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     private var lastLookStyle = UIUserInterfaceStyle.unspecified
     private var isOffScreen = false
     private var isConfirming = false
+    /// The finger is on something in the page that moves sideways.
+    private(set) var isPanning = false
     private var spinnerTask: Task<Void, Never>?
 
     var options: ScreenOptions { dynamicOptions.map(staticOptions.merging) ?? staticOptions }
@@ -152,6 +154,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         guard isOpen, phase != .loading, phase != .ready else { return }
         let restoring = phase == .hibernated
         phase = .loading
+        isPanning = false
         didLoaderFail = false
         generation += 1
         let current = generation
@@ -429,6 +432,9 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             state = next
         case .screenFailed(let error):
             fail(error.message)
+        case .screenPan(let pan):
+            isPanning = pan.active
+            (navigationController as? StackController)?.applyGuard()
         default:
             break
         }

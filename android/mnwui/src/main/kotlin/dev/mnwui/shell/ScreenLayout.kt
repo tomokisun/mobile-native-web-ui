@@ -75,6 +75,9 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
     /** True when a tab bar below the screen already covers the system bar. */
     var bottomIsCovered = false
 
+    /** Keeps the body out from under the system bars, for content that cannot tell where they are. */
+    var keepsBodyClear = false
+
     init {
         orientation = VERTICAL
         // Screens overlap during transitions; taps must not reach the one below.
@@ -94,13 +97,22 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
         val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
         appBar.setPadding(bars.left, bars.top, bars.right, 0)
         val covered = if (bottomIsCovered) bars.bottom else 0
-        body.setPadding(0, 0, 0, maxOf(0, keyboard.bottom - covered))
-        val rest = Insets.of(bars.left, if (appBar.isVisible) 0 else bars.top, bars.right, if (bottomIsCovered || keyboard.bottom > 0) 0 else bars.bottom)
+        val left = Insets.of(bars.left, if (appBar.isVisible) 0 else bars.top, bars.right, if (bottomIsCovered || keyboard.bottom > 0) 0 else bars.bottom)
+        val padding = if (keepsBodyClear) left else Insets.NONE
+        val rest = if (keepsBodyClear) Insets.NONE else left
+        body.setPadding(padding.left, padding.top, padding.right, maxOf(padding.bottom, keyboard.bottom - covered))
         return WindowInsetsCompat.Builder(insets)
             .setInsets(WindowInsetsCompat.Type.systemBars(), rest)
             .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.NONE)
             .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
             .build()
+    }
+
+    /** The height the body will have in a space of this size, before the screen is in it. */
+    fun bodyHeight(width: Int, height: Int, insets: WindowInsetsCompat): Int {
+        applyInsets(WindowInsetsCompat.Builder(insets).setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE).build())
+        measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+        return body.measuredHeight - body.paddingTop - body.paddingBottom
     }
 
     /** Follows the web's scroll position, in pixels. */
