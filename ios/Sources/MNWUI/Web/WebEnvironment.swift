@@ -6,6 +6,9 @@ final class WebEnvironment {
     let origin: WebOrigin
     let assets: AssetSchemeHandler
     let metrics: Metrics
+    let isDevServer: Bool
+    /// The routes changed on the dev server.
+    var onManifest: ((Manifest) -> Void)?
     var openExternal: (URL) -> Void = { _ in }
     var showDialog: (PageDialog) async -> PageDialog.Reply = { _ in PageDialog.Reply(isConfirmed: false, text: "") }
     /// Pages loaded before a change are in the old language, and must not be used again.
@@ -15,6 +18,8 @@ final class WebEnvironment {
     init(webDirectory: URL, devServer: URL?, language: ShellLanguage?, metrics: Metrics) {
         origin = devServer.map(WebOrigin.init(url:)) ?? .bundle
         assets = AssetSchemeHandler(root: webDirectory)
+        isDevServer = devServer != nil
+        if isDevServer { assets.filesOrigin = "\(WebOrigin.scheme)://app" }
         self.metrics = metrics
         self.language = language
     }

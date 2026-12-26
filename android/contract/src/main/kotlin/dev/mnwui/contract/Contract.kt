@@ -1797,13 +1797,13 @@ data class ReleaseFeed(
 data class SignedRelease(
     /** Base64 of the UTF-8 JSON of a `Release`. */
     val payload: String,
-    /** Base64 of the DER ECDSA (P-256, SHA-256) signature over the decoded payload. */
-    val signature: String,
+    /** Base64 of DER ECDSA (P-256, SHA-256) signatures over the decoded payload, one per key. A shell needs the one of its key. */
+    val signatures: List<String>,
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
         json.put("payload", payload)
-        json.put("signature", signature)
+        json.put("signatures", JSONArray(signatures))
         return json
     }
 
@@ -1812,7 +1812,7 @@ data class SignedRelease(
             val json = JsonField.record(value)
             return SignedRelease(
                 payload = JsonField.read(json, "payload", JsonField::string),
-                signature = JsonField.read(json, "signature", JsonField::string),
+                signatures = JsonField.list(json, "signatures", JsonField::string),
             )
         }
     }
@@ -1854,17 +1854,21 @@ data class Release(
     }
 }
 
-/** Served as `files/<sha256>` next to the feed. */
+/** Served as `files/<sha256>` next to the feed, compressed with raw deflate. */
 data class ReleaseFile(
     val path: String,
+    /** Hash and size of the uncompressed file. */
     val sha256: String,
     val size: Int,
+    /** Smaller downloads for shells that have an earlier version of the file. */
+    val deltas: List<ReleaseDelta>? = null,
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
         json.put("path", path)
         json.put("sha256", sha256)
         json.put("size", size)
+        deltas?.let { json.put("deltas", JSONArray(it.map { it.toJson() })) }
         return json
     }
 
@@ -1875,6 +1879,32 @@ data class ReleaseFile(
                 path = JsonField.read(json, "path", JsonField::string),
                 sha256 = JsonField.read(json, "sha256", JsonField::string),
                 size = JsonField.read(json, "size", JsonField::int),
+                deltas = JsonField.listOrNull(json, "deltas", ReleaseDelta::fromJson),
+            )
+        }
+    }
+}
+
+/** Served as `deltas/<base>-<sha256 of the file>`, compressed with raw deflate. */
+data class ReleaseDelta(
+    /** Where the earlier bundle has the file. */
+    val path: String,
+    /** First 16 digits of the SHA-256 of the earlier file. */
+    val base: String,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("path", path)
+        json.put("base", base)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): ReleaseDelta {
+            val json = JsonField.record(value)
+            return ReleaseDelta(
+                path = JsonField.read(json, "path", JsonField::string),
+                base = JsonField.read(json, "base", JsonField::string),
             )
         }
     }
@@ -2082,6 +2112,8 @@ sealed class WebEvent {
     /** Sent when scrolling or input settles, so a killed process can be restored. */
     class ScreenState(val value: dev.mnwui.contract.ScreenState) : WebEvent()
     class AppMark(val value: dev.mnwui.contract.MarkPayload) : WebEvent()
+    /** The routes as they are now. Only pages of a dev server send it, and only shells that load one listen. */
+    class DevManifest(val value: dev.mnwui.contract.Manifest) : WebEvent()
 
     companion object {
         /** Null for topics this shell does not know. */
@@ -2093,6 +2125,7 @@ sealed class WebEvent {
             "screen.failed" -> ScreenFailed(dev.mnwui.contract.RuntimeErrorPayload.fromJson(payload))
             "screen.state" -> ScreenState(dev.mnwui.contract.ScreenState.fromJson(payload))
             "app.mark" -> AppMark(dev.mnwui.contract.MarkPayload.fromJson(payload))
+            "dev.manifest" -> DevManifest(dev.mnwui.contract.Manifest.fromJson(payload))
             else -> null
         }
     }

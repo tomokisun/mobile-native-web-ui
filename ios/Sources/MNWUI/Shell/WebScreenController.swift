@@ -396,7 +396,8 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         generation += 1
         detach()
         let now = Date()
-        crashes = crashes.filter { now.timeIntervalSince($0) < 30 } + [now]
+        // Every change of the code may reload the page of a dev server.
+        crashes = shell.configuration.devServer == nil ? crashes.filter { now.timeIntervalSince($0) < 30 } + [now] : []
         shell.metrics.mark("screen.recover", ["url": handle.url, "crashes": crashes.count])
         guard crashes.count <= 3 else { return fail("the web content process keeps crashing") }
         phase = .hibernated
@@ -582,7 +583,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         var content = UIContentUnavailableConfiguration.empty()
         content.image = UIImage(systemName: "wifi.exclamationmark")
         content.text = shell.strings.errorTitle
-        content.secondaryText = shell.strings.errorMessage
+        content.secondaryText = shell.configuration.devServer == nil ? shell.strings.errorMessage : message
         content.button = .borderless()
         content.button.title = shell.strings.retry
         content.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.crashes = []; self?.load() }

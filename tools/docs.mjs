@@ -9,6 +9,7 @@ export const read = (path) => readFileSync(join(root, path), 'utf8');
 export const SITE = [
   { title: 'はじめる', docs: ['docs/guides/README.md', 'docs/guides/tutorial.md', 'docs/getting-started.md', 'docs/compatibility.md'] },
   { title: '使い方', docs: ['screens', 'navigation', 'data', 'state', 'native', 'components', 'languages'].map((name) => `docs/guides/${name}.md`) },
+  { title: '配る', docs: ['docs/updates.md'] },
   { title: '調べる', docs: ['docs/public-api.md'] },
 ];
 
