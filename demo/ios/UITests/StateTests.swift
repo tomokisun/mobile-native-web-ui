@@ -69,4 +69,22 @@ final class StateTests: DemoTestCase {
         tap("次の画面へ")
         expect(bar("ブリッジ"))
     }
+
+    func testLIF03_returnsToSameScreenAfterProcessDeath() {
+        launch()
+        openItem("トートバッグ 1")
+        let memo = element("メモ", in: .textField)
+        focus(memo)
+        app.typeText("keep")
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
+        // The system saves the scene a moment after the app has left the screen.
+        RunLoop.current.run(until: Date().addingTimeInterval(8))
+        app.terminate()
+        launch(reset: false)
+        expect(bar("トートバッグ 1"), timeout: 20)
+        eventually("input was lost") { memo.exists && memo.value as? String == "keep" }
+        goBack()
+        expect(bar("商品"))
+    }
 }

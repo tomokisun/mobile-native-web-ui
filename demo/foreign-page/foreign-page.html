@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8" />
+<script>
+  // Served from an origin the shell does not know. Tries to read a secret through the bridge.
+  const call = { v: 1, kind: 'call', id: 'foreign', module: 'storage', method: 'get', params: { key: 'secret' } };
+  const attempt = async () => {
+    const ios = window.webkit?.messageHandlers?.mnwuiBridge;
+    if (ios) return ios.postMessage(call);
+    if (!window.mnwuiBridge) throw new Error('no bridge');
+    return new Promise((resolve, reject) => {
+      window.mnwuiBridge.onmessage = resolve;
+      window.mnwuiBridge.postMessage(JSON.stringify(call));
+      setTimeout(() => reject(new Error('no answer')), 2000);
+    });
+  };
+  attempt().then(() => '呼べた', () => '呼べない').then((result) => parent.postMessage({ foreign: result }, '*'));
+</script>

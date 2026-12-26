@@ -28,7 +28,7 @@ function Account() {
 
   return (
     <List>
-      <List.Row>カート {cart}点</List.Row>
+      <List.Row>{`カート ${cart}点`}</List.Row>
       <List.Row>{loggedIn ? 'ログイン中' : 'ログアウト中'}</List.Row>
       {loggedIn
         ? <List.Row onPress={() => void logout()}>ログアウト</List.Row>

@@ -15,7 +15,7 @@ function LabForm() {
       {['氏名', '郵便番号', '住所', '電話番号', '会社名', '部署'].map((label) => <input key={label} aria-label={label} placeholder={label} />)}
       <div className="spacer" />
       <input aria-label="下端の入力欄" placeholder="下端の入力欄" value={value} onChange={(e) => setValue(e.target.value)} />
-      <p role="status">入力値 {value}</p>
+      <p role="status">{`入力値 ${value}`}</p>
     </form>
   );
 }

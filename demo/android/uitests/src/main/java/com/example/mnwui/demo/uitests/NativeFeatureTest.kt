@@ -1,5 +1,9 @@
 package com.example.mnwui.demo.uitests
 
+import android.content.ContentValues
+import android.graphics.Bitmap
+import android.provider.MediaStore
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
 import java.util.regex.Pattern
@@ -17,7 +21,11 @@ class NativeFeatureTest : DemoTest() {
     private fun press(pattern: String, timeout: Long = 15_000) {
         val button = device.wait(Until.findObject(By.text(Pattern.compile(pattern))), timeout)
         assertNotNull("no button: $pattern", button)
+        // System dialogs drop taps while they are still opening.
+        device.waitForIdle()
         button.click()
+        val text = By.text(Pattern.compile(pattern))
+        if (!device.wait(Until.gone(text), 3_000)) device.findObject(text)?.click()
     }
 
     private fun revoke(vararg permissions: String) =
@@ -28,7 +36,7 @@ class NativeFeatureTest : DemoTest() {
         openNative()
         tap("アラート")
         assertNotNull(native("続けますか？"))
-        native("続ける")!!.click()
+        tapNative("続ける")
         expectContaining("結果 ok")
     }
 
@@ -36,7 +44,7 @@ class NativeFeatureTest : DemoTest() {
     fun NTV02_actionSheetReturnsChoiceAndCancel() {
         openNative()
         tap("アクションシート")
-        native("選択肢B")!!.click()
+        tapNative("選択肢B")
         expectContaining("結果 b")
         tap("アクションシート")
         assertNotNull(native("選択肢B"))
@@ -48,7 +56,7 @@ class NativeFeatureTest : DemoTest() {
     fun NTV03_menuReturnsChoice() {
         openNative()
         tap("メニュー")
-        native("選択肢A")!!.click()
+        tapNative("選択肢A")
         expectContaining("結果 a")
     }
 
@@ -67,9 +75,13 @@ class NativeFeatureTest : DemoTest() {
     @Test
     fun NTV05_toastAppearsAndLeaves() {
         openNative()
-        tap("トースト")
-        assertNotNull(native("保存しました"))
-        eventually("toast stayed") { native("保存しました", 0) == null }
+        val row = expect("トースト")
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        // Toasts are not in the view hierarchy; they announce themselves and have a window of their own.
+        automation.executeAndWaitForEvent({ row.click() }, { event -> event.text.any { it.toString() == "保存しました" } }, 10_000)
+        fun shown() = device.executeShellCommand("dumpsys window windows").contains(Regex("Window #\\d+ Window\\{\\S+ \\S+ Toast"))
+        eventually("no toast window") { shown() }
+        eventually("toast stayed") { !shown() }
     }
 
     @Test
@@ -89,12 +101,16 @@ class NativeFeatureTest : DemoTest() {
         expect("結果 完了")
     }
 
-    /** The CI script puts one picture on the device beforehand. */
     @Test
     fun NTV08_photoReachesWeb() {
+        // The picker shows only what the media library knows.
+        val resolver = InstrumentationRegistry.getInstrumentation().context.contentResolver
+        val values = ContentValues().apply { put(MediaStore.Images.Media.MIME_TYPE, "image/png") }
+        val picture = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
+        resolver.openOutputStream(picture)!!.use { Pixels.capture().compress(Bitmap.CompressFormat.PNG, 100, it) }
         openNative()
         tap("写真")
-        val photo = device.wait(Until.findObject(By.desc(Pattern.compile("(?s).*(写真|Photo|撮影).*")).clickable(true)), 30_000)
+        val photo = device.wait(Until.findObject(By.desc(Pattern.compile("(?s).*(に撮影|Photo taken).*"))), 30_000)
         assertNotNull("no photo in the picker", photo)
         photo.click()
         device.wait(Until.findObject(By.text(Pattern.compile("追加.*|Add.*|完了|Done"))), 3_000)?.click()
@@ -128,18 +144,25 @@ class NativeFeatureTest : DemoTest() {
         expectContaining("granted")
     }
 
-    /** The CI script enrols fingerprint 1; the emulator console sends touches through the debug host. */
     @Test
-    fun NTV11_biometricsSuccessAndFailure() {
-        openNative()
-        tap("生体認証")
-        assertNotNull(native("本人確認"))
-        HostCommands.run("finger touch 1")
-        expectContaining("結果 true")
-        tap("生体認証")
-        assertNotNull(native("本人確認"))
-        press("キャンセル|Cancel")
-        expectContaining("結果 false")
+    fun NTV11_authenticationSuccessAndCancel() {
+        device.executeShellCommand("locksettings set-pin 1111")
+        try {
+            openNative()
+            tap("生体認証")
+            assertTrue("no system prompt", device.wait(Until.hasObject(By.text("本人確認")), 10_000))
+            device.executeShellCommand("input text 1111")
+            device.pressEnter()
+            expectContaining("結果 true")
+            tap("生体認証")
+            assertTrue("no system prompt", device.wait(Until.hasObject(By.text("本人確認")), 10_000))
+            device.pressBack()
+            // The first back may only close the keyboard.
+            if (find("生体認証", 2_000) == null) device.pressBack()
+            expectContaining("結果 false")
+        } finally {
+            device.executeShellCommand("locksettings clear --old 1111")
+        }
     }
 }
 
@@ -159,5 +182,16 @@ class BridgeTest : DemoTest() {
         expect("日付ピッカー あり")
         expect("日付ピッカー v99 なし")
         expect("未知の機能 なし")
+    }
+
+    @Test
+    fun BRG03_foreignOriginCannotCallBridge() {
+        val page = InstrumentationRegistry.getInstrumentation().context.assets.open("foreign-page.html").bufferedReader().readText()
+        NewsServer(page, "text/html").use {
+            launch()
+            openLab("ブリッジ")
+            tap("外部ページを埋め込む")
+            expect("外部ページを埋め込む 呼べない")
+        }
     }
 }

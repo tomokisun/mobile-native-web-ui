@@ -4,16 +4,17 @@ final class NavigationTests: DemoTestCase {
     func testNAV01_pushShowsRenderedScreen() {
         launch()
         tap("トートバッグ 1")
-        expect(bar("トートバッグ 1"))
+        // Runs first on a simulator that has just booted, where starting a page takes much longer.
+        expect(bar("トートバッグ 1"), timeout: 60)
         expect(element("お気に入り"))
     }
 
     func testNAV02_slowLoaderPushesSkeletonFirst() {
         launch()
         openLab("遅い画面")
-        expect(bar("レビュー"), timeout: 1.5, "pushed before the 2s loader finished:")
+        expect(bar("レビュー"), timeout: 1.5, "pushed before the 10 s loader finished:")
         XCTAssertFalse(text(containing: "届いてすぐ使い始めました").exists)
-        expect(text(containing: "届いてすぐ使い始めました"))
+        expect(text(containing: "届いてすぐ使い始めました"), timeout: 30)
     }
 
     func testNAV03_backButtonReturnsToUsableScreen() {
@@ -111,7 +112,7 @@ final class NavigationTests: DemoTestCase {
         tap("評価する")
         expect(bar("評価"))
         tap("5点")
-        element("コメント", in: .textView).tap()
+        focus(element("コメント", in: .textView))
         app.typeText("good")
         app.navigationBars["評価"].buttons["送信"].tap()
         expectGone(bar("評価"))
@@ -124,7 +125,7 @@ final class NavigationTests: DemoTestCase {
         tap("評価する")
         expect(bar("評価"))
         let comment = element("コメント", in: .textView)
-        comment.tap()
+        focus(comment)
         app.typeText("draft")
 
         app.navigationBars["評価"].buttons["閉じる"].tap()
@@ -165,15 +166,24 @@ final class NavigationTests: DemoTestCase {
         let done = app.buttons.matching(NSPredicate(format: "label IN {'完了', 'Done', '閉じる', 'Close'}")).firstMatch
         expect(done, timeout: 20)
         XCTAssertEqual(app.state, .runningForeground)
-        done.tap()
+        // Safari drops taps while it is still sliding in.
+        for _ in 0..<3 where done.exists {
+            done.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            _ = done.waitForNonExistence(timeout: 4)
+        }
         expect(bar("トートバッグ 1"))
         XCTAssertEqual(try shellState().url, "/items/1")
     }
 
     func testNAV16_doubleTapPushesOnce() throws {
         launch()
-        element("トートバッグ 1").doubleTap()
-        expect(bar("トートバッグ 1"))
+        let row = element("トートバッグ 1")
+        expect(row)
+        debug("watch-touches")
+        row.doubleTap()
+        if !bar("トートバッグ 1").waitForExistence(timeout: 10) {
+            XCTFail("nothing was pushed, the page saw: \(String(decoding: debug("touches") ?? Data(), as: UTF8.self))")
+        }
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
         XCTAssertEqual(try shellState().depth, 2)
     }
@@ -187,20 +197,21 @@ final class NavigationTests: DemoTestCase {
         expect(bar("ラボ"))
     }
 
-    func testNAV18_unknownRouteShowsError() {
+    func testNAV18_unknownRouteShowsErrorAndGoesBack() {
         launch()
         openLab("存在しない画面")
-        expect(app.staticTexts["画面を開けません"])
+        expect(app.staticTexts["表示できません"])
         goBack()
-        expect(bar("ラボ"))
+        tap("ナビバー")
+        expect(bar("ナビバー"))
     }
 
     func testNAV19_deepLinkOpensScreenColdAndWarm() {
         app = XCUIApplication()
-        app.launchArguments = ["-demoDebugServer", "YES", "-demoReset", "YES"]
-        app.open(URL(string: "mnwuidemo://app/items/7")!)
+        app.launchArguments = arguments(reset: true)
+        app.open(URL(string: "mnwuidemo://items/7")!)
         expect(bar("ノート 7"), timeout: 20, "cold start:")
-        app.open(URL(string: "mnwuidemo://app/items/8")!)
+        app.open(URL(string: "mnwuidemo://items/8")!)
         expect(bar("デスクライト 8"), "while running:")
     }
 }

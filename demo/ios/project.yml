@@ -8,11 +8,20 @@ settings:
     SWIFT_VERSION: "5.0"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     DEVELOPMENT_LANGUAGE: ja
+packages:
+  MNWUI:
+    path: ../../ios
 targets:
   MNWUIDemo:
     type: application
     platform: iOS
-    sources: [App]
+    sources:
+      - App
+      - path: ../web/dist
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: MNWUI
     info:
       path: App/Info.plist
       properties:
@@ -20,6 +29,7 @@ targets:
         CFBundleDisplayName: MNWUI Demo
         CFBundleShortVersionString: "1.0.0"
         UILaunchScreen: {}
+        NSUserActivityTypes: [dev.mnwui.stacks]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
           UISceneConfigurations:
@@ -37,7 +47,10 @@ targets:
   MNWUIDemoUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [UITests]
+    sources:
+      - UITests
+      - path: ../foreign-page/foreign-page.html
+        buildPhase: resources
     info:
       path: UITests/Info.plist
       properties:

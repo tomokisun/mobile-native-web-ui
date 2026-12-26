@@ -3,30 +3,27 @@ name: Demo
 on:
   push:
     branches: [main]
+    paths: &paths
+      - 'demo/**'
+      - 'packages/**'
+      - 'ios/**'
+      - 'android/**'
+      - 'docs/verification.md'
+      - 'package-lock.json'
+      - '.github/workflows/demo.yml'
   pull_request:
+    paths: *paths
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: demo-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-
 jobs:
   tools:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    outputs:
-      ios-key: ${{ steps.ios.outputs.key }}
-      ios: ${{ steps.ios.outputs.run }}
     steps:
       - uses: actions/checkout@v4
-      - id: ios
-        uses: ./.github/actions/tested
-        with:
-          name: demo-ios-build
-          paths: demo/ios .github/workflows/demo.yml
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -50,42 +47,74 @@ jobs:
       - if: always()
         run: node demo/tools/coverage.mjs web demo/web/test-results/junit.xml
 
-  ios:
-    needs: tools
-    if: needs.tools.outputs.ios == 'true'
-    runs-on: macos-26
-    timeout-minutes: 90
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.tested.outputs.key }}
+      run: ${{ steps.tested.outputs.run }}
     steps:
       - uses: actions/checkout@v4
-      - name: Generate Xcode project
-        working-directory: demo/ios
-        run: brew install xcodegen && xcodegen
-      - name: Build app and UI tests
-        working-directory: demo/ios
-        run: |
-          set -o pipefail
-          xcodebuild build-for-testing \
-            -project MNWUIDemo.xcodeproj -scheme MNWUIDemo \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning:|BUILD"
-      - uses: actions/upload-artifact@v4
+      - id: tested
+        uses: ./.github/actions/tested
         with:
-          name: ${{ needs.tools.outputs.ios-key }}
-          path: .github/actions/tested/action.yml
-          include-hidden-files: true
-          retention-days: 3
-          overwrite: true
+          name: demo-android
+          paths: demo/android demo/web demo/foreign-page demo/tools android packages/bridge packages/react packages/vite packages/tsconfig.json package.json package-lock.json .github/workflows/demo.yml
 
   android:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
+    # A run in progress finishes, because its results are worth more than the time it holds a runner.
+    concurrency: demo-android-${{ github.ref }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build the web bundle
+        run: npm ci && npm run build -w @mnwui/demo-web && node demo/tools/make-releases.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Branches would otherwise download everything each time, and Maven Central limits that.
+          cache-read-only: false
       - name: Build app and UI tests
         working-directory: demo/android
-        run: ./gradlew --no-daemon :app:assembleDebug :uitests:assembleDebug
+        run: ./gradlew :app:assembleDebug :uitests:assembleDebug
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg) > /dev/null
+      - name: Run UI tests on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash demo/android/run-tests.sh
+      - name: Check every item
+        if: always()
+        run: node demo/tools/coverage.mjs android demo/android/results/*.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo-android
+          path: demo/android/results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.changes.outputs.key }}
+          path: .github/actions/tested/action.yml
+          include-hidden-files: true
+          retention-days: 3
+          overwrite: true

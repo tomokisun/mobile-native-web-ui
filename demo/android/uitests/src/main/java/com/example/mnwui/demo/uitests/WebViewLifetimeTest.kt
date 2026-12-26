@@ -1,5 +1,6 @@
 package com.example.mnwui.demo.uitests
 
+import android.util.Log
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import kotlin.math.abs
@@ -50,36 +51,45 @@ class WebViewLifetimeTest : DemoTest() {
     @Test
     fun WVW03_hibernatedScreenKeepsScrollAndInput() {
         launch()
-        openItem("トートバッグ 1")
-        memo().click()
-        type("keep")
-        device.pressBack()
-        scroll(Direction.DOWN, 0.4f)
-        Thread.sleep(1_000)
-        val offset = expect("次の商品").visibleBounds.top
-        tap("次の商品")
-        expectTitle("ノート 2")
-        tap("次の商品")
-        expectTitle("デスクライト 3")
-        eventually("first screen did not hibernate") { state().hibernated >= 1 }
-        device.pressBack()
-        expectTitle("ノート 2")
-        device.pressBack()
-        expectTitle("トートバッグ 1")
-        assertTrue("scroll position", abs(expect("次の商品").visibleBounds.top - offset) <= 6)
-        scroll(Direction.UP, 1f)
-        eventually("input was lost") { memo().text == "keep" }
+        // The scroll position used to be lost now and then when going back twice quickly.
+        repeat(5) {
+            openItem("トートバッグ 1")
+            memo().click()
+            type("keep")
+            closeKeyboard()
+            scroll(Direction.DOWN, 0.4f)
+            Thread.sleep(1_000)
+            val offset = expect("次の商品").visibleBounds.top
+            tap("次の商品")
+            expectTitle("ノート 2")
+            tap("次の商品")
+            expectTitle("デスクライト 3")
+            eventually("first screen did not hibernate") { state().hibernated >= 1 }
+            device.pressBack()
+            expectTitle("ノート 2")
+            device.pressBack()
+            expectTitle("トートバッグ 1")
+            assertTrue("scroll position", abs(expect("次の商品").visibleBounds.top - offset) <= 6)
+            scroll(Direction.UP, 1f)
+            eventually("input was lost") { memo().text == "keep" }
+            device.pressBack()
+            expectTitle("商品")
+        }
     }
 
     @Test
     fun WVW04_memoryPressureHibernatesAllButVisible() {
         launch()
-        openItem("トートバッグ 1")
-        debug("memory-warning")
-        eventually("covered screens stayed alive") { state().live == 1 }
-        tap("カートに入れる")
-        expect("カート 1点")
-        device.pressBack()
+        // The restored list used to be empty for TalkBack about once in twelve times.
+        for (round in 1..5) {
+            openItem("トートバッグ 1")
+            debug("memory-warning")
+            eventually("covered screens stayed alive") { state().live == 1 }
+            tap("カートに入れる")
+            expect("カート ${round}点")
+            device.pressBack()
+            expect("ノート 2")
+        }
         openItem("ノート 2")
     }
 
@@ -89,10 +99,14 @@ class WebViewLifetimeTest : DemoTest() {
         openItem("トートバッグ 1")
         memo().click()
         type("keep")
-        device.pressBack()
-        debug("kill-visible")
+        closeKeyboard()
+        debug("kill-renderer")
+        // Until the page is gone, its last picture would pass for the restored one.
+        eventually("the page did not go down") { state().live == 0 }
+        eventually("the page was not started again", 30_000) { state().live >= 1 }
         eventually("screen did not come back with its input", 15_000) { memo().text == "keep" }
         expectTitle("トートバッグ 1")
+        scroll(Direction.UP, 1f)
         tap("カートに入れる")
         expect("カート 1点")
     }
@@ -101,16 +115,24 @@ class WebViewLifetimeTest : DemoTest() {
     fun WVW06_hiddenRendererCrashIsNeverVisible() {
         launch()
         openItem("トートバッグ 1")
-        debug("kill-hidden")
+        // The renderer is shared, so this ends the covered screen and the spare too.
+        debug("kill-renderer")
+        expect("お気に入り")
         device.pressBack()
         openItem("ノート 2")
         expect("お気に入り")
     }
 
+    private fun seconds() = System.currentTimeMillis().toBigDecimal().movePointLeft(3).toPlainString()
+
     /** The CI script records this run and checks every frame (see tools/frames.py). */
     @Test
     fun WVW07_transitionsForRecording() {
-        launch()
+        // The emulator renders a page in 500 ms or more. Past the timeout the shell shows its spinner by design.
+        launch(extras = mapOf("demoReadyTimeout" to "5000"))
+        expect("トートバッグ 1")
+        Thread.sleep(1_000)
+        Log.i("WVW07", "begin ${seconds()}")
         for (name in listOf("トートバッグ 1", "ノート 2")) {
             openItem(name)
             tapUp()
@@ -118,9 +140,11 @@ class WebViewLifetimeTest : DemoTest() {
         }
         openItem("トートバッグ 1")
         swipeBack()
-        openTab("ラボ")
-        expect("ナビバー")
+        eventually("no spare for the next tab", 30_000) { state().spares >= 1 }
+        openTab("アカウント")
+        expect("安全な保存")
         openTab("商品")
         expect("トートバッグ 1")
+        Log.i("WVW07", "end ${seconds()}")
     }
 }

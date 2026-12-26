@@ -1,5 +1,6 @@
 package com.example.mnwui.demo.uitests
 
+import androidx.test.uiautomator.By
 import org.junit.Test
 
 class StateTest : DemoTest() {
@@ -76,5 +77,25 @@ class StateTest : DemoTest() {
         expect("復帰 1回")
         tap("次の画面へ")
         expectTitle("ブリッジ")
+    }
+
+    @Test
+    fun LIF03_returnsToSameScreenAfterProcessDeath() {
+        launch()
+        openItem("トートバッグ 1")
+        device.findObject(By.clazz("android.widget.EditText")).click()
+        type("keep")
+        device.pressHome()
+        Thread.sleep(2_000)
+        // Ends a cached process the way Android does to free memory; the task keeps its saved state.
+        eventually("the process is still running", 30_000) {
+            device.executeShellCommand("am kill $APP")
+            device.executeShellCommand("pidof $APP").isBlank()
+        }
+        launch(reset = false)
+        expectTitle("トートバッグ 1", 20_000)
+        eventually("input was lost") { device.findObject(By.clazz("android.widget.EditText")).text == "keep" }
+        device.pressBack()
+        expectTitle("商品")
     }
 }
