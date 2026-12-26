@@ -18,12 +18,9 @@ on:
   pull_request:
     paths: *paths
 
-permissions:
-  contents: read
-
 concurrency:
   group: cli-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: true
 
 jobs:
   web:
