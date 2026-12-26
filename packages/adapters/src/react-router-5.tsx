@@ -3,9 +3,24 @@ import { useLayoutEffect, useState, type ComponentType, type ReactNode } from 'r
 import * as reactRouter from 'react-router';
 import { useScreenPlace, type Place, type PlaceControls } from './place.ts';
 
-interface Location { pathname: string; search: string; hash: string; state?: unknown; key?: string }
-type To = string | Partial<Location>;
+export interface Location { pathname: string; search: string; hash: string; state?: unknown; key?: string }
+export type To = string | Partial<Location>;
 type Listener = (location: Location, action: 'PUSH') => void;
+
+/** What apps use of the `history` package, version 4. */
+export interface ScreenHistory {
+  length: number;
+  action: string;
+  location: Location;
+  createHref(to: To): string;
+  push(to: To, state?: unknown): void;
+  replace(to: To, state?: unknown): void;
+  go(delta: number): void;
+  goBack(): void;
+  goForward(): void;
+  block(): () => void;
+  listen(listener: (location: Location, action: 'PUSH') => void): () => void;
+}
 
 const Router = reactRouter.Router as unknown as ComponentType<{ history: ScreenHistory; children?: ReactNode }>;
 const toLocation = ({ url, state }: Place): Location => {
@@ -13,8 +28,6 @@ const toLocation = ({ url, state }: Place): Location => {
   return { pathname, search, hash, state };
 };
 const toUrl = (to: To) => (typeof to === 'string' ? to : `${to.pathname ?? ''}${to.search ?? ''}${to.hash ?? ''}`);
-
-type ScreenHistory = ReturnType<typeof makeHistory>;
 
 function makeHistory() {
   const listeners = new Set<Listener>();
