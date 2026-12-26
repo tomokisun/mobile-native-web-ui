@@ -94,7 +94,7 @@ jobs:
         run: |
           ./gradlew publishAllPublicationsToLocalRepository
           find build/maven -type f ! -name '*.md5' ! -name '*.sha*'
-          cat build/maven/dev/mnwui/mnwui/*/*.pom
+          cat build/maven/io/github/tomokisun/mnwui/*/*.pom
       - name: Build the starter
         run: |
           sdk="$PWD"

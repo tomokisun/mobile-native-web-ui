@@ -2,7 +2,7 @@
 settingsEvaluated {
     dependencyResolutionManagement.repositories {
         maven(providers.gradleProperty("localMaven").get()) {
-            content { includeGroup("dev.mnwui") }
+            content { includeGroup("io.github.tomokisun") }
         }
     }
 }
