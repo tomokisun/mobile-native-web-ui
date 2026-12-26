@@ -116,8 +116,11 @@ class WebFeelTest : DemoTest() {
         launch()
         openLab("文字とジェスチャー")
         assertTrue(expect("選択できない段落です。").visibleBounds.height() > normal * 1.4)
-        val page = device.findObject(By.clazz("android.webkit.WebView"))
-        assertFalse("page scrolls sideways", page.isScrollable && page.findObjects(By.textContains("")).any { it.visibleBounds.right > width })
+        // The page may be replaced in the tree while it is read, so it is found again each time.
+        eventually("page scrolls sideways") {
+            val page = device.findObject(By.clazz("android.webkit.WebView"))
+            !page.isScrollable || page.findObjects(By.textContains("")).none { it.visibleBounds.right > width }
+        }
     }
 
     @Test
