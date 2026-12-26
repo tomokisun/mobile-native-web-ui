@@ -56,7 +56,7 @@ final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
 
     /// The bytes a `Range` header asks for. Nil for anything but one satisfiable range, which gets the whole file.
     static func part(_ range: String?, of count: Int) -> Range<Int>? {
-        guard let bounds = range?.wholeMatch(of: /bytes=(\d*)-(\d*)/)?.output else { return nil }
+        guard let bounds = range?.wholeMatch(of: #/bytes=(\d*)-(\d*)/#)?.output else { return nil }
         let (first, last) = (Int(bounds.1), Int(bounds.2))
         let start = first ?? max(0, count - (last ?? 0))
         let end = first == nil ? count : min(last ?? count - 1, count - 1) + 1
