@@ -53,7 +53,7 @@ final class AccessibilityTests: DemoTestCase {
         tap("L")
         eventually("segment was not selected") { self.element("L").isSelected || self.element("L").value as? String == "1" }
         let search = element("果物を検索")
-        search.tap()
+        focus(search)
         app.typeText("zzz")
         expect(element("見つかりません"))
     }

@@ -1,22 +1,23 @@
 {
-  "question": "デモの実際の画面はどれだけかかるか。AndroidのWebViewをウィンドウから外さない変更は、デモでも効くか(iOSは同じ中身)",
-  "primary": "demo.restore",
-  "rounds": 14,
+  "question": "iOSの再読み込みを、ほかに温まった予備があるときだけ60ms待たせる。500ms間隔の速さを保ったまま、100ms間隔で予備が足りなくなるのを防げるか",
+  "primary": "burst500.tapToPush",
+  "rounds": 18,
+  "scale": 2,
   "shards": {
-    "ios": 1,
-    "android": 2
+    "ios": 2
   },
   "sections": [
-    "demo"
+    "burst"
   ],
   "variants": [
     {
-      "name": "main",
-      "ref": "11145a8"
+      "name": "now",
+      "ref": "573e38f"
     },
     {
-      "name": "inside",
-      "ref": "3b2c461"
+      "name": "later",
+      "ref": "573e38f",
+      "patch": "patches/ios-reload-later.patch"
     }
   ]
 }

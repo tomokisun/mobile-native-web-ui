@@ -74,7 +74,7 @@ final class StateTests: DemoTestCase {
         launch()
         openItem("トートバッグ 1")
         let memo = element("メモ", in: .textField)
-        memo.tap()
+        focus(memo)
         app.typeText("keep")
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))

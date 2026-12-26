@@ -34,6 +34,16 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
     func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
         setNavigationBarHidden((viewController as? WebScreenController)?.options.headerShown == false, animated: animated)
         applyGuard()
+        if animated, viewController !== known.last, known.contains(viewController) { drawNextBack() }
+    }
+
+    /// The screens the user can go back to next are drawn while this one slides away.
+    private func drawNextBack() {
+        viewControllers.suffix(shell.configuration.liveWindow).reversed().forEach { ($0 as? WebScreenController)?.setWantsLive(true) }
+        transitionCoordinator?.animate(alongsideTransition: nil) { [shell] context in
+            // The swipe back was let go. A turn later, the stack is certain to be whole again.
+            if context.isCancelled { Task { shell.applyLiveWindow() } }
+        }
     }
 
     func navigationController(_ navigationController: UINavigationController, didShow viewController: UIViewController, animated: Bool) {
