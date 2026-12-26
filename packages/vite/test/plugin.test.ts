@@ -66,6 +66,12 @@ describe('build', () => {
     expect(css).toContain('.mnwui-row');
   });
 
+  it('puts the SDK defaults under every style of the app', () => {
+    const html = readFileSync(join(outDir, 'index.html'), 'utf8');
+    expect(html.indexOf('@layer mnwui;')).toBeGreaterThan(0);
+    expect(html.indexOf('@layer mnwui;')).toBeLessThan(html.indexOf('rel="stylesheet"'));
+  });
+
   it('gives each screen its own chunk', () => {
     const files = readdirSync(join(outDir, 'assets'));
     expect(files.some((f) => f.startsWith('home-'))).toBe(true);

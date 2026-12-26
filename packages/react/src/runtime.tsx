@@ -124,9 +124,9 @@ class Runtime {
     flushSync(() => this.root.render(
       <Boundary onError={(error) => { if (this.rendered) reportFailure(error); else failure = error; }}>
         <QueryClientProvider client={queryClient}>
-          <ScreenContext value={this.context!}>
+          <ScreenContext.Provider value={this.context!}>
             <Wrapper><Content /></Wrapper>
-          </ScreenContext>
+          </ScreenContext.Provider>
         </QueryClientProvider>
       </Boundary>,
     ));

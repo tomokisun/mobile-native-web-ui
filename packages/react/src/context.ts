@@ -1,5 +1,5 @@
 import type { Json, ScreenOptions, ScreenState } from '@mnwui/bridge';
-import { createContext, use } from 'react';
+import { createContext, useContext } from 'react';
 import type { QuerySpec } from './query.ts';
 
 export interface Route {
@@ -29,7 +29,7 @@ export interface ScreenContextValue {
 export const ScreenContext = createContext<ScreenContextValue | null>(null);
 
 export function useScreenContext(): ScreenContextValue {
-  const value = use(ScreenContext);
+  const value = useContext(ScreenContext);
   if (!value) throw new Error('mnwui hooks only work inside a screen component');
   return value;
 }

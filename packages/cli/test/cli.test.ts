@@ -1,0 +1,117 @@
+// @vitest-environment node
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { convertEntry } from '../src/entry.ts';
+import { addMobile, checkProject, newApp } from '../src/index.ts';
+
+let root: string;
+beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'mnwui-cli-')); });
+afterEach(() => rmSync(root, { recursive: true }));
+
+const write = (files: Record<string, string>) => {
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), text);
+  }
+};
+const read = (file: string) => readFileSync(join(root, file), 'utf8');
+const convert = (code: string, file = 'main.tsx') => convertEntry(code, file, (source) => source.replace('./', '../web/'));
+
+describe('convertEntry', () => {
+  it('keeps the providers and replaces the router', () => {
+    expect(convert(`import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Link } from 'react-router-dom';
+import App from './App';
+const client = make();
+createRoot(document.getElementById('root')!).render(<Provider client={client}><BrowserRouter><App /></BrowserRouter></Provider>);
+`)).toEqual({
+      notes: [],
+      code: `import { ScreenRouter } from '@mnwui/adapters/react-router';
+import { Link } from 'react-router-dom';
+import App from '../web/App';
+const client = make();
+export function MobileApp() {
+  return (
+    <Provider client={client}><ScreenRouter><App /></ScreenRouter></Provider>
+  );
+}
+`,
+    });
+  });
+
+  it('passes the routes of a data router on', () => {
+    const code = convert("import { createBrowserRouter, RouterProvider } from 'react-router';\nconst router = createBrowserRouter([{ path: '/' }], { basename: '/' });\nroot.render(<RouterProvider router={router} />);")!.code;
+    expect(code).toContain("const router = [{ path: '/' }];");
+    expect(code).toContain('<ScreenRouterProvider routes={router} />');
+    expect(code).not.toContain('createBrowserRouter');
+  });
+
+  it('says what to do with a router from another file', () => {
+    expect(convert("import { RouterProvider } from 'react-router';\nimport { router } from './router';\nroot.render(<RouterProvider router={router} />);")!.notes[0]).toContain('./router');
+  });
+
+  it('changes only the component for TanStack Router', () => {
+    const code = convert("import { RouterProvider, createRouter } from '@tanstack/react-router';\nconst router = createRouter({ routeTree });\nconst rootElement = document.getElementById('root')!;\nif (!rootElement.innerHTML) { createRoot(rootElement).render(<RouterProvider router={router} />); }")!.code;
+    expect(code).toContain("import { ScreenRouterProvider } from '@mnwui/adapters/tanstack-router';");
+    expect(code).toContain('<ScreenRouterProvider router={router} />');
+    expect(code).not.toContain('rootElement');
+  });
+
+  it('gives up on a file that draws nothing', () => {
+    expect(convert('export const a = 1;')).toBeUndefined();
+  });
+});
+
+describe('newApp', () => {
+  it('uses the names of the app everywhere, once', () => {
+    newApp(join(root, 'shop'), { title: "A & 'B'", id: 'com.starter.shop' });
+    expect(read('shop/ios/project.yml')).toMatch(/bundleIdPrefix: com\.starter\n[\s\S]*PRODUCT_BUNDLE_IDENTIFIER: com\.starter\.shop\n[\s\S]*CFBundleDisplayName: "A & 'B'"/);
+    expect(read('shop/android/app/src/main/AndroidManifest.xml')).toContain(`android:label="A &#38; \\'B\\'"`);
+    expect(read('shop/android/app/src/main/kotlin/com/starter/shop/MainActivity.kt')).toContain('package com.starter.shop\n');
+    expect(existsSync(join(root, 'shop/.gitignore'))).toBe(true);
+    expect(statSync(join(root, 'shop/android/gradlew')).mode & 0o111).not.toBe(0);
+  });
+
+  it('does not hide a type of the shell behind the module of the app', () => {
+    newApp(join(root, 'a'), { id: 'com.acme.shell' });
+    expect(read('a/ios/project.yml')).toContain('name: ShellApp\n');
+  });
+
+  it('refuses IDs that do not build and folders in use', () => {
+    expect(() => newApp(join(root, 'a'), { id: 'Shop' })).toThrow('使えません');
+    expect(() => newApp(join(root, 'a'), { id: 'com.new.shop' })).toThrow('予約語');
+    write({ 'b/file': '' });
+    expect(() => newApp(join(root, 'b'))).toThrow('空のフォルダ');
+  });
+});
+
+describe('addMobile', () => {
+  const web = {
+    'package.json': JSON.stringify({ name: '@acme/web-shop', dependencies: { react: '^19.0.0', 'react-dom': '^19.0.0' } }),
+    'src/main.jsx': "import App from './App';\nroot.render(<App />);",
+    'src/App.jsx': 'export default () => <p>{location.pathname}</p>;',
+  };
+
+  it('puts the app next to the web code and leaves that alone', () => {
+    write(web);
+    addMobile(root, '1.2.3');
+    expect(read('src/main.jsx')).toBe(web['src/main.jsx']);
+    expect(read('mobile/web/src/app.jsx')).toContain("import App from '../../../src/App';");
+    expect(JSON.parse(read('mobile/web/package.json'))).toMatchObject({ name: 'webshop-mobile', dependencies: { '@mnwui/react': '^1.2.3', react: '^19.0.0' } });
+    expect(read('mobile/android/app/build.gradle.kts')).toContain('applicationId = "com.example.webshop"');
+    for (const file of ['ios/project.yml', 'ios/Webshop/App.swift', 'android/app/src/main/kotlin/com/example/webshop/MainActivity.kt']) {
+      expect(read(`mobile/${file}`)).not.toMatch(/about|UITests/i);
+    }
+    expect(checkProject(root).findings.map((f) => `${f.file}:${f.rule}`)).toEqual(['src/App.jsx:url']);
+  });
+
+  it('leaves nothing behind when it cannot be done', () => {
+    write({ ...web, 'src/main.jsx': 'root.render(<App' });
+    expect(() => addMobile(root, '1.2.3')).toThrow('src/main.jsx');
+    expect(existsSync(join(root, 'mobile'))).toBe(false);
+    write({ 'package.json': '{"dependencies":{"react":"^16.0.0"}}' });
+    expect(() => addMobile(root, '1.2.3')).toThrow('18.3');
+  });
+});

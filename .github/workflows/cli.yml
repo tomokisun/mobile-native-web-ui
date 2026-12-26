@@ -1,0 +1,110 @@
+# Runs `mnwui new` and `mnwui add` outside the repository, tests the screens they make and builds the apps.
+name: CLI
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - packages/adapters/**
+      - packages/cli/**
+      - packages/vite/**
+      - examples/starter/**
+      - compat/apps/**
+      - compat/app-tests/**
+      - compat/build-apps.sh
+      - compat/playwright.apps.config.ts
+      - tools/pack-npm.mjs
+      - .github/workflows/cli.yml
+  pull_request:
+    paths: *paths
+
+concurrency:
+  group: cli-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APPS: ${{ github.workspace }}/../apps
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            compat/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: compat
+      - run: npx playwright install --with-deps chromium
+        working-directory: compat
+      - run: compat/build-apps.sh "$APPS"
+      # First, while nothing is in the cache of the dev server.
+      - run: DEV=1 npx playwright test -c playwright.apps.config.ts
+        working-directory: compat
+      - run: npx playwright test -c playwright.apps.config.ts
+        working-directory: compat
+      # An archive, because the artifact would lose the mode of gradlew.
+      - run: tar -C "$APPS" --exclude node_modules -czf apps.tgz new vite/mobile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apps
+          path: apps.tgz
+
+  ios:
+    needs: web
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: apps
+      - name: Stand in for the tagged repository
+        run: |
+          version=$(sed -n 's/^VERSION_NAME=//p' android/gradle.properties)
+          git clone --quiet --bare . "$RUNNER_TEMP/release.git"
+          git -C "$RUNNER_TEMP/release.git" tag -f "$version" "$(git rev-parse HEAD)"
+          git config --global url."file://$RUNNER_TEMP/release.git".insteadOf https://github.com/tomokisun/mobile-native-web-ui
+      - name: Build
+        run: |
+          (which xcodegen || brew install xcodegen) > /dev/null
+          tar -C "$RUNNER_TEMP" -xzf apps.tgz
+          for app in new vite/mobile; do
+            cd "$RUNNER_TEMP/$app/ios"
+            xcodegen
+            scheme=$(basename *.xcodeproj .xcodeproj)
+            xcodebuild build -project "$scheme.xcodeproj" -scheme "$scheme" -destination 'generic/platform=iOS Simulator' \
+              -derivedDataPath "$RUNNER_TEMP/DerivedData-$scheme" -scmProvider system ARCHS=arm64 > build.log 2>&1 || { grep -E 'error:' build.log | sort -u; tail -60 build.log; exit 1; }
+            tail -2 build.log
+          done
+
+  android:
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apps
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Publish to a local repository
+        working-directory: android
+        run: ./gradlew publishAllPublicationsToLocalRepository
+      - name: Build
+        run: |
+          tar -C "$RUNNER_TEMP" -xzf apps.tgz
+          for app in new vite/mobile; do
+            (cd "$RUNNER_TEMP/$app/android" && ./gradlew -I "$GITHUB_WORKSPACE/tools/local-maven.init.gradle.kts" -PlocalMaven="$GITHUB_WORKSPACE/android/build/maven" assembleRelease)
+          done

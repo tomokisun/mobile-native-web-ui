@@ -2,5 +2,5 @@ node_modules/
 dist/
 .DS_Store
 *.tsbuildinfo
-__pycache__/
+.release/
 bench/app/web/demo/

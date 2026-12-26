@@ -1,6 +1,6 @@
-import type { RenderParams } from '@mnwui/bridge';
+import { BridgeError, type RenderParams } from '@mnwui/bridge';
 import { installTestShell, type ShellHandlers, type TestShell } from '@mnwui/bridge/testing';
-import { act } from 'react';
+import { act, useEffect } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
   Link, List, defineScreen, query, queryClient, startApp, useAppState, useLoaderData, useNavigation, useRoute, useScreenOptions,
@@ -224,4 +224,22 @@ it('lets WebKit count the bars on iOS', async () => {
   document.head.innerHTML = '<meta name="viewport" content="width=device-width, viewport-fit=cover, interactive-widget=resizes-content">';
   await start(defineScreen({ route: '/items/:id', component: () => null }));
   expect(document.querySelector<HTMLMetaElement>('meta[name=viewport]')!.content).toBe('width=device-width, interactive-widget=resizes-content');
+});
+
+it('replaces a screen that redirects before it is on the stack', async () => {
+  let isOnStack = false;
+  const replace = vi.fn(() => { if (!isOnStack) throw new BridgeError('not_visible', ''); return {}; });
+  const shell = await start(defineScreen({
+    route: '/items/:id',
+    component: function Redirect() {
+      const nav = useNavigation();
+      useEffect(() => void nav.replace('/login'), [nav]);
+      return null;
+    },
+  }), { navigation: { replace } });
+  await render(shell);
+  expect(replace).toHaveBeenCalledTimes(1);
+  isOnStack = true;
+  shell.send('screen.appear', {});
+  await vi.waitFor(() => expect(replace).toHaveBeenCalledTimes(2));
 });

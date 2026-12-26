@@ -1,0 +1,10 @@
+node_modules/
+dist/
+package-lock.json
+*.xcodeproj/
+DerivedData/
+Info.plist
+.gradle/
+.kotlin/
+build/
+local.properties
