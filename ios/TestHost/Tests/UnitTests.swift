@@ -112,7 +112,8 @@ final class UnitTests: XCTestCase {
         content.title = "t"
         content.userInfo = ["aps": ["alert": "t"], "url": "/items/1", "order": ["id": 7]]
         let payload = NotificationPayload(UNNotificationRequest(identifier: "n", content: content, trigger: nil))
-        XCTAssertEqual(payload.json as NSDictionary, ["id": "n", "title": "t", "url": "/items/1", "data": ["url": "/items/1", "order": ["id": 7]]] as NSDictionary)
+        let expected: [String: Any] = ["id": "n", "title": "t", "url": "/items/1", "data": ["url": "/items/1", "order": ["id": 7]] as [String: Any]]
+        XCTAssertEqual(payload.json as NSDictionary, expected as NSDictionary)
     }
 
     func testDeepLinksBecomeRoutes() {

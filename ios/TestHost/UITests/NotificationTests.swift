@@ -10,7 +10,7 @@ final class NotificationTests: XCTestCase {
     private func push(title: String, url: String) throws {
         var request = URLRequest(url: URL(string: "http://127.0.0.1:8790")!)
         request.httpMethod = "POST"
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["aps": ["alert": ["title": title, "body": "本文"]], "url": url, "order": 7])
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["aps": ["alert": ["title": title, "body": "本文"]], "url": url, "order": 7] as [String: Any])
         let sent = expectation(description: "simctl push")
         URLSession.shared.dataTask(with: request) { data, response, error in
             XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200, "\(error as Any) \(data.map { String(decoding: $0, as: UTF8.self) } ?? "")")
