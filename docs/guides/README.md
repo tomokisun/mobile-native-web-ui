@@ -24,6 +24,10 @@ npx @mnwui/cli new my-app
 - [状態の共有と保存](state.md)
 - [ネイティブの機能](native.md)
 - [部品](components.md)
+
+## 配る
+
+- [Webバンドルの更新](../updates.md)
 - [公開後の性能とエラー](../monitoring.md)
 
 ## 調べる

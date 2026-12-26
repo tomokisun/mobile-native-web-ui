@@ -17,6 +17,8 @@ enum UpdateError: Error, Equatable {
     case missingEntry
     case mismatch(String)
     case http(Int)
+    /// A download does not decompress to what the release says.
+    case broken
 
     /// Why an update failed, without the addresses and paths in its message. Android uses the same words.
     static func reason(for error: Error) -> String {
@@ -55,6 +57,9 @@ final class BundleUpdater: @unchecked Sendable {
         var previous: Bundle?
         var pending: Bundle?
         var rejected: Set<String> = []
+        /// `createdAt` of the newest release ever taken. It stays when that release is dropped, so older feeds bring
+        /// nothing back.
+        var newest: Double?
     }
 
     private let directory: URL
@@ -167,20 +172,23 @@ final class BundleUpdater: @unchecked Sendable {
         try lock.withLock { if !isSaved { try save() } }
         let feed = try ReleaseFeed(json: Self.object(try await fetch(Self.feed)))
         let releases = try feed.releases.map(verified)
-        let known = lock.withLock { max(embeddedBuiltAt, state.installed?.createdAt ?? 0, state.pending?.createdAt ?? 0) }
+        let (known, newest) = lock.withLock {
+            (max(embeddedBuiltAt, state.installed?.createdAt ?? 0, state.pending?.createdAt ?? 0), state.newest ?? 0)
+        }
         let eligible = releases.first(where: isEligible)
         // What a release that is no longer the newest left behind.
         removeAll(in: "staging", except: eligible.map { [Self.id($0)] } ?? [])
         guard let release = eligible else { return releases.isEmpty ? .upToDate : .notEligible }
-        guard release.createdAt > known else { return releases.contains { $0.createdAt > known } ? .notEligible : .upToDate }
+        guard release.createdAt > known, release.createdAt >= newest else { return releases.contains { $0.createdAt > max(known, newest) } ? .notEligible : .upToDate }
         return try await install(release)
     }
 
     private func verified(_ entry: SignedRelease) throws -> Release {
-        guard let payload = Data(base64Encoded: entry.payload), let der = Data(base64Encoded: entry.signature),
-              let signature = try? P256.Signing.ECDSASignature(derRepresentation: der), key.isValidSignature(signature, for: payload) else {
-            throw UpdateError.badSignature
-        }
+        // Signatures of other keys are for other versions of the app.
+        guard let payload = Data(base64Encoded: entry.payload), entry.signatures.contains(where: { signature in
+            guard let der = Data(base64Encoded: signature), let signature = try? P256.Signing.ECDSASignature(derRepresentation: der) else { return false }
+            return key.isValidSignature(signature, for: payload)
+        }) else { throw UpdateError.badSignature }
         return try Release(json: Self.object(payload))
     }
 
@@ -200,12 +208,12 @@ final class BundleUpdater: @unchecked Sendable {
             if bundle.id == state.installed?.id {
                 state.installed = bundle
                 state.pending = nil
-                try save()
+                try take(bundle)
                 return .upToDate
             }
             if bundle.id == state.pending?.id {
                 state.pending = bundle
-                try save()
+                try take(bundle)
                 return .installed
             }
             return nil
@@ -218,9 +226,8 @@ final class BundleUpdater: @unchecked Sendable {
         let current = installed.map(folder) ?? embedded
         if installed == nil, release.files.allSatisfy({ Self.matches($0, Self.read(embedded, $0.path)) }) {
             try lock.withLock {
-                guard state.pending != nil else { return }
                 state.pending = nil
-                try save()
+                try take(bundle)
             }
             return .upToDate
         }
@@ -229,7 +236,8 @@ final class BundleUpdater: @unchecked Sendable {
         let staging = directory.appending(path: "staging/\(bundle.id)", directoryHint: .isDirectory)
         for file in release.files where !Self.matches(file, Self.read(staging, file.path)) {
             var data = Self.read(current, file.path)
-            if !Self.matches(file, data) { data = try await fetch("files/\(file.sha256)") }
+            if !Self.matches(file, data) { data = await fromDelta(file, current) }
+            if data == nil { data = try Delta.inflate(try await fetch("files/\(file.sha256)"), limit: file.size) }
             guard let data, Self.matches(file, data) else { throw UpdateError.mismatch(file.path) }
             let target = staging.appending(path: file.path)
             try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -241,9 +249,22 @@ final class BundleUpdater: @unchecked Sendable {
             try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.moveItem(at: staging, to: target)
             state.pending = bundle
-            try save()
+            try take(bundle)
         }
         return .installed
+    }
+
+    /// Nil when no delta starts from a file of the current bundle, or its result is not the file.
+    private func fromDelta(_ file: ReleaseFile, _ current: URL) async -> Data? {
+        for delta in file.deltas ?? [] {
+            guard let base = Self.read(current, delta.path), Self.sha256(base).hasPrefix(delta.base) else { continue }
+            // Whatever goes wrong here, the whole file still works.
+            guard let download = try? await fetch("deltas/\(delta.base)-\(file.sha256)"),
+                  let steps = try? Delta.inflate(download, limit: Delta.maxSize(file.size)),
+                  let data = try? Delta.apply(steps, to: base, size: file.size), Self.matches(file, data) else { continue }
+            return data
+        }
+        return nil
     }
 
     // MARK: Files. Callers hold the lock.
@@ -256,6 +277,11 @@ final class BundleUpdater: @unchecked Sendable {
         guard let bundle, bundle.createdAt > embeddedBuiltAt,
               FileManager.default.fileExists(atPath: folder(bundle).appending(path: "mnwui.json").path) else { return nil }
         return bundle
+    }
+
+    private func take(_ bundle: Bundle) throws {
+        state.newest = max(state.newest ?? 0, bundle.createdAt)
+        try save()
     }
 
     private func save() throws {

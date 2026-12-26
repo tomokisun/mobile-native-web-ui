@@ -62,7 +62,7 @@ public struct ShellConfiguration {
     public var webDirectory: URL
     /// Replaces `mnwui.json`.
     public var manifest: Manifest?
-    /// Loads the web app from a Vite dev server instead of the bundle.
+    /// Loads the web app from a Vite dev server instead of the bundle. Release builds ignore it.
     public var devServer: URL?
     /// Resolves relative URLs of `external` routes.
     public var externalBaseURL: URL?

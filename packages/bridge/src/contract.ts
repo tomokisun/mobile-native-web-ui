@@ -547,6 +547,8 @@ export interface WebEvents {
   /** Sent when scrolling or input settles, so a killed process can be restored. */
   'screen.state': ScreenState;
   'app.mark': MarkPayload;
+  /** The routes as they are now. Only pages of a dev server send it, and only shells that load one listen. */
+  'dev.manifest': Manifest;
 }
 
 // ---------------------------------------------------------------------------
@@ -611,8 +613,8 @@ export interface ReleaseFeed {
 export interface SignedRelease {
   /** Base64 of the UTF-8 JSON of a `Release`. */
   payload: string;
-  /** Base64 of the DER ECDSA (P-256, SHA-256) signature over the decoded payload. */
-  signature: string;
+  /** Base64 of DER ECDSA (P-256, SHA-256) signatures over the decoded payload, one per key. A shell needs the one of its key. */
+  signatures: string[];
 }
 
 export interface Release {
@@ -627,10 +629,21 @@ export interface Release {
   files: ReleaseFile[];
 }
 
-/** Served as `files/<sha256>` next to the feed. */
+/** Served as `files/<sha256>` next to the feed, compressed with raw deflate. */
 export interface ReleaseFile {
   path: string;
+  /** Hash and size of the uncompressed file. */
   sha256: string;
   /** @int */
   size: number;
+  /** Smaller downloads for shells that have an earlier version of the file. */
+  deltas?: ReleaseDelta[];
+}
+
+/** Served as `deltas/<base>-<sha256 of the file>`, compressed with raw deflate. */
+export interface ReleaseDelta {
+  /** Where the earlier bundle has the file. */
+  path: string;
+  /** First 16 digits of the SHA-256 of the earlier file. */
+  base: string;
 }

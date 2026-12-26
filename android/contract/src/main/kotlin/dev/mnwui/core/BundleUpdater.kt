@@ -4,6 +4,7 @@ import dev.mnwui.contract.BridgeException
 import dev.mnwui.contract.Release
 import dev.mnwui.contract.ReleaseFeed
 import dev.mnwui.contract.ReleaseFile
+import dev.mnwui.contract.SignedRelease
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -96,6 +97,8 @@ class BundleUpdater(
         var previous: Bundle? = null,
         var pending: Bundle? = null,
         val rejected: MutableSet<String> = linkedSetOf(),
+        /** `createdAt` of the newest release ever taken. It stays when that release is dropped, so older feeds bring nothing back. */
+        var newest: Double = 0.0,
     )
 
     private val key: PublicKey = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(Base64.getDecoder().decode(publicKey)))
@@ -169,25 +172,30 @@ class BundleUpdater(
         withContext(Dispatchers.IO) {
             // The install id decides the rollout share, so it has to outlive this process.
             synchronized(lock) { if (!File(directory, STATE).exists()) save() }
-            val releases = ReleaseFeed.fromJson(JSONObject(fetch(FEED).decodeToString())).releases.map { verified(it.payload, it.signature) }
+            val releases = ReleaseFeed.fromJson(JSONObject(fetch(FEED).decodeToString())).releases.map { verified(it) }
             val release = releases.firstOrNull(::isEligible)
             // What a release that is no longer the newest left behind.
             File(directory, "staging").listFiles()?.filter { it.name != release?.let(::id) }?.forEach { it.deleteRecursively() }
             when {
                 release == null -> if (releases.isEmpty()) UpdateResult.UpToDate else UpdateResult.NotEligible
-                release.createdAt <= newestKnown() ->
-                    if (releases.any { it.createdAt > newestKnown() }) UpdateResult.NotEligible else UpdateResult.UpToDate
+                release.createdAt <= newestKnown() || release.createdAt < newestTaken() ->
+                    if (releases.any { it.createdAt > maxOf(newestKnown(), newestTaken()) }) UpdateResult.NotEligible else UpdateResult.UpToDate
                 else -> install(release)
             }
         }
     }
 
-    private fun verified(payload: String, signature: String): Release {
-        val data = Base64.getDecoder().decode(payload)
-        val valid = Signature.getInstance("SHA256withECDSA").run {
-            initVerify(key)
-            update(data)
-            verify(Base64.getDecoder().decode(signature))
+    private fun verified(entry: SignedRelease): Release {
+        val data = Base64.getDecoder().decode(entry.payload)
+        // Signatures of other keys are for other versions of the app.
+        val valid = entry.signatures.any { signature ->
+            runCatching {
+                Signature.getInstance("SHA256withECDSA").run {
+                    initVerify(key)
+                    update(data)
+                    verify(Base64.getDecoder().decode(signature))
+                }
+            }.getOrDefault(false)
         }
         if (!valid) throw SecurityException("a release is not signed with this app's key")
         return Release.fromJson(JSONObject(data.decodeToString()))
@@ -207,6 +215,8 @@ class BundleUpdater(
         maxOf(embeddedBuiltAt, state.installed?.createdAt ?: 0.0, state.pending?.createdAt ?: 0.0)
     }
 
+    private fun newestTaken(): Double = synchronized(lock) { state.newest }
+
     private suspend fun install(release: Release): UpdateResult {
         val bundle = Bundle(id(release), release.createdAt)
         synchronized(lock) {
@@ -215,12 +225,12 @@ class BundleUpdater(
             if (bundle.id == state.installed?.id) {
                 state.installed = bundle
                 state.pending = null
-                save()
+                take(bundle)
                 return UpdateResult.UpToDate
             }
             if (bundle.id == state.pending?.id) {
                 state.pending = bundle
-                save()
+                take(bundle)
                 return UpdateResult.Installed
             }
         }
@@ -231,10 +241,8 @@ class BundleUpdater(
         val current = synchronized(lock) { state.installed }?.let { installed -> { path: String -> File(folder(installed), path).readOrNull() } } ?: embedded
         if (synchronized(lock) { state.installed } == null && release.files.all { matches(it, embedded(it.path)) }) {
             synchronized(lock) {
-                if (state.pending != null) {
-                    state.pending = null
-                    save()
-                }
+                state.pending = null
+                take(bundle)
             }
             return UpdateResult.UpToDate
         }
@@ -244,10 +252,12 @@ class BundleUpdater(
         for (file in release.files) {
             val target = File(staging, file.path)
             if (matches(file, target.readOrNull())) continue
-            val data = current(file.path).takeIf { matches(file, it) } ?: fetch("files/${file.sha256}")
+            val data = current(file.path).takeIf { matches(file, it) }
+                ?: fromDelta(file, current)
+                ?: Delta.inflate(fetch("files/${file.sha256}"), file.size)
             if (!matches(file, data)) throw UpdateException("corrupt", "${file.path} does not match the release")
             target.parentFile!!.mkdirs()
-            target.writeBytes(data!!)
+            target.writeBytes(data)
         }
         synchronized(lock) {
             val folder = folder(bundle)
@@ -255,9 +265,29 @@ class BundleUpdater(
             folder.parentFile!!.mkdirs()
             if (!staging.renameTo(folder)) throw IOException("could not move the release into place")
             state.pending = bundle
-            save()
+            take(bundle)
         }
         return UpdateResult.Installed
+    }
+
+    private fun take(bundle: Bundle) {
+        state.newest = maxOf(state.newest, bundle.createdAt)
+        save()
+    }
+
+    /** Null when no delta starts from a file of the [current] bundle, or its result is not the file. */
+    private suspend fun fromDelta(file: ReleaseFile, current: (String) -> ByteArray?): ByteArray? {
+        for (delta in file.deltas.orEmpty()) {
+            val base = current(delta.path)?.takeIf { sha256(it).startsWith(delta.base) } ?: continue
+            // Whatever goes wrong here, the whole file still works.
+            val data = try {
+                Delta.apply(base, Delta.inflate(fetch("deltas/${delta.base}-${file.sha256}"), Delta.maxSize(file.size)), file.size)
+            } catch (_: IOException) {
+                null
+            }
+            if (matches(file, data)) return data
+        }
+        return null
     }
 
     private fun matches(file: ReleaseFile, data: ByteArray?) = data != null && data.size == file.size && sha256(data) == file.sha256
@@ -278,6 +308,7 @@ class BundleUpdater(
         return State(
             json.getString("installId"), bundle("installed"), if (json.has("attempts")) json.getInt("attempts") else null,
             bundle("previous"), bundle("pending"), (0 until rejected.length()).mapTo(linkedSetOf()) { rejected.getString(it) },
+            json.optDouble("newest", 0.0),
         )
     }
 
@@ -294,6 +325,7 @@ class BundleUpdater(
             .putOpt("previous", state.previous?.toJson())
             .putOpt("pending", state.pending?.toJson())
             .put("rejected", JSONArray(state.rejected))
+            .put("newest", state.newest)
         directory.mkdirs()
         val temporary = File(directory, "$STATE.tmp")
         temporary.writeText(json.toString())

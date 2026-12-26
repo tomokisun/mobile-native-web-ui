@@ -9,6 +9,7 @@ import dev.mnwui.core.UpdateResult
 import dev.mnwui.core.updateFailure
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -17,6 +18,8 @@ import java.security.MessageDigest
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
 import java.util.Base64
+import java.util.zip.Deflater
+import java.util.zip.DeflaterOutputStream
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -43,8 +46,12 @@ class BundleUpdaterTest {
 
     private fun sha256(data: ByteArray) = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
 
+    private fun deflate(data: ByteArray): ByteArray = ByteArrayOutputStream().also { out ->
+        DeflaterOutputStream(out, Deflater(9, true)).use { it.write(data) }
+    }.toByteArray()
+
     private fun release(files: Map<String, ByteArray>, at: Double, rollout: Double = 1.0, minShell: String = "0.1.0"): Release {
-        files.values.forEach { server["files/${sha256(it)}"] = it }
+        files.values.forEach { server["files/${sha256(it)}"] = deflate(it) }
         return Release(1, "x", minShell, at, rollout, files.map { (path, data) -> ReleaseFile(path, sha256(data), data.size) })
     }
 
@@ -52,7 +59,7 @@ class BundleUpdaterTest {
         val signed = releases.map { release ->
             val payload = release.toJson().toString().toByteArray()
             val signature = Signature.getInstance("SHA256withECDSA").run { initSign(keys.private); update(payload); sign() }
-            SignedRelease(Base64.getEncoder().encodeToString(payload), Base64.getEncoder().encodeToString(signature))
+            SignedRelease(Base64.getEncoder().encodeToString(payload), listOf(Base64.getEncoder().encodeToString(signature)))
         }
         server[BundleUpdater.FEED] = ReleaseFeed(signed).toJson().toString().toByteArray()
     }
@@ -102,7 +109,10 @@ class BundleUpdaterTest {
         val target = release(bundle("1.1.0"), 200.0)
         serve(target)
         val updater = process().apply { launch() }
-        server["files/${target.files.first { it.path == "assets/app.js" }.sha256}"] = "evil".toByteArray()
+        server["files/${target.files.first { it.path == "assets/app.js" }.sha256}"] = deflate("evil".toByteArray())
+        assertEquals("corrupt", updateFailure(assertFailsWith<IOException> { updater.checkNow() }))
+        // Far more than the release says.
+        server["files/${target.files.first { it.path == "assets/app.js" }.sha256}"] = deflate(ByteArray(10_000_000))
         assertEquals("corrupt", updateFailure(assertFailsWith<IOException> { updater.checkNow() }))
         serve(release(bundle("1.1.0") + ("../../x" to "evil".toByteArray()), 200.0))
         assertFailsWith<SecurityException> { updater.checkNow() }
@@ -213,9 +223,42 @@ class BundleUpdaterTest {
     @Test
     fun readsWhatTheCliSigned() {
         val fixture = File(System.getProperty("fixtures"), "release")
-        fun updater() = BundleUpdater(directory, File(fixture, "public-key.txt").readText().trim(), "0.1.0", 0.0, { null }) { File(fixture, it).readBytes() }
-        updater().run { launch(); assertEquals(UpdateResult.Installed, checkNow()) }
-        assertEquals("1.1.0", updater().launch().version())
+        for (key in listOf("public-key.txt", "next-public-key.txt")) {
+            directory.deleteRecursively()
+            fun updater() = BundleUpdater(
+                directory, File(fixture, key).readText().trim(), "0.1.0", 0.0, { path -> File(fixture, "embedded/$path").takeIf(File::isFile)?.readBytes() },
+            ) { requested += it; File(fixture, it).readBytes() }
+            // The script is only there as a delta, and the delta of the manifest is broken.
+            updater().run { launch(); assertEquals(UpdateResult.Installed, checkNow()) }
+            val bundle = updater().launch()!!
+            assertEquals("1.1.0", bundle.version())
+            assertTrue(File(bundle, "assets/app-BBBBBBBB.js").readText().endsWith("run('更新')"))
+        }
+        assertEquals(4, requested.count { it.startsWith("deltas/") })
+        assertEquals(2, requested.count { it.startsWith("files/") })
+    }
+
+    @Test
+    fun anOlderFeedDoesNotBringBackAnOlderRelease() {
+        serve(release(bundle("1.1.0"), 200.0))
+        process().run { launch(); checkNow() }
+        process().run { launch(); confirm() }
+        val skipped = release(bundle("1.2.0"), 300.0)
+        serve(skipped)
+        process().run { launch(); checkNow() }
+        serve(release(bundle("1.3.0"), 400.0))
+        // 1.2.0 is replaced before it ever runs.
+        BundleUpdater(directory, Base64.getEncoder().encodeToString(keys.public.encoded), "0.1.0", 100.0, embedded::get) { server.getValue(it) }.checkNow()
+        repeat(BundleUpdater.MAX_ATTEMPTS) { assertEquals("1.3.0", process().launch().version()) }
+        val after = process()
+        assertEquals("1.1.0", after.launch().version())
+        serve(skipped)
+        assertEquals(UpdateResult.UpToDate, after.checkNow())
+        assertEquals("1.1.0", process().launch().version())
+        // A rollback is signed again with a new time.
+        serve(release(bundle("1.2.0"), 500.0))
+        assertEquals(UpdateResult.Installed, process().apply { launch() }.checkNow())
+        assertEquals("1.2.0", process().launch().version())
     }
 
     @Test

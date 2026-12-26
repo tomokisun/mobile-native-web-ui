@@ -15,12 +15,15 @@ internal interface MetricSource {
 
 internal class Metrics(private val handler: ((ShellMetric) -> Unit)?) {
     var telemetry: Telemetry? = null
+    var observer: ((ShellMetric) -> Unit)? = null
 
     fun mark(name: String, vararg fields: Pair<String, Any?>, source: MetricSource? = null, at: Double = now()) {
-        if (handler == null && telemetry == null) return
+        if (handler == null && observer == null && telemetry == null) return
         val all = if (source == null) mapOf(*fields) else mapOf("url" to source.url, "route" to source.route, *fields)
         telemetry?.record(name, at, all)
-        handler?.invoke(ShellMetric(name, at, all))
+        val metric = ShellMetric(name, at, all)
+        handler?.invoke(metric)
+        observer?.invoke(metric)
     }
 
     companion object {
