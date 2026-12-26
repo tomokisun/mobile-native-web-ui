@@ -218,8 +218,39 @@ class ShellTest {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         val deadline = SystemClock.uptimeMillis() + 10_000
         while (!readable(automation.rootInActiveWindow, label)) {
-            if (SystemClock.uptimeMillis() > deadline) throw AssertionError("TalkBack cannot read the page.\n$state\n${outline(automation.rootInActiveWindow)}")
+            if (SystemClock.uptimeMillis() > deadline) {
+                val seen = outline(automation.rootInActiveWindow)
+                throw AssertionError("TalkBack cannot read the page: ${whyUnreadable(label)}.\n$state\n$seen")
+            }
             SystemClock.sleep(50)
+        }
+    }
+
+    /** Chromium's tree has a hole, or it is whole and the reader's copy of it is old. */
+    private fun whyUnreadable(label: String): String {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        // This also empties the copy, on every version.
+        automation.serviceInfo = automation.serviceInfo
+        return if (readable(automation.rootInActiveWindow, label)) "the copy was old" else "the tree has a hole"
+    }
+
+    /** Scrolls while the shell makes Chromium report its tree again. */
+    @Test
+    fun longListIsAlwaysReadable() = repeat(3) {
+        scenario.close()
+        start()
+        open("/items/5")
+        waitVisible("/items/5")
+        assertReadable("メモ", "")
+        js(
+            "const row = [...document.querySelectorAll('.mnwui-row-item')].find((r) => r.textContent === '行 39');" +
+                "for (let i = 100; i < 160; i++) { const copy = row.cloneNode(true); copy.querySelector('.mnwui-row-title').textContent = '足した行 ' + i; row.parentElement.append(copy); }",
+        )
+        for (top in 200..5_000 step 400) {
+            js("window.scrollTo(0, $top)")
+            SystemClock.sleep(600)
+            val row = js("return document.elementFromPoint(innerWidth / 4, innerHeight / 2).closest('.mnwui-row-item')?.textContent ?? ''") as String
+            if ("行 " in row) assertReadable(row, "at $top")
         }
     }
 

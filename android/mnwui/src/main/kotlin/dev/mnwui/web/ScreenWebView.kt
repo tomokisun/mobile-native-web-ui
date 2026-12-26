@@ -53,6 +53,28 @@ internal class ScreenWebView(
             const root = document.getElementById('root');
             const variant = 'VARIANT';
             if (variant === 'none') return;
+            if (variant === 'steps') {
+                if (window.mnwuiTouching) return;
+                window.mnwuiTouching = true;
+                const left = [root, ...root.querySelectorAll('*:not(svg, svg *, select, select *):has(> *)')].slice(0, 1000);
+                const step = () => {
+                    const children = left.splice(0, 3).filter((parent) => parent.isConnected).map((parent) => {
+                        const child = document.createElement('span');
+                        child.dataset.mnwuiPassing = '';
+                        child.textContent = '.';
+                        child.style.cssText = 'position:absolute;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
+                        parent.insertBefore(child, parent.lastElementChild);
+                        return child;
+                    });
+                    setTimeout(() => {
+                        children.forEach((child) => child.remove());
+                        if (left.length) setTimeout(step, 50);
+                        else window.mnwuiTouching = false;
+                    }, 50);
+                };
+                step();
+                return;
+            }
             const parents = variant === 'role' ? [root] : [root, ...root.querySelectorAll('*:not(svg, svg *, select, select *):has(> *)')].slice(0, 1000);
             const children = parents.map((parent) => {
                 const child = document.createElement('span');
