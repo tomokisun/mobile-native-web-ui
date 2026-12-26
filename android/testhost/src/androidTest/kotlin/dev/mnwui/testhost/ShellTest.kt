@@ -247,6 +247,29 @@ class ShellTest {
         assertTrue("$log", log?.startsWith("appear focus blur disappear") == true)
     }
 
+    @Test
+    fun aFingerOnALinkDrawsItsScreen() {
+        fun renders(url: String) = onMain { activity -> activity.metrics.count { it.name == "screen.render" && it.fields["url"] == url } }
+        fun press(label: String) = js(
+            "[...document.querySelectorAll('button')].find((b) => b.textContent.includes('$label')).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))",
+        )
+        waitFor("a spare") { status().warmSpareWebViews > 0 }
+        val before = status().screens.size
+        press("アイテム 27")
+        waitFor("a screen drawn ahead") { renders("/items/27") == 1 }
+        assertEquals(before, status().screens.size)
+        // Nothing opens it, so another link gets its own screen later.
+        SystemClock.sleep(1_500)
+        waitFor("a spare") { status().warmSpareWebViews > 0 }
+        press("アイテム 28")
+        // Within the page, because the screen is only kept for a second.
+        js("setTimeout(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('アイテム 28')).click(), 90)")
+        waitVisible("/items/28")
+        assertEquals(1, renders("/items/28"))
+        assertEquals(before + 1, status().screens.size)
+        assertEquals(true, onMain { activity -> activity.metrics.last { it.name == "push" } }.fields["ahead"])
+    }
+
     /** The first screen is drawn again while the second is still sliding in. */
     @Test
     fun goingBackTwiceKeepsTheScrollPosition() = goBackTwice(withAccessibility = false)
@@ -299,6 +322,27 @@ class ShellTest {
         waitFor("result") { text("#picked") == "b" }
         assertEquals("b", text("#awaited"))
         assertEquals(2, status().screens.size)
+    }
+
+    /** The screen that slides away lies over the one that comes back. */
+    @Test
+    fun aTapRightAfterGoingBackReachesTheScreenBelow() {
+        tap("アイテム 3")
+        waitVisible("/items/3")
+        val place = onMain { activity -> findAll(activity.shell.view) { it is WebView && it.isShown }.first().let { web -> IntArray(2).also(web::getLocationOnScreen) } }
+        waitFor("a spare") { status().warmSpareWebViews > 0 }
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        Espresso.pressBack()
+        SystemClock.sleep(60)
+        val down = SystemClock.uptimeMillis()
+        for ((action, at) in listOf(MotionEvent.ACTION_DOWN to 0L, MotionEvent.ACTION_UP to 40L)) {
+            SystemClock.sleep((down + at - SystemClock.uptimeMillis()).coerceAtLeast(0))
+            val event = MotionEvent.obtain(down, down + at, action, place[0] + 300f, onMain { it.shell.view.height } * 0.7f, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            automation.injectInputEvent(event, true)
+            event.recycle()
+        }
+        waitFor("the next screen") { status().screens.any { it.isVisible && it.url.startsWith("/items/") && it.phase == ScreenPhase.Ready } && status().screens.none { it.url == "/items/3" } }
     }
 
     /** Drags a finger, in fractions of the screen. */

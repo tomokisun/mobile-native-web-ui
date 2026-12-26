@@ -114,7 +114,10 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
         if (index < 0 || index >= screens.lastIndex || isAnimating) return
         val leaving = screens.subList(index + 1, screens.size).toList()
         val last = leaving.last()
-        leaving.forEach { it.isLeaving = true }
+        leaving.forEach {
+            it.isLeaving = true
+            it.layout.letsTouchesThrough = true
+        }
         val next = screens[index]
         next.layout.isVisible = true
         (next as? WebScreen)?.installWebView()

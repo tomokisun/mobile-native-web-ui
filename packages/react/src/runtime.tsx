@@ -10,6 +10,7 @@ import { hydrateStore, startStoreSync } from './appState.ts';
 import { startAuth } from './auth.ts';
 import { ScreenContext, type LoaderData, type ScreenContextValue } from './context.ts';
 import { captureFields, restoreFields } from './fields.ts';
+import { onPrefetch } from './prefetch.ts';
 import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec } from './query.ts';
 import { startResults } from './results.ts';
 import type { ScreenDefinition, ScreenEntry } from './screen.ts';
@@ -51,6 +52,7 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
   startStoreSync();
   startQuerySync();
   startAuth();
+  onPrefetch((url) => runtime.prefetch(url));
   // iOS applies :active only when the document listens for touches.
   document.addEventListener('touchstart', () => {}, { passive: true });
   addEventListener('unhandledrejection', ({ reason }) => reportError(reason));
@@ -168,12 +170,12 @@ class Runtime {
       stateChanged: () => this.stateChanged(),
     };
     const { dataset } = document.documentElement;
-    // Until the page is where it was, ui.css lays out the rows out of view too.
-    if (this.context.state.scrollY > 0) dataset.restoring = '';
+    // A page that goes back to where it was needs the heights of all its rows at once.
+    if (this.context.state.scrollY === 0) dataset.opening = '';
     try {
       this.commit(screen);
     } catch (error) {
-      delete dataset.restoring;
+      delete dataset.opening;
       flushSync(() => this.root.render(null));
       throw error;
     }
@@ -184,7 +186,7 @@ class Runtime {
       window.scrollTo(0, state.scrollY);
     }
     const frameVia = await presentedFrame();
-    delete dataset.restoring;
+    on('screen.focus', () => { delete dataset.opening; });
     const result: RenderResult = { url, receivedAt, committedAt, readyAt: now(), frameVia };
     emit('screen.ready', result);
     addEventListener('scroll', () => this.stateChanged(), { passive: true });
@@ -192,6 +194,17 @@ class Runtime {
     // The shell saves its screens soon after this, and the app can be ended at any time from then on.
     on('app.state', (event) => { if (event.state !== 'active') this.reportState(); });
     return result;
+  }
+
+  /** Queries land in the shared cache. The screen that opens next reports a failure, if it fails there too. */
+  prefetch(url: string): boolean {
+    const { origin, pathname, searchParams } = new URL(url, 'https://mnwui.invalid');
+    const match = origin === 'https://mnwui.invalid' ? matchRoute(this.screens, pathname) : undefined;
+    if (!match?.route.preload) return false;
+    void match.route.load()
+      .then(async ({ default: screen }) => load(await screen.loader?.({ url, params: match.params, query: searchParams })))
+      .catch(() => {});
+    return true;
   }
 
   /** Loads the code and the data of a screen. */

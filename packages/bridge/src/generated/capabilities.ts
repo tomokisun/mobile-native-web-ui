@@ -4,6 +4,7 @@
 export const contractCapabilities = {
   'navigation.push': 1,
   'navigation.present': 1,
+  'navigation.prepare': 1,
   'navigation.replace': 1,
   'navigation.pop': 1,
   'navigation.popToRoot': 1,
