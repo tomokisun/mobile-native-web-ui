@@ -46,7 +46,7 @@ import { bundleVersion, screens } from 'virtual:mnwui/screens';
 void startApp({ screens, bundleVersion });
 ```
 
-`src/screens/` 以下で `defineScreen(...)` をdefault exportしたファイルが1画面になります。`route`、`presentation`、`options`、`preload`、`native` はビルド時に読むので、リテラルか同じファイルの定数で書きます。
+`src/screens/` 以下で `defineScreen(...)` をdefault exportしたファイルが1画面になります。別のフォルダに置くときは `mnwui({ screensDir: 'app/screens' })` と書きます。`route`、`presentation`、`options`、`preload`、`native` はビルド時に読むので、リテラルか同じファイルの定数で書きます。
 
 ```tsx
 const loader = ({ params }) => query(['item', params.id], () => api.getItem(params.id));
