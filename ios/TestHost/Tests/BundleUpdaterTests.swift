@@ -156,6 +156,51 @@ final class BundleUpdaterTests: XCTestCase {
         XCTAssertEqual(result, .upToDate)
     }
 
+    func testRollingBackStopsAReleaseThatHasNotRunYet() async throws {
+        try serve(release(Self.files("1.1.0"), at: 200))
+        let updater = try process()
+        _ = updater.launch()
+        _ = try await updater.check()
+        try serve(release(embedded, at: 300))
+        let result = try await updater.check()
+        XCTAssertEqual(result, .upToDate)
+        XCTAssertNil(try process().launch())
+    }
+
+    func testWaitingForDataIsNotAFailedLaunch() async throws {
+        try serve(release(Self.files("1.1.0"), at: 200))
+        var updater = try process()
+        _ = updater.launch()
+        _ = try await updater.check()
+        for _ in 0...BundleUpdater.maxAttempts {
+            updater = try process()
+            XCTAssertEqual(try version(updater.launch()), "1.1.0")
+            updater.setWaiting(true)
+        }
+        for _ in 0..<BundleUpdater.maxAttempts {
+            updater = try process()
+            XCTAssertEqual(try version(updater.launch()), "1.1.0")
+            updater.setWaiting(true)
+            updater.setWaiting(false)
+        }
+        XCTAssertNil(try process().launch())
+    }
+
+    func testRemovesAnInterruptedDownloadOnceItIsReplaced() async throws {
+        let lost = Data("z".utf8)
+        try serve(release(Self.files("1.1.0").merging(["assets/z.js": lost]) { $1 }, at: 200))
+        server.files["files/\(BundleUpdater.sha256(lost))"] = nil
+        let updater = try process()
+        _ = updater.launch()
+        await assertThrows(.http(404), updater)
+        let staging = directory.appending(path: "staging").path
+        try FileManager.default.createDirectory(atPath: staging + "/older", withIntermediateDirectories: true)
+        try serve(release(Self.files("1.2.0"), at: 300))
+        let result = try await updater.check()
+        XCTAssertEqual(result, .installed)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: staging), [])
+    }
+
     func testTheBundleInsideTheAppIsNotDownloadedAgain() async throws {
         try serve(release(embedded, at: 200))
         let updater = try process()
