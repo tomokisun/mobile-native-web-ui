@@ -1,23 +1,29 @@
 {
-  "question": "iOSの再読み込みを、ほかに温まった予備があるときだけ60ms待たせる。500ms間隔の速さを保ったまま、100ms間隔で予備が足りなくなるのを防げるか",
-  "primary": "burst500.tapToPush",
-  "rounds": 18,
-  "scale": 2,
+  "question": "Androidで戻ってすぐ次を開くとき、閉じた画面のWebViewの破棄が邪魔をしているか。1秒後に破棄する版と、iOSと同じく予備に再利用する版",
+  "primary": "burst300.tapToPush",
+  "rounds": 14,
   "shards": {
-    "ios": 2
+    "android": 2
   },
   "sections": [
-    "burst"
+    "push",
+    "burst",
+    "restore"
   ],
   "variants": [
     {
       "name": "now",
-      "ref": "573e38f"
+      "ref": "f7bfbc0"
     },
     {
       "name": "later",
-      "ref": "573e38f",
-      "patch": "patches/ios-reload-later.patch"
+      "ref": "f7bfbc0",
+      "patch": "patches/android-destroy-later.patch"
+    },
+    {
+      "name": "reuse",
+      "ref": "f7bfbc0",
+      "patch": "patches/android-reuse.patch"
     }
   ]
 }
