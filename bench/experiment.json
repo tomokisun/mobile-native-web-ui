@@ -1,12 +1,11 @@
 {
-  "question": "Androidの一覧で見えていない行のレイアウトと描画を省き、復元のときだけ全行を並べる版は、1回目(-11%、-23〜-4、24組)と同じだけ早いか。復元は遅くならないか",
-  "primary": "render.list",
-  "rounds": 45,
+  "question": "見えていない行を省く版で、休眠からの復元は本当に遅くなるか。90組では+4.6%(+0.1〜+9.1)",
+  "primary": "restore.total",
+  "rounds": 80,
   "shards": {
     "android": 2
   },
   "sections": [
-    "list",
     "restore"
   ],
   "variants": [
