@@ -76,7 +76,7 @@ final class ChatTests: ChatTestCase {
         expect(field)
         for _ in 0..<12 { app.swipeDown(velocity: .fast) }
         picture("old-messages")
-        XCTAssertGreaterThan(visibleTexts().count, 3, "the page is empty")
+        eventually("the page is empty") { self.visibleTexts().count > 3 }
         XCTAssertGreaterThan(server.requests.filter { $0.contains("/rooms/sales/messages?before=") }.count, 1)
     }
 
@@ -139,12 +139,14 @@ final class ChatTests: ChatTestCase {
         for _ in 0..<6 { app.swipeDown(velocity: .fast) }
         RunLoop.current.run(until: Date().addingTimeInterval(3))
         let seen = visibleTexts()
+        XCTAssertGreaterThan(seen.count, 3)
         XCUIDevice.shared.press(.home)
-        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        // The system has saved the screens by then.
+        XCTAssertTrue(app.wait(for: .runningBackgroundSuspended, timeout: 60))
         app.terminate()
         launch(fresh: false)
         expect(app.navigationBars["開発チーム"], timeout: 60)
-        eventually("another place: \(seen) became \(visibleTexts())", timeout: 15) { Set(self.visibleTexts()).intersection(seen).count >= min(3, seen.count) }
+        eventually("another place: \(seen) became \(visibleTexts())", timeout: 15) { Set(self.visibleTexts()).intersection(seen).count >= 3 }
         picture("restored")
     }
 
@@ -160,7 +162,7 @@ final class ChatTests: ChatTestCase {
         let done = app.buttons["追加"].exists ? app.buttons["追加"] : app.buttons["Add"]
         if done.waitForExistence(timeout: 5) { done.tap() }
         eventually("not delivered", timeout: 30) { self.server.lastIsPicture(in: "family") }
-        let sent = app.webViews.images["写真"].firstMatch
+        let sent = button("写真").firstMatch
         expect(sent)
         picture("picture")
     }

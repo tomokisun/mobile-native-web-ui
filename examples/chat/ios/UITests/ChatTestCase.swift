@@ -36,7 +36,7 @@ class ChatTestCase: XCTestCase {
     }
 
     func visibleTexts() -> [String] {
-        guard let snapshot = try? app.webViews.firstMatch.snapshot() else { return [] }
+        guard let snapshot = try? app.snapshot() else { return [] }
         let area = app.frame.insetBy(dx: 0, dy: 150)
         func texts(_ element: XCUIElementSnapshot) -> [String] {
             (element.elementType == .staticText && area.contains(element.frame) ? [element.label] : []) + element.children.flatMap(texts)
