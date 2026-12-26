@@ -84,11 +84,11 @@ class ChatTest : ChatTestCase() {
     @Test
     fun readsOldMessages() {
         launch()
-        openRoom("開発チーム")
+        openRoom("営業部")
         repeat(12) { flingToOlder() }
         picture("old-messages")
         eventually("the page is empty") { visibleTexts().size > 3 }
-        assertTrue(ChatServer.requests.count { "/rooms/team/messages?before=" in it } > 2)
+        assertTrue(ChatServer.requests.count { "/rooms/sales/messages?before=" in it } > 2)
     }
 
     @Test
@@ -98,12 +98,12 @@ class ChatTest : ChatTestCase() {
         ChatServer.say("別の部屋", "person-3")
         Thread.sleep(1_000)
         goBack()
-        eventually("the list does not show the message") { "別の部屋" in row("田中").let { it.text ?: it.contentDescription } }
-        openRoom("田中")
+        eventually("the list does not show the message") { "別の部屋" in row("高橋").let { it.text ?: it.contentDescription } }
+        openRoom("高橋")
         expectReadable("別の部屋")
         eventually("still unread") { ChatServer.unread("person-3") == 0 }
         goBack()
-        row("田中")
+        row("高橋")
         picture("rooms")
     }
 

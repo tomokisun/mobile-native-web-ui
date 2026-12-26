@@ -58,6 +58,7 @@ export class ChatData {
     this.rooms = new Map([
       conversation('team', '開発チーム', ['伊藤', '佐藤', '鈴木'], 5000, { unread: 3 }),
       conversation('ito', '伊藤', ['伊藤'], 120, { age: 30 }),
+      conversation('sales', '営業部', ['鈴木', '高橋'], 1000, { age: 45 }),
       conversation('family', '家族', ['母'], 3, { age: 90, unread: 1 }),
       conversation('trip', '旅行の写真', ['高橋', '田中'], 60, { age: 200, pictures: true }),
       ...PEOPLE.slice(1).map((name, i) => conversation(`person-${i + 1}`, name, [name], 30 + i, { age: 60 * 24 * (i + 1) })),

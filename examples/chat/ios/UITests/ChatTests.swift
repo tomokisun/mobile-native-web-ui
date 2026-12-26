@@ -72,13 +72,13 @@ final class ChatTests: ChatTestCase {
 
     func testReadsOldMessages() {
         launch()
-        openRoom("開発チーム")
+        openRoom("営業部")
         expect(field)
         for _ in 0..<12 { app.swipeDown(velocity: .fast) }
         picture("old-messages")
         let texts = app.webViews.staticTexts.allElementsBoundByIndex.filter { app.frame.intersects($0.frame) && $0.frame.height > 0 }
         XCTAssertGreaterThan(texts.count, 3, "the page is empty")
-        XCTAssertGreaterThan(server.requests.filter { $0.contains("/rooms/team/messages?before=") }.count, 2)
+        XCTAssertGreaterThan(server.requests.filter { $0.contains("/rooms/sales/messages?before=") }.count, 2)
     }
 
     func testUnreadInTheListAfterAMessageElsewhere() {
@@ -88,9 +88,9 @@ final class ChatTests: ChatTestCase {
         server.say("別の部屋", in: "person-3")
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         goBack()
-        expect(row("田中"))
+        expect(row("高橋"))
         expect(app.webViews.staticTexts["別の部屋"])
-        openRoom("田中")
+        openRoom("高橋")
         expectReadable("別の部屋")
         eventually("still unread") { self.server.unread(in: "person-3") == 0 }
         goBack()
