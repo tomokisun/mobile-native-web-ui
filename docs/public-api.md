@@ -152,6 +152,22 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `SegmentedControl` | `value` `options` `onChange` `label` |
 | `SearchField` | `value` `onChange` `placeholder` `onSubmit` |
 | `EmptyState` | `title` `message` `icon` `action` |
+| `TextField` | `label` `value` `onChange` `error` `help` `multiline`(文字に合わせて伸びる) `inputRef` と、`input` の属性。`List` の行としても単独でも使う |
+| `Checkbox` | `label` `checked` `onChange` `indeterminate` `name` `disabled` |
+| `CheckboxRow` | 行全体がチェックボックスになる `List` の行。`subtitle` と `Checkbox` のprops(`label` の代わりに中身) |
+| `RadioGroup` | `label` `value` `options` `onChange` `name`。`List.Section` の中に置く |
+| `Slider` | `label` `value` `onChange` `onCommit`(指を離したとき) `min` `max` `step` `valueText` |
+| `Stepper` | `label` `value` `onChange` `min` `max` `step`。値は行の `detail` などに出す |
+| `ProgressBar` | `label` `value`(0〜1。省くと終わりの分からない進捗) |
+| `Spinner` | `label` `size`(`small` `large`) |
+| `Skeleton` `SkeletonRows` | `width` `height` `circle` / `count` `leading` `subtitle`。`SkeletonRows` は `List` の中に置く |
+| `Card` | `to` `onPress`(どちらかがあると全体が1つのボタン) |
+| `Tag` | `tone`(`neutral` `tint` `success` `warning` `destructive`) |
+| `Chip` `ChipGroup` | `selected` `onPress` `onRemove` `disabled` / `label` |
+| `Badge` | `label`(読み上げる言葉) `count`(省くと点) |
+| `Avatar` | `name` `src` `size` |
+
+使わない部品のコードとCSSは、ビルドした資産に入りません。
 
 ### ルーターとストアの橋渡し
 
