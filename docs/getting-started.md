@@ -23,7 +23,7 @@ npx @mnwui/cli add          # 既存のReactアプリのフォルダで実行す
 |---|---|
 | Web | Node.js 22以上、React 18.3以上、Vite 8 |
 | iOS | iOS 17以上、Swift 6対応のXcode |
-| Android | minSdk 29以上、compileSdk 36以上、Kotlin 2.2以上 |
+| Android | minSdk 29以上、compileSdk 36以上、Kotlin 2.2以上。端末のWebViewは109以上 |
 
 フォルダは次の形を前提に説明します。
 
@@ -346,6 +346,7 @@ test('商品の一覧を描く', async () => {
 |---|---|
 | 起動直後に落ちる(iOS) | `dist` がフォルダ参照としてアプリに入っているか。先に `npx vite build` を実行したか |
 | Androidのビルドで `dist` がないと言われる | 先に `npx vite build` を実行したか |
+| 「アップデートが必要です」と出る(Android) | 端末のAndroid System WebViewが109より古い。Google Playで更新する。エミュレータではAndroid 13以降のイメージを使う |
 | エラー画面が出る | `onMetric` に届く `runtime.error` と `screen.failed` の `message` |
 | APIだけ失敗する | [CORSの設定](public-api.md#apiサーバーの設定)。iOSとAndroidでオリジンが違います |
 | `must be a literal` というビルドエラー | `defineScreen` の `route` や `options` を、リテラルか同じファイルの定数で書く |

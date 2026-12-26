@@ -2,12 +2,13 @@ package dev.mnwui.testhost
 
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebSettings
 import android.widget.Button
 import android.widget.TextView
 import androidx.core.view.children
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.webkit.WebViewFeature
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.mnwui.shell.ScreenPhase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -16,8 +17,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /** [ShellTest] needs a WebView that can run a page. The ones Android 10 to 12 were released with cannot. */
-fun canRunPages(): Boolean =
-    WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+fun canRunPages(): Boolean {
+    val userAgent = WebSettings.getDefaultUserAgent(InstrumentationRegistry.getInstrumentation().targetContext)
+    return Regex("Chrome/(\\d+)").find(userAgent)!!.groupValues[1].toInt() >= 109
+}
 
 @RunWith(AndroidJUnit4::class)
 class OldWebViewTest {

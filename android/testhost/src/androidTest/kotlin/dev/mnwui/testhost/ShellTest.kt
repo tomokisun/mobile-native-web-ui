@@ -208,7 +208,7 @@ class ShellTest {
         waitVisible("/")
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, below.importantForAccessibility)
         waitFor("result") { text("#picked") == "b" }
-        assertEquals("b", text("#awaited"))
+        waitFor("awaited result") { text("#awaited") == "b" }
         assertEquals(2, status().screens.size)
     }
 

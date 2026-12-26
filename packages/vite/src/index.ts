@@ -74,7 +74,8 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
     config: () => ({
       base: '/',
       build: {
-        target: ['safari17', 'chrome120'],
+        // The oldest iOS and Android WebView the shell starts on (MIN_CHROMIUM in WebEnvironment.kt).
+        target: ['safari17', 'chrome109'],
         modulePreload: { polyfill: false },
         rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'runtime', test: RUNTIME }] } } },
       },

@@ -114,6 +114,8 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 
 .mnwui-button { min-height: 50px; padding: 0 20px; border: 0; border-radius: 12px; font-weight: 600; background: var(--mnwui-tint); color: #fff; }
 .mnwui-button-tinted { background: color-mix(in srgb, var(--mnwui-tint) 15%, transparent); color: var(--mnwui-tint); }
+/* An Android WebView older than 111. */
+@supports not (color: color-mix(in srgb, red, red)) { .mnwui-button-tinted { background: var(--mnwui-fill); } }
 .mnwui-button-plain { background: none; color: var(--mnwui-tint); }
 .mnwui-button-filled.mnwui-destructive { background: var(--mnwui-destructive); }
 .mnwui-button-tinted.mnwui-destructive, .mnwui-button-plain.mnwui-destructive { color: var(--mnwui-destructive); }
