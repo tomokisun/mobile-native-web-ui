@@ -404,6 +404,50 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/")
     }
 
+    /// WebKit gives up the drawn page of a hidden tab, and a busy page draws it again late.
+    func testATabIsNeverEmptyWhenItComesBack() async throws {
+        try await start()
+        try await waitVisible("/")
+        try await Task.sleep(for: .milliseconds(1_000))
+        XCTAssertGreaterThan(textPixels(), 100)
+        let home = try XCTUnwrap(shell.visibleScreen?.webView?.webView)
+        try await shell.selectTab(id: shell.manifest.tabs[1].id)
+        try await waitVisible("/settings")
+        try await Task.sleep(for: .milliseconds(6_000))
+
+        home.evaluateJavaScript("for (const end = Date.now() + 2000; Date.now() < end;) {}", completionHandler: nil)
+        try await shell.selectTab(id: shell.manifest.tabs[0].id)
+        XCTAssertEqual(shell.status.visibleURL, "/")
+        var seen: [Int] = []
+        for _ in 0..<30 {
+            try await Task.sleep(for: .milliseconds(100))
+            seen.append(textPixels())
+        }
+        print("text pixels after the tab change: \(seen)")
+        XCTAssertGreaterThan(seen.min() ?? 0, 100, "\(seen)")
+    }
+
+    /// Dark pixels in the middle of the screen, away from the bars.
+    private func textPixels() -> Int {
+        let window = SceneDelegate.shared.window!
+        let area = window.bounds.insetBy(dx: 0, dy: window.bounds.height * 0.3)
+        let width = Int(area.width), height = Int(area.height)
+        var pixels = [UInt8](repeating: 255, count: width * height)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: area.size, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds.offsetBy(dx: 0, dy: -area.minY), afterScreenUpdates: false)
+        }
+        pixels.withUnsafeMutableBytes { buffer in
+            let context = CGContext(
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+            )
+            context?.draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        return pixels.count { $0 < 100 }
+    }
+
     func testClosedScreenGivesItsWebViewToTheNextOne() async throws {
         try await start()
         try await tap("アイテム 5")
