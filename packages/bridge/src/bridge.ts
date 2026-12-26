@@ -43,6 +43,8 @@ export function supports(capability: Capability | (string & {}), version = 1): b
 export async function call(module: string, method: string, params: unknown = {}): Promise<unknown> {
   if (!transport) throw new BridgeError('no_shell', `${module}.${method} needs a shell`);
   const result = await transport.call({ v: 1, kind: 'call', id: `w${++seq}`, module, method, params });
+  // Nobody waits for the answer: the page is about to go, and an error would count as one of the app.
+  if (!result.ok && result.error.code === 'screen_closed') return new Promise(() => {});
   if (!result.ok) throw new BridgeError(result.error.code, result.error.message);
   return result.value;
 }
