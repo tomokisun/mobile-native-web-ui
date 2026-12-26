@@ -137,7 +137,7 @@ final class StressTests: DemoTestCase {
         tap("評価する")
         expect(bar("評価"))
         let comment = element("コメント", in: .textView)
-        comment.tap()
+        focus(comment)
         app.typeText("draft")
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         debug("kill-visible")
@@ -153,7 +153,7 @@ final class StressTests: DemoTestCase {
     func testSTR10_repeatedTripsToTheBackground() {
         launch()
         openItem("トートバッグ 1")
-        memo.tap()
+        focus(memo)
         app.typeText("keep")
         for _ in 1...8 {
             XCUIDevice.shared.press(.home)
@@ -169,7 +169,7 @@ final class StressTests: DemoTestCase {
     func testSTR11_rotationKeepsScreenAndInput() throws {
         launch()
         openItem("トートバッグ 1")
-        memo.tap()
+        focus(memo)
         app.typeText("keep")
         closeKeyboard()
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -191,7 +191,7 @@ final class StressTests: DemoTestCase {
         expect(element("トートバッグ 1"))
         let top = element("トートバッグ 1").frame.minY
         openItem("トートバッグ 1")
-        memo.tap()
+        focus(memo)
         expect(app.keyboards.firstMatch)
         goBack()
         expect(bar("商品"))
