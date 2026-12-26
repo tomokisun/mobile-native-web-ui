@@ -20,7 +20,10 @@ final class WebFeelTests: DemoTestCase {
     func testWEB02_selectableTextCanBeSelected() {
         launch()
         openLab("文字とジェスチャー")
-        text(containing: "選択できる本文です").press(forDuration: 1.2)
+        let body = text(containing: "選択できる本文です")
+        body.press(forDuration: 1.2)
+        // Tapping the selection brings up a menu that did not come by itself.
+        if !selectionMenu.waitForExistence(timeout: 5) { body.press(forDuration: 1.2) }
         expect(selectionMenu, timeout: 5)
     }
 
@@ -79,18 +82,45 @@ final class WebFeelTests: DemoTestCase {
         XCTAssertLessThan(abs(before - during), 0.3, "looks like the default tap highlight")
     }
 
+    func testWEB06_pressedRowIsTheOneUnderTheFinger() {
+        // Both measurements matter, also when the first one is off.
+        continueAfterFailure = true
+        launch()
+        openLab("タッチの位置")
+        expect(bar("タッチの位置"))
+        press(row: 3)
+        scrollDown()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let middle = app.frame.midY
+        press(row: (4...40).first { element("行\($0)").frame.minY > middle } ?? 40)
+    }
+
+    private func press(row number: Int) {
+        let row = element("行\(number)")
+        expect(row)
+        row.press(forDuration: 0.6)
+        let measured = text(containing: "対象=")
+        eventually("nothing was measured") { measured.exists }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        print("measured: WEB06 行\(number) \(row.frame): \(measured.label)")
+        XCTAssertTrue(measured.label.hasPrefix("対象=行\(number) 座標=行\(number) 押下=行\(number) "), "row \(number) at \(row.frame): \(measured.label)")
+    }
+
     func testWEB07_followsDarkMode() throws {
-        let device = XCUIDevice.shared
-        device.appearance = .light
-        defer { device.appearance = .light }
+        get("http://127.0.0.1:8790/appearance/light")
+        defer { get("http://127.0.0.1:8790/appearance/light") }
         launch()
         expect(element("トートバッグ 1"))
         let content = CGRect(x: 0.6, y: 0.4, width: 0.1, height: 0.3)
         XCTAssertGreaterThan(try Pixels(XCUIScreen.main.screenshot()).meanLuminance(in: content), 0.8)
-        device.appearance = .dark
-        eventually("page stayed light") {
-            ((try? Pixels(XCUIScreen.main.screenshot()).meanLuminance(in: content)) ?? 1) < 0.2
+        get("http://127.0.0.1:8790/appearance/dark")
+        var luminance = 1.0
+        for _ in 0..<30 where luminance >= 0.2 {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            luminance = try Pixels(XCUIScreen.main.screenshot()).meanLuminance(in: content)
         }
+        let nativeIsDark = try shellState().dark
+        XCTAssertLessThan(luminance, 0.2, "page stayed light, native side is dark: \(nativeIsDark)")
         openItem("トートバッグ 1")
         XCTAssertLessThan(try Pixels(XCUIScreen.main.screenshot()).meanLuminance(in: CGRect(x: 0.9, y: 0.4, width: 0.08, height: 0.3)), 0.3)
     }

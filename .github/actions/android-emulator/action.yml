@@ -1,0 +1,44 @@
+name: Android emulator
+description: Runs a script on a Pixel 6 emulator.
+
+inputs:
+  script:
+    description: What to run once the emulator is up, one command per line.
+    required: true
+  api-level:
+    default: '36'
+
+runs:
+  using: composite
+  steps:
+    - name: Enable KVM
+      shell: bash
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+    # The next step installs these too, but gives up on the first broken download.
+    - name: Download the emulator
+      shell: bash
+      env:
+        API: ${{ inputs.api-level }}
+      run: |
+        sudo chown -R "$USER" "$ANDROID_HOME"
+        sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+        yes | "$sdkmanager" --licenses > /dev/null || true
+        for attempt in 1 2 3; do
+          if "$sdkmanager" --install platform-tools emulator "system-images;android-$API;google_apis;x86_64" > "$RUNNER_TEMP/sdk.log" 2>&1; then exit 0; fi
+          tail -5 "$RUNNER_TEMP/sdk.log"
+          echo "Download $attempt failed"
+          sleep $((attempt * 10))
+        done
+        exit 1
+    - uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: ${{ inputs.api-level }}
+        target: google_apis
+        arch: x86_64
+        profile: pixel_6
+        disable-animations: false
+        emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+        script: ${{ inputs.script }}
