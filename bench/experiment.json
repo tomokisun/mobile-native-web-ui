@@ -1,14 +1,12 @@
 {
-  "question": "iOSでも、触れている間に次の画面を描き終えておくとpushまでが縮むか。oldはPR 33より前の版で、PR 33の影響を見る",
-  "primary": "touchList.tapToPush",
-  "rounds": 12,
+  "question": "触れている間に描く版で launch.sdk が2回とも7〜9%遅く出た。起動だけを多く測る。sameは基準と同じ版",
+  "primary": "launch.sdk",
+  "rounds": 60,
   "shards": {
-    "ios": 1
+    "android": 3
   },
   "sections": [
-    "push",
-    "burst",
-    "touch"
+    "launch"
   ],
   "variants": [
     {
@@ -20,8 +18,8 @@
       "ref": "849629c"
     },
     {
-      "name": "old",
-      "ref": "3ec6bb5"
+      "name": "same",
+      "ref": "8364d16"
     }
   ]
 }
