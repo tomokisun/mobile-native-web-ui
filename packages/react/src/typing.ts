@@ -34,12 +34,13 @@ function onEnter(event: KeyboardEvent): void {
   if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
   const field = event.target;
   if (!(field instanceof HTMLInputElement) || !isTextField(field)) return;
-  const next = field.enterKeyHint === 'next' ? nextField(field) : undefined;
+  const hint = field.getAttribute('enterkeyhint');
+  const next = hint === 'next' ? nextField(field) : undefined;
   if (next) {
     // Otherwise the form is sent.
     event.preventDefault();
     next.focus();
-  } else if (field.enterKeyHint === 'done') {
+  } else if (hint === 'done') {
     field.blur();
   }
 }

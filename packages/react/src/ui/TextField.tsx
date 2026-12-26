@@ -43,8 +43,8 @@ export function TextField({ label, value, onChange, error, help, multiline, inpu
             placeholder={placeholder ?? ' '}
             onChange={(event) => typed(event.target.value)}
             onFocus={(event) => {
-              // The keyboard reads it after this event.
-              if (!multiline && !rest.enterKeyHint) event.target.enterKeyHint = defaultKey(event.target);
+              // The keyboard reads it after this event. Not every WebKit has the property.
+              if (!multiline && !rest.enterKeyHint) event.target.setAttribute('enterkeyhint', defaultKey(event.target));
               onFocus?.(event);
             }}
           />
