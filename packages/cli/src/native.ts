@@ -9,7 +9,7 @@ export interface AppNames {
 }
 
 /** Packed next to `dist`; inside the repository the starter itself. */
-const TEMPLATE = [join(import.meta.dirname, '../template'), join(import.meta.dirname, '../../../examples/starter')].find(existsSync)!;
+export const TEMPLATE = [join(import.meta.dirname, '../template'), join(import.meta.dirname, '../../../examples/starter')].find(existsSync)!;
 const BUILT = /(^|\/)(node_modules|dist|build|DerivedData|\.gradle|\.kotlin)(\/|$)|\.xcodeproj|package-lock\.json|Info\.plist/;
 const XML_TITLE = '\0xml\0';
 const YAML_TITLE = '\0yaml\0';
