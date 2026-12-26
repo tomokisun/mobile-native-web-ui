@@ -1,1 +1,1 @@
-the page's background behind the bars, row heights, details under titles at very large text
+text leading, text-wrap: pretty, buttons at very large text
