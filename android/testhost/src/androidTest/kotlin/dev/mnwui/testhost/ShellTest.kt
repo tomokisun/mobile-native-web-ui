@@ -85,6 +85,7 @@ class ShellTest {
 
     @After
     fun stop() {
+        shell("cmd statusbar collapse")
         startedByTap?.let { activity -> InstrumentationRegistry.getInstrumentation().runOnMainSync(activity::finish) }
         if (::scenario.isInitialized) scenario.close()
     }
@@ -177,10 +178,16 @@ class ShellTest {
     /** With a finger: since Android 14 an app in the background, like this test, cannot send the intent itself. */
     private fun tapNotification(title: String) {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        device.openNotification()
-        val row = device.wait(Until.findObject(By.pkg("com.android.systemui").text(title)), 20_000)
-        assertNotNull("notification $title in the shade", row)
-        row.click()
+        val row = By.pkg("com.android.systemui").text(title)
+        // A tap while the shade still moves can miss.
+        repeat(5) {
+            device.openNotification()
+            device.wait(Until.hasObject(row), 20_000)
+            SystemClock.sleep(1_000)
+            runCatching { device.findObject(row)?.click() }
+            if (device.wait(Until.gone(row), 5_000)) return
+        }
+        throw AssertionError("the notification $title stays in the shade")
     }
 
     private fun shown(title: String) = manager.activeNotifications.firstOrNull { it.notification.extras.getString("android.title") == title }
