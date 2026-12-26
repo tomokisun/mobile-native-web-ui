@@ -112,6 +112,8 @@ internal class WebEnvironment(
             allowFileAccess = false
             allowContentAccess = false
             setSupportZoom(false)
+            // Otherwise a page that gets the focus back jumps to its first link, unless a finger was the last to act.
+            setNeedInitialFocus(false)
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             // Follows the system font size.
             textZoom = (activity.resources.configuration.fontScale * 100).toInt()

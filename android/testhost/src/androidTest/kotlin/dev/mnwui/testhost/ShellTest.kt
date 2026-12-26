@@ -75,6 +75,7 @@ class ShellTest {
 
     @After
     fun stop() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
         startedByTap?.let { activity -> InstrumentationRegistry.getInstrumentation().runOnMainSync(activity::finish) }
         scenario.close()
     }
