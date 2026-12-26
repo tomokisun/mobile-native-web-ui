@@ -3,12 +3,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import type { Conversation, Shown } from './conversation.ts';
 
 // PROBE
-const probe = (why: string) => mark('chat.layout', {
+const probe = (why: string) => mark('chat.layout', JSON.stringify({
   why, y: Math.round(scrollY), page: document.documentElement.scrollHeight, inner: innerHeight, client: document.documentElement.clientHeight,
   vh: Math.round(visualViewport!.height), vtop: Math.round(visualViewport!.offsetTop), vpage: Math.round(visualViewport!.pageTop), secure: isSecureContext, locks: 'locks' in navigator,
   clipboard: 'clipboard' in navigator, online: navigator.onLine, entries: document.querySelectorAll('.entry').length,
   bottom: Math.round(document.querySelector('.bottom')?.getBoundingClientRect().bottom ?? -1), hidden: document.hidden,
-});
+}));
 // PROBE END
 /** This close to the end still counts as reading the newest message. */
 const NEAR_END = 60;
@@ -26,11 +26,14 @@ const distanceToEnd = () => page().scrollHeight - window.innerHeight - window.sc
 export function useScrollToNewest(conversation: Conversation, { messages, unsent }: Shown, list: RefObject<HTMLElement | null>) {
   const [isAtEnd, setIsAtEnd] = useState(true);
   const atEnd = useRef(true);
+  const isTouched = useRef(false);
   const before = useRef({ oldest: 0, top: 0, sent: 0 });
   // The SDK brings back `scrollY`, which only means the same if the same messages are above.
   const [place, setPlace] = useScreenState<{ oldest: number; y: number } | null>('place', null);
   const restore = useRef(place);
 
+  // Scrolling under a finger would take the page away from it.
+  const follow = useCallback(() => { if (atEnd.current && !isTouched.current) toEnd(); }, []);
   const setAtEnd = useCallback((next: boolean) => { atEnd.current = next; setIsAtEnd(next); }, []);
 
   useLayoutEffect(() => {
@@ -39,12 +42,14 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
     if (before.current.oldest > oldest) {
       const previous = list.current!.children[before.current.oldest - oldest]?.querySelector<HTMLElement>('[data-key]');
       if (previous) window.scrollBy(0, previous.getBoundingClientRect().top + window.scrollY - before.current.top);
-    } else if (atEnd.current || unsent.length > before.current.sent) {
+    } else if (unsent.length > before.current.sent) {
       toEnd();
       setAtEnd(true);
+    } else {
+      follow();
     }
     before.current = { oldest, top: first ? first.getBoundingClientRect().top + window.scrollY : 0, sent: unsent.length };
-  }, [messages, unsent, list, setAtEnd]);
+  }, [messages, unsent, list, setAtEnd, follow]);
 
   useEffect(() => {
     const wanted = restore.current;
@@ -67,23 +72,27 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
     const onResize = () => {
       const { height, offsetTop } = window.visualViewport!;
       page().style.setProperty('--keyboard', `${Math.max(0, window.innerHeight - height - offsetTop)}px`);
-      if (atEnd.current) toEnd();
+      follow();
       probe('resize'); setTimeout(probe, 700, 'resized');
     };
-    const sizes = new ResizeObserver(() => { if (atEnd.current) toEnd(); });
+    const sizes = new ResizeObserver(follow);
     sizes.observe(document.body);
     probe('mount'); setTimeout(probe, 1500, 'later');
+    const onTouch = ({ touches }: TouchEvent) => { isTouched.current = touches.length > 0; };
+    const touches = ['touchstart', 'touchend', 'touchcancel'] as const;
+    for (const type of touches) addEventListener(type, onTouch, { passive: true });
     addEventListener('scroll', onScroll, { passive: true });
     addEventListener('resize', onResize);
     visualViewport!.addEventListener('resize', onResize);
     return () => {
       clearTimeout(settle);
       sizes.disconnect();
+      for (const type of touches) removeEventListener(type, onTouch);
       removeEventListener('scroll', onScroll);
       removeEventListener('resize', onResize);
       visualViewport!.removeEventListener('resize', onResize);
     };
-  }, [conversation, setAtEnd, setPlace]);
+  }, [conversation, setAtEnd, setPlace, follow]);
 
   const scrollToEnd = useCallback(() => window.scrollTo({ top: page().scrollHeight, behavior: 'smooth' }), []);
   return { isAtEnd, scrollToEnd };
