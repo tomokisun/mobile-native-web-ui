@@ -258,3 +258,84 @@ it('replaces a screen that redirects before it is on the stack', async () => {
   shell.send('screen.appear', {});
   await vi.waitFor(() => expect(replace).toHaveBeenCalledTimes(2));
 });
+
+it('ripples where an Android button is pressed, but not when the finger scrolls', async () => {
+  await start(defineScreen({ route: '/items/:id', component: () => null }));
+  const { startRipples } = await import('../src/ui/ripple.ts');
+  vi.useFakeTimers();
+  const stop = new AbortController();
+  startRipples(stop.signal);
+  try {
+    document.body.innerHTML = '<button class="mnwui-button"><span>押す</span></button>';
+    const button = document.querySelector('button')!;
+    const send = (type: string) => button.firstElementChild!.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: 12, clientY: 8 }));
+
+    send('pointerdown');
+    send('pointercancel');
+    vi.advanceTimersByTime(500);
+    expect(button.dataset.mnwuiRipple).toBeUndefined();
+
+    send('pointerdown');
+    vi.advanceTimersByTime(100);
+    expect(button.dataset.mnwuiRipple).toBe('in');
+    expect(button.style.getPropertyValue('--mnwui-ripple-at')).toBe('12px 8px');
+    vi.advanceTimersByTime(2000);
+    expect(button.dataset.mnwuiRipple).toBe('in');
+    send('pointerup');
+    expect(button.dataset.mnwuiRipple).toBe('out');
+    vi.advanceTimersByTime(150);
+    expect(button.dataset.mnwuiRipple).toBeUndefined();
+
+    // A quick tap still shows the whole ripple.
+    send('pointerdown');
+    send('pointerup');
+    expect(button.dataset.mnwuiRipple).toBe('in');
+    vi.advanceTimersByTime(225);
+    expect(button.dataset.mnwuiRipple).toBe('out');
+  } finally {
+    stop.abort();
+    vi.useRealTimers();
+  }
+});
+
+it('tells ui.css which look the system has', async () => {
+  const { dataset } = document.documentElement;
+  const shell = await start(defineScreen({
+    route: '/items/:id',
+    component: function Item() {
+      useScreenOptions({ largeTitle: true });
+      return null;
+    },
+  }));
+  expect(dataset.ios26).toBeUndefined();
+  await render(shell);
+  expect(dataset.largeTitle).toBe('');
+
+  installTestShell({}, { platform: 'ios', osVersion: '26.1' });
+  await startApp({ screens: [] });
+  expect(dataset.ios26).toBe('');
+  delete dataset.ios26;
+  delete dataset.largeTitle;
+});
+
+it('keeps a row marked until the screen it opened closes', async () => {
+  const shell = await start(defineScreen({ route: '/items/:id', component: () => <List.Row to="/items/8">次</List.Row> }), {
+    navigation: { push: () => ({ screenId: 's2' }) },
+  });
+  await render(shell);
+  const row = document.querySelector('button')!;
+  await act(async () => row.click());
+  expect(row.dataset.opened).toBe('');
+  await act(async () => shell.send('navigation.result', { screenId: 's2', url: '/items/8' }));
+  await vi.waitFor(() => expect(row.dataset.opened).toBeUndefined());
+});
+
+it('tells the iOS shell the background of the page before it is ready', async () => {
+  const shell = await start(defineScreen({ route: '/items/:id', component: () => null }));
+  document.body.style.backgroundColor = 'rgb(242, 242, 247)';
+  await render(shell);
+  document.body.style.backgroundColor = '';
+  const topics = shell.events.map((e) => e.topic);
+  expect(shell.events[topics.indexOf('screen.background')]).toMatchObject({ payload: { color: '#f2f2f7', dark: false } });
+  expect(topics.indexOf('screen.background')).toBeLessThan(topics.indexOf('screen.ready'));
+});

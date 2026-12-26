@@ -52,12 +52,13 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
         setTextAppearance(MaterialR.style.TextAppearance_Material3_HeadlineMedium)
         setTextColor(MaterialColors.getColor(this, MaterialR.attr.colorOnSurface))
         gravity = Gravity.BOTTOM or Gravity.START
-        setPaddingRelative(dp(16), 0, dp(16), dp(24))
+        setPaddingRelative(dp(16), 0, dp(16), dp(20))
         isSingleLine = true
         ellipsize = TextUtils.TruncateAt.END
         isVisible = false
         ViewCompat.setAccessibilityHeading(this, true)
     }
+    private val titleMargin = toolbar.titleMarginStart
     private var options = ScreenOptions()
     private var scrolled = 0
     private val leftViews = mutableListOf<View>()
@@ -117,7 +118,7 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
     private fun applyTitle() {
         title.text = options.title
         val line = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 36f, resources.displayMetrics).toInt()
-        val inset = if (options.largeTitle == true && options.headerShown != false) line + dp(28) else 0
+        val inset = if (options.largeTitle == true && options.headerShown != false) maxOf(dp(88), line + dp(28)) else 0
         if (inset != topInset) {
             topInset = inset
             title.updateLayoutParams { height = inset }
@@ -161,6 +162,9 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
             Navigation.Close -> R.drawable.mnwui_close to R.string.mnwui_close
         }
         if (icon == 0) toolbar.navigationIcon = null else toolbar.setNavigationIcon(icon)
+        // The button already keeps the distance that Material asks for.
+        toolbar.titleMarginStart = if (icon == 0) titleMargin else 0
+        toolbar.setNavigationIconTint(MaterialColors.getColor(toolbar, MaterialR.attr.colorOnSurface))
         if (label == 0) toolbar.navigationContentDescription = null else toolbar.setNavigationContentDescription(label)
         toolbar.setNavigationOnClickListener { onNavigate() }
     }

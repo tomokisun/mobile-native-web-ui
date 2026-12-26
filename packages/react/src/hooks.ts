@@ -118,6 +118,10 @@ export function useScreenOptions(options: DynamicScreenOptions, _deps?: Dependen
   const json = JSON.stringify(wire);
   const guarded = onBack !== undefined;
 
+  const { largeTitle } = options;
+  useLayoutEffect(() => {
+    if (largeTitle !== undefined) document.documentElement.toggleAttribute('data-large-title', largeTitle);
+  }, [largeTitle]);
   // Layout effects run before `ready` is reported, so the bar is right when the push starts.
   useLayoutEffect(() => { if (json !== '{}') void native.screen.setOptions(JSON.parse(json)); }, [json]);
   useLayoutEffect(() => {

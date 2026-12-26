@@ -47,6 +47,8 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     /// WebView, so this shows through from below until the page is drawn again.
     private var lastLook: UIView?
     private var lastLookStyle = UIUserInterfaceStyle.unspecified
+    /// The page's own background in light and dark, kept while the screen has no WebView.
+    private var pageBackgrounds: [UIUserInterfaceStyle: UIColor] = [:]
     private var isOffScreen = false
     private var isConfirming = false
     private var spinnerTask: Task<Void, Never>?
@@ -425,6 +427,9 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             spinnerTask?.cancel()
             spinner.stopAnimating()
             onFallback?()
+        case .screenBackground(let background):
+            pageBackgrounds[background.dark ? .dark : .light] = UIColor(hex: background.color)
+            if isViewLoaded { applyBackground() }
         case .screenState(let next):
             state = next
         case .screenFailed(let error):
@@ -503,11 +508,13 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         return item
     }
 
+    /// Without a colour in the options, the area behind the bars continues the page.
     private func applyBackground() {
         let light = options.backgroundColor.flatMap(UIColor.init(hex:))
         let dark = options.backgroundColorDark.flatMap(UIColor.init(hex:))
-        view.backgroundColor = light == nil && dark == nil ? .systemBackground : UIColor { traits in
-            (traits.userInterfaceStyle == .dark ? dark ?? light : light ?? dark) ?? .systemBackground
+        let page = pageBackgrounds
+        view.backgroundColor = UIColor { traits in
+            (traits.userInterfaceStyle == .dark ? dark ?? light : light ?? dark) ?? page[traits.userInterfaceStyle] ?? .systemBackground
         }
     }
 

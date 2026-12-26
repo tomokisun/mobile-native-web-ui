@@ -98,10 +98,10 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `leftButtons` `rightButtons` | ナビバーのボタン。`id` は必須。ほかに `title` `systemIcon` `androidIcon` `accessibilityLabel` `style`(`plain` `prominent` `destructive`) `disabled` `menu` |
 | `pullToRefresh` | 引っ張って更新。`onRefresh` がなければ、loaderのクエリを取り直す |
 | `bounces` | 端での跳ね返り |
-| `backgroundColor` `backgroundColorDark` | WebViewの後ろの色。`#rrggbb` |
+| `backgroundColor` `backgroundColorDark` | WebViewの後ろの色。`#rrggbb`。iOSでは省くと、ページを描いたときの `body` の背景色 |
 | `sheetDetents` `sheetGrabber` | シートの高さ(`medium` `large`)とつまみ |
 
-`systemIcon` はSF Symbolsの名前です。Androidでは主なものを同梱のアイコンに置き換え、`androidIcon` を書くとアプリのdrawableを使います。
+`systemIcon` はSF Symbolsの名前です。タブでは、`selectedSystemIcon` がなければ塗りつぶしの記号(`.fill`)があるときそれを使います。Androidでは主なものを同梱のアイコンに置き換え、`androidIcon` を書くとアプリのdrawableを使います。
 
 ### ネイティブの機能
 
@@ -296,7 +296,7 @@ class MainActivity : ComponentActivity() {
 
 シェルが出す文言(エラー画面、再試行、キャンセル)は端末の言語に合わせて日本語か英語になります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。
 
-強調色は、ネイティブの部品はiOSの `tintColor` とAndroidのテーマ、Webの部品はCSSの `--mnwui-tint` で変えます。
+強調色は、ネイティブの部品はiOSの `tintColor` とAndroidのテーマ、Webの部品はCSSの `--mnwui-tint` で変えます。その上の文字は `--mnwui-on-tint`、Androidの `tinted` のボタンと選択中の項目は `--mnwui-tonal` と `--mnwui-on-tonal` です。
 
 | `Shell` | 役割 |
 |---|---|

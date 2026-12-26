@@ -8,12 +8,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { hydrateStore, startStoreSync } from './appState.ts';
 import { startAuth } from './auth.ts';
+import { reportBackground } from './background.ts';
 import { ScreenContext, type LoaderData, type ScreenContextValue } from './context.ts';
 import { captureFields, restoreFields } from './fields.ts';
 import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec } from './query.ts';
 import { startResults } from './results.ts';
 import type { ScreenDefinition, ScreenEntry } from './screen.ts';
 import { startScreenHandlers } from './screenHandlers.ts';
+import { startRipples } from './ui/ripple.ts';
 
 export interface AppConfig {
   /** `import { screens } from 'virtual:mnwui/screens'` */
@@ -62,7 +64,12 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
     ({ store } = installBrowserShell({ optionsFor: (path) => matchRoute(screens, path)?.route.options }));
   }
   document.documentElement.dataset.platform = shell().platform;
-  if (shell().platform === 'ios') startBelowTheBars();
+  if (shell().platform === 'ios') {
+    startBelowTheBars();
+    // ui.css follows the look of the system.
+    if (parseInt(shell().osVersion) >= 26) document.documentElement.dataset.ios26 = '';
+  }
+  if (shell().platform === 'android') startRipples();
   devClient()?.start({ keep: () => runtime.keep(), update: () => runtime.update(), setOptions: (options) => void native.screen.setOptions(options), emit });
   emit('runtime.ready', { at: now(), bundleVersion });
 
@@ -168,6 +175,7 @@ class Runtime {
       stateChanged: () => this.stateChanged(),
     };
     const { dataset } = document.documentElement;
+    if (this.context.options.largeTitle) dataset.largeTitle = '';
     // Until the page is where it was, ui.css lays out the rows out of view too.
     if (this.context.state.scrollY > 0) dataset.restoring = '';
     try {
@@ -186,6 +194,7 @@ class Runtime {
     const frameVia = await presentedFrame();
     delete dataset.restoring;
     const result: RenderResult = { url, receivedAt, committedAt, readyAt: now(), frameVia };
+    if (shell().platform === 'ios') reportBackground();
     emit('screen.ready', result);
     addEventListener('scroll', () => this.stateChanged(), { passive: true });
     addEventListener('input', () => this.stateChanged(), { passive: true });
