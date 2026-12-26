@@ -71,6 +71,14 @@ test('a new message is followed at the end and only counted further up', async (
   await expect(pill).toBeHidden();
 });
 
+test('many messages at once are followed to the last', async ({ page }) => {
+  await page.goto('/rooms/ito');
+  await online(page, '伊藤');
+  await say({ text: '連投', count: 40, everyMs: 20 });
+  await expect(bubble(page, '連投 40')).toBeInViewport();
+  expect(await toEnd(page)).toBeLessThan(2);
+});
+
 test('unread counts rise in the list and clear by reading', async ({ page }) => {
   await page.goto('/');
   const row = page.getByRole('button', { name: '伊藤', exact: false }).first();

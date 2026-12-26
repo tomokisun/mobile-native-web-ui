@@ -11,9 +11,10 @@
 .rooms .mnwui-row-subtitle { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .room-detail { display: grid; justify-items: end; align-content: start; gap: 4px; min-height: 42px; font-size: .76em; }
 
-.room { display: flex; flex-direction: column; min-height: calc(var(--visible, 100dvh) - env(safe-area-inset-bottom)); }
+.room { display: flex; flex-direction: column; min-height: calc(100dvh - env(safe-area-inset-bottom)); }
 /* The app keeps the place itself, because WebKit has no scroll anchoring. */
-.entries { flex: 1; margin: 0; padding: 8px 12px; list-style: none; overflow-anchor: none; }
+/* A short conversation sits at the text field, where it stays in view above the keyboard. */
+.entries { margin: auto 0 0; padding: 8px 12px; list-style: none; overflow-anchor: none; }
 .day { margin: 20px 0 8px; text-align: center; font-size: .7em; font-weight: 500; color: var(--mnwui-secondary); }
 .line { display: flex; align-items: flex-end; gap: 6px; margin-top: 2px; }
 .line.starts { margin-top: 12px; }

@@ -4,7 +4,7 @@ import type { Conversation, Shown } from './conversation.ts';
 
 /** This close to the end still counts as reading the newest message. */
 const NEAR_END = 60;
-/** This close the page is kept at the end. A scroll further up, however short, is left alone. */
+/** A finger that moves the page further up than this takes it away from the end. */
 const AT_END = 8;
 /** Older messages are asked for this far ahead, in screens. */
 const AHEAD = 3;
@@ -23,6 +23,7 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
   const [isAtEnd, setIsAtEnd] = useState(true);
   const atEnd = useRef(true);
   const isTouched = useRef(false);
+  const isMovedByFinger = useRef(false);
   const before = useRef({ oldest: 0, top: 0, sent: 0 });
   // The SDK brings back `scrollY`, which only means the same if the same messages are above.
   const [place, setPlace] = useScreenState<{ oldest: number; y: number } | null>('place', null);
@@ -33,8 +34,12 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
   const setAtEnd = useCallback((next: boolean) => { atEnd.current = next; setIsAtEnd(next); }, []);
   const look = useCallback(() => {
     const distance = distanceToEnd();
-    atEnd.current = distance < AT_END;
-    setIsAtEnd(distance < NEAR_END);
+    // While many messages come, iOS reports positions from before the last one. Only a finger or a
+    // jump, such as VoiceOver's, leaves the end.
+    const reach = isMovedByFinger.current ? AT_END : visibleHeight() / 2;
+    atEnd.current = distance < (atEnd.current ? reach : AT_END);
+    if (distance < AT_END && !isTouched.current) isMovedByFinger.current = false;
+    setIsAtEnd(atEnd.current || distance < NEAR_END);
   }, []);
 
   useLayoutEffect(() => {
@@ -77,12 +82,14 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
       const keyboard = window.innerHeight - height - offsetTop;
       const homeIndicator = height > page().clientHeight ? window.innerHeight - page().clientHeight : 0;
       page().style.setProperty('--below', `${Math.max(0, keyboard, homeIndicator)}px`);
-      page().style.setProperty('--visible', `${visibleHeight()}px`);
       follow();
     };
     const sizes = new ResizeObserver(follow);
     sizes.observe(document.body);
     const onTouch = ({ touches }: TouchEvent) => { isTouched.current = touches.length > 0; };
+    const onMove = () => { isMovedByFinger.current = true; };
+    const moves = ['touchmove', 'wheel'] as const;
+    for (const type of moves) addEventListener(type, onMove, { passive: true });
     const touches = ['touchstart', 'touchend', 'touchcancel'] as const;
     for (const type of touches) addEventListener(type, onTouch, { passive: true });
     addEventListener('scroll', onScroll, { passive: true });
@@ -92,6 +99,7 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
       clearTimeout(settle);
       sizes.disconnect();
       for (const type of touches) removeEventListener(type, onTouch);
+      for (const type of moves) removeEventListener(type, onMove);
       removeEventListener('scroll', onScroll);
       removeEventListener('resize', onResize);
       visualViewport!.removeEventListener('resize', onResize);
