@@ -78,7 +78,7 @@ final class StateTests: DemoTestCase {
         app.typeText("keep")
         debug("exit-in-background")
         XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .notRunning, timeout: 30))
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 60))
         // Opened like a user would: a launch by the test runner starts without the saved scene.
         let icon = XCUIApplication(bundleIdentifier: "com.apple.springboard").icons["MNWUI Demo"]
         expect(icon)

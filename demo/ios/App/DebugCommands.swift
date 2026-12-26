@@ -71,7 +71,7 @@ struct DebugCommands {
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
             _ = UIApplication.shared.beginBackgroundTask()
             // The system ends apps with SIGKILL, long after it has saved their scenes.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { kill(getpid(), SIGKILL) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { kill(getpid(), SIGKILL) }
         }
     }
 
