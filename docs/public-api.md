@@ -159,8 +159,9 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 
 | import | 使い方 |
 |---|---|
-| `@mnwui/adapters/react-router` | `<BrowserRouter>` を `<ScreenRouter>` に、`<RouterProvider router={createBrowserRouter(routes)}>` を `<ScreenRouterProvider routes={routes}>` に替える |
-| `@mnwui/adapters/tanstack-router` | `<RouterProvider router={router}>` を `<ScreenRouterProvider router={router}>` に替える |
+| `@mnwui/adapters/routers` | Viteの `plugins` に `routerAdapter()` を足す。`<BrowserRouter>`、`createBrowserRouter`、`history`、TanStack Routerの `<RouterProvider>` を、アプリのコードを変えずに画面で動かす。`mnwui add` は最初から足す |
+| `@mnwui/adapters/react-router` | `routerAdapter()` を使わずに書く場合。`<BrowserRouter>` を `<ScreenRouter>` に、`<RouterProvider router={createBrowserRouter(routes)}>` を `<ScreenRouterProvider routes={routes}>` に替える |
+| `@mnwui/adapters/tanstack-router` | 同じく、`<RouterProvider router={router}>` を `<ScreenRouterProvider router={router}>` に替える |
 | `@mnwui/adapters/wouter` | ルートを `<ScreenRouter>` で囲む |
 | `@mnwui/adapters/next` | Viteの `plugins` に `nextAdapter()` を足す。`next/link` などのimportはそのままで動く |
 | `@mnwui/adapters/next/page` | `nextPage(Page)`。`params` と `searchParams` を受け取るページを画面の `component` にする |
