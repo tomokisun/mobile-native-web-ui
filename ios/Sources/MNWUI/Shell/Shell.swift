@@ -471,7 +471,7 @@ public final class Shell: NSObject {
     }
 
     /// Shows a short text on a tab, such as an unread count. Nil removes it.
-    public func setTabBadge(_ text: String?, onTab id: String) throws {
+    public func setTabBadge(_ id: String, text: String?) throws {
         guard let index = manifest.tabs.firstIndex(where: { $0.id == id }) else {
             throw BridgeError(code: "bad_params", message: "no tab \(id)")
         }
