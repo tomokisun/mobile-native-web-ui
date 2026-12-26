@@ -15,7 +15,9 @@ function Item() {
   useScreenOptions({ title: item.name });
   return (
     <List>
-      <List.Row detail={`${item.price}円`}>価格</List.Row>
+      <List.Section>
+        <List.Row detail={`${item.price}円`}>価格</List.Row>
+      </List.Section>
     </List>
   );
 }
