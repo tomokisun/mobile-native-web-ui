@@ -107,10 +107,10 @@ internal class ScreenWebView(
      * Chromium remembers the children of a node once it was read, until it reports a change of
      * that node. Now and then it reads `#root` before its children are there and drops the report,
      * so TalkBack finds an empty page. A child that comes and goes makes it report again. The
-     * second time is for a tree that was not complete the first time.
+     * later times are for a tree that was not complete before: once in many runs two were too few.
      */
     private fun rebuildAccessibilityTree() {
-        for (delay in listOf(500L, 2_500L)) webView.postDelayed({ if (state == State.Claimed) webView.evaluateJavascript(TOUCH_ROOT, null) }, delay)
+        for (delay in listOf(500L, 2_500L, 6_000L)) webView.postDelayed({ if (state == State.Claimed) webView.evaluateJavascript(TOUCH_ROOT, null) }, delay)
     }
 
     /** Room above the content, in CSS pixels. Returns once the page has it, or has died. */
