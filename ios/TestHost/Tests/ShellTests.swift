@@ -702,6 +702,72 @@ final class ShellTests: XCTestCase {
         try await assertFits()
     }
 
+    /// Gives the window the size it has next to another app, and the size class that comes with it.
+    private func resizeWindow(width: CGFloat?) async throws {
+        let window = SceneDelegate.shared.window!
+        let full = window.windowScene!.coordinateSpace.bounds
+        window.frame = CGRect(x: 0, y: 0, width: width ?? full.width, height: full.height)
+        if width == nil { window.traitOverrides.remove(UITraitHorizontalSizeClass.self) } else { window.traitOverrides.horizontalSizeClass = .compact }
+        try await wait("the page fits", seconds: 10) {
+            guard let web = shell.visibleScreen?.webView?.webView else { return false }
+            let inset = web.scrollView.adjustedContentInset
+            return web.bounds.width <= window.bounds.width && (try await js("return innerWidth") as? Double) == web.bounds.width - inset.left - inset.right
+        }
+        try await Task.sleep(for: .seconds(1))
+    }
+
+    func testResizedWindowKeepsThePageAsItIs() async throws {
+        try await start()
+        defer { SceneDelegate.shared.window!.traitOverrides.remove(UITraitHorizontalSizeClass.self) }
+        shell.open(URL(string: "app:///items/5")!)
+        try await waitVisible("/items/5")
+        shell.open(URL(string: "app:///article")!)
+        try await waitVisible("/article")
+        let page = shell.visibleScreen!.webView!.webView
+        page.scrollView.delegate?.scrollViewWillBeginDragging?(page.scrollView)
+        _ = try await js("scrollTo(0, 6000)")
+        try await wait("scrolled") { page.scrollView.contentOffset.y > 5000 }
+        try await Task.sleep(for: .milliseconds(500))
+        let top = "return [...document.querySelectorAll('p')].findIndex((p) => p.getBoundingClientRect().bottom > 1)"
+        let paragraph = try XCTUnwrap(try await js(top) as? Int)
+        let full = SceneDelegate.shared.window!.bounds.width
+        for width in [full * 0.6, nil, full * 0.8, nil] as [CGFloat?] {
+            try await resizeWindow(width: width)
+            let now = try XCTUnwrap(try await js(top) as? Int)
+            XCTAssertEqual(Double(now), Double(paragraph), accuracy: 1, "at \(width ?? full)")
+            XCTAssertTrue(shell.visibleScreen?.webView?.webView === page)
+        }
+        try await resizeWindow(width: full * 0.6)
+        screenshot("narrow")
+        stack.popViewController(animated: true)
+        try await waitVisible("/items/5")
+        // Nothing told the shell about this text, so only the page itself has it.
+        _ = try await js("document.querySelector('[name=memo]').value = 'typed'")
+        try await resizeWindow(width: nil)
+        let memo = try await js("return document.querySelector('[name=memo]').value") as? String
+        XCTAssertEqual(memo, "typed")
+        screenshot("wide")
+    }
+
+    func testChoicesOpenAtEverySize() async throws {
+        try await start()
+        let screen = try XCTUnwrap(shell.visibleScreen?.handle)
+        let items = [MenuItem(id: "a", title: "A")]
+        for anchor in [nil, Rect(x: 20, y: 40, width: 100, height: 40)] {
+            let answer = Task { try await shell.modules.ui.actionSheet(MenuParams(items: items, anchor: anchor), from: screen) }
+            try await wait("action sheet") { shell.topViewController is UIAlertController }
+            try await Task.sleep(for: .milliseconds(500))
+            shell.topViewController.dismiss(animated: false)
+            let result = try await answer.value
+            XCTAssertNil(result.id)
+        }
+        let shared = Task { try await shell.modules.device.share(ShareParams(text: "hello"), from: screen) }
+        try await wait("share sheet") { shell.topViewController is UIActivityViewController }
+        try await Task.sleep(for: .milliseconds(500))
+        shell.topViewController.dismiss(animated: false)
+        shared.cancel()
+    }
+
     func testUnknownURLShowsAnErrorScreen() async throws {
         try await start()
         shell.open(URL(string: "app:///nowhere")!)

@@ -670,6 +670,75 @@ class ShellTest {
         automation.setRotation(UiAutomation.ROTATION_UNFREEZE)
     }
 
+    /** Gives the display another size, as a foldable does when it opens. */
+    private fun resizeDisplay(size: String, isDone: (width: Int, height: Int) -> Boolean) {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("wm size $size").close()
+        waitFor("display $size") { onMain { isDone(it.shell.view.width, it.shell.view.height) } }
+        SystemClock.sleep(1_000)
+    }
+
+    private fun topParagraph() = js(
+        "return [...document.querySelectorAll('p')].findIndex((p) => p.getBoundingClientRect().bottom > 1)",
+    ) as Int
+
+    @Test
+    fun unfoldingKeepsThePageAsItIs() {
+        val before = onMain { it }
+        open("/items/5")
+        waitVisible("/items/5")
+        open("/article")
+        waitVisible("/article")
+        js("window.isSamePage = true; scrollTo(0, 6000)")
+        SystemClock.sleep(500)
+        val paragraph = topParagraph()
+        try {
+            resizeDisplay("2208x1840") { width, height -> width > height }
+            waitVisible("/article")
+            assertTrue("the activity stays", onMain { it } === before)
+            assertEquals(true, js("return window.isSamePage"))
+            assertEquals(paragraph.toDouble(), topParagraph().toDouble(), 1.0)
+            assertDrawn("幅が変わる")
+            screenshot("unfolded")
+            Espresso.pressBack()
+            waitVisible("/items/5")
+            // Nothing told the shell about this text, so only the page itself has it.
+            js("document.querySelector('[name=memo]').value = 'typed'")
+        } finally {
+            resizeDisplay("reset") { width, height -> width < height }
+        }
+        waitVisible("/items/5")
+        assertEquals("typed", js("return document.querySelector('[name=memo]').value"))
+        assertDrawn("メモ")
+    }
+
+    @Test
+    fun sheetFitsTheUnfoldedDisplay() {
+        open("/pick")
+        waitVisible("/pick")
+        SystemClock.sleep(600)
+        fun assertMedium() = onMain { activity ->
+            val root = activity.shell.view
+            val view = findAll(root) { (it.layoutParams as? CoordinatorLayout.LayoutParams)?.behavior is BottomSheetBehavior<*> }.last()
+            val density = activity.resources.displayMetrics.density
+            val state = "sheet ${view.left}..${view.right} from ${view.top} in ${root.width}x${root.height}"
+            assertEquals(state, root.height / 2f, view.top.toFloat(), 2f)
+            assertEquals(state, minOf(root.width.toFloat(), 640 * density), view.width.toFloat(), 2f)
+            assertEquals(state, root.width / 2f, (view.left + view.right) / 2f, 2f)
+        }
+        assertMedium()
+        try {
+            resizeDisplay("2208x1840") { width, height -> width > height }
+            assertMedium()
+            screenshot("unfolded-sheet")
+        } finally {
+            resizeDisplay("reset") { width, height -> width < height }
+        }
+        assertMedium()
+        tap("b")
+        waitVisible("/")
+        waitFor("result") { text("#picked") == "b" }
+    }
+
     @Test
     fun recreatedActivityShowsTheOpenModal() {
         open("/items/5")
@@ -738,11 +807,12 @@ class ShellTest {
     fun recreatedActivityShowsTheSameScreens() {
         tap("アイテム 5")
         waitVisible("/items/5")
-        js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true }))")
+        js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true })); scrollTo(0, 300)")
         SystemClock.sleep(500)
         scenario.recreate()
         waitVisible("/items/5")
         assertEquals("kept", js("return document.querySelector('[name=memo]').value"))
+        assertEquals(300.0, (js("return scrollY") as Number).toDouble(), 2.0)
         Espresso.pressBack()
         waitVisible("/")
     }
