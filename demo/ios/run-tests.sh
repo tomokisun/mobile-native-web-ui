@@ -15,7 +15,7 @@ xcrun simctl bootstatus "$UDID" -b > /dev/null
 # Hardware keyboards hide the software one, which the keyboard items need.
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 
-(cd ../releases && exec python3 -m http.server 8790 --bind 127.0.0.1) > results/server.log 2>&1 &
+python3 ../tools/host.py ../releases "$UDID" > results/server.log 2>&1 &
 SERVER=$!
 trap 'kill $SERVER' EXIT
 xcrun simctl location "$UDID" set 35.6812,139.7671

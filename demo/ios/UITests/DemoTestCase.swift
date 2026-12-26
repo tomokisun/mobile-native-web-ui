@@ -149,6 +149,7 @@ class DemoTestCase: XCTestCase {
     @discardableResult
     func debug(_ path: String) -> Data? { get("http://127.0.0.1:8788/\(path)") }
 
+    @discardableResult
     func get(_ address: String) -> Data? {
         let done = expectation(description: address)
         var body: Data?

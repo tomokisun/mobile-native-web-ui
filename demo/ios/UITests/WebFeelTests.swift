@@ -107,14 +107,13 @@ final class WebFeelTests: DemoTestCase {
     }
 
     func testWEB07_followsDarkMode() throws {
-        let device = XCUIDevice.shared
-        device.appearance = .light
-        defer { device.appearance = .light }
+        get("http://127.0.0.1:8790/appearance/light")
+        defer { get("http://127.0.0.1:8790/appearance/light") }
         launch()
         expect(element("トートバッグ 1"))
         let content = CGRect(x: 0.6, y: 0.4, width: 0.1, height: 0.3)
         XCTAssertGreaterThan(try Pixels(XCUIScreen.main.screenshot()).meanLuminance(in: content), 0.8)
-        device.appearance = .dark
+        get("http://127.0.0.1:8790/appearance/dark")
         var luminance = 1.0
         for _ in 0..<30 where luminance >= 0.2 {
             RunLoop.current.run(until: Date().addingTimeInterval(0.3))
