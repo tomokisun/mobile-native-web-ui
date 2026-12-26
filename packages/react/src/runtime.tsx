@@ -9,11 +9,14 @@ import { flushSync } from 'react-dom';
 import { hydrateStore, startStoreSync } from './appState.ts';
 import { startAuth } from './auth.ts';
 import { ScreenContext, type LoaderData, type ScreenContextValue } from './context.ts';
+import { startContrast } from './contrast.ts';
 import { captureFields, restoreFields } from './fields.ts';
+import { startFocusReturn } from './focusReturn.ts';
 import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec } from './query.ts';
 import { startResults } from './results.ts';
 import type { ScreenDefinition, ScreenEntry } from './screen.ts';
 import { startScreenHandlers } from './screenHandlers.ts';
+import { startTextSize } from './textSize.ts';
 
 export interface AppConfig {
   /** `import { screens } from 'virtual:mnwui/screens'` */
@@ -51,6 +54,8 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
   startStoreSync();
   startQuerySync();
   startAuth();
+  startFocusReturn();
+  startContrast();
   // iOS applies :active only when the document listens for touches.
   document.addEventListener('touchstart', () => {}, { passive: true });
   addEventListener('unhandledrejection', ({ reason }) => reportError(reason));
@@ -62,7 +67,10 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
     ({ store } = installBrowserShell({ optionsFor: (path) => matchRoute(screens, path)?.route.options }));
   }
   document.documentElement.dataset.platform = shell().platform;
-  if (shell().platform === 'ios') startBelowTheBars();
+  if (shell().platform === 'ios') {
+    startBelowTheBars();
+    startTextSize();
+  }
   devClient()?.start({ keep: () => runtime.keep(), update: () => runtime.update(), setOptions: (options) => void native.screen.setOptions(options), emit });
   emit('runtime.ready', { at: now(), bundleVersion });
 

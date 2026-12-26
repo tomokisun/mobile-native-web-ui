@@ -18,9 +18,11 @@ export class NativeShell {
   private readonly store: Record<string, unknown> = {};
   private readonly context: BrowserContext;
   private readonly origin: string;
+  private readonly platform: 'ios' | 'android';
   private nextId = 0;
 
-  constructor(context: BrowserContext, origin: string) {
+  constructor(context: BrowserContext, origin: string, platform: 'ios' | 'android' = 'android') {
+    this.platform = platform;
     this.context = context;
     this.origin = origin;
   }
@@ -65,11 +67,11 @@ export class NativeShell {
       );
       if (!page.isClosed()) await this.post(page, reply);
     });
-    await page.addInitScript(() => {
-      const shell = { platform: 'android', sdkVersion: '0.1.0', appVersion: '1.0.0', osVersion: '15', capabilities: {} };
+    await page.addInitScript((platform) => {
+      const shell = { platform, sdkVersion: '0.1.0', appVersion: '1.0.0', osVersion: '15', capabilities: {} };
       const bridge = { onmessage: null, postMessage: (message: string) => void (window as any).__toShell(message) };
       Object.assign(window, { __MNWUI_SHELL__: shell, mnwuiBridge: bridge });
-    });
+    }, this.platform);
     // A browser asks for it, a WebView does not.
     await page.route('**/favicon.ico', (route) => route.fulfill({ status: 204 }));
     await page.goto(this.origin);
@@ -82,6 +84,12 @@ export class NativeShell {
     this.urls.push(url);
     for (const topic of ['screen.appear', 'screen.focus']) await this.post(page, { v: 1, kind: 'event', topic, payload: {} });
     return page;
+  }
+
+  /** Goes back as the user does, without the page asking for it. */
+  async back(): Promise<void> {
+    this.close(this.top);
+    for (const topic of ['screen.appear', 'screen.focus']) await this.post(this.top, { v: 1, kind: 'event', topic, payload: {} });
   }
 
   private close(page: Page): void {

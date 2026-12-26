@@ -1,0 +1,23 @@
+/** What `-apple-system-body` is at the text size iOS comes with. */
+const BODY = 17;
+
+/**
+ * Text in `em` follows the text size of iOS through the font of the body. `rem` counts from the root,
+ * which does not follow, and most CSS frameworks use it. Android scales every text by itself.
+ */
+export function startTextSize(): void {
+  const root = document.documentElement;
+  const own = parseFloat(getComputedStyle(root).fontSize);
+  const probe = document.createElement('div');
+  probe.dataset.mnwuiTextSize = '';
+  probe.ariaHidden = 'true';
+  probe.style.cssText = `font:-apple-system-body;position:absolute;width:1em;height:0;visibility:hidden;pointer-events:none`;
+  const apply = () => {
+    const size = probe.offsetWidth / BODY;
+    root.style.fontSize = size > 0 && size !== 1 ? `${own * size}px` : '';
+  };
+  document.body.append(probe);
+  // It grows as soon as the user picks another size.
+  new ResizeObserver(apply).observe(probe);
+  apply();
+}

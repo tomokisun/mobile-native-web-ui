@@ -423,6 +423,26 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/")
     }
 
+    func testVoiceOverScrubGoesBack() async throws {
+        try await start()
+        shell.open(URL(string: "app:///items/3")!)
+        try await waitVisible("/items/3")
+        shell.open(URL(string: "app:///pick")!)
+        try await waitVisible("/pick")
+        try await wait("sheet") { shell.rootViewController.presentedViewController?.isBeingPresented == false }
+        let sheet = try XCTUnwrap(shell.rootViewController.presentedViewController)
+        XCTAssertTrue(sheet.accessibilityPerformEscape())
+        try await waitVisible("/items/3")
+        XCTAssertTrue(stack.accessibilityPerformEscape())
+        try await waitVisible("/")
+
+        shell.open(URL(string: "app:///edit")!)
+        try await waitVisible("/edit")
+        XCTAssertTrue(stack.accessibilityPerformEscape())
+        try await wait("refusal") { try await text("#asked") == "1" }
+        XCTAssertEqual(shell.status.visibleURL, "/edit")
+    }
+
     func testSlowScreenIsPushedOnTimeout() async throws {
         try await start()
         let url = "/slow?delay=1500"
