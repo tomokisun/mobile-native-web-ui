@@ -39,6 +39,8 @@ jobs:
             xcodebuild "$1" -project TestHost.xcodeproj -scheme TestHost -destination "id=$UDID" \
               -derivedDataPath DerivedData -parallel-testing-enabled NO >> test.log 2>&1
           }
+          python3 push-server.py "$UDID" dev.mnwui.TestHost &
+          trap "kill $!" EXIT
           # A simulator that is still booting stalls WebKit's processes for seconds.
           { run build-for-testing && xcrun simctl bootstatus "$UDID" > /dev/null && uptime && run test-without-building; } || STATUS=$?
           uptime
