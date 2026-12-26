@@ -84,7 +84,8 @@ final class ShellTests: XCTestCase {
             screen.view.backgroundColor!.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).getRed(&red, green: &green, blue: &blue, alpha: nil)
             return String(format: "#%02x%02x%02x", Int((red * 255).rounded()), Int((green * 255).rounded()), Int((blue * 255).rounded()))
         }
-        XCTAssertEqual(behind(.light), "#ffffff")
+        // The home screen is a list, and told the shell its colour.
+        XCTAssertEqual(behind(.light), "#f2f2f7")
         screen.handleEvent(.screenBackground(ScreenBackground(color: "#0080ff", dark: false)))
         XCTAssertEqual(behind(.light), "#0080ff")
         XCTAssertEqual(behind(.dark), "#000000")
