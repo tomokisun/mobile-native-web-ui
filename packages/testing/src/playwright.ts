@@ -331,8 +331,14 @@ export class TestApp {
 
     const ready = signal();
     const visible = signal();
-    // Rejections without a handler too, which the runtime also reports.
-    page.on('pageerror', (error) => { this.errors.push(error.message); });
+    // The browser and the runtime both report a rejection without a handler, and each of them some errors alone.
+    const seen = { page: [] as string[], runtime: [] as string[] };
+    const report = (by: 'page' | 'runtime', message: string) => {
+      const count = (list: string[]) => list.filter((other) => other === message).length;
+      seen[by].push(message);
+      if (count(seen[by]) > count(seen[by === 'page' ? 'runtime' : 'page'])) this.errors.push(message);
+    };
+    page.on('pageerror', (error) => report('page', error.message));
     await page.exposeFunction('__mnwuiToShell', async (text: string) => {
       const envelope = JSON.parse(text) as Envelope;
       if (envelope.kind === 'result') {
@@ -341,6 +347,7 @@ export class TestApp {
       } else if (envelope.kind === 'event') {
         if (envelope.topic === 'runtime.ready') ready.resolve();
         if (envelope.topic === 'screen.fallback') visible.resolve();
+        if (envelope.topic === 'runtime.error') report('runtime', (envelope.payload as { message: string }).message);
         if (envelope.topic === 'screen.failed') this.fail(screen, { code: 'screen_failed', message: (envelope.payload as { message: string }).message });
       } else {
         await screen.post(await this.reply(screen, envelope));
