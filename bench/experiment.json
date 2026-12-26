@@ -1,25 +1,11 @@
 {
-  "question": "触れている間に描く版で launch.sdk が2回とも7〜9%遅く出た。起動だけを多く測る。sameは基準と同じ版",
-  "primary": "launch.sdk",
-  "rounds": 60,
-  "shards": {
-    "android": 3
-  },
-  "sections": [
-    "launch"
-  ],
+  "question": "長い一覧を続けてはじくと白くなるのは、見えない行の描画を省く指定(content-visibility)のせいか",
+  "primary": "fling.blankRate",
+  "rounds": 10,
+  "shards": { "android": 2 },
+  "sections": ["list", "scroll", "fling"],
   "variants": [
-    {
-      "name": "now",
-      "ref": "8364d16"
-    },
-    {
-      "name": "ahead",
-      "ref": "849629c"
-    },
-    {
-      "name": "same",
-      "ref": "8364d16"
-    }
+    { "name": "now", "ref": "50234ee" },
+    { "name": "plain", "ref": "50234ee", "patch": "patches/android-no-content-visibility.patch" }
   ]
 }
