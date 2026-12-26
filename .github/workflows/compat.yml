@@ -30,7 +30,7 @@ jobs:
       - run: npm ci
       - run: npm ci
         working-directory: compat
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
         working-directory: compat
       - run: npm test
         working-directory: compat
