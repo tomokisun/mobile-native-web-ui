@@ -12,11 +12,12 @@ trap "kill $!" EXIT
 adb logcat -c
 for _ in $(seq "${REPEAT:-1}"); do
   adb shell am instrument -w ${ONLY:+-e class "dev.mnwui.testhost.$ONLY"} dev.mnwui.testhost.test/androidx.test.runner.AndroidJUnitRunner | tee results/tests.txt
-  grep -q '^OK (' results/tests.txt || break
+  grep -q '^OK (' results/tests.txt || failures=$((${failures:-0} + 1))
 done
+[ -z "${REPEAT:-}" ] || echo "${failures:-0} of $REPEAT runs failed"
 adb pull /sdcard/Android/data/dev.mnwui.testhost/files/screenshots results/ || true
 adb logcat -d > results/logcat.txt
-if ! grep -q '^OK (' results/tests.txt; then
+if [ -n "${failures:-}" ]; then
   grep -E 'AndroidRuntime|chromium|mnwui' results/logcat.txt | tail -60
   tail -40 results/dev-server.log
   exit 1
