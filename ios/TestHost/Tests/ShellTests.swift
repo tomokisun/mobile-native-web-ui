@@ -254,6 +254,33 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(scroll ?? 0, 60, accuracy: 2)
     }
 
+    /// A busy page answers late, with the position it had without the bars.
+    func testBusyPageKeepsItsPosition() async throws {
+        try await start()
+        shell.open(URL(string: "app:///short")!)
+        try await waitVisible("/short")
+        let page = shell.visibleScreen!.webView!.webView.scrollView
+        page.delegate?.scrollViewWillBeginDragging?(page)
+        _ = try await js("window.scrollTo(0, 60)")
+        try await wait("scrolled") { abs(page.contentOffset.y + page.adjustedContentInset.top - 60) < 2 }
+        try await tap("次へ")
+        try await waitVisible("/items/1")
+        try await tap("次へ")
+        try await waitVisible("/items/11")
+        try await wait("hibernation") { shell.status.hibernatedScreens == 2 }
+        stack.popViewController(animated: true)
+        try await waitVisible("/items/1")
+        try await wait("restored below") { shell.status.screens.first { $0.url == "/short" }?.phase == .ready }
+        let below = try XCTUnwrap((stack.viewControllers.dropLast().last as? WebScreenController)?.webView?.webView)
+        keepBusy(below)
+        stack.popViewController(animated: true)
+        try await waitVisible("/short")
+        try await Task.sleep(for: .milliseconds(4_000))
+        XCTAssertEqual(below.scrollView.contentOffset.y + below.scrollView.adjustedContentInset.top, 60, accuracy: 2)
+        let scroll = try await js("return window.scrollY") as? Double
+        XCTAssertEqual(scroll ?? 0, 60, accuracy: 2)
+    }
+
     /// On a slow device the restored page can still be growing when it is back on screen.
     func testLatePageKeepsItsPosition() async throws {
         try await start()
