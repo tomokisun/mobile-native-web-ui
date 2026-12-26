@@ -2,6 +2,8 @@
 
 SDKを使うアプリが触れる面を1枚にまとめたものです。アプリへの入れ方は[導入ガイド](getting-started.md)にあります。型の正は `packages/bridge/src/contract.ts` で、Swift・Kotlin・Web側の型はそこから `npm run generate` で作ります。
 
+公開しているものの全部は、型ごと `api/` にあります。公開APIを変えたら `npm run api` で書き直し、差分をPRに入れてください。書き直していない変更はCIで止まります。
+
 ## 配置
 
 | 場所 | 中身 |
