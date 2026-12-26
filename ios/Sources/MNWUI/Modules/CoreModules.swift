@@ -4,7 +4,8 @@ extension NativeModuleSet {
     init(shell: Shell) {
         self.init(
             navigation: ShellNavigation(shell: shell), screen: ShellScreen(), ui: ShellUI(shell: shell), haptics: ShellHaptics(),
-            session: ShellSession(shell: shell), store: ShellStore(store: shell.store), storage: KeychainStorage(),
+            session: ShellSession(shell: shell), store: ShellStore(shell: shell),
+            outbox: ShellOutbox(offline: shell.offline), storage: KeychainStorage(),
             device: ShellDevice(shell: shell), app: ShellApp(shell: shell), notifications: ShellNotifications()
         )
     }
@@ -102,15 +103,54 @@ final class ShellSession: SessionModule {
 
 final class ShellStore: StoreModule {
     private let store: SharedStore
-    init(store: SharedStore) { self.store = store }
+    private let offline: Offline
+
+    init(shell: Shell) {
+        store = shell.store
+        offline = shell.offline
+    }
 
     func get(_ params: StoreKeyParams, from screen: ScreenHandle) -> StoreValue { StoreValue(value: store[params.key] ?? NSNull()) }
     func set(_ params: StoreSetParams, from screen: ScreenHandle) { store.set(params.key, params.value, from: screen) }
-    func getQuery(_ params: QueryHashParams, from screen: ScreenHandle) -> QueryLookup { QueryLookup(entry: store.query(params.hash)) }
-    func setQuery(_ params: QueryEntry, from screen: ScreenHandle) { store.setQuery(params, from: screen) }
+    func getQuery(_ params: QueryHashParams, from screen: ScreenHandle) async -> QueryLookup {
+        if let entry = store.query(params.hash) { return QueryLookup(entry: entry) }
+        return QueryLookup(entry: params.offline == true ? await offline.query(params.hash) : nil)
+    }
+
+    func setQuery(_ params: QueryEntry, from screen: ScreenHandle) {
+        if store.setQuery(params, from: screen), params.offline == true { offline.post { try $0.queries.write(params) } }
+    }
+
     func invalidateQueries(_ params: QueryInvalidateParams, from screen: ScreenHandle) {
         store.invalidateQueries(keyPrefix: params.keyPrefix, from: screen)
+        offline.post { $0.queries.invalidate(keyPrefix: params.keyPrefix) }
     }
+}
+
+final class ShellOutbox: OutboxModule {
+    private let offline: Offline
+    init(offline: Offline) { self.offline = offline }
+
+    private func change(_ block: @escaping (Outbox) throws -> Void) async throws {
+        try await offline.use { try block($0.outbox) }
+        offline.writesChanged()
+    }
+
+    func add(_ params: PendingWrite, from screen: ScreenHandle) async throws { try await change { try $0.add(params) } }
+    func list(from screen: ScreenHandle) async throws -> PendingWrites { PendingWrites(writes: try await offline.use { $0.outbox.writes }) }
+
+    func take(from screen: ScreenHandle) async throws -> NextWrite {
+        let id = screen.id
+        return try await offline.use { $0.outbox.take(by: id) }
+    }
+
+    func finish(_ params: WriteOutcomeParams, from screen: ScreenHandle) async throws {
+        let id = screen.id
+        try await change { try $0.finish(params, by: id) }
+    }
+
+    func retry(_ params: WriteParams, from screen: ScreenHandle) async throws { try await change { try $0.retry(params.id) } }
+    func remove(_ params: WriteParams, from screen: ScreenHandle) async throws { try await change { $0.remove(params.id) } }
 }
 
 final class ShellApp: AppModule {

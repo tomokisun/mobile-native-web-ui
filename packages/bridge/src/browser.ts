@@ -1,5 +1,5 @@
 import { receive } from './bridge.ts';
-import type { AccessToken, BarButton, Json, NativeEvents, ScreenOptions, StoreSetParams } from './contract.ts';
+import type { AccessToken, BarButton, Json, NativeEvents, PendingWrite, QueryEntry, ScreenOptions, StoreSetParams } from './contract.ts';
 import { BridgeError, type NativeTopic } from './envelope.ts';
 import { installHandlers } from './testing.ts';
 
@@ -12,6 +12,8 @@ export interface BrowserShellOptions {
 const send = <T extends NativeTopic>(topic: T, payload: NativeEvents[T]) => void receive({ v: 1, kind: 'event', topic, payload });
 const STORE = 'mnwui.store';
 const RESULT = 'mnwui.result';
+const QUERIES = 'mnwui.queries';
+const OUTBOX = 'mnwui.outbox';
 
 /**
  * Stands in for the native shell in a plain browser, so screens can be developed and
@@ -60,6 +62,23 @@ export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOpt
   });
   document.addEventListener('visibilitychange', () => send('app.state', { state: document.hidden ? 'background' : 'active' }));
 
+  for (const type of ['online', 'offline']) addEventListener(type, () => send('app.network', { online: navigator.onLine }));
+
+  const saved = () => readJson<Record<string, QueryEntry>>(localStorage, QUERIES) ?? {};
+  const waiting = () => readJson<PendingWrite[]>(localStorage, OUTBOX) ?? [];
+  const setWaiting = (writes: PendingWrite[]) => {
+    localStorage.setItem(OUTBOX, JSON.stringify(writes));
+    setTimeout(() => send('outbox.changed', {}));
+  };
+  const setError = (id: string, error?: string) => setWaiting(waiting().map((write) => (write.id === id ? { ...write, error } : write)));
+  const removeWrite = (id: string) => setWaiting(waiting().filter((write) => write.id !== id));
+  /** The next user must not see anything of the last one. */
+  const sessionChanged = (loggedIn: boolean) => {
+    localStorage.removeItem(QUERIES);
+    setWaiting([]);
+    send('session.changed', { loggedIn });
+  };
+
   installHandlers({
     navigation: {
       push: ({ url }) => open(url),
@@ -90,8 +109,8 @@ export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOpt
     },
     session: {
       getAccessToken: () => accessToken?.() ?? {},
-      login: () => { send('session.changed', { loggedIn: true }); return { loggedIn: true }; },
-      logout: () => send('session.changed', { loggedIn: false }),
+      login: () => { sessionChanged(true); return { loggedIn: true }; },
+      logout: () => sessionChanged(false),
     },
     store: {
       get: ({ key }) => ({ value: store[key] ?? null }),
@@ -99,7 +118,25 @@ export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOpt
         if (value === null) delete store[key]; else store[key] = value;
         localStorage.setItem(STORE, JSON.stringify(store));
       },
-      getQuery: () => ({}),
+      getQuery: ({ hash, offline }) => ({ entry: offline ? saved()[hash] : undefined }),
+      setQuery: (entry) => { if (entry.offline) localStorage.setItem(QUERIES, JSON.stringify({ ...saved(), [entry.hash]: entry })); },
+      invalidateQueries: ({ keyPrefix }) => {
+        const open = keyPrefix.slice(0, -1);
+        const entries = Object.entries(saved()).map(([hash, entry]) =>
+          [hash, open === '[' || hash === keyPrefix || hash.startsWith(`${open},`) ? { ...entry, updatedAt: 0 } : entry]);
+        localStorage.setItem(QUERIES, JSON.stringify(Object.fromEntries(entries)));
+      },
+    },
+    outbox: {
+      add: (write) => setWaiting([...waiting(), write]),
+      list: () => ({ writes: waiting() }),
+      take: () => ({ write: waiting().find((write) => write.error === undefined) }),
+      finish: ({ id, outcome, error }) => {
+        if (outcome === 'sent') removeWrite(id);
+        else if (outcome === 'refused') setError(id, error ?? '');
+      },
+      retry: ({ id }) => setError(id),
+      remove: ({ id }) => removeWrite(id),
     },
     storage: {
       get: ({ key }) => ({ value: localStorage.getItem(`mnwui.storage.${key}`) ?? undefined }),

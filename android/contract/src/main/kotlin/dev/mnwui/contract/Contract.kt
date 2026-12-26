@@ -210,6 +210,8 @@ data class RenderParams(
     val state: ScreenState? = null,
     /** Shared state at render time, so the first frame needs no round trip. */
     val store: JSONObject,
+    /** As in `app.network`. Absent when the shell does not know. */
+    val online: Boolean? = null,
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
@@ -218,6 +220,7 @@ data class RenderParams(
         json.put("presentation", presentation.wire)
         state?.let { json.put("state", it.toJson()) }
         json.put("store", store)
+        online?.let { json.put("online", it) }
         return json
     }
 
@@ -230,6 +233,7 @@ data class RenderParams(
                 presentation = JsonField.read(json, "presentation", Presentation::fromJson),
                 state = JsonField.readOrNull(json, "state", ScreenState::fromJson),
                 store = JsonField.read(json, "store", JsonField::record),
+                online = JsonField.readOrNull(json, "online", JsonField::boolean),
             )
         }
     }
@@ -821,10 +825,13 @@ data class StoreSetParams(
 
 data class QueryHashParams(
     val hash: String,
+    /** Also look among the data saved on the device. */
+    val offline: Boolean? = null,
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
         json.put("hash", hash)
+        offline?.let { json.put("offline", it) }
         return json
     }
 
@@ -833,6 +840,7 @@ data class QueryHashParams(
             val json = JsonField.record(value)
             return QueryHashParams(
                 hash = JsonField.read(json, "hash", JsonField::string),
+                offline = JsonField.readOrNull(json, "offline", JsonField::boolean),
             )
         }
     }
@@ -842,13 +850,17 @@ data class QueryHashParams(
 data class QueryEntry(
     val hash: String,
     val data: String,
+    /** Epoch milliseconds. 0 marks saved data that was invalidated: good only while nothing newer can be fetched. */
     val updatedAt: Double,
+    /** Save it on the device, until the user or the web bundle changes. */
+    val offline: Boolean? = null,
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
         json.put("hash", hash)
         json.put("data", data)
         json.put("updatedAt", updatedAt)
+        offline?.let { json.put("offline", it) }
         return json
     }
 
@@ -859,6 +871,7 @@ data class QueryEntry(
                 hash = JsonField.read(json, "hash", JsonField::string),
                 data = JsonField.read(json, "data", JsonField::string),
                 updatedAt = JsonField.read(json, "updatedAt", JsonField::double),
+                offline = JsonField.readOrNull(json, "offline", JsonField::boolean),
             )
         }
     }
@@ -958,6 +971,140 @@ data class StorageSetParams(
             return StorageSetParams(
                 key = JsonField.read(json, "key", JsonField::string),
                 value = JsonField.read(json, "value", JsonField::string),
+            )
+        }
+    }
+}
+
+/** Something the user did that the server has yet to hear of. `data` is JSON text so the shells never parse it. */
+data class PendingWrite(
+    val id: String,
+    /** Which of the app's writes it is. */
+    val name: String,
+    val data: String,
+    /** Epoch milliseconds. */
+    val createdAt: Double,
+    /** Why the server refused it. Such a write waits for the user. */
+    val error: String? = null,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("id", id)
+        json.put("name", name)
+        json.put("data", data)
+        json.put("createdAt", createdAt)
+        error?.let { json.put("error", it) }
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): PendingWrite {
+            val json = JsonField.record(value)
+            return PendingWrite(
+                id = JsonField.read(json, "id", JsonField::string),
+                name = JsonField.read(json, "name", JsonField::string),
+                data = JsonField.read(json, "data", JsonField::string),
+                createdAt = JsonField.read(json, "createdAt", JsonField::double),
+                error = JsonField.readOrNull(json, "error", JsonField::string),
+            )
+        }
+    }
+}
+
+data class PendingWrites(
+    /** Oldest first. */
+    val writes: List<PendingWrite>,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("writes", JSONArray(writes.map { it.toJson() }))
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): PendingWrites {
+            val json = JsonField.record(value)
+            return PendingWrites(
+                writes = JsonField.list(json, "writes", PendingWrite::fromJson),
+            )
+        }
+    }
+}
+
+data class NextWrite(
+    val write: PendingWrite? = null,
+    /** Another screen is sending. */
+    val busy: Boolean? = null,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        write?.let { json.put("write", it.toJson()) }
+        busy?.let { json.put("busy", it) }
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): NextWrite {
+            val json = JsonField.record(value)
+            return NextWrite(
+                write = JsonField.readOrNull(json, "write", PendingWrite::fromJson),
+                busy = JsonField.readOrNull(json, "busy", JsonField::boolean),
+            )
+        }
+    }
+}
+
+enum class WriteOutcome(val wire: String) {
+    Sent("sent"),
+    Retry("retry"),
+    Refused("refused"),;
+
+    companion object {
+        fun fromJson(value: Any): WriteOutcome =
+            entries.firstOrNull { it.wire == value } ?: throw BridgeException("bad_params", "WriteOutcome: $value")
+    }
+}
+
+data class WriteOutcomeParams(
+    val id: String,
+    val outcome: WriteOutcome,
+    /** Why it was refused. */
+    val error: String? = null,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("id", id)
+        json.put("outcome", outcome.wire)
+        error?.let { json.put("error", it) }
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): WriteOutcomeParams {
+            val json = JsonField.record(value)
+            return WriteOutcomeParams(
+                id = JsonField.read(json, "id", JsonField::string),
+                outcome = JsonField.read(json, "outcome", WriteOutcome::fromJson),
+                error = JsonField.readOrNull(json, "error", JsonField::string),
+            )
+        }
+    }
+}
+
+data class WriteParams(
+    val id: String,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("id", id)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): WriteParams {
+            val json = JsonField.record(value)
+            return WriteParams(
+                id = JsonField.read(json, "id", JsonField::string),
             )
         }
     }
@@ -1380,6 +1527,26 @@ data class AppStatePayload(
             val json = JsonField.record(value)
             return AppStatePayload(
                 state = JsonField.read(json, "state", AppState::fromJson),
+            )
+        }
+    }
+}
+
+data class NetworkPayload(
+    /** False when the device surely has no connection. True does not promise that a server answers. */
+    val online: Boolean,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("online", online)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): NetworkPayload {
+            val json = JsonField.record(value)
+            return NetworkPayload(
+                online = JsonField.read(json, "online", JsonField::boolean),
             )
         }
     }
@@ -1867,6 +2034,18 @@ interface StoreModule {
     suspend fun invalidateQueries(params: QueryInvalidateParams, screen: ScreenHandle)
 }
 
+interface OutboxModule {
+    /** Resolves once the write is safe on the device. */
+    suspend fun add(params: PendingWrite, screen: ScreenHandle)
+    suspend fun list(screen: ScreenHandle): PendingWrites
+    /** Hands the oldest write to the calling screen, which then reports what became of it. */
+    suspend fun take(screen: ScreenHandle): NextWrite
+    suspend fun finish(params: WriteOutcomeParams, screen: ScreenHandle)
+    /** Puts a refused write back in line. */
+    suspend fun retry(params: WriteParams, screen: ScreenHandle)
+    suspend fun remove(params: WriteParams, screen: ScreenHandle)
+}
+
 interface StorageModule {
     suspend fun get(params: StorageKeyParams, screen: ScreenHandle): StorageValue
     suspend fun set(params: StorageSetParams, screen: ScreenHandle)
@@ -1906,6 +2085,7 @@ class NativeModuleSet(
     var haptics: HapticsModule,
     var session: SessionModule,
     var store: StoreModule,
+    var outbox: OutboxModule,
     var storage: StorageModule,
     var device: DeviceModule,
     var app: AppModule,
@@ -1939,6 +2119,12 @@ class NativeModuleSet(
             "store.getQuery" -> return this.store.getQuery(QueryHashParams.fromJson(params), screen).toJson()
             "store.setQuery" -> this.store.setQuery(QueryEntry.fromJson(params), screen)
             "store.invalidateQueries" -> this.store.invalidateQueries(QueryInvalidateParams.fromJson(params), screen)
+            "outbox.add" -> this.outbox.add(PendingWrite.fromJson(params), screen)
+            "outbox.list" -> return this.outbox.list(screen).toJson()
+            "outbox.take" -> return this.outbox.take(screen).toJson()
+            "outbox.finish" -> this.outbox.finish(WriteOutcomeParams.fromJson(params), screen)
+            "outbox.retry" -> this.outbox.retry(WriteParams.fromJson(params), screen)
+            "outbox.remove" -> this.outbox.remove(WriteParams.fromJson(params), screen)
             "storage.get" -> return this.storage.get(StorageKeyParams.fromJson(params), screen).toJson()
             "storage.set" -> this.storage.set(StorageSetParams.fromJson(params), screen)
             "storage.remove" -> this.storage.remove(StorageKeyParams.fromJson(params), screen)
@@ -1986,6 +2172,7 @@ sealed class NativeEvent(val topic: String, val payload: JSONObject) {
     class NavigationResult(val value: dev.mnwui.contract.NavigationResultPayload) : NativeEvent("navigation.result", value.toJson())
     class AppState(val value: dev.mnwui.contract.AppStatePayload) : NativeEvent("app.state", value.toJson())
     class AppMemoryWarning : NativeEvent("app.memoryWarning", JSONObject())
+    class AppNetwork(val value: dev.mnwui.contract.NetworkPayload) : NativeEvent("app.network", value.toJson())
     /** Sent to the visible screen after the shell opened the link. */
     class AppDeepLink(val value: dev.mnwui.contract.DeepLinkPayload) : NativeEvent("app.deepLink", value.toJson())
     /** Sent to the visible screen when a notification arrives while the app is in front. */
@@ -1996,6 +2183,8 @@ sealed class NativeEvent(val topic: String, val payload: JSONObject) {
     class StoreChanged(val value: dev.mnwui.contract.StoreSetParams) : NativeEvent("store.changed", value.toJson())
     class StoreQueryChanged(val value: dev.mnwui.contract.QueryChangedPayload) : NativeEvent("store.queryChanged", value.toJson())
     class StoreQueriesInvalidated(val value: dev.mnwui.contract.QueryInvalidateParams) : NativeEvent("store.queriesInvalidated", value.toJson())
+    /** Writes were added, sent, refused or removed, or the screen that was sending is gone. */
+    class OutboxChanged : NativeEvent("outbox.changed", JSONObject())
 }
 
 /** Web → native events. */
@@ -2059,6 +2248,12 @@ object ContractCapabilities {
         "store.getQuery" to 1,
         "store.setQuery" to 1,
         "store.invalidateQueries" to 1,
+        "outbox.add" to 1,
+        "outbox.list" to 1,
+        "outbox.take" to 1,
+        "outbox.finish" to 1,
+        "outbox.retry" to 1,
+        "outbox.remove" to 1,
         "storage.get" to 1,
         "storage.set" to 1,
         "storage.remove" to 1,

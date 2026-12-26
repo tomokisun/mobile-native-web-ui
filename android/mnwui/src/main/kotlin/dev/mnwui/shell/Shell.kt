@@ -40,6 +40,7 @@ import dev.mnwui.contract.Manifest
 import dev.mnwui.contract.NativeEvent
 import dev.mnwui.contract.NativeModuleSet
 import dev.mnwui.contract.NavigationResultPayload
+import dev.mnwui.contract.NetworkPayload
 import dev.mnwui.contract.NotificationPayload
 import dev.mnwui.contract.OpenParams
 import dev.mnwui.contract.OpenResult
@@ -119,6 +120,9 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     internal val manifest: Manifest = configuration.manifest ?: updates?.directory?.let(::readManifest) ?: readManifest(activity, configuration.webAssets)
     internal val environment = WebEnvironment(activity.applicationContext, configuration.webAssets, updates?.directory, devServer, metrics)
     internal val pool = SparePool(activity, scope, environment, configuration.spareCount, ::openExternal, PageUi(this))
+    internal val offline = Offline.of(activity, configuration.session?.userId, manifest.bundleVersion)
+    internal val connectivity = Connectivity(activity, ::networkChanged)
+    private val onWritesChanged = { broadcast(NativeEvent.OutboxChanged(), null) }
     internal val modules: NativeModuleSet = defaultModules(this).also(configuration.configureModules)
 
     private val launchedAt = Metrics.now()
@@ -155,6 +159,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     init {
         activity.enableEdgeToEdge()
         store.broadcast = ::broadcast
+        offline.listeners += onWritesChanged
 
         val saved = activity.savedStateRegistry.consumeRestoredStateForKey(STATE_KEY)?.getString("state")?.let(::JSONObject)
         savedModals = saved?.optJSONArray("modals")
@@ -283,6 +288,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     fun sessionChanged(loggedIn: Boolean) {
         (modules.session as? ShellSession)?.forgetRefresh()
         if (!loggedIn) store.clearQueries()
+        offline.sessionChanged(if (loggedIn) configuration.session?.userId else null)
         broadcast(NativeEvent.SessionChanged(SessionResult(loggedIn)), null)
     }
 
@@ -664,6 +670,11 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         allStacks.flatMap { it.entries }.forEach { if (it is WebScreen && it.webView != null && it !== origin) it.deliver(event) }
     }
 
+    private fun networkChanged(online: Boolean) {
+        broadcast(NativeEvent.AppNetwork(NetworkPayload(online)), null)
+        if (online) allStacks.flatMap { it.entries }.forEach { (it as? WebScreen)?.reconnected() }
+    }
+
     private fun observeActivity() {
         activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onResume(owner: LifecycleOwner) {
@@ -696,6 +707,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private fun destroy() {
         activity.unregisterComponentCallbacks(trimCallbacks)
         PushNotifications.detach(this)
+        connectivity.close()
+        offline.listeners -= onWritesChanged
         allStacks.flatMap { it.entries }.forEach(Screen::close)
         pool.drain()
         scope.cancel()

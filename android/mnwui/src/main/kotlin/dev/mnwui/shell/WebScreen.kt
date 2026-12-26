@@ -120,7 +120,7 @@ internal class WebScreen(
             adopt(taken)
             if (layout.topInset > 0) applyTopInset()
             if (generation != current) return
-            val result = taken.calls.render(RenderParams(id, url, presentation, state, shell.store.snapshot()))
+            val result = taken.calls.render(RenderParams(id, url, presentation, state, shell.store.snapshot(), shell.connectivity.isOnline))
             if (generation != current) return
             finish(ScreenPhase.Ready)
             shell.metrics.mark(
@@ -198,6 +198,11 @@ internal class WebScreen(
         if (live) { if (phase != ScreenPhase.Failed || !wasLive) load() } else if (phase == ScreenPhase.Ready) shell.scope.launch { hibernate() }
     }
 
+    /** Its data may be within reach now. */
+    fun reconnected() {
+        if (phase == ScreenPhase.Failed && didLoaderFail && wantsLive) load()
+    }
+
     /** Draws the screen before it is in view, unless its page would not survive the way into the screen. */
     fun drawEarly() {
         if (!webViewHost.leavesWindow) setWantsLive(true)
@@ -224,6 +229,7 @@ internal class WebScreen(
     private fun detach() {
         val current = webView ?: return
         webView = null
+        shell.offline.release(id)
         shell.pool.release(current)
     }
 

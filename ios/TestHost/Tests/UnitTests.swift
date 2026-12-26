@@ -58,6 +58,60 @@ final class UnitTests: XCTestCase {
         XCTAssertEqual(topics, ["store.changed", "store.changed", "store.queryChanged", "store.queryChanged", "store.queryChanged", "store.queriesInvalidated"])
     }
 
+    func testSavedQueriesAndWritesBelongToOneUser() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let open = { (user: String?, bundle: String) throws -> OfflineStore in
+            let store = OfflineStore(directory: directory)
+            try store.open(user: user, bundleVersion: bundle)
+            return store
+        }
+        let data = #"{"a":"線\n"}"#
+        let store = try open("ann", "1")
+        for hash in [#"["item",1]"#, #"["item",10]"#] { try store.queries.write(QueryEntry(hash: hash, data: data, updatedAt: 1_766_776_000_000)) }
+        for id in 1...11 { try store.outbox.add(PendingWrite(id: "\(id)", name: "note", data: "{}", createdAt: 5)) }
+
+        var next = try open("ann", "1")
+        XCTAssertEqual(next.queries.read(#"["item",1]"#)?.data, data)
+        XCTAssertEqual(next.queries.read(#"["item",1]"#)?.updatedAt, 1_766_776_000_000)
+        next.queries.invalidate(keyPrefix: #"["item",1]"#)
+        XCTAssertEqual([1, 10].map { next.queries.read("[\"item\",\($0)]")?.updatedAt }, [0, 1_766_776_000_000])
+        XCTAssertEqual(next.outbox.writes.map(\.id), (1...11).map(String.init))
+
+        next = try open("ann", "2")
+        XCTAssertNil(next.queries.read(#"["item",1]"#), "another bundle may expect other data")
+        try next.sessionChanged(user: "ann")
+        XCTAssertEqual(next.outbox.writes.count, 11)
+        next = try open("ben", "2")
+        XCTAssertEqual(next.outbox.writes.count, 0)
+        try next.outbox.add(PendingWrite(id: "b", name: "note", data: "{}", createdAt: 5))
+        try next.sessionChanged(user: nil)
+        XCTAssertEqual(try open(nil, "2").outbox.writes.count, 0)
+    }
+
+    func testOneScreenSendsAtATime() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var now = ContinuousClock.now
+        let outbox = Outbox(directory: directory, now: { now })
+        for id in ["1", "2"] { try outbox.add(PendingWrite(id: id, name: "note", data: "{}", createdAt: 5)) }
+        XCTAssertEqual(outbox.take(by: "a").write?.id, "1")
+        XCTAssertEqual(outbox.take(by: "b").busy, true)
+        XCTAssertTrue(outbox.release(by: "a"))
+        XCTAssertEqual(outbox.take(by: "b").write?.id, "1")
+        now += .seconds(60)
+        XCTAssertEqual(outbox.take(by: "a").write?.id, "1")
+        try outbox.finish(WriteOutcomeParams(id: "1", outcome: .refused, error: "too long"), by: "a")
+        XCTAssertEqual(outbox.take(by: "a").write?.id, "2")
+        XCTAssertEqual(Outbox(directory: directory).writes.map(\.error), ["too long", nil])
+        try outbox.finish(WriteOutcomeParams(id: "2", outcome: .sent), by: "a")
+        XCTAssertNil(outbox.take(by: "a").write)
+        try outbox.retry("1")
+        XCTAssertEqual(outbox.take(by: "a").write?.id, "1")
+        outbox.remove("1")
+        XCTAssertEqual(Outbox(directory: directory).writes.count, 0)
+    }
+
     func testPhotosAreReadUprightAndNoLargerThanAsked() throws {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

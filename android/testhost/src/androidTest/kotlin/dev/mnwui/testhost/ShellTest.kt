@@ -428,6 +428,63 @@ class ShellTest {
     }
 
     @Test
+    fun dataAndWritesOutliveTheAppUntilTheUserChanges() {
+        fun restart() {
+            scenario.close()
+            start()
+        }
+        onMain {
+            it.shell.sessionChanged(false)
+            it.shell.store["reachable"] = true
+        }
+        open("/offline")
+        waitVisible("/offline")
+        tap("書く")
+        waitFor("sent") { text("#notes") == "n1" }
+
+        // The app starts again without a connection to the server.
+        restart()
+        open("/offline")
+        waitVisible("/offline")
+        assertEquals("n1", text("#notes"))
+        tap("書く")
+        waitFor("waiting") { text("#waiting") == "n2" }
+
+        // Any screen of the next launch sends what waits.
+        restart()
+        onMain { it.shell.store["reachable"] = true }
+        waitFor("sent by the first screen") { onMain { "n2" in it.shell.store["notes"].toString() } }
+
+        onMain { it.shell.sessionChanged(false) }
+        restart()
+        open("/offline")
+        waitFor("nothing is left") { status().screens.last { it.isVisible }.phase == ScreenPhase.Failed }
+    }
+
+    @Test
+    fun lostNetworkReachesTheScreensAndItsReturnLoadsFailedOnes() {
+        try {
+            onMain { it.shell.store["reachable"] = true }
+            open("/offline")
+            waitVisible("/offline")
+            assertEquals("online", text("#online"))
+            shell("cmd connectivity airplane-mode enable")
+            waitFor("offline") { text("#online") == "offline" }
+            onMain {
+                it.shell.sessionChanged(false)
+                it.shell.store["reachable"] = null
+            }
+            open("/broken")
+            waitFor("error") { status().screens.last { it.isVisible }.phase == ScreenPhase.Failed }
+            onMain { it.shell.store["fixed"] = true }
+        } finally {
+            shell("cmd connectivity airplane-mode disable")
+        }
+        waitVisible("/broken")
+        assertEquals("ok", text("#fixed"))
+    }
+
+    @Test
     fun sharedStateReachesLiveScreens() {
         tap("アイテム 1")
         waitVisible("/items/1")

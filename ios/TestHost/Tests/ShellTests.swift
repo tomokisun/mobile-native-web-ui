@@ -451,6 +451,40 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(content, "ok")
     }
 
+    func testDataAndWritesOutliveTheAppUntilTheUserChanges() async throws {
+        let open = { [self] in shell.open(URL(string: "app:///offline")!) }
+        try await start()
+        shell.sessionChanged(loggedIn: false)
+        shell.store["reachable"] = true
+        open()
+        try await waitVisible("/offline")
+        try await tap("書く")
+        try await wait("sent") { try await text("#notes") == "n1" }
+
+        // The app starts again without a connection.
+        try await start()
+        open()
+        try await waitVisible("/offline")
+        let saved = try await text("#notes")
+        XCTAssertEqual(saved, "n1")
+        try await tap("書く")
+        try await wait("waiting") { try await text("#waiting") == "n2" }
+
+        // The next launch has one, and any screen sends what waits.
+        try await start { $0.session = SlowSession() }
+        shell.store["reachable"] = true
+        try await wait("sent by the first screen") { shell.store["notes"] as? [String] == ["n2"] }
+
+        try await start()
+        shell.sessionChanged(loggedIn: false)
+        try await start()
+        open()
+        try await wait("nothing is left") { shell.status.screens.first { $0.isVisible }?.phase == .failed }
+        shell.store["reachable"] = true
+        shell.connectivity.onChange(true)
+        try await waitVisible("/offline")
+    }
+
     func testSharedStateReachesLiveScreens() async throws {
         try await start()
         try await tap("アイテム 1")

@@ -17,6 +17,8 @@ public final class Shell: NSObject {
     let metrics: Metrics
     let environment: WebEnvironment
     let pool: SparePool
+    let offline: Offline
+    let connectivity = Connectivity()
     private(set) var modules: NativeModuleSet!
     var routes: RouteTable
     private let tabController: UITabBarController?
@@ -50,6 +52,7 @@ public final class Shell: NSObject {
         self.updater = updater
         manifest = configuration.manifest ?? Self.readManifest(webDirectory)
         routes = RouteTable(routes: manifest.routes)
+        offline = Offline.open(user: configuration.session?.userID, bundleVersion: manifest.bundleVersion)
         environment = WebEnvironment(webDirectory: webDirectory, devServer: configuration.devServer, metrics: metrics)
         pool = SparePool(environment: environment, capacity: configuration.spareCount)
 
@@ -62,6 +65,8 @@ public final class Shell: NSObject {
 
         let ui = ShellUI(shell: self)
         environment.showDialog = { await ui.show($0) }
+        offline.attach(self)
+        connectivity.onChange = { [weak self] in self?.networkChanged(online: $0) }
         modules = NativeModuleSet(shell: self)
         configuration.configureModules?(&modules)
         environment.openExternal = { [weak self] url in Task { try? await self?.openExternal(url) } }
@@ -239,6 +244,7 @@ public final class Shell: NSObject {
     public func sessionChanged(loggedIn: Bool) {
         (modules.session as? ShellSession)?.forgetRefresh()
         if !loggedIn { store.clearQueries() }
+        offline.sessionChanged(user: loggedIn ? configuration.session?.userID : nil)
         broadcast(.sessionChanged(SessionResult(loggedIn: loggedIn)), except: nil)
     }
 
@@ -539,8 +545,13 @@ public final class Shell: NSObject {
 
     // MARK: Events
 
-    private func broadcast(_ event: NativeEvent, except origin: ScreenHandle?) {
+    func broadcast(_ event: NativeEvent, except origin: ScreenHandle?) {
         for screen in allStacks.flatMap(\.screens) where screen.webView != nil && screen.handle !== origin { screen.deliver(event) }
+    }
+
+    private func networkChanged(online: Bool) {
+        broadcast(.appNetwork(NetworkPayload(online: online)), except: nil)
+        if online { allStacks.flatMap(\.screens).forEach { $0.reconnected() } }
     }
 
     private func observeApp() {
