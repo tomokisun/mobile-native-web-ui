@@ -37,7 +37,7 @@ final class UnitTests: XCTestCase {
             parts: [Part(name: "p")], rect: Rect(x: 1, y: 2, width: 3, height: 4), images: []
         )
         let module = EverythingEcho()
-        let screen = ScreenHandle(url: "/", presentation: .push, openerID: nil)
+        let screen = ScreenHandle(url: "/", route: "/", presentation: .push, openerID: nil)
         let set = ExtensionSet([module])
         let target = try XCTUnwrap(set.find("everything.echo"))
         let echoed = try await target.module.dispatch(target.method, sent.json, from: screen)
@@ -60,6 +60,16 @@ final class UnitTests: XCTestCase {
         XCTAssertNil(handler.file(for: "/__mnwui/files/../../secret"))
         let published = try handler.publish(Data("x".utf8), extension: "txt")
         XCTAssertEqual(try handler.file(for: published).map { try String(contentsOf: $0, encoding: .utf8) }, "x")
+    }
+
+    func testDeepLinksAlwaysBecomeRoutes() {
+        let routes = [
+            "app://items/1?a=b": "/items/1?a=b", "app:///items/1": "/items/1", "https://example.com": "/",
+            "https://example.com//evil.example/x": "/evil.example/x", "app:////evil.example": "/evil.example",
+        ]
+        for (url, route) in routes { XCTAssertEqual(Shell.route(from: URL(string: url)!), route, url) }
+        // Whether Foundation sees a path here differs between versions. An address of its own it must never be.
+        XCTAssertTrue(Shell.route(from: URL(string: "app:https://evil.example/")!).hasPrefix("/"))
     }
 
     func testStoreBroadcastsAndInvalidates() {
