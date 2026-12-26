@@ -97,8 +97,8 @@ it('refetches when pulled, with replies in order', async () => {
 
 it('says what is in the bar when a button is not', async () => {
   const item = await openScreen('/items/1', situation);
-  expect(() => item.press('保存')).toThrow('No "保存" in the bar. It has: 削除, その他');
-  expect(() => item.press('その他')).toThrow("press('その他', '買う')");
+  await expect(item.press('保存')).rejects.toThrow('No "保存" in the bar. It has: 削除, その他');
+  await expect(item.press('その他')).rejects.toThrow("press('その他', '買う')");
 });
 
 it('gives fetch back', async () => {

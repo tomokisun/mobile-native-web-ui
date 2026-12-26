@@ -24,7 +24,7 @@ test('レビューを書くと、元の画面に出る', async ({ app }) => {
 
   await review.getByLabel('感想').fill('丈夫');
   expect(await app.back()).toBe(false);
-  app.press('送る');
+  await app.press('送る');
   await expect((await app.waitForScreen('/items/2')).getByText('丈夫')).toBeVisible();
 });
 
@@ -66,7 +66,7 @@ test('休眠した画面も、戻れば描き直す', async ({ app }) => {
   const review = await app.waitForScreen('/items/2/review');
   await app.hibernate();
   await review.getByLabel('感想').fill('丈夫');
-  app.press('送る');
+  await app.press('送る');
   await expect((await app.waitForScreen('/items/2')).getByText('2400円')).toBeVisible();
 });
 
@@ -82,7 +82,7 @@ test('リンクから開き、共有の失敗でも落ちない', async ({ app }
   const item = await app.openLink('shop://items/1');
   await expect(item.getByText('1800円')).toBeVisible();
   expect(app.title).toBe('コーヒー豆');
-  app.press('共有');
+  await app.press('共有');
   await expect.poll(() => app.calls('device.share')).toHaveLength(1);
   await expect.poll(() => app.errors).toEqual(['cancelled']);
 });

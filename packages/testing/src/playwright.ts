@@ -140,8 +140,20 @@ export class TestApp {
   /** Changes the situation from here on: `change({ api: { 'GET /items': offline } })`. */
   change(situation: Situation): void { this.device.change(situation); }
 
-  /** Presses a button in the bar, found by its title or label. `item` chooses from its menu. */
-  press(button: string, item?: string): void { this.top.send('screen.buttonPress', findButton(this.options, button, item)); }
+  /**
+   * Presses a button in the bar, found by its title or label. `item` chooses from its menu.
+   * Waits for the button to be there and enabled, because the page sets the bar in its own time.
+   */
+  async press(button: string, item?: string, { timeout = DEFAULT_TIMEOUT } = {}): Promise<void> {
+    for (const end = Date.now() + timeout; ;) {
+      try {
+        return this.top.send('screen.buttonPress', findButton(this.options, button, item));
+      } catch (error) {
+        if (Date.now() > end) throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  }
 
   /** The back button or the swipe. False when it did not leave the screen. */
   async back(): Promise<boolean> {

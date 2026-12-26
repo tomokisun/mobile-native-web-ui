@@ -76,9 +76,8 @@ export class TestScreen {
   get title(): string | undefined { return this.current.title; }
 
   /** Presses a button in the bar, found by its title or label. `item` chooses from its menu. */
-  press(button: string, item?: string): Promise<void> {
-    const payload = findButton(this.current, button, item);
-    return this.send('screen.buttonPress', payload);
+  async press(button: string, item?: string): Promise<void> {
+    await this.send('screen.buttonPress', findButton(this.current, button, item));
   }
 
   /** The back button or the swipe. False when the screen's `onBack` kept the user. */

@@ -6,10 +6,11 @@ SDKを使うアプリが触れる面を1枚にまとめたものです。アプ�
 
 | 場所 | 中身 |
 |---|---|
-| `packages/bridge` | `@mnwui/bridge`。ブリッジの定義(`contract.ts`)、通信路、ブラウザ用シェル、テスト用シェル |
+| `packages/bridge` | `@mnwui/bridge`。ブリッジの定義(`contract.ts`)、通信路、ブラウザ用シェル |
 | `packages/react` | `@mnwui/react`。画面の定義、フック、UIキット、ランタイム |
 | `packages/vite` | `@mnwui/vite`。画面を集めて `mnwui.json`(ルートマニフェスト)を作るViteプラグイン |
 | `packages/adapters` | `@mnwui/adapters`。React Router、TanStack Router、wouter、Next.jsのコードを画面で動かす部品と、ストアの共有 |
+| `packages/testing` | `@mnwui/testing`。Vitest、Playwright、Storybookでネイティブの代わりをするテスト用シェル |
 | `packages/cli` | `@mnwui/cli`。新しいアプリの作成、既存のReactアプリへの追加、動かない書き方の検査 |
 | `packages/release` | `mnwui-release`。Webバンドルの署名、段階配信、ロールバックをするCLI |
 | `packages/codegen` | `contract.ts` からSwift・Kotlinを生成 |
@@ -17,6 +18,7 @@ SDKを使うアプリが触れる面を1枚にまとめたものです。アプ�
 | `android` | Gradleプロジェクト。`:mnwui`(minSdk 29)と、Android SDKなしでテストできる `:contract` |
 | `demo` | 全機能を使うデモアプリ |
 | `compat` | 主なライブラリと既存アプリの形を、画面と同じ条件で動かすテスト |
+| `examples/testing` | テストの見本。1つのアプリをVitest、Playwright、Storybookで試す |
 | `examples/starter` | リポジトリの外から組み込む最小のアプリ。導入ガイドのコードの元 |
 
 npmはリポジトリ直下のworkspacesです。`npm install` は直下で1回だけ実行し、`demo/*` にロックファイルを置きません。
@@ -189,7 +191,7 @@ shareStore('cart', useCart, ['items']);
 
 ### ブラウザとテスト
 
-ネイティブのシェルがなければブラウザ用シェルが動き、`npx vite` だけで画面を確認できます。単体テストでは `@mnwui/bridge/testing` の `installTestShell()` を使います。
+ネイティブのシェルがなければブラウザ用シェルが動き、`npx vite` だけで画面を確認できます。テストには `@mnwui/testing` を使います。書き方は[テストの書き方](testing.md)にあります。
 
 ## iOS
 

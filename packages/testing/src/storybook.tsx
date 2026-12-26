@@ -23,6 +23,9 @@ export function screenStory(url: string, situation: MountOptions = {}): ScreenSt
   };
 }
 
+/** Calls of the SDK itself, which would bury those of the app. */
+const PLUMBING = new Set(['screen.setOptions', 'session.getAccessToken', 'store.getQuery', 'store.setQuery', 'navigation.setBackGuard']);
+
 /** The screens share the bridge of the page, so the next one waits for the last one to be gone. */
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -38,7 +41,7 @@ function Phone({ url, situation, onCall }: { url: string; situation: MountOption
     const next: TestScreen = new TestScreen(url, situation, {
       batch: (work) => work(),
       onMissing: 'passThrough',
-      onCall: (call) => report.current?.(call),
+      onCall: (call) => { if (!PLUMBING.has(call.method)) report.current?.(call); },
       onChange: () => { if (!isGone) setOptions({ ...next.options }); },
     });
     setFailure(undefined);
