@@ -91,9 +91,12 @@ public enum JSONField {
         try present(json, key).map(T.init(jsonValue:))
     }
 
-    public static func arrayIfPresent<T: JSONEnum>(_ json: [String: Any], _ key: String, _: T.Type) throws -> [T]? {
-        guard let raw = present(json, key) else { return nil }
-        guard let items = raw as? [Any] else { throw invalid(key) }
-        return try items.map(T.init(jsonValue:))
+    public static func array<T: JSONEnum>(_ json: [String: Any], _ key: String, _: T.Type) throws -> [T] {
+        guard let raw = present(json, key) as? [Any] else { throw invalid(key) }
+        return try raw.map(T.init(jsonValue:))
+    }
+
+    public static func arrayIfPresent<T: JSONEnum>(_ json: [String: Any], _ key: String, _ type: T.Type) throws -> [T]? {
+        present(json, key) == nil ? nil : try array(json, key, type)
     }
 }
