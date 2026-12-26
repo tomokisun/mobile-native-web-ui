@@ -1,0 +1,21 @@
+# Tests of apps that are already on the simulator.
+name: Apps
+options:
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  AppsUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [AppsUITests.swift]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      PRODUCT_BUNDLE_IDENTIFIER: com.example.appsuitests
+      SWIFT_VERSION: "5.0"
+schemes:
+  Apps:
+    build:
+      targets:
+        AppsUITests: [test]
+    test:
+      targets: [AppsUITests]
