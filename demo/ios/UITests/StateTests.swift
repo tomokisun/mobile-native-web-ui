@@ -76,13 +76,13 @@ final class StateTests: DemoTestCase {
         let memo = element("メモ", in: .textField)
         memo.tap()
         app.typeText("keep")
-        debug("exit-in-background")
         XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .notRunning, timeout: 60))
-        // Opened like a user would: a launch by the test runner starts without the saved scene.
-        let icon = XCUIApplication(bundleIdentifier: "com.apple.springboard").icons["MNWUI Demo"]
-        expect(icon)
-        icon.tap()
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
+        // The system saves the scene a moment after the app has left the screen. An app that kills itself
+        // looks like a crash and can lose the saved scene, so it is ended from outside, as iOS does.
+        RunLoop.current.run(until: Date().addingTimeInterval(8))
+        app.terminate()
+        launch(reset: false)
         expect(bar("トートバッグ 1"), timeout: 20)
         eventually("input was lost") { memo.exists && memo.value as? String == "keep" }
         goBack()

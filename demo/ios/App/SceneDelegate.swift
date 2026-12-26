@@ -9,7 +9,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let defaults = UserDefaults.standard
-        if defaults.bool(forKey: "demoReset") { DemoReset.run() }
+        let isFresh = defaults.bool(forKey: "demoReset")
+        if isFresh { DemoReset.run() }
 
         var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: "dist", withExtension: nil)!)
         configuration.session = DemoSession.shared
@@ -21,7 +22,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             NSLog("demo: %@", "\(metric.name) " + metric.fields.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " "))
         }
         NSLog("demo: scene connects, saved screens: %@", session.stateRestorationActivity?.activityType ?? "none")
-        shell = Shell(configuration: configuration, restoring: session.stateRestorationActivity)
+        shell = Shell(configuration: configuration, restoring: isFresh ? nil : session.stateRestorationActivity)
 
         let window = UIWindow(windowScene: scene)
         window.rootViewController = shell.rootViewController

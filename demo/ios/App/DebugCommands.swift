@@ -15,7 +15,6 @@ struct DebugCommands {
         case "kill-visible": shell.debug.killVisibleWebView()
         case "kill-hidden": killHidden()
         case "check-updates": return (try? await shell.checkForUpdates().rawValue) ?? "error"
-        case "exit-in-background": exitInBackground()
         case "memory-warning": shell.debug.simulateMemoryWarning()
         case "watch-touches": _ = await evaluate(Self.watchTouches)
         case "touches": return await evaluate("window.demoTouches.join(' ')")
@@ -63,15 +62,6 @@ struct DebugCommands {
         let screens = stacks.flatMap(\.viewControllers).filter(\.isViewLoaded).flatMap { webViews(in: $0.view) }
         for webView in Set(screens + webViews(in: window)).subtracting(visible) {
             webView.perform(NSSelectorFromString("_killWebContentProcess"))
-        }
-    }
-
-    /// Ends the process a moment after the app leaves the screen, as iOS does to free memory.
-    private func exitInBackground() {
-        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
-            _ = UIApplication.shared.beginBackgroundTask()
-            // The system ends apps with SIGKILL, long after it has saved their scenes.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { kill(getpid(), SIGKILL) }
         }
     }
 
