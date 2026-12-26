@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./check": "./src/check.ts",
     "./client": "./client.d.ts"
   },
   "dependencies": {

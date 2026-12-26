@@ -1,0 +1,47 @@
+name: Starter
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  MNWUI:
+    url: https://github.com/tomokisun/mobile-native-web-ui
+    from: 0.1.0
+targets:
+  Starter:
+    type: application
+    platform: iOS
+    sources:
+      - Starter
+      - path: ../web/dist
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: MNWUI
+    info:
+      path: Starter/Info.plist
+      properties:
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        CFBundleURLTypes:
+          - CFBundleURLName: com.example.starter
+            CFBundleURLSchemes: [starter]
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+  StarterUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [StarterUITests]
+    dependencies:
+      - target: Starter
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Starter:
+    build:
+      targets:
+        Starter: all
+        StarterUITests: [test]
+    test:
+      targets: [StarterUITests]

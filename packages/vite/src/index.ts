@@ -1,7 +1,8 @@
 import type { Manifest, ManifestRoute, ManifestTab } from '@mnwui/bridge/contract';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
-import type { Plugin, ResolvedConfig } from 'vite';
+import { transformWithOxc, type Plugin, type ResolvedConfig, type UserConfig } from 'vite';
+import { checkModule } from './check.ts';
 import { readScreenMeta } from './screenMeta.ts';
 
 export interface MnwuiOptions {
@@ -13,6 +14,10 @@ export interface MnwuiOptions {
   bundleVersion?: string;
   /** Oldest shell that can run this bundle. */
   minShellVersion?: string;
+  /** Warns about code that works on the web but not in a screen. On unless `false`. */
+  check?: boolean;
+  /** Allows JSX in `.js` files, as Create React App does. */
+  jsxInJs?: boolean;
 }
 
 export const MANIFEST_FILE = 'mnwui.json';
@@ -27,7 +32,12 @@ const buildTime = () => (process.env.SOURCE_DATE_EPOCH ? Number(process.env.SOUR
  * React and the SDK, except the browser shell that native apps never load. A spare WebView
  * evaluates this chunk while it waits, so opening a screen loads nothing but the screen.
  */
-const RUNTIME = /[\\/](?:node_modules[\\/](?:react|react-dom|scheduler|@tanstack)|(?:packages|@mnwui)[\\/](?:bridge|react)[\\/]src(?![\\/](?:browser|testing)\.))[\\/]/;
+const RUNTIME = /[\\/](?:node_modules[\\/](?:react|react-dom|scheduler|@tanstack[\\/](?:react-query|query-core))|(?:packages|@mnwui)[\\/](?:bridge|react)[\\/](?:src|dist)(?![\\/](?:browser|testing)\.))[\\/]/;
+
+/** `packages/` here, `node_modules/@mnwui/` in an app. */
+const SDK = resolve(import.meta.dirname, '../..') + sep;
+/** Code of the app, also from outside the Vite root. */
+const isAppCode = (id: string) => /^[^\0?]+\.[cm]?[jt]sx?$/.test(id) && !/[\\/]node_modules[\\/]/.test(id) && !resolve(id).startsWith(SDK);
 
 type Screen = { file: string; meta: ManifestRoute };
 
@@ -68,9 +78,32 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
         modulePreload: { polyfill: false },
         rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'runtime', test: RUNTIME }] } } },
       },
-    }),
+      optimizeDeps: {
+        // Vite looks for packages from here, and cannot see the screens behind the virtual module. A package
+        // found only when its screen opens would reload every page.
+        entries: ['index.html', `${options.screensDir ?? 'src/screens'}/**/*.{js,jsx,ts,tsx}`],
+        ...(options.jsxInJs && { rolldownOptions: { moduleTypes: { '.js': 'jsx' } } }),
+      },
+      // Vitest hands packages to Node, which cannot import the CSS of @mnwui/react.
+      test: { server: { deps: { inline: [/[\\/]@mnwui[\\/]/] } } },
+    } as UserConfig),
     configResolved(resolved) { config = resolved; },
     resolveId(id) { return id === VIRTUAL ? RESOLVED : undefined; },
+    transform: {
+      // Before TypeScript and JSX are gone, so that the lines are those of the file.
+      order: 'pre',
+      handler(code, id) {
+        if (!isAppCode(id)) return undefined;
+        if (options.check !== false) {
+          const file = relative(process.cwd(), id);
+          const next = config.plugins.some((plugin) => plugin.name === 'mnwui:next');
+          const isEnvDefined = (name: string) => `process.env.${name}` in (config.define ?? {});
+          for (const { line, message, rule } of checkModule(code, file, { next, isEnvDefined })) this.warn(`${file}:${line} ${message} (${rule})`);
+        }
+        if (!options.jsxInJs || !id.endsWith('.js')) return undefined;
+        return transformWithOxc(code, id, { lang: 'jsx', jsx: { runtime: 'automatic', development: !config.isProduction } });
+      },
+    },
     load(id) {
       if (id !== RESOLVED) return undefined;
       const rows = scan().map(({ file, meta }) =>
@@ -80,7 +113,11 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
     transformIndexHtml(html) {
       return {
         html: html.replace(/\s*<meta name="viewport"[^>]*>/, ''),
-        tags: [{ tag: 'meta', attrs: { name: 'viewport', content: VIEWPORT }, injectTo: 'head-prepend' }],
+        tags: [
+          { tag: 'meta', attrs: { name: 'viewport', content: VIEWPORT }, injectTo: 'head-prepend' },
+          // Makes the layer of the SDK's defaults the first one, so the styles of the app win.
+          { tag: 'style', children: '@layer mnwui;', injectTo: 'head-prepend' },
+        ],
       };
     },
     generateBundle() {
