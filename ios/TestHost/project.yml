@@ -44,6 +44,8 @@ targets:
         buildPhase: resources
       - path: ../../packages/bridge/fixtures/locales.json
         buildPhase: resources
+      - path: ../../packages/bridge/fixtures/telemetry.json
+        buildPhase: resources
       - path: ../../packages/bridge/fixtures/release
         type: folder
         buildPhase: resources

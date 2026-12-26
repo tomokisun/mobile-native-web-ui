@@ -83,6 +83,8 @@ public struct ShellConfiguration {
     /// Replaces or wraps bridge modules.
     public var configureModules: (@MainActor (inout NativeModuleSet) -> Void)?
     public var onMetric: ((ShellMetric) -> Void)?
+    /// Sends speed and errors in production. Nothing is sent without it, or from a dev server.
+    public var telemetry: TelemetryConfiguration?
     /// The shell's own words in a language, given as a tag such as `en` or `zh-Hant`.
     public var strings: (_ locale: String) -> ShellStrings = ShellStrings.standard(for:)
     public var tintColor: UIColor?

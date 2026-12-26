@@ -6,6 +6,7 @@ import dev.mnwui.contract.ReleaseFile
 import dev.mnwui.contract.SignedRelease
 import dev.mnwui.core.BundleUpdater
 import dev.mnwui.core.UpdateResult
+import dev.mnwui.core.updateFailure
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -92,7 +93,9 @@ class BundleUpdaterTest {
         process().run { launch(); checkNow() }
         repeat(BundleUpdater.MAX_ATTEMPTS) { assertEquals("1.2.0", process().launch().version()) }
         val after = process()
+        assertFalse(after.takeReverted())
         assertEquals("1.1.0", after.launch().version())
+        assertEquals(listOf(true, false), List(2) { after.takeReverted() })
         // Signing the same files again does not bring them back.
         serve(release(bundle("1.2.0"), 400.0))
         assertEquals(UpdateResult.Rejected, after.checkNow())
@@ -107,17 +110,17 @@ class BundleUpdaterTest {
         serve(target)
         val updater = process().apply { launch() }
         server["files/${target.files.first { it.path == "assets/app.js" }.sha256}"] = deflate("evil".toByteArray())
-        assertFailsWith<IOException> { updater.checkNow() }
+        assertEquals("corrupt", updateFailure(assertFailsWith<IOException> { updater.checkNow() }))
         // Far more than the release says.
         server["files/${target.files.first { it.path == "assets/app.js" }.sha256}"] = deflate(ByteArray(10_000_000))
-        assertFailsWith<IOException> { updater.checkNow() }
+        assertEquals("corrupt", updateFailure(assertFailsWith<IOException> { updater.checkNow() }))
         serve(release(bundle("1.1.0") + ("../../x" to "evil".toByteArray()), 200.0))
         assertFailsWith<SecurityException> { updater.checkNow() }
         val feed = JSONObject(server[BundleUpdater.FEED]!!.decodeToString())
         val entry = feed.getJSONArray("releases").getJSONObject(0)
         entry.put("payload", Base64.getEncoder().encodeToString("{}".toByteArray()))
         server[BundleUpdater.FEED] = feed.toString().toByteArray()
-        assertFailsWith<SecurityException> { updater.checkNow() }
+        assertEquals("untrusted", updateFailure(assertFailsWith<SecurityException> { updater.checkNow() }))
         assertNull(process().launch())
     }
 
