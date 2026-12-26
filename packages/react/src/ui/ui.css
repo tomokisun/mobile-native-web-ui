@@ -61,6 +61,28 @@
     --mnwui-secondary: #cac4d0;
   }
 }
+/* The measures and colours of iOS 26. Older versions keep the ones above. */
+:root[data-ios26] {
+  --mnwui-tint: #08f;
+  --mnwui-destructive: #ff383c;
+  --mnwui-tonal: rgb(118 118 128 / 16%);
+  --mnwui-tertiary: rgb(60 60 67 / 30%);
+  --mnwui-subtitle: rgb(0 0 0 / 50%);
+  --mnwui-separator: rgb(0 0 0 / 9%);
+  --mnwui-row-height: 52.33px;
+  --mnwui-group-radius: 26px;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-ios26] {
+    --mnwui-tint: #0091ff;
+    --mnwui-destructive: #ff4245;
+    --mnwui-tonal: rgb(118 118 128 / 32%);
+    --mnwui-tertiary: rgb(235 235 245 / 30%);
+    --mnwui-subtitle: rgb(255 255 255 / 50%);
+    --mnwui-separator: rgb(255 255 255 / 12%);
+    --mnwui-segment: #69696f;
+  }
+}
 
 /* The page takes the list's background, so the list itself is only as tall as its rows. */
 body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-background); }
@@ -76,6 +98,13 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 [data-platform='android'] .mnwui-section-footer { font-size: .75em; line-height: calc(16 / 12); letter-spacing: .4px; }
 .mnwui-group { overflow: hidden; border-radius: var(--mnwui-group-radius); background: var(--mnwui-surface); }
 .mnwui-list-plain .mnwui-group { border-radius: 0; }
+/* A list starts right under a large title, and lower under a small one. */
+[data-ios26] .mnwui-list:not(.mnwui-list-plain) { padding-top: 35px; }
+[data-ios26][data-large-title] .mnwui-list:not(.mnwui-list-plain) { padding-top: 0; }
+[data-ios26] .mnwui-section { margin-bottom: 35px; }
+[data-ios26] .mnwui-section-header { margin-top: -8px; padding-block: 0 9px; font-size: 1em; font-weight: 600; line-height: calc(22 / 17); }
+[data-ios26][data-large-title] .mnwui-section:first-child .mnwui-section-header { margin-top: 0; padding-top: 9px; }
+[data-ios26] .mnwui-section-footer { margin-bottom: -13px; padding-block: 6.5px 0; font-size: calc(13em / 17); line-height: calc(18 / 13); }
 
 /*
  * Chromium neither lays out nor paints rows out of view. A restored page needs their real heights
@@ -94,10 +123,17 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 [data-platform='android'] .mnwui-row:has(.mnwui-row-subtitle) { min-height: 72px; }
 [data-platform='android'] .mnwui-row-subtitle { margin: 0; font-size: .875em; line-height: calc(20 / 14); letter-spacing: .25px; }
 [data-platform='android'] .mnwui-row-detail { font-size: .6875em; font-weight: 500; line-height: calc(16 / 11); }
+[data-ios26] .mnwui-list { text-autospace: normal; }
+[data-ios26] .mnwui-row { padding-block: 14px; line-height: calc(22 / 17); }
+[data-ios26] .mnwui-row-item + .mnwui-row-item .mnwui-row::before { inset-inline-end: var(--mnwui-gutter); transform: none; }
+[data-ios26] .mnwui-row-subtitle { font-size: calc(15em / 17); line-height: calc(20 / 15); color: var(--mnwui-subtitle); }
 .mnwui-row.mnwui-destructive { color: var(--mnwui-destructive); }
 .mnwui-chevron { flex: none; width: 8px; height: 8px; border: solid var(--mnwui-secondary); border-width: 2px 2px 0 0; opacity: .5; transform: rotate(45deg); }
 [data-platform='android'] .mnwui-chevron { display: none; }
-:root:not([data-platform='android']) .mnwui-pressable:active { background: var(--mnwui-pressed); }
+[data-ios26] .mnwui-chevron { width: .5em; height: .5em; margin-inline-end: 4px; border-width: .13em .13em 0 0; }
+/* As in a native list, the row stays marked until the screen it opened closes, and then fades. */
+:root:not([data-platform='android']) .mnwui-pressable { transition: background .35s; }
+:root:not([data-platform='android']) .mnwui-pressable:is(:active, [data-opened]) { background: var(--mnwui-pressed); transition: none; }
 
 /* Set by ripple.ts, on Android only. */
 @property --mnwui-ripple { syntax: '<length>'; inherits: false; initial-value: 0px; }
@@ -112,6 +148,10 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 .mnwui-switch:checked { background: var(--mnwui-on); }
 .mnwui-switch:checked::after { transform: translateX(20px); }
 .mnwui-switch:disabled { opacity: .4; }
+[data-ios26] .mnwui-switch { width: 63px; height: 28px; margin: -2px -2px -2px 0; background: var(--mnwui-tertiary); }
+[data-ios26] .mnwui-switch:checked { background: var(--mnwui-on); }
+[data-ios26] .mnwui-switch::after { width: 37px; height: 24px; border-radius: 12px; box-shadow: none; }
+[data-ios26] .mnwui-switch:checked::after { transform: translateX(22px); }
 [data-platform='android'] .mnwui-switch { width: 52px; height: 32px; margin: 8px 0; border: 2px solid var(--mnwui-outline); }
 [data-platform='android'] .mnwui-switch::after { top: 6px; left: 6px; width: 16px; height: 16px; background: var(--mnwui-outline); box-shadow: none; }
 [data-platform='android'] .mnwui-switch:checked { border-color: var(--mnwui-on); }
@@ -122,6 +162,11 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 .mnwui-segmented::before { content: ''; position: absolute; inset: 2px auto 2px 2px; width: calc((100% - 4px) / var(--count)); border-radius: 7px; background: var(--mnwui-segment); box-shadow: 0 3px 8px rgb(0 0 0 / 12%); transform: translateX(calc(100% * var(--index))); transition: transform .25s cubic-bezier(.3, .7, .3, 1); }
 .mnwui-segment { position: relative; display: grid; place-items: center; min-height: 32px; font-size: .8em; font-weight: 500; }
 .mnwui-segment input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
+[data-ios26] .mnwui-segmented { margin-block: .5px; border-radius: 16px; }
+[data-ios26] .mnwui-segmented::before { border-radius: 14px; box-shadow: none; }
+/* Native segments keep their size when the user asks for larger text. */
+[data-ios26] .mnwui-segment { min-height: 28px; font-size: 13px; line-height: 18px; }
+[data-ios26] .mnwui-segment:has(:checked) { font-weight: 600; }
 [data-platform='android'] .mnwui-segmented { min-height: 40px; margin-block: 4px; padding: 0; border: 1px solid var(--mnwui-outline); border-radius: 100px; background: none; overflow: hidden; }
 [data-platform='android'] .mnwui-segmented::before { display: none; }
 [data-platform='android'] .mnwui-segment { min-height: 0; padding-block: 8px; font-size: .875em; line-height: calc(20 / 14); letter-spacing: .1px; transition: background .2s; }
@@ -143,6 +188,12 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 .mnwui-button-tinted.mnwui-destructive, .mnwui-button-plain.mnwui-destructive { color: var(--mnwui-destructive); }
 :root:not([data-platform='android']) .mnwui-button:active { opacity: .6; }
 .mnwui-button:disabled { opacity: .4; }
+[data-ios26] .mnwui-button { border-radius: 100px; font-weight: 400; line-height: calc(22 / 17); }
+[data-ios26] .mnwui-button-tinted { background: var(--mnwui-tonal); }
+[data-ios26] .mnwui-button:active { opacity: .75; }
+/* A plain button is as tall as its text; ::before makes the 44px that a finger needs. */
+[data-ios26] .mnwui-button-plain { min-height: 0; }
+[data-ios26] .mnwui-button-plain::before { content: ''; position: absolute; inset: -11px 0; }
 /* The margin and ::before make the 48px that a finger needs. */
 [data-platform='android'] .mnwui-button { min-height: 40px; margin-block: 4px; padding-block: 8px; border-radius: 100px; font-size: .875em; font-weight: 500; line-height: calc(20 / 14); letter-spacing: .1px; }
 [data-platform='android'] .mnwui-button::before { content: ''; position: absolute; inset: -4px 0; }

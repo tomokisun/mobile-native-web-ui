@@ -282,3 +282,35 @@ it('ripples where an Android button is pressed, but not when the finger scrolls'
     vi.useRealTimers();
   }
 });
+
+it('tells ui.css which look the system has', async () => {
+  const { dataset } = document.documentElement;
+  const shell = await start(defineScreen({
+    route: '/items/:id',
+    component: function Item() {
+      useScreenOptions({ largeTitle: true });
+      return null;
+    },
+  }));
+  expect(dataset.ios26).toBeUndefined();
+  await render(shell);
+  expect(dataset.largeTitle).toBe('');
+
+  installTestShell({}, { platform: 'ios', osVersion: '26.1' });
+  await startApp({ screens: [] });
+  expect(dataset.ios26).toBe('');
+  delete dataset.ios26;
+  delete dataset.largeTitle;
+});
+
+it('keeps a row marked until the screen it opened closes', async () => {
+  const shell = await start(defineScreen({ route: '/items/:id', component: () => <List.Row to="/items/8">次</List.Row> }), {
+    navigation: { push: () => ({ screenId: 's2' }) },
+  });
+  await render(shell);
+  const row = document.querySelector('button')!;
+  await act(async () => row.click());
+  expect(row.dataset.opened).toBe('');
+  await act(async () => shell.send('navigation.result', { screenId: 's2', url: '/items/8' }));
+  await vi.waitFor(() => expect(row.dataset.opened).toBeUndefined());
+});

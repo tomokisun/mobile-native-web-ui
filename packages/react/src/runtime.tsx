@@ -62,7 +62,11 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
     ({ store } = installBrowserShell({ optionsFor: (path) => matchRoute(screens, path)?.route.options }));
   }
   document.documentElement.dataset.platform = shell().platform;
-  if (shell().platform === 'ios') startBelowTheBars();
+  if (shell().platform === 'ios') {
+    startBelowTheBars();
+    // ui.css follows the look of the system.
+    if (parseInt(shell().osVersion) >= 26) document.documentElement.dataset.ios26 = '';
+  }
   if (shell().platform === 'android') startRipples();
   emit('runtime.ready', { at: now(), bundleVersion });
 
@@ -118,6 +122,7 @@ class Runtime {
       stateChanged: () => this.stateChanged(),
     };
     const { dataset } = document.documentElement;
+    if (this.context.options.largeTitle) dataset.largeTitle = '';
     // Until the page is where it was, ui.css lays out the rows out of view too.
     if (this.context.state.scrollY > 0) dataset.restoring = '';
     let failure: Error | undefined;

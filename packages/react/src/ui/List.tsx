@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from 'react';
+import type { HTMLAttributes, MouseEvent, ReactNode } from 'react';
 import { useNavigation } from '../hooks.ts';
 import { cx } from './cx.ts';
 
@@ -44,7 +44,13 @@ export interface RowProps {
 
 function Row({ children, subtitle, detail, leading, accessory, to, onPress, destructive, disabled }: RowProps) {
   const nav = useNavigation();
-  const press = onPress ?? (to === undefined ? undefined : () => void nav.push(to));
+  const open = (event: MouseEvent<HTMLButtonElement>) => {
+    const { dataset } = event.currentTarget;
+    dataset.opened = '';
+    const closed = () => { delete dataset.opened; };
+    nav.push(to!).then(closed, (error) => { closed(); throw error; });
+  };
+  const press = onPress ? () => onPress() : to === undefined ? undefined : open;
   const content = (
     <>
       {leading && <span className="mnwui-row-leading">{leading}</span>}
