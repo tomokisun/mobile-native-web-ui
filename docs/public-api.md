@@ -75,11 +75,11 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `useRoute()` | `params` `query` `url` `pattern` |
 | `useLoaderData<typeof loader>()` | loaderの結果。`query()` を返したものは更新に追従する |
 | `useScreenOptions({...})` | タイトル、左右のボタン(`onPress`、`menu`)、`onBack`(戻るガード)、`onRefresh`(引っ張って更新) |
-| `useScreenLifecycle({...})` | `onAppear` `onDisappear` `onFocus` `onBlur` `onAppState` `onMemoryWarning` `onDeepLink` |
+| `useScreenLifecycle({...})` | `onAppear` `onDisappear` `onFocus` `onBlur` `onAppState` `onMemoryWarning` `onDeepLink` `onNotification` `onNotificationOpen` |
 | `useScreenState(key, initial)` | 休眠やプロセス終了をまたいで残る状態 |
 | `useScreenResult(fn)` | 開いた画面の結果。自分が休眠した場合も届く |
 | `useAppState(key, initial)` | 全画面で共有する状態。正はネイティブが持つ |
-| `useNative()` | `alert` `actionSheet` `menu` `datePicker` `toast` `haptics` `share` `pickImage` `getPosition` `authenticate` `getPermission` `requestPermission` `storage` `login` `logout` `openExternal` `openSettings` `supports` |
+| `useNative()` | `alert` `actionSheet` `menu` `datePicker` `toast` `haptics` `share` `pickImage` `getPosition` `authenticate` `getPermission` `requestPermission` `notifications` `storage` `login` `logout` `openExternal` `openSettings` `supports` |
 
 `nav.push()` と `nav.present()` は、開いた画面が閉じたときに、その結果で解決します。
 
@@ -120,12 +120,30 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `getPosition()` | `{ latitude, longitude, accuracy, timestamp }` |
 | `authenticate(reason)` | 生体認証か端末のパスコードで本人と確かめられたか |
 | `getPermission(name)` `requestPermission(name)` | `granted` `denied` `undetermined`。`name` は `camera` `location` `notifications` |
+| `notifications.register()` | `{ service, token }`。サーバーが通知を送る宛先。`service` は `apns` `fcm` |
+| `notifications.setBadge(count)` | アプリアイコンの数字。0で消える。Androidでは何も起きない |
+| `notifications.clear()` | 通知センターに残っているこのアプリの通知を消す |
 | `storage.get(key)` `storage.set(key, value)` `storage.remove(key)` | KeychainとKeystoreで暗号化した保存 |
 | `login()` `logout()` | `login` はログインしたかどうか |
 | `openExternal(url)` `openSettings()` | アプリ内ブラウザか、OSの設定画面を開く |
 | `supports(name, version)` | このシェルに機能があるか。例: `supports('ui.datePicker', 2)` |
 
 失敗したときは `BridgeError` を投げます。`code` で理由を見分けます。
+
+### プッシュ通知
+
+組み込み方は[導入ガイド](getting-started.md#プッシュ通知)にあります。
+
+| `useScreenLifecycle` | 呼ばれるとき |
+|---|---|
+| `onNotification(notification)` | アプリを開いている間に通知が届いた。表示中の画面で呼ばれる |
+| `onNotificationOpen(notification)` | 通知がタップされた。`url` の画面を開いたあと、その画面で呼ばれる |
+
+`notification` は `{ id, title, body, url, data }` です。`url` は、サーバーが通知のデータに入れた `url` で、タップしたときに開く画面になります。`/items/1` のほか、`https://example.com/items/1` のような形でも `/items/1` を開きます。`url` がなければ、アプリが前に出るだけです。
+
+- バックグラウンドのAndroidでFirebaseが表示した通知は、タップ時に `title` と `body` を持ちません。画面で使う値は `data` に入れてください。
+- FCMの `data` の値は文字列だけです。APNsでは数値やオブジェクトも届きます。
+- タイトルも本文もない通知は、Androidでアプリを開いている間だけ `onNotification` に届きます。それ以外の裏での処理はアプリ側で実装します。
 
 ### データ
 
@@ -253,6 +271,8 @@ class MainActivity : ComponentActivity() {
 | `spareCount` | 1 | 待機させる予備WebViewの数 |
 | `updates` | なし | Webバンドルの更新の配信元と公開鍵(後述) |
 | `session` | なし | アクセストークン、ログイン、ログアウトの実装 |
+| `push`(Androidのみ) | なし | 通知の受け取り元。Firebaseなら `mnwui-fcm` の `FcmPush()` |
+| `showsNotificationsInForeground` | `true` | アプリを開いている間に届いた通知も表示する |
 | `nativeScreens` | 空 | `native` の名前からネイティブ画面を作る関数 |
 | `configureModules` | なし | ブリッジのモジュールの差し替え |
 | `onMetric` | なし | 計測イベントの受け取り |
@@ -272,6 +292,19 @@ class MainActivity : ComponentActivity() {
 | `checkForUpdates()` | Webバンドルの更新をいま確かめる |
 | `debug.killVisibleWebView()` | 表示中のWebViewのプロセスを落とす(開発ビルドのみ) |
 | `debug.simulateMemoryWarning()` | メモリ警告と同じ処理を走らせる(開発ビルドのみ) |
+
+| iOSの `PushNotifications.shared` | 役割 |
+|---|---|
+| `install()` | 通知のデリゲートになる。`didFinishLaunching` の中で呼ぶ。独自のデリゲートを使うアプリは呼ばずに、`willPresent` と `didReceive` をこのオブジェクトへ渡す |
+| `didRegister(deviceToken:)` `didFailToRegister(error:)` | APNsへの登録の結果を渡す |
+
+| Android | 役割 |
+|---|---|
+| `PushNotifications.receive(context, notification, channelId, count)` | Firebase以外から届いた通知を表示し、画面に伝える |
+| `PushProvider` | Firebase以外の通知サービスをつなぐ口 |
+| `FcmPush.receive(context, message)` | 独自の `FirebaseMessagingService` から、届いたメッセージを渡す |
+
+Androidの通知のアイコンは `mnwui_push` というdrawable、チャンネルの名前は文字列リソース `mnwui_push_channel_name` を上書きして変えます。
 
 ## APIサーバーの設定
 
