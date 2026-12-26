@@ -138,7 +138,9 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         for (i in 0..20) {
             delay(300)
             val tapped = now()
+            val before = events.size
             shell.open(if (i % 2 == 0) "/more" else "/", null)
+            if (i == 0) renderSteps("tab.first", before, mapOf("/more" to tapped))
             add(if (i == 0) "tab.first.tapToShown" else "tab.switch.tapToShown", now() - tapped)
         }
         delay(500)

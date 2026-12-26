@@ -1,12 +1,12 @@
 {
-  "question": "iOSのpushの後、画素が約140ms遅れるのはなぜか。待機中のページは描けているのに移すと消えるのか、待機中は描けていないのか",
-  "primary": "probe.parkedRate",
-  "rounds": 6,
+  "question": "Androidで初めて開くタブを、pushと同じく待機用の層で描いてから見せると速くなるか",
+  "primary": "tab.first.tapToShown",
+  "rounds": 18,
   "shards": {
-    "ios": 1
+    "android": 2
   },
   "sections": [
-    "probe"
+    "tab"
   ],
   "variants": [
     {
@@ -14,9 +14,9 @@
       "ref": "290ee74"
     },
     {
-      "name": "held",
+      "name": "parked",
       "ref": "290ee74",
-      "patch": "patches/ios-held.patch"
+      "patch": "patches/android-tab-parked.patch"
     }
   ]
 }
