@@ -44,7 +44,23 @@ jobs:
       - if: always()
         run: node demo/tools/coverage.mjs web demo/web/test-results/junit.xml
 
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.tested.outputs.key }}
+      run: ${{ steps.tested.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tested
+        uses: ./.github/actions/tested
+        with:
+          name: demo-android
+          paths: demo/android demo/web demo/foreign-page demo/tools android packages/bridge packages/react packages/vite packages/tsconfig.json package.json package-lock.json .github/workflows/demo.yml
+
   android:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     # A run in progress finishes, because its results are worth more than the time it holds a runner.
     concurrency: demo-android-${{ github.ref }}
@@ -92,3 +108,10 @@ jobs:
         with:
           name: demo-android
           path: demo/android/results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.changes.outputs.key }}
+          path: .github/actions/tested/action.yml
+          include-hidden-files: true
+          retention-days: 3
+          overwrite: true

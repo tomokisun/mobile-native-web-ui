@@ -8,6 +8,7 @@ on:
     paths:
       - 'demo/ios/**'
       - 'demo/web/**'
+      - 'demo/foreign-page/**'
       - 'demo/tools/**'
       - 'packages/**'
       - 'ios/**'
@@ -18,12 +19,29 @@ on:
     paths:
       - 'demo/ios/**'
       - 'demo/web/**'
+      - 'demo/foreign-page/**'
       - 'demo/tools/**'
       - '.github/workflows/demo-ios.yml'
   workflow_dispatch:
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.tested.outputs.key }}
+      run: ${{ steps.tested.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tested
+        uses: ./.github/actions/tested
+        with:
+          name: demo-ios
+          paths: demo/ios demo/web demo/foreign-page demo/tools ios packages/bridge packages/react packages/vite packages/tsconfig.json package.json package-lock.json .github/workflows/demo-ios.yml
+
   ios:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: macos-26
     # A run in progress finishes, because its results are worth more than the time it holds a runner.
     concurrency: demo-ios-${{ github.ref }}
@@ -53,3 +71,10 @@ jobs:
           path: |
             demo/ios/results
             !demo/ios/results/*.xcresult
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.changes.outputs.key }}
+          path: .github/actions/tested/action.yml
+          include-hidden-files: true
+          retention-days: 3
+          overwrite: true
