@@ -356,8 +356,9 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         return screen
     }
 
-    /** How high the page of a screen that is not on a stack yet will be. Null when only its stack can tell. */
+    /** How high the page of a screen that is not in view will be. Null when only its stack can tell. */
     internal fun pageHeight(screen: WebScreen): Int? {
+        if (screen.layout.parent != null) return screen.layout.body.run { height - paddingTop - paddingBottom }.takeIf { it > 0 }
         val insets = ViewCompat.getRootWindowInsets(view) ?: return null
         val isModal = screen.presentation == Presentation.Modal
         val bar = tabBar?.takeIf { !isModal && topStack.modal == null && screen.options.tabBarHidden != true }
@@ -622,9 +623,9 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         metrics.mark("stack", "depth" to topStack.entries.size, "live" to status.liveWebViews, "spares" to pool.warmCount)
     }
 
-    /** Draws the top screens of [stack] that hibernated. */
-    internal fun keepLive(stack: List<Screen>) =
-        stack.takeLast(configuration.liveWindow).asReversed().forEach { (it as? WebScreen)?.setWantsLive(true) }
+    /** Draws the top screens of [stack] that hibernated, before the stack has settled. */
+    internal fun drawEarly(stack: List<Screen>) =
+        stack.takeLast(configuration.liveWindow).asReversed().forEach { (it as? WebScreen)?.drawEarly() }
 
     internal fun backStateChanged() {
         if (view.childCount == 0) return
