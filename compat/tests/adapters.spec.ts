@@ -113,3 +113,33 @@ test('stores: Zustand, Redux and Jotai have the same value on every screen', asy
   for (const name of ['zustand', 'user', 'redux', 'jotai']) await second.getByRole('button', { name }).click();
   for (const text of ['zustand 2', 'user none', 'redux 2', 'jotai 2', 'alone 1']) await has(first, text);
 });
+
+test('an API at a path of the web app, and a query client shared by the screens', async ({ shell, context }) => {
+  const todos = ['one'];
+  const requests: string[] = [];
+  await context.route('https://api.example.test/**', async (route) => {
+    const request = route.request();
+    const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*, Authorization' };
+    if (request.method() === 'OPTIONS') return route.fulfill({ headers });
+    const { pathname } = new URL(request.url());
+    requests.push(`${request.method()} ${pathname} ${request.headers().authorization}`);
+    if (pathname === '/v1/api/echo') return route.fulfill({ headers, body: request.postData()! });
+    if (request.method() === 'POST') todos.push(request.postData()!);
+    return route.fulfill({ headers, json: todos });
+  });
+
+  const first = await shell.open('/api-screen/1');
+  await has(first, 'todos one');
+  await has(first, 'axios ok');
+  await first.getByText('next').click();
+  const second = await opened(shell, '/api-screen/2');
+  await has(second, 'todos one');
+  await has(second, 'axios ok');
+  // The second screen took the data of the first.
+  expect(requests.sort()).toEqual(['GET /v1/api/todos Bearer shell-token', 'POST /v1/api/echo Bearer shell-token']);
+
+  await second.getByRole('button', { name: 'add' }).click();
+  for (const page of [second, first]) await has(page, 'todos one, todo 2');
+  await second.getByRole('button', { name: 'set' }).click();
+  await has(first, 'todos optimistic');
+});

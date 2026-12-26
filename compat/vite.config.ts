@@ -16,7 +16,7 @@ export default defineConfig({
   plugins: [react(), tailwind(), vanillaExtractPlugin(), nextAdapter(), mnwui({ tabs: [{ id: 'home', title: 'Home', url: '/', systemIcon: 'house' }] })],
   resolve: {
     // The SDK is linked from packages/, which has its own node_modules.
-    dedupe: ['react', 'react-dom', 'react-router', '@tanstack/react-router', 'wouter'],
+    dedupe: ['react', 'react-dom', 'react-router', '@tanstack/react-router', '@tanstack/react-query', 'wouter'],
     alias: isOld ? oldest : [{ find: 'react-router-dom', replacement: 'react-router' }],
   },
   build: { outDir: isOld ? 'dist18' : 'dist', minify: false },

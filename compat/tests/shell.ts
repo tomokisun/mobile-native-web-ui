@@ -15,6 +15,7 @@ export class NativeShell {
   readonly calls: { method: string; params: any }[] = [];
   readonly errors: string[] = [];
   private readonly store: Record<string, unknown> = {};
+  private readonly queries = new Map<string, { hash: string; data: string; updatedAt: number }>();
   private readonly context: BrowserContext;
   private readonly origin: string;
   private nextId = 0;
@@ -81,6 +82,10 @@ export class NativeShell {
       .catch((error) => { if (!page.isClosed()) throw error; });
   }
 
+  private async broadcast(from: Page, topic: string, payload: unknown): Promise<void> {
+    await Promise.all(this.stack.filter((page) => page !== from).map((page) => this.post(page, { v: 1, kind: 'event', topic, payload })));
+  }
+
   private async answer(page: Page, method: string, params: any): Promise<unknown> {
     this.calls.push({ method, params });
     switch (method) {
@@ -95,10 +100,21 @@ export class NativeShell {
         if (this.top !== page) throw new Error('not_visible');
         await this.open(params.url, page);
         return { screenId: `s${this.nextId}` };
+      case 'session.getAccessToken':
+        return { token: 'shell-token' };
+      case 'store.getQuery':
+        return { entry: this.queries.get(params.hash) };
+      case 'store.setQuery':
+        this.queries.set(params.hash, params);
+        await this.broadcast(page, 'store.queryChanged', { hash: params.hash, updatedAt: params.updatedAt });
+        return {};
+      case 'store.invalidateQueries':
+        for (const hash of this.queries.keys()) if (hash.startsWith(params.keyPrefix.slice(0, -1))) this.queries.delete(hash);
+        await this.broadcast(page, 'store.queriesInvalidated', params);
+        return {};
       case 'store.set':
         this.store[params.key] = params.value;
-        await Promise.all(this.stack.filter((other) => other !== page)
-          .map((other) => this.post(other, { v: 1, kind: 'event', topic: 'store.changed', payload: params })));
+        await this.broadcast(page, 'store.changed', params);
         return {};
       default:
         return {};
