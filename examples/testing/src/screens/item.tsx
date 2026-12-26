@@ -35,7 +35,7 @@ function Item() {
 
   useScreenOptions({
     title: item.name,
-    rightButtons: [{ id: 'share', systemIcon: 'square.and.arrow.up', accessibilityLabel: '共有', onPress: () => void nav.share(`https://example.com/items/${params.id}`) }],
+    rightButtons: [{ id: 'share', systemIcon: 'square.and.arrow.up', accessibilityLabel: '共有', onPress: () => void native.share({ url: `https://example.com/items/${params.id}` }) }],
   });
   return (
     <List>

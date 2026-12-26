@@ -30,7 +30,11 @@ function LabNative() {
       const date = await native.datePicker({ mode: 'date', value: new Date(2026, 11, 25, 12) });
       return date && localDate(date);
     }],
-    ['トースト', () => native.toast('保存しました')],
+    // Late enough for UI tests, which only look again once the tap has settled.
+    ['トースト', async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await native.toast('保存しました');
+    }],
     ['共有', () => native.share({ text: '共有する文' })],
     ['触覚', async () => { await native.haptics.impact('medium'); return '完了'; }],
     ['写真', async () => {

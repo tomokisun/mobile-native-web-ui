@@ -68,11 +68,12 @@ export function startQuerySync(): () => void {
     if (entry) applyShared(known.queryKey, entry.data, entry.updatedAt);
   });
   on('store.queriesInvalidated', ({ keyPrefix }) => void queryClient.invalidateQueries({ queryKey: JSON.parse(keyPrefix) }));
-  on('session.changed', ({ loggedIn }) => {
-    if (loggedIn) return;
-    // A mounted screen still draws its data, so that is fetched again instead of taken away.
+  on('session.changed', async () => {
+    // Nobody or someone else is logged in now. A mounted screen still draws its data, so that stays until
+    // it is fetched again; taking it away would break the screen.
     queryClient.removeQueries({ type: 'inactive' });
-    void queryClient.invalidateQueries();
+    await queryClient.cancelQueries();
+    await queryClient.invalidateQueries();
   });
   return unsubscribe;
 }
