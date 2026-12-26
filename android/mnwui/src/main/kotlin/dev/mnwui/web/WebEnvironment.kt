@@ -22,6 +22,7 @@ import dev.mnwui.core.partOf
 import dev.mnwui.shell.Metrics
 import dev.mnwui.shell.Shell
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FilterInputStream
 import java.io.InputStream
@@ -72,6 +73,10 @@ internal class WebEnvironment(
     }
 
     fun intercept(request: WebResourceRequest): WebResourceResponse? {
+        // `shouldOverrideUrlLoading` never hears of a form that posts. Without content the page stays as it is.
+        if (request.isForMainFrame && !request.url.toString().startsWith(entry)) {
+            return WebResourceResponse(null, null, 204, "No Content", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        }
         val response = loader.shouldInterceptRequest(request.url) ?: return null
         val range = request.requestHeaders.entries.firstOrNull { it.key.equals("Range", ignoreCase = true) }?.value ?: return response
         // Players read media in parts. The streams are files and assets, which know their length.
