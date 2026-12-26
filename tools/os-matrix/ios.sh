@@ -67,7 +67,10 @@ for want in "$@"; do
   python3 push-server.py "$udid" dev.mnwui.TestHost &
   push=$!
   xcodebuild test-without-building -project TestHost.xcodeproj -scheme TestHost -destination "id=$udid" \
-    -derivedDataPath DerivedData -parallel-testing-enabled NO ${select[@]+"${select[@]}"} > "$log" 2>&1 && result=OK || { result=NG; status=1; }
+    -derivedDataPath DerivedData -parallel-testing-enabled NO -test-timeouts-enabled YES -maximum-test-execution-time-allowance 300 \
+    ${select[@]+"${select[@]}"} 2>&1 | tee "$log" | grep --line-buffered -E "^Test Case.*(passed|failed)|exceeded execution time"
+  # Of xcodebuild, not of grep.
+  if [ "${PIPESTATUS[0]}" = 0 ]; then result=OK; else result=NG; status=1; fi
   kill $push
   xcrun simctl delete "$udid"
   echo "::endgroup::"
