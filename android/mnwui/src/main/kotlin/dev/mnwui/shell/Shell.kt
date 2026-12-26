@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
@@ -31,6 +32,7 @@ import androidx.webkit.WebViewStartUpConfig
 import androidx.webkit.WebViewStartUpResult
 import androidx.webkit.WebViewStartupException
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.navigation.NavigationBarView
 import dev.mnwui.contract.AppState
 import dev.mnwui.contract.AppStatePayload
@@ -64,6 +66,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import com.google.android.material.R as MaterialR
 
 /**
  * Owns the native stacks, the WebViews behind them and the bridge modules.
@@ -492,12 +495,15 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             bar.menu.add(0, index + 1, index, tab.title).icon = Icons.find(activity, tab.androidIcon, tab.systemIcon)
         }
         bar.labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
-        // The sizes of Material 3's current navigation bar. The library still has the earlier ones.
+        // Material 3's current navigation bar. The library still draws the earlier one.
         val density = activity.resources.displayMetrics.density
         bar.itemActiveIndicatorWidth = (56 * density).toInt()
-        bar.activeIndicatorLabelPadding = (2 * density).toInt()
-        bar.itemPaddingTop = (11 * density).toInt()
+        bar.itemPaddingBottom = (19 * density).toInt()
         bar.setItemTextAppearanceActiveBoldEnabled(false)
+        bar.itemTextColor = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(MaterialColors.getColor(bar, MaterialR.attr.colorSecondary), MaterialColors.getColor(bar, MaterialR.attr.colorOnSurfaceVariant)),
+        )
         bar.selectedItemId = selected + 1
         bar.setOnItemSelectedListener { item ->
             showTab(item.itemId - 1)

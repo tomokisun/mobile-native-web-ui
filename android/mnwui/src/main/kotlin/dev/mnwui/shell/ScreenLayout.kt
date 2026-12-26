@@ -43,7 +43,7 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
     enum class Navigation { None, Back, Close }
 
     val body = FrameLayout(context)
-    private val toolbar = MaterialToolbar(context).apply { contentInsetStartWithNavigation = 0 }
+    private val toolbar = MaterialToolbar(context)
     private val appBar = AppBarLayout(context).apply {
         isLiftOnScroll = true
         addView(toolbar, AppBarLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -58,6 +58,7 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
         isVisible = false
         ViewCompat.setAccessibilityHeading(this, true)
     }
+    private val titleMargin = toolbar.titleMarginStart
     private var options = ScreenOptions()
     private var scrolled = 0
     private val leftViews = mutableListOf<View>()
@@ -161,6 +162,8 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
             Navigation.Close -> R.drawable.mnwui_close to R.string.mnwui_close
         }
         if (icon == 0) toolbar.navigationIcon = null else toolbar.setNavigationIcon(icon)
+        // The button already keeps the distance that Material asks for.
+        toolbar.titleMarginStart = if (icon == 0) titleMargin else 0
         toolbar.setNavigationIconTint(MaterialColors.getColor(toolbar, MaterialR.attr.colorOnSurface))
         if (label == 0) toolbar.navigationContentDescription = null else toolbar.setNavigationContentDescription(label)
         toolbar.setNavigationOnClickListener { onNavigate() }
