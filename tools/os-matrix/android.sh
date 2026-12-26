@@ -15,6 +15,11 @@ api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 release=$(adb shell getprop ro.build.version.release | tr -d '\r')
 webview=$(adb shell dumpsys webviewupdate | grep -m1 'Current WebView package' | sed -E 's/.*, ([0-9.]+)\).*/\1/' | tr -d '\r')
 echo "Android $release (API $api), WebView $webview"
+# Right after the start, Android itself is slow enough to ask about apps that do not answer, and that takes the focus.
+adb shell settings put global hide_error_dialogs 1
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
+adb shell dumpsys window | grep mCurrentFocus
+
 result=OK
 : > run.log
 # Before Android 15, accessibility stays on in a process once a test had it on, and this one needs it off.
@@ -23,6 +28,7 @@ if [ -z "${ONLY:-}" ] && [ "$api" -lt 35 ]; then
 fi
 timeout 1500 bash android/testhost/run-tests.sh >> run.log 2>&1 || result=NG
 tail -150 run.log
+[ $result = OK ] || adb shell dumpsys window | grep mCurrentFocus
 failed=$(grep -oE '^[0-9]+\) [A-Za-z0-9_]+\(' run.log | sed -E 's/^[0-9]+\) (.*)\(/\1/' | sort -u | paste -sd, -)
 echo "RESULT Android $release (API $api), WebView $webview: $result $failed"
 echo "| $release (API $api) | $webview | $result | $failed |" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
