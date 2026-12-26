@@ -31,14 +31,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.makeKeyAndVisible()
         // The unit tests start their own; the UI tests use the app as it is.
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
-        shell = startShell {
-            $0.nativeScreens["about"] = { _ in
-                let screen = UIViewController()
-                screen.view.backgroundColor = .systemBackground
-                screen.title = "このアプリについて"
-                return screen
-            }
-        }
+        shell = startShell()
         if ProcessInfo.processInfo.arguments.contains("-notifications") { shell?.open(URL(string: "app:///notifications")!) }
         if ProcessInfo.processInfo.arguments.contains("-gestures") { gestures = GestureLog(window!) }
         // UI tests launch the app with `-open /path`.
@@ -60,13 +53,15 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 }
 
-/// Shows a UI test, in a label, which gesture recognizers of the app took a touch.
+/// Counts for a UI test, in a label, how often iOS began to go back. A swipe that iOS lets go of
+/// at its end leaves the screen in place too, so the screen alone does not tell.
 @MainActor
 final class GestureLog: NSObject {
     private let window: UIWindow
     private let label = UILabel(frame: CGRect(x: 0, y: 0, width: 40, height: 10))
     private var watched = Set<ObjectIdentifier>()
-    private var events: [String] = []
+    private var edge = 0
+    private var content = 0
 
     init(_ window: UIWindow) {
         self.window = window
@@ -78,12 +73,11 @@ final class GestureLog: NSObject {
 
     private func look() {
         if window.subviews.last !== label { window.addSubview(label) }
-        watch(window)
-        var pop = "no content pop"
-        if #available(iOS 26, *), let stack = topStack(in: window.rootViewController), let recognizer = stack.interactiveContentPopGestureRecognizer {
-            pop = "content pop enabled \(recognizer.isEnabled), delegate \(recognizer.delegate.map { "\(type(of: $0))" } ?? "none"), \(stack.viewControllers.count) screens"
+        if let stack = topStack(in: window.rootViewController) {
+            watch(stack.interactivePopGestureRecognizer, #selector(edgeFired))
+            if #available(iOS 26, *) { watch(stack.interactiveContentPopGestureRecognizer, #selector(contentFired)) }
         }
-        label.accessibilityLabel = pop + "; " + events.joined(separator: ", ")
+        label.accessibilityLabel = "edge \(edge), content \(content)"
     }
 
     private func topStack(in controller: UIViewController?) -> UINavigationController? {
@@ -95,15 +89,11 @@ final class GestureLog: NSObject {
         return nil
     }
 
-    private func watch(_ view: UIView) {
-        for recognizer in view.gestureRecognizers ?? [] where watched.insert(ObjectIdentifier(recognizer)).inserted {
-            recognizer.addTarget(self, action: #selector(fired))
-        }
-        view.subviews.forEach(watch)
+    private func watch(_ recognizer: UIGestureRecognizer?, _ action: Selector) {
+        guard let recognizer, watched.insert(ObjectIdentifier(recognizer)).inserted else { return }
+        recognizer.addTarget(self, action: action)
     }
 
-    @objc private func fired(_ recognizer: UIGestureRecognizer) {
-        let event = "\(type(of: recognizer)) of \(recognizer.view.map { "\(type(of: $0))" } ?? "-") \(recognizer.state.rawValue)"
-        if events.last != event { events.append(event) }
-    }
+    @objc private func edgeFired(_ recognizer: UIGestureRecognizer) { if recognizer.state == .began { edge += 1 } }
+    @objc private func contentFired(_ recognizer: UIGestureRecognizer) { if recognizer.state == .began { content += 1 } }
 }

@@ -102,7 +102,7 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `backgroundColor` `backgroundColorDark` | WebViewの後ろの色。`#rrggbb` |
 | `sheetDetents` `sheetGrabber` | シートの高さ(`medium` `large`)とつまみ |
 
-iOS 26は、ページの途中から始まる右へのスワイプも「戻る」操作として扱います。SDKは `<input type="range">` と、右へ戻せる横スクロールの上ではこれを止めます。自作のスライダーや地図のように指で横に動かす部品には `data-mnwui-pan-x` 属性を付けてください。左端からのスワイプはいつでも効きます。
+iOS 26では、画面のどこを右へスワイプしても前の画面に戻ります。`<input type="range">` と、右へ戻せる横スクロールの上では戻りません。自作のスライダーや地図のように指で横に動かす部品には `data-mnwui-pan-x` 属性を付けてください。左端からのスワイプはいつでも効きます。
 
 画面の下端に固定する欄は `position: sticky; bottom: var(--mnwui-bottom-inset)` と書きます。`bottom: 0` では、スクロールの途中でホームインジケータやジェスチャーバーに重なります。
 
