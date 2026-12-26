@@ -174,18 +174,18 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         File(files, "bench-profile.txt").writeText(lines.joinToString("\n"))
     }
 
-    /** Taps on rows of a page. The next screen needs 150 ms to fetch its data. */
+    /** Taps on rows of a page. The first screens need 150 ms to fetch their data, the last ones have 200 rows to draw. */
     private suspend fun touch() {
         waitForSpare()
         shell.open("/links", null)
         delay(1000)
-        repeat(8) { i ->
+        for (i in (0..<8) + (10..<18)) {
             waitForSpare()
             delay(300)
             val before = events.size
             shell.store["touch"] = i
             event("push", before)
-            record("touch", event("touch.up", before).at, before)
+            record(if (i < 10) "touch" else "touchList", event("touch.up", before).at, before)
             delay(600)
             back()
         }
