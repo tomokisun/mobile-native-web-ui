@@ -61,6 +61,21 @@ it('draws shared data without fetching and follows updates from other screens', 
   expect(shell.calls.some((c) => c.method === 'store.setQuery')).toBe(false);
 });
 
+it('is ready with its first frame, however late, unless it is hidden', async () => {
+  const screen = defineScreen({ route: '/items/:id', component: () => <p>late</p> });
+  const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => Number(setTimeout(run, 120, 0)));
+  const hidden = vi.spyOn(document, 'hidden', 'get');
+  try {
+    hidden.mockReturnValue(false);
+    expect(await render(await start(screen))).toMatchObject({ value: { frameVia: 'raf' } });
+    hidden.mockReturnValue(true);
+    expect(await render(await start(screen))).toMatchObject({ value: { frameVia: 'timeout' } });
+  } finally {
+    frame.mockRestore();
+    hidden.mockRestore();
+  }
+});
+
 it('reports loader failures and can render again', async () => {
   let fail = true;
   const shell = await start(defineScreen({
