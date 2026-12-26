@@ -1190,6 +1190,53 @@ public struct OpenUrlParams: JSONModel {
     }
 }
 
+public enum PushService: String, CaseIterable, Sendable, JSONEnum {
+    case apns
+    case fcm
+}
+
+/// Where a server sends notifications for this device.
+public struct PushRegistration: JSONModel {
+    public var service: PushService
+    /// The device token of APNs in hex, or the Firebase installation ID that FCM takes as `fid`.
+    public var token: String
+
+    public init(service: PushService, token: String) {
+        self.service = service
+        self.token = token
+    }
+
+    public init(json: [String: Any]) throws {
+        service = try JSONField.model(json, "service", PushService.self)
+        token = try JSONField.value(json, "token")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["service"] = service.jsonValue
+        json["token"] = token
+        return json
+    }
+}
+
+public struct BadgeParams: JSONModel {
+    public var count: Int
+
+    public init(count: Int) {
+        self.count = count
+    }
+
+    public init(json: [String: Any]) throws {
+        count = try JSONField.value(json, "count")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["count"] = count
+        return json
+    }
+}
+
 public struct ConfirmBackResult: JSONModel {
     public var allow: Bool
 
@@ -1296,6 +1343,42 @@ public struct DeepLinkPayload: JSONModel {
     public var json: [String: Any] {
         var json: [String: Any] = [:]
         json["url"] = url
+        return json
+    }
+}
+
+public struct NotificationPayload: JSONModel {
+    public var id: String
+    public var title: String?
+    public var body: String?
+    /// The `url` in the message's data: the screen a tap opens.
+    public var url: String?
+    /// The app's own part of the message. FCM only carries strings.
+    public var data: [String: Any]
+
+    public init(id: String, title: String? = nil, body: String? = nil, url: String? = nil, data: [String: Any]) {
+        self.id = id
+        self.title = title
+        self.body = body
+        self.url = url
+        self.data = data
+    }
+
+    public init(json: [String: Any]) throws {
+        id = try JSONField.value(json, "id")
+        title = try JSONField.valueIfPresent(json, "title")
+        body = try JSONField.valueIfPresent(json, "body")
+        url = try JSONField.valueIfPresent(json, "url")
+        data = try JSONField.value(json, "data")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["id"] = id
+        if let title { json["title"] = title }
+        if let body { json["body"] = body }
+        if let url { json["url"] = url }
+        json["data"] = data
         return json
     }
 }
@@ -1745,6 +1828,16 @@ public protocol AppModule: AnyObject {
     func openSettings(from screen: ScreenHandle) async throws
 }
 
+@MainActor
+public protocol NotificationsModule: AnyObject {
+    /// Asks APNs or FCM for the address of this device. It can change, so call it at every launch.
+    func register(from screen: ScreenHandle) async throws -> PushRegistration
+    /// The number on the app icon. Android has none: its launchers follow the notifications on display.
+    func setBadge(_ params: BadgeParams, from screen: ScreenHandle) async throws
+    /// Removes the app's notifications from the notification centre.
+    func clear(from screen: ScreenHandle) async throws
+}
+
 /// The handlers behind every web → native call. Replace a property to customise a module.
 @MainActor
 public struct NativeModuleSet {
@@ -1757,8 +1850,9 @@ public struct NativeModuleSet {
     public var storage: StorageModule
     public var device: DeviceModule
     public var app: AppModule
+    public var notifications: NotificationsModule
 
-    public init(navigation: NavigationModule, screen: ScreenModule, ui: UiModule, haptics: HapticsModule, session: SessionModule, store: StoreModule, storage: StorageModule, device: DeviceModule, app: AppModule) {
+    public init(navigation: NavigationModule, screen: ScreenModule, ui: UiModule, haptics: HapticsModule, session: SessionModule, store: StoreModule, storage: StorageModule, device: DeviceModule, app: AppModule, notifications: NotificationsModule) {
         self.navigation = navigation
         self.screen = screen
         self.ui = ui
@@ -1768,6 +1862,7 @@ public struct NativeModuleSet {
         self.storage = storage
         self.device = device
         self.app = app
+        self.notifications = notifications
     }
 
     func dispatch(_ method: String, _ params: [String: Any], from screen: ScreenHandle) async throws -> [String: Any]? {
@@ -1865,6 +1960,14 @@ public struct NativeModuleSet {
         case "app.openSettings":
             try await self.app.openSettings(from: screen)
             return nil
+        case "notifications.register":
+            return try await self.notifications.register(from: screen).json
+        case "notifications.setBadge":
+            try await self.notifications.setBadge(BadgeParams(json: params), from: screen)
+            return nil
+        case "notifications.clear":
+            try await self.notifications.clear(from: screen)
+            return nil
         default:
             throw BridgeError(code: "not_found", message: method)
         }
@@ -1909,6 +2012,10 @@ public enum NativeEvent {
     case appMemoryWarning
     /// Sent to the visible screen after the shell opened the link.
     case appDeepLink(DeepLinkPayload)
+    /// Sent to the visible screen when a notification arrives while the app is in front.
+    case notificationsReceived(NotificationPayload)
+    /// Sent to the visible screen after a tap on a notification, once the shell opened its `url`.
+    case notificationsOpened(NotificationPayload)
     case sessionChanged(SessionResult)
     case storeChanged(StoreSetParams)
     case storeQueryChanged(QueryChangedPayload)
@@ -1927,6 +2034,8 @@ public enum NativeEvent {
         case .appState: return "app.state"
         case .appMemoryWarning: return "app.memoryWarning"
         case .appDeepLink: return "app.deepLink"
+        case .notificationsReceived: return "notifications.received"
+        case .notificationsOpened: return "notifications.opened"
         case .sessionChanged: return "session.changed"
         case .storeChanged: return "store.changed"
         case .storeQueryChanged: return "store.queryChanged"
@@ -1946,6 +2055,8 @@ public enum NativeEvent {
         case .appState(let payload): return payload.json
         case .appMemoryWarning: return [:]
         case .appDeepLink(let payload): return payload.json
+        case .notificationsReceived(let payload): return payload.json
+        case .notificationsOpened(let payload): return payload.json
         case .sessionChanged(let payload): return payload.json
         case .storeChanged(let payload): return payload.json
         case .storeQueryChanged(let payload): return payload.json
@@ -2024,5 +2135,8 @@ public enum ContractCapabilities {
         "device.requestPermission": 1,
         "app.openExternal": 1,
         "app.openSettings": 1,
+        "notifications.register": 1,
+        "notifications.setBadge": 1,
+        "notifications.clear": 1,
     ]
 }

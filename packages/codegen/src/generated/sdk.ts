@@ -2,7 +2,7 @@
 import type { SdkNames } from '../model.ts';
 
 export const sdk: SdkNames = {
-  modules: ['navigation', 'screen', 'ui', 'haptics', 'session', 'store', 'storage', 'device', 'app'],
+  modules: ['navigation', 'screen', 'ui', 'haptics', 'session', 'store', 'storage', 'device', 'app', 'notifications'],
   types: {
     EmptyPayload: 'object',
     Presentation: 'enum',
@@ -63,12 +63,16 @@ export const sdk: SdkNames = {
     PermissionParams: 'object',
     PermissionResult: 'object',
     OpenUrlParams: 'object',
+    PushService: 'enum',
+    PushRegistration: 'object',
+    BadgeParams: 'object',
     ConfirmBackResult: 'object',
     ButtonPressPayload: 'object',
     NavigationResultPayload: 'object',
     AppState: 'enum',
     AppStatePayload: 'object',
     DeepLinkPayload: 'object',
+    NotificationPayload: 'object',
     QueryChangedPayload: 'object',
     RuntimeReadyPayload: 'object',
     RuntimeErrorPayload: 'object',

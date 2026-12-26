@@ -93,6 +93,7 @@ public final class Shell: NSObject {
         applyLiveWindow()
         // The window is on screen by then, which UIKit needs to present anything.
         Task { restoreModals() }
+        PushNotifications.shared.attach(self)
         guard let first = currentStack.topViewController as? WebScreenController else { return }
         first.onFallback = { [updater] in updater?.setWaiting(true) }
         Task {
@@ -192,6 +193,18 @@ public final class Shell: NSObject {
         Task {
             _ = try? await open(OpenParams(url: path), from: nil, forcePresent: false)
             visibleScreen?.deliver(.appDeepLink(DeepLinkPayload(url: url.absoluteString)))
+        }
+    }
+
+    /// Opens the screen a tapped notification points to and tells it about the tap.
+    func open(_ notification: NotificationPayload) {
+        Task {
+            if let url = notification.url.flatMap({ URL(string: $0) }) {
+                // A screen on its way in would make the shell ignore this one.
+                while topStack.isOpening { try? await Task.sleep(for: .milliseconds(16)) }
+                _ = try? await open(OpenParams(url: Self.route(from: url)), from: nil, forcePresent: false)
+            }
+            visibleScreen?.deliver(.notificationsOpened(notification))
         }
     }
 

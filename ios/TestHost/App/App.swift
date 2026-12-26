@@ -5,18 +5,36 @@ import MNWUIScanner
 import UIKit
 
 @main
-final class AppDelegate: UIResponder, UIApplicationDelegate {}
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        PushNotifications.shared.install()
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+        PushNotifications.shared.didRegister(deviceToken: token)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        PushNotifications.shared.didFailToRegister(error: error)
+    }
+}
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
     private(set) static var shared: SceneDelegate!
     private(set) var metrics: [ShellMetric] = []
+    private var shell: Shell?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         Self.shared = self
         window = (scene as? UIWindowScene).map(UIWindow.init(windowScene:))
         window?.rootViewController = UIViewController()
         window?.makeKeyAndVisible()
+        // The unit tests start their own; the UI tests use the app as it is.
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        shell = startShell()
+        if ProcessInfo.processInfo.arguments.contains("-notifications") { shell?.open(URL(string: "app:///notifications")!) }
     }
 
     /// Each test gets a fresh shell in the same window.

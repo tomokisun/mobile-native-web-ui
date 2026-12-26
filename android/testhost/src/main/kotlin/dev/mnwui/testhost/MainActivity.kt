@@ -10,6 +10,7 @@ import dev.mnwui.contract.AccessToken
 import dev.mnwui.contract.BridgeException
 import dev.mnwui.contract.ScreenHandle
 import dev.mnwui.device.deviceExtensions
+import dev.mnwui.fcm.FcmPush
 import dev.mnwui.organizer.organizerExtensions
 import dev.mnwui.scanner.scannerExtensions
 import dev.mnwui.shell.NativeScreenContext
@@ -31,6 +32,7 @@ class MainActivity : ComponentActivity() {
         shell = Shell(
             this,
             ShellConfiguration(
+                push = FcmPush(),
                 nativeScreens = mapOf("about" to { context ->
                     about = context
                     TextView(context.shell.activity).apply { text = "native about" }

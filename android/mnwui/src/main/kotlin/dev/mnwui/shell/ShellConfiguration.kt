@@ -7,6 +7,7 @@ import dev.mnwui.contract.Manifest
 import dev.mnwui.contract.NativeExtension
 import dev.mnwui.contract.NativeModuleSet
 import dev.mnwui.contract.ScreenHandle
+import dev.mnwui.push.PushProvider
 
 /** Issues access tokens and runs the app's login flow. */
 interface SessionProvider {
@@ -53,6 +54,10 @@ class ShellConfiguration(
     /** Without it the app only runs the bundle it ships with. */
     val updates: UpdateConfiguration? = null,
     val session: SessionProvider? = null,
+    /** Where push notifications come from, for example `FcmPush()` from `mnwui-fcm`. */
+    val push: PushProvider? = null,
+    /** Shows notifications that arrive while the app is in front. */
+    val showsNotificationsInForeground: Boolean = true,
     /** Native screens by the `native` name in the manifest. The shell draws the bar above them. */
     val nativeScreens: Map<String, (NativeScreenContext) -> View> = emptyMap(),
     /** Replaces or wraps bridge modules. */

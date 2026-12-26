@@ -32,7 +32,10 @@ export class NativeShell {
     const ready = Promise.withResolvers<void>();
     const drawn = Promise.withResolvers<Envelope>();
     page.on('pageerror', (error) => this.errors.push(error.message));
-    page.on('console', (message) => { if (message.type() === 'error') this.errors.push(message.text()); });
+    page.on('console', (message) => {
+      // WebKit does not know this key of the viewport, which is for Android.
+      if (message.type() === 'error' && !message.text().includes('"interactive-widget" not recognized')) this.errors.push(message.text());
+    });
     await page.exposeFunction('__toShell', async (text: string) => {
       const envelope = JSON.parse(text) as Envelope;
       if (envelope.kind === 'result') return drawn.resolve(envelope);

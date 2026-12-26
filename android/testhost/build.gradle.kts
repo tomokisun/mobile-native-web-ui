@@ -35,7 +35,7 @@ val copyWebBundle by tasks.registering(Copy::class) {
 tasks.named("preBuild") { dependsOn(copyWebBundle) }
 
 dependencies {
-    implementation(project(":mnwui"))
+    implementation(project(":mnwui-fcm"))
     implementation(project(":device"))
     implementation(project(":scanner"))
     implementation(project(":organizer"))

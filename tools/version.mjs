@@ -11,7 +11,7 @@ const at = (before) => new RegExp(`(?<=${before})${VERSION}`, 'gm');
 
 const OWN = at('^  "version": "');
 const NPM_DEPENDENCY = at(String.raw`"@mnwui/(?:bridge|react|vite|release|adapters)": "\^?`);
-const GRADLE_DEPENDENCY = at(':mnwui:');
+const GRADLE_DEPENDENCY = at(':mnwui(?:-fcm)?:');
 const SWIFT_DEPENDENCY = at('from: "?');
 
 const PLACES = {
