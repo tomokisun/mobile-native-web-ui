@@ -8,7 +8,7 @@
 .mnwui-action:active { filter: brightness(.85); }
 .mnwui-action-destructive { --action: var(--mnwui-destructive); }
 .mnwui-actions-full .mnwui-action:not(:first-child) { min-width: 0; max-width: 0; padding: 0; }
-[data-platform='android'] .mnwui-action { --action: var(--mnwui-segment); color: var(--mnwui-label); font-weight: 500; }
+[data-platform='android'] .mnwui-action { --action: var(--mnwui-tonal, var(--mnwui-segment)); color: var(--mnwui-label); font-weight: 500; }
 [data-platform='android'] .mnwui-action-destructive { --action: var(--mnwui-destructive); color: var(--mnwui-background); }
 /* A row that is being pulled is not pressed any more. */
 .mnwui-swipe[data-mnwui-pan-x] > .mnwui-pressable:active { background: none; }

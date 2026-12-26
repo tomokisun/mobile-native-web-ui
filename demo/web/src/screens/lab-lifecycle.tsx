@@ -23,7 +23,7 @@ function LabLifecycle() {
   });
   return (
     <List>
-      {Object.entries(counts).map(([label, n]) => <List.Row key={label}>{label} {n}回</List.Row>)}
+      {Object.entries(counts).map(([label, n]) => <List.Row key={label}>{`${label} ${n}回`}</List.Row>)}
       <List.Row to="/lab/bridge">次の画面へ</List.Row>
     </List>
   );
