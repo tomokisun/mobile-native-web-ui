@@ -189,10 +189,16 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         // Sheets are placed relative to the size of the shell.
         savedModals?.let { saved -> view.doOnLayout { scope.launch { restoreModals(saved) } } }
         val first = currentStack.top as? WebScreen ?: return
+        first.onFallback = { updates?.updater?.setWaiting(true) }
         scope.launch {
             first.awaitSettled(FIRST_SCREEN_MS)
+            first.onFallback = null
             metrics.mark("launch.firstReady", "ms" to Metrics.now() - launchedAt, "url" to first.url)
-            if (first.phase == ScreenPhase.Ready) updates?.confirm()
+            if (first.phase == ScreenPhase.Ready || first.didLoaderFail) {
+                updates?.updater?.confirm()
+            } else if (first.phase == ScreenPhase.Failed) {
+                updates?.updater?.setWaiting(false)
+            }
             checkForUpdatesIfDue()
         }
     }

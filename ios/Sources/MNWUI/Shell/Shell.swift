@@ -89,10 +89,16 @@ public final class Shell: NSObject {
         // The window is on screen by then, which UIKit needs to present anything.
         Task { restoreModals() }
         guard let first = currentStack.topViewController as? WebScreenController else { return }
+        first.onFallback = { [updater] in updater?.setWaiting(true) }
         Task {
             _ = await first.waitUntilSettled(timeout: .seconds(60))
+            first.onFallback = nil
             metrics.mark("launch.firstReady", ["ms": Metrics.now() - launchedAt, "url": first.handle.url])
-            if first.phase == .ready { updater?.confirm() }
+            if first.phase == .ready || first.didLoaderFail {
+                updater?.confirm()
+            } else if first.phase == .failed {
+                updater?.setWaiting(false)
+            }
             checkForUpdatesIfDue()
         }
     }

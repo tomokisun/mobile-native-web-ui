@@ -11,6 +11,10 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     private let staticOptions: ScreenOptions
     private var dynamicOptions: ScreenOptions?
     private(set) var phase = Phase.idle
+    /// The web started, but its loader failed. That is the server or the network, not the bundle.
+    private(set) var didLoaderFail = false
+    /// The skeleton is up while the loader still runs.
+    var onFallback: (() -> Void)?
     private(set) var webView: ScreenWebView?
     /// False once the screen left its stack for good.
     private(set) var isOpen = true
@@ -147,6 +151,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         guard isOpen, phase != .loading, phase != .ready else { return }
         let restoring = phase == .hibernated
         phase = .loading
+        didLoaderFail = false
         generation += 1
         let current = generation
         hideError()
@@ -172,6 +177,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             if !wantsLive { await hibernate() }
         } catch {
             guard generation == current else { return }
+            didLoaderFail = (error as? BridgeError)?.code == "loader_failed"
             fail((error as? BridgeError).map { "\($0.code): \($0.message)" } ?? error.localizedDescription)
         }
     }
@@ -416,6 +422,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         case .screenFallback:
             spinnerTask?.cancel()
             spinner.stopAnimating()
+            onFallback?()
         case .screenState(let next):
             state = next
         case .screenFailed(let error):
