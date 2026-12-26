@@ -51,25 +51,30 @@ class WebViewLifetimeTest : DemoTest() {
     @Test
     fun WVW03_hibernatedScreenKeepsScrollAndInput() {
         launch()
-        openItem("トートバッグ 1")
-        memo().click()
-        type("keep")
-        closeKeyboard()
-        scroll(Direction.DOWN, 0.4f)
-        Thread.sleep(1_000)
-        val offset = expect("次の商品").visibleBounds.top
-        tap("次の商品")
-        expectTitle("ノート 2")
-        tap("次の商品")
-        expectTitle("デスクライト 3")
-        eventually("first screen did not hibernate") { state().hibernated >= 1 }
-        device.pressBack()
-        expectTitle("ノート 2")
-        device.pressBack()
-        expectTitle("トートバッグ 1")
-        assertTrue("scroll position", abs(expect("次の商品").visibleBounds.top - offset) <= 6)
-        scroll(Direction.UP, 1f)
-        eventually("input was lost") { memo().text == "keep" }
+        // The scroll position used to be lost now and then when going back twice quickly.
+        repeat(5) {
+            openItem("トートバッグ 1")
+            memo().click()
+            type("keep")
+            closeKeyboard()
+            scroll(Direction.DOWN, 0.4f)
+            Thread.sleep(1_000)
+            val offset = expect("次の商品").visibleBounds.top
+            tap("次の商品")
+            expectTitle("ノート 2")
+            tap("次の商品")
+            expectTitle("デスクライト 3")
+            eventually("first screen did not hibernate") { state().hibernated >= 1 }
+            device.pressBack()
+            expectTitle("ノート 2")
+            device.pressBack()
+            expectTitle("トートバッグ 1")
+            assertTrue("scroll position", abs(expect("次の商品").visibleBounds.top - offset) <= 6)
+            scroll(Direction.UP, 1f)
+            eventually("input was lost") { memo().text == "keep" }
+            device.pressBack()
+            expectTitle("商品")
+        }
     }
 
     @Test

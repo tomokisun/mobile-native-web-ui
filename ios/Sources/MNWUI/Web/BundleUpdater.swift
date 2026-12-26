@@ -54,6 +54,8 @@ final class BundleUpdater: @unchecked Sendable {
     private let lock = NSLock()
     /// Guarded by `lock`.
     private var state: State
+    /// `state.attempts` as this launch counted it. Nil when the running bundle has proven itself.
+    private var counted: Int?
     private var running: Task<UpdateResult, Error>?
 
     /// - Parameters:
@@ -95,14 +97,26 @@ final class BundleUpdater: @unchecked Sendable {
                     state.attempts = attempts + 1
                 }
             }
+            counted = state.attempts
             if state.installed != nil || isSaved { try? save() }
             return state.installed.map(folder)
         }
     }
 
-    /// The running bundle drew its first screen.
+    /// While the first screen waits for its data the launch does not count: a user who gives up on a slow network
+    /// says nothing about the bundle.
+    func setWaiting(_ waiting: Bool) {
+        lock.withLock {
+            guard let counted else { return }
+            state.attempts = waiting ? counted - 1 : counted
+            try? save()
+        }
+    }
+
+    /// The running bundle works.
     func confirm() {
         lock.withLock {
+            counted = nil
             if state.attempts != nil {
                 state.attempts = nil
                 state.previous = nil
@@ -132,7 +146,10 @@ final class BundleUpdater: @unchecked Sendable {
         let feed = try ReleaseFeed(json: Self.object(try await fetch(Self.feed)))
         let releases = try feed.releases.map(verified)
         let known = lock.withLock { max(embeddedBuiltAt, state.installed?.createdAt ?? 0, state.pending?.createdAt ?? 0) }
-        guard let release = releases.first(where: isEligible) else { return releases.isEmpty ? .upToDate : .notEligible }
+        let eligible = releases.first(where: isEligible)
+        // What a release that is no longer the newest left behind.
+        removeAll(in: "staging", except: eligible.map { [Self.id($0)] } ?? [])
+        guard let release = eligible else { return releases.isEmpty ? .upToDate : .notEligible }
         guard release.createdAt > known else { return releases.contains { $0.createdAt > known } ? .notEligible : .upToDate }
         return try await install(release)
     }
@@ -177,7 +194,14 @@ final class BundleUpdater: @unchecked Sendable {
 
         let installed = lock.withLock { state.installed }
         let current = installed.map(folder) ?? embedded
-        if installed == nil, release.files.allSatisfy({ Self.matches($0, Self.read(embedded, $0.path)) }) { return .upToDate }
+        if installed == nil, release.files.allSatisfy({ Self.matches($0, Self.read(embedded, $0.path)) }) {
+            try lock.withLock {
+                guard state.pending != nil else { return }
+                state.pending = nil
+                try save()
+            }
+            return .upToDate
+        }
 
         // An interrupted download continues from the files already here.
         let staging = directory.appending(path: "staging/\(bundle.id)", directoryHint: .isDirectory)
@@ -224,10 +248,13 @@ final class BundleUpdater: @unchecked Sendable {
     }
 
     private func removeUnused() {
-        let used = [state.installed, state.previous, state.pending].compactMap { $0?.id }
-        let bundles = directory.appending(path: "bundles")
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: bundles.path)) ?? [] where !used.contains(name) {
-            try? FileManager.default.removeItem(at: bundles.appending(path: name))
+        removeAll(in: "bundles", except: [state.installed, state.previous, state.pending].compactMap { $0?.id })
+    }
+
+    private func removeAll(in name: String, except kept: [String]) {
+        let parent = directory.appending(path: name)
+        for child in (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? [] where !kept.contains(child) {
+            try? FileManager.default.removeItem(at: parent.appending(path: child))
         }
     }
 

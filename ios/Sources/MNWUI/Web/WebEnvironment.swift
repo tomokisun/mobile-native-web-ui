@@ -7,6 +7,7 @@ final class WebEnvironment {
     let assets: AssetSchemeHandler
     let metrics: Metrics
     var openExternal: (URL) -> Void = { _ in }
+    var showDialog: (PageDialog) async -> PageDialog.Reply = { _ in PageDialog.Reply(isConfirmed: false, text: "") }
     private let handshake: WKUserScript
 
     init(webDirectory: URL, devServer: URL?, metrics: Metrics) {

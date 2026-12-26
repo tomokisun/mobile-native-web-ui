@@ -56,15 +56,17 @@ internal fun defaultModules(shell: Shell) = NativeModuleSet(
 )
 
 internal class ShellNavigation(private val shell: Shell) : NavigationModule {
-    override suspend fun push(params: OpenParams, screen: ScreenHandle): OpenResult = shell.open(params, screen, forcePresent = false)
-    override suspend fun present(params: OpenParams, screen: ScreenHandle): OpenResult = shell.open(params, screen, forcePresent = true)
-    override suspend fun replace(params: ReplaceParams, screen: ScreenHandle): OpenResult = shell.replace(screen as Screen, params.url)
-    override suspend fun pop(params: CloseParams, screen: ScreenHandle) = shell.close(screen, params.result)
+    private suspend fun placed(screen: ScreenHandle): Screen = (screen as Screen).also { shell.waitUntilPlaced(it) }
+
+    override suspend fun push(params: OpenParams, screen: ScreenHandle): OpenResult = shell.open(params, placed(screen), forcePresent = false)
+    override suspend fun present(params: OpenParams, screen: ScreenHandle): OpenResult = shell.open(params, placed(screen), forcePresent = true)
+    override suspend fun replace(params: ReplaceParams, screen: ScreenHandle): OpenResult = shell.replace(placed(screen), params.url)
+    override suspend fun pop(params: CloseParams, screen: ScreenHandle) = shell.close(placed(screen), params.result)
     override suspend fun popToRoot(screen: ScreenHandle) {
-        (screen as Screen).stack?.popToRoot()
+        placed(screen).stack?.popToRoot()
     }
 
-    override suspend fun dismiss(params: CloseParams, screen: ScreenHandle) = shell.dismissModal(screen as Screen, params.result)
+    override suspend fun dismiss(params: CloseParams, screen: ScreenHandle) = shell.dismissModal(placed(screen), params.result)
     override suspend fun setResult(params: CloseParams, screen: ScreenHandle) {
         (screen as Screen).result = params.result
     }
@@ -122,6 +124,11 @@ internal class ShellSession(private val shell: Shell) : SessionModule {
         refreshing = request
         isForced = force
         return request.await()
+    }
+
+    /** Whoever asks from now on is another user than the one the refresh under way is for. */
+    fun forgetRefresh() {
+        refreshing = null
     }
 
     override suspend fun login(screen: ScreenHandle): SessionResult {

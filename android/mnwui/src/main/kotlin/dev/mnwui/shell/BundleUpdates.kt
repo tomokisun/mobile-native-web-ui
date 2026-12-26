@@ -17,8 +17,6 @@ internal class BundleUpdates private constructor(val updater: BundleUpdater) {
     /** `SystemClock.elapsedRealtime()` of the last check. */
     var checkedAt: Long? = null
 
-    fun confirm() = updater.confirm()
-
     companion object {
         private const val TIMEOUT_MS = 30_000
         private val launched = HashMap<String, BundleUpdates>()

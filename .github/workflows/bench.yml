@@ -7,6 +7,9 @@ on:
     paths: ['bench/experiment.json']
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -37,6 +40,8 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
+      # Five macOS jobs run at once for the whole account.
+      max-parallel: 1
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.ios) }}
     steps:
@@ -122,20 +127,28 @@ jobs:
             out/*-shard-*.json
             out/sizes
 
-  compare:
-    needs: [ios, android]
-    if: ${{ !cancelled() && (needs.ios.result != 'skipped' || needs.android.result != 'skipped') }}
+  # One job each, because iOS may wait hours for a runner.
+  compare-ios:
+    needs: ios
+    if: ${{ !cancelled() && needs.ios.result != 'skipped' }}
     runs-on: ubuntu-latest
-    steps:
+    env:
+      PLATFORM: ios
+    steps: &compare
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: out
+          pattern: ${{ env.PLATFORM }}-*
       - run: |
           base=$(jq -r '.variants[0].name' bench/experiment.json)
-          for platform in ios android; do
-            shards=(out/$platform-*/$platform-shard-*.json)
-            [ -e "${shards[0]}" ] || continue
-            echo "# $platform"
-            python3 bench/compare.py "$base" "out/$platform-1/sizes" "${shards[@]}"
-          done | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "# $PLATFORM" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 bench/compare.py "$base" "out/$PLATFORM-1/sizes" out/"$PLATFORM"-*/"$PLATFORM"-shard-*.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+  compare-android:
+    needs: android
+    if: ${{ !cancelled() && needs.android.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    env:
+      PLATFORM: android
+    steps: *compare

@@ -147,6 +147,60 @@ class BundleUpdaterTest {
     }
 
     @Test
+    fun rollingBackStopsAReleaseThatHasNotRunYet() {
+        serve(release(bundle("1.1.0"), 200.0))
+        val updater = process().apply { launch(); checkNow() }
+        serve(release(embedded, 300.0))
+        assertEquals(UpdateResult.UpToDate, updater.checkNow())
+        assertNull(process().launch())
+    }
+
+    @Test
+    fun waitingForDataIsNotAFailedLaunch() {
+        serve(release(bundle("1.1.0"), 200.0))
+        process().run { launch(); checkNow() }
+        repeat(BundleUpdater.MAX_ATTEMPTS + 1) {
+            process().run {
+                assertEquals("1.1.0", launch().version())
+                setWaiting(true)
+            }
+        }
+        repeat(BundleUpdater.MAX_ATTEMPTS) {
+            process().run {
+                assertEquals("1.1.0", launch().version())
+                setWaiting(true)
+                setWaiting(false)
+            }
+        }
+        assertNull(process().launch())
+    }
+
+    @Test
+    fun removesAnInterruptedDownloadOnceItIsReplaced() {
+        val lost = release(bundle("1.1.0") + ("assets/z.js" to "z".toByteArray()), 200.0)
+        serve(lost)
+        server -= "files/${sha256("z".toByteArray())}"
+        val updater = process().apply { launch() }
+        assertFailsWith<IOException> { updater.checkNow() }
+        assertEquals(1, File(directory, "staging").list()!!.size)
+        serve(release(bundle("1.2.0"), 300.0))
+        assertEquals(UpdateResult.Installed, updater.checkNow())
+        assertEquals(0, File(directory, "staging").list().orEmpty().size)
+    }
+
+    @Test
+    fun startsWhenTheStateCannotBeSaved() {
+        serve(release(bundle("1.1.0"), 200.0))
+        process().run { launch(); checkNow() }
+        // Nothing can be written over a directory, as on a full disk.
+        File(directory, "state.json.tmp/x").mkdirs()
+        process().run {
+            assertEquals("1.1.0", launch().version())
+            confirm()
+        }
+    }
+
+    @Test
     fun theBundleInsideTheAppIsNotDownloadedAgain() {
         serve(release(embedded, 200.0))
         assertEquals(UpdateResult.UpToDate, process().apply { launch() }.checkNow())

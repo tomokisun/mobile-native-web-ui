@@ -50,6 +50,7 @@ final class Bench {
         if sections.contains("probe") { for i in 0..<10 * scale { await probe(i) } }
         if runs("tab") { await tab() }
         if runs("push") { for i in 0..<10 * scale { await push(i) } }
+        if runs("touch") { await touch() }
         if runs("list") { for _ in 0..<8 * scale { await list() } }
         if runs("scroll") { for _ in 0..<2 * scale { await scroll() } }
         if runs("burst") { for _ in 0..<scale { for interval in [100, 300, 500] { await burst(6, interval: interval) } } }
@@ -154,6 +155,24 @@ final class Bench {
         await settle(500)
         await checkpoint("tabs")
         await open("/")
+    }
+
+    /// Taps on rows of a page. The next screen needs 150 ms to fetch its data.
+    private func touch() async {
+        await waitForSpare()
+        await open("/links")
+        await settle(1000)
+        for i in 0..<8 {
+            await waitForSpare()
+            await settle(300)
+            let before = events.count
+            shell.store["touch"] = i
+            _ = await event("push", after: before)
+            record(push: "touch", since: await event("touch.up", after: before).at, after: before)
+            await settle(600)
+            stack.popViewController(animated: false)
+        }
+        stack.popToRootViewController(animated: false)
     }
 
     private func list() async {

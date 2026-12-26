@@ -70,6 +70,8 @@ internal class ShellUi(private val shell: Shell) : UiModule {
         val anchor = params.anchor
         val webView = (screen as? WebScreen)?.webView?.webView
         if (anchor == null || webView == null) return actionSheet(params, screen)
+        // The system shows no menu without items and does not say so.
+        if (params.items.isEmpty()) return ChoiceResult()
         val density = activity.resources.displayMetrics.density
         val origin = IntArray(2).also(webView::getLocationInWindow)
         val rootOrigin = IntArray(2).also(shell.view::getLocationInWindow)
@@ -100,7 +102,10 @@ internal class ShellUi(private val shell: Shell) : UiModule {
                     true
                 }
                 popup.setOnDismissListener { continuation.finish(ChoiceResult()) }
-                target.post { popup.show() }
+                target.post {
+                    // The activity may have left the screen in between.
+                    if (runCatching { popup.show() }.isFailure) continuation.finish(ChoiceResult())
+                }
             }
         } finally {
             shell.view.removeView(target)

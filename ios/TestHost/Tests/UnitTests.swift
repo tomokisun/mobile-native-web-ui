@@ -57,6 +57,26 @@ final class UnitTests: XCTestCase {
         XCTAssertEqual(topics, ["store.changed", "store.changed", "store.queryChanged", "store.queryChanged", "store.queryChanged", "store.queriesInvalidated"])
     }
 
+    func testPhotosAreReadUprightAndNoLargerThanAsked() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 200), format: format).image { UIColor.red.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 400, height: 200)) }
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).jpg")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try UIImage(cgImage: photo.cgImage!, scale: 1, orientation: .right).jpegData(compressionQuality: 1)!.write(to: file)
+        XCTAssertEqual(JPEG(file: file, maxSize: 100)?.size, CGSize(width: 50, height: 100))
+        XCTAssertEqual(JPEG(file: file, maxSize: 2048)?.size, CGSize(width: 200, height: 400))
+        XCTAssertEqual(JPEG(UIImage(contentsOfFile: file.path)!, maxSize: 100).size, CGSize(width: 50, height: 100))
+    }
+
+    func testPartsOfAFile() {
+        XCTAssertEqual(AssetSchemeHandler.part("bytes=0-3", of: 10), 0..<4)
+        XCTAssertEqual(AssetSchemeHandler.part("bytes=4-", of: 10), 4..<10)
+        XCTAssertEqual(AssetSchemeHandler.part("bytes=-3", of: 10), 7..<10)
+        XCTAssertEqual(AssetSchemeHandler.part("bytes=8-99", of: 10), 8..<10)
+        for whole in [nil, "bytes=10-", "bytes=5-2", "bytes=0-1,3-4", "bytes=-", "lines=0-1"] { XCTAssertNil(AssetSchemeHandler.part(whole, of: 10), whole ?? "nil") }
+    }
+
     func testKeychain() throws {
         let storage = KeychainStorage(service: "test")
         let screen = ScreenHandle(url: "/", presentation: .push, openerID: nil)

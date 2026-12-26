@@ -55,3 +55,15 @@ it('rejects unknown native calls', async () => {
   expect(await receive({ v: 1, kind: 'call', id: 'x', module: 'a', method: 'b', params: {} }))
     .toMatchObject({ ok: false, error: { code: 'not_found' } });
 });
+
+it('delivers an event to every listener, even after one that throws', async () => {
+  const postMessage = vi.fn(async () => { throw new Error('refused'); });
+  window.webkit = { messageHandlers: { mnwuiBridge: { postMessage } } };
+  const { on, receive } = await import('../src/index.ts');
+  const listener = vi.fn();
+  on('app.state', () => { throw new Error('broken'); });
+  on('app.state', listener);
+  await receive({ v: 1, kind: 'event', topic: 'app.state', payload: { state: 'background' } });
+  expect(listener).toHaveBeenCalledOnce();
+  expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ topic: 'runtime.error', payload: expect.objectContaining({ message: 'broken' }) }));
+});

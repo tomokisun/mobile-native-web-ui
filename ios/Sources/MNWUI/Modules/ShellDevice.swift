@@ -1,16 +1,16 @@
 import AVFoundation
 import CoreLocation
+import ImageIO
 import LocalAuthentication
 import PhotosUI
 import UIKit
+import UniformTypeIdentifiers
 import UserNotifications
 
 /// Needs NSCameraUsageDescription, NSLocationWhenInUseUsageDescription and
 /// NSFaceIDUsageDescription in the app's Info.plist for the features it uses.
 final class ShellDevice: DeviceModule {
     private unowned let shell: Shell
-    /// Delegates of system pickers are weak, so the one in use is held here.
-    private var active: AnyObject?
     init(shell: Shell) { self.shell = shell }
 
     func share(_ params: ShareParams, from screen: ScreenHandle) async -> ShareResult {
@@ -18,15 +18,15 @@ final class ShellDevice: DeviceModule {
         if let text = params.text { items.append(text) }
         if let url = params.url.flatMap({ URL(string: $0) }) { items.append(url) }
         guard !items.isEmpty else { return ShareResult(completed: false) }
+        await shell.presentationsSettle()
         return await withCheckedContinuation { continuation in
             let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
             sheet.title = params.title
-            var continuation: CheckedContinuation<ShareResult, Never>? = continuation
+            let answer = Answer(continuation, otherwise: ShareResult(completed: false))
             sheet.completionWithItemsHandler = { activity, completed, _, _ in
                 // Called once per attempt; the sheet stays open when an activity is cancelled.
                 guard completed || activity == nil else { return }
-                continuation?.resume(returning: ShareResult(completed: completed))
-                continuation = nil
+                answer.send(ShareResult(completed: completed))
             }
             let presenter = shell.topViewController
             sheet.popoverPresentationController?.sourceView = presenter.view
@@ -36,69 +36,59 @@ final class ShellDevice: DeviceModule {
     }
 
     func pickImage(_ params: PickImageParams, from screen: ScreenHandle) async throws -> PickImageResult {
-        let images: [UIImage]
+        let maxSize = params.maxSize ?? 2048
+        guard maxSize >= 1 else { throw BridgeError(code: "bad_params", message: "maxSize: \(maxSize)") }
+        await shell.presentationsSettle()
+        var images: [JPEG] = []
         switch params.source {
         case .camera:
             guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
                 throw BridgeError(code: "unavailable", message: "no camera")
             }
-            images = await withCheckedContinuation { continuation in
+            let photo: UIImage? = await withCheckedContinuation { continuation in
+                let answer = Answer(continuation, otherwise: nil)
                 let picker = UIImagePickerController()
                 picker.sourceType = .camera
-                let delegate = CameraDelegate { continuation.resume(returning: $0.map { [$0] } ?? []) }
-                active = delegate
-                picker.delegate = delegate
+                picker.delegate = picker.hold(CameraDelegate(answer: answer))
                 shell.topViewController.present(picker, animated: true)
             }
+            if let photo { images.append(await Task.detached { JPEG(photo, maxSize: maxSize) }.value) }
         case .library:
-            let results = await withCheckedContinuation { continuation in
+            let results: [PHPickerResult] = await withCheckedContinuation { continuation in
+                let answer = Answer(continuation, otherwise: [])
                 var configuration = PHPickerConfiguration()
                 configuration.filter = .images
                 configuration.selectionLimit = params.multiple == true ? 0 : 1
                 let picker = PHPickerViewController(configuration: configuration)
-                let delegate = LibraryDelegate { continuation.resume(returning: $0) }
-                active = delegate
+                let delegate = picker.hold(LibraryDelegate(answer: answer))
                 picker.delegate = delegate
                 picker.presentationController?.delegate = delegate
                 shell.topViewController.present(picker, animated: true)
             }
-            var loaded: [UIImage] = []
+            // One at a time: a full photo takes about 50 MB once decoded.
             for result in results {
-                if let image = await Self.load(result.itemProvider) { loaded.append(image) }
+                if let image = await Self.load(result.itemProvider, maxSize: maxSize) { images.append(image) }
             }
-            images = loaded
         }
-        active = nil
-        return PickImageResult(images: try images.map { try publish($0, maxSize: params.maxSize ?? 2048) })
+        return PickImageResult(images: try images.map {
+            PickedImage(url: try shell.environment.assets.publish($0.data, extension: "jpg"), width: $0.size.width, height: $0.size.height)
+        })
     }
 
-    private static func load(_ provider: NSItemProvider) async -> UIImage? {
+    private static func load(_ provider: NSItemProvider, maxSize: Double) async -> JPEG? {
         await withCheckedContinuation { continuation in
-            provider.loadObject(ofClass: UIImage.self) { image, _ in continuation.resume(returning: image as? UIImage) }
+            // The file is gone once this closure returns.
+            _ = provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { file, _ in
+                continuation.resume(returning: file.flatMap { JPEG(file: $0, maxSize: maxSize) })
+            }
         }
-    }
-
-    private func publish(_ image: UIImage, maxSize: Double) throws -> PickedImage {
-        let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
-        let ratio = min(1, maxSize / max(pixels.width, pixels.height))
-        let size = CGSize(width: (pixels.width * ratio).rounded(), height: (pixels.height * ratio).rounded())
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        // Drawing also bakes in the EXIF orientation.
-        let data = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.85) { _ in
-            image.draw(in: CGRect(origin: .zero, size: size))
-        }
-        return PickedImage(url: try shell.environment.assets.publish(data, extension: "jpg"), width: size.width, height: size.height)
     }
 
     func getPosition(from screen: ScreenHandle) async throws -> Position {
         guard try await requestPermission(PermissionParams(name: .location), from: screen).status == .granted else {
             throw BridgeError(code: "permission_denied", message: "location")
         }
-        let request = LocationRequest()
-        active = request
-        defer { active = nil }
-        let location = try await request.position()
+        let location = try await LocationRequest().position()
         return Position(
             latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
             accuracy: location.horizontalAccuracy, timestamp: location.timestamp.timeIntervalSince1970 * 1000
@@ -140,10 +130,7 @@ final class ShellDevice: DeviceModule {
         case .camera:
             return PermissionResult(status: await AVCaptureDevice.requestAccess(for: .video) ? .granted : .denied)
         case .location:
-            let request = LocationRequest()
-            active = request
-            defer { active = nil }
-            return PermissionResult(status: await request.permission())
+            return PermissionResult(status: await LocationRequest().permission())
         case .notifications:
             let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
             return PermissionResult(status: granted ? .granted : .denied)
@@ -151,36 +138,71 @@ final class ShellDevice: DeviceModule {
     }
 }
 
+/// A picked image, never larger than the web asked for.
+struct JPEG: Sendable {
+    let data: Data
+    let size: CGSize
+
+    /// Reads a photo at the size it is needed, with its EXIF orientation applied.
+    init?(file: URL, maxSize: Double) {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: min(maxSize, 100_000),
+        ]
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+              let data = UIImage(cgImage: image).jpegData(compressionQuality: 0.85) else { return nil }
+        self.data = data
+        size = CGSize(width: image.width, height: image.height)
+    }
+
+    init(_ image: UIImage, maxSize: Double) {
+        let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        let ratio = min(1, maxSize / max(pixels.width, pixels.height))
+        let size = CGSize(width: max(1, (pixels.width * ratio).rounded()), height: max(1, (pixels.height * ratio).rounded()))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        // Drawing also bakes in the EXIF orientation.
+        data = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.85) { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        self.size = size
+    }
+}
+
+private extension UIViewController {
+    /// Pickers do not keep their delegate. Held here, it goes away with the picker and answers the web.
+    func hold<Delegate: AnyObject>(_ delegate: Delegate) -> Delegate {
+        objc_setAssociatedObject(self, Unmanaged.passUnretained(delegate).toOpaque(), delegate, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return delegate
+    }
+}
+
 private final class CameraDelegate: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-    private let completion: (UIImage?) -> Void
-    init(completion: @escaping (UIImage?) -> Void) { self.completion = completion }
+    private let answer: Answer<UIImage?>
+    init(answer: Answer<UIImage?>) { self.answer = answer }
 
     func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
         picker.dismiss(animated: true)
-        completion(info[.originalImage] as? UIImage)
+        answer.send(info[.originalImage] as? UIImage)
     }
 
     func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
         picker.dismiss(animated: true)
-        completion(nil)
+        answer.send(nil)
     }
 }
 
 private final class LibraryDelegate: NSObject, PHPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate {
-    private var completion: (([PHPickerResult]) -> Void)?
-    init(completion: @escaping ([PHPickerResult]) -> Void) { self.completion = completion }
+    private let answer: Answer<[PHPickerResult]>
+    init(answer: Answer<[PHPickerResult]>) { self.answer = answer }
 
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         picker.dismiss(animated: true)
-        finish(results)
+        answer.send(results)
     }
 
-    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { finish([]) }
-
-    private func finish(_ results: [PHPickerResult]) {
-        completion?(results)
-        completion = nil
-    }
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { answer.send([]) }
 }
 
 @MainActor

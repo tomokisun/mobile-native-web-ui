@@ -85,6 +85,9 @@ class BundleUpdater(
     private val lock = Any()
     private val state = readState()
 
+    /** [State.attempts] as this launch counted it. Null when the running bundle has proven itself. */
+    private var counted: Int? = null
+
     /** Picks the bundle for this process. Null means the one inside the app. Call once, before any WebView loads. */
     fun launch(): File? = synchronized(lock) {
         fun Bundle?.usable() = this?.takeIf { it.createdAt > embeddedBuiltAt && File(folder(it), "mnwui.json").exists() }
@@ -110,17 +113,29 @@ class BundleUpdater(
             } else if (tried != null) {
                 attempts = tried + 1
             }
-            if (installed != null || File(directory, STATE).exists()) save()
+            counted = attempts
+            if (installed != null || File(directory, STATE).exists()) trySave()
             installed?.let(::folder)
         }
     }
 
-    /** The running bundle drew its first screen. */
+    /**
+     * While the first screen waits for its data the launch does not count: a user who gives up on a slow network
+     * says nothing about the bundle.
+     */
+    fun setWaiting(waiting: Boolean) = synchronized(lock) {
+        val counted = counted ?: return@synchronized
+        state.attempts = if (waiting) counted - 1 else counted
+        trySave()
+    }
+
+    /** The running bundle works. */
     fun confirm() = synchronized(lock) {
+        counted = null
         if (state.attempts != null) {
             state.attempts = null
             state.previous = null
-            save()
+            trySave()
         }
         removeUnused()
     }
@@ -132,6 +147,8 @@ class BundleUpdater(
             synchronized(lock) { if (!File(directory, STATE).exists()) save() }
             val releases = ReleaseFeed.fromJson(JSONObject(fetch(FEED).decodeToString())).releases.map { verified(it.payload, it.signature) }
             val release = releases.firstOrNull(::isEligible)
+            // What a release that is no longer the newest left behind.
+            File(directory, "staging").listFiles()?.filter { it.name != release?.let(::id) }?.forEach { it.deleteRecursively() }
             when {
                 release == null -> if (releases.isEmpty()) UpdateResult.UpToDate else UpdateResult.NotEligible
                 release.createdAt <= newestKnown() ->
@@ -188,7 +205,15 @@ class BundleUpdater(
         if ("index.html" !in paths || "mnwui.json" !in paths) throw IOException("the release has no index.html or mnwui.json")
 
         val current = synchronized(lock) { state.installed }?.let { installed -> { path: String -> File(folder(installed), path).readOrNull() } } ?: embedded
-        if (synchronized(lock) { state.installed } == null && release.files.all { matches(it, embedded(it.path)) }) return UpdateResult.UpToDate
+        if (synchronized(lock) { state.installed } == null && release.files.all { matches(it, embedded(it.path)) }) {
+            synchronized(lock) {
+                if (state.pending != null) {
+                    state.pending = null
+                    save()
+                }
+            }
+            return UpdateResult.UpToDate
+        }
 
         // An interrupted download continues from the files already here.
         val staging = File(directory, "staging/${bundle.id}")
@@ -230,6 +255,11 @@ class BundleUpdater(
             json.getString("installId"), bundle("installed"), if (json.has("attempts")) json.getInt("attempts") else null,
             bundle("previous"), bundle("pending"), (0 until rejected.length()).mapTo(linkedSetOf()) { rejected.getString(it) },
         )
+    }
+
+    /** A full disk must not keep the app from starting. */
+    private fun trySave() {
+        try { save() } catch (_: IOException) {}
     }
 
     private fun save() {

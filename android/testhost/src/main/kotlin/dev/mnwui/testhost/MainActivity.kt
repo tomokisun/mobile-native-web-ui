@@ -1,9 +1,12 @@
 package dev.mnwui.testhost
 
+import android.app.Activity
 import android.os.Bundle
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import dev.mnwui.contract.AccessToken
 import dev.mnwui.shell.NativeScreenContext
+import dev.mnwui.shell.SessionProvider
 import dev.mnwui.shell.Shell
 import dev.mnwui.shell.ShellConfiguration
 import dev.mnwui.shell.ShellMetric
@@ -13,6 +16,7 @@ class MainActivity : ComponentActivity() {
         private set
     var about: NativeScreenContext? = null
         private set
+    var token: suspend () -> AccessToken = { AccessToken() }
     val metrics = mutableListOf<ShellMetric>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -24,6 +28,11 @@ class MainActivity : ComponentActivity() {
                     about = context
                     TextView(context.shell.activity).apply { text = "native about" }
                 }),
+                session = object : SessionProvider {
+                    override suspend fun accessToken(forceRefresh: Boolean) = token()
+                    override suspend fun login(activity: Activity) = true
+                    override suspend fun logout() = Unit
+                },
                 onMetric = { metrics += it },
             ),
         )

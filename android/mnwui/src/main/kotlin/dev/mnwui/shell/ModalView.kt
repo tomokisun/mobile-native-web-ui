@@ -26,7 +26,8 @@ internal class ModalView(context: Context, private val shell: Shell, val stack: 
     }
     private val container = FrameLayout(context)
     private val behavior = if (isSheet) SheetBehavior() else null
-    private var isClosing = false
+    var isClosing = false
+        private set
 
     init {
         stack.modal = this

@@ -1,23 +1,23 @@
 {
-  "question": "iOSの再読み込みを、ほかに温まった予備があるときだけ60ms待たせる。500ms間隔の速さを保ったまま、100ms間隔で予備が足りなくなるのを防げるか",
-  "primary": "burst500.tapToPush",
-  "rounds": 18,
-  "scale": 2,
+  "question": "リンクに指が触れた時点で次の画面のloaderを始めると、指を離してからpushまでが縮むか(データの取得に150msかかる画面)",
+  "primary": "touch.tapToPush",
+  "rounds": 10,
   "shards": {
-    "ios": 2
+    "ios": 1,
+    "android": 2
   },
   "sections": [
-    "burst"
+    "touch",
+    "push"
   ],
   "variants": [
     {
       "name": "now",
-      "ref": "573e38f"
+      "ref": "3ec6bb5"
     },
     {
-      "name": "later",
-      "ref": "573e38f",
-      "patch": "patches/ios-reload-later.patch"
+      "name": "touch",
+      "ref": "6afd2a3"
     }
   ]
 }

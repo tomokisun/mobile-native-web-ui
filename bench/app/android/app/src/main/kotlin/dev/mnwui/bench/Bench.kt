@@ -48,6 +48,7 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         if (runs("tab")) tab()
         if (runs("push")) repeat(10 * scale) { push(it) }
         if (runs("push")) repeat(10 * scale) { paint(it) }
+        if (runs("touch")) touch()
         if (runs("list")) repeat(8 * scale) { list() }
         if (runs("scroll")) repeat(2 * scale) { scroll() }
         if (runs("burst")) repeat(scale) { for (interval in listOf(100L, 300L, 500L)) burst(6, interval) }
@@ -171,6 +172,24 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         delay(500)
         val lines = listOf("shown ${shown.toInt()}") + events.drop(before).map { "${(it.at - tapped).toInt()} ${it.name}" } + stacks
         File(files, "bench-profile.txt").writeText(lines.joinToString("\n"))
+    }
+
+    /** Taps on rows of a page. The next screen needs 150 ms to fetch its data. */
+    private suspend fun touch() {
+        waitForSpare()
+        shell.open("/links", null)
+        delay(1000)
+        repeat(8) { i ->
+            waitForSpare()
+            delay(300)
+            val before = events.size
+            shell.store["touch"] = i
+            event("push", before)
+            record("touch", event("touch.up", before).at, before)
+            delay(600)
+            back()
+        }
+        back()
     }
 
     private suspend fun list() {

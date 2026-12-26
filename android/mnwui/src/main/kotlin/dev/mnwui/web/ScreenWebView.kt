@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -24,6 +25,8 @@ import org.json.JSONObject
 internal interface ScreenWebViewOwner {
     suspend fun onCall(method: String, params: JSONObject): JSONObject?
     fun onEvent(event: WebEvent)
+    /** A plain link in the page to a route. */
+    fun onLink(route: String)
     fun onTerminated()
 }
 
@@ -33,6 +36,7 @@ internal class ScreenWebView(
     scope: CoroutineScope,
     private val environment: WebEnvironment,
     private val openExternal: (Uri) -> Unit,
+    pageUi: WebChromeClient,
     private var onSpareTerminated: ((ScreenWebView) -> Unit)?,
 ) : Bridge.Delegate {
     enum class State { Loading, Warm, Claimed, Terminated }
@@ -64,6 +68,7 @@ internal class ScreenWebView(
     init {
         bridge.delegate = this
         webView.webViewClient = Client()
+        webView.webChromeClient = pageUi
         webView.onRead = {
             if (!isRead) {
                 isRead = true
@@ -102,10 +107,10 @@ internal class ScreenWebView(
      * Chromium remembers the children of a node once it was read, until it reports a change of
      * that node. Now and then it reads `#root` before its children are there and drops the report,
      * so TalkBack finds an empty page. A child that comes and goes makes it report again. The
-     * second time is for a tree that was not complete the first time.
+     * later times are for a tree that was not complete before: once in many runs two were too few.
      */
     private fun rebuildAccessibilityTree() {
-        for (delay in listOf(500L, 2_500L)) webView.postDelayed({ if (state == State.Claimed) webView.evaluateJavascript(TOUCH_ROOT, null) }, delay)
+        for (delay in listOf(500L, 2_500L, 6_000L)) webView.postDelayed({ if (state == State.Claimed) webView.evaluateJavascript(TOUCH_ROOT, null) }, delay)
     }
 
     /** Room above the content, in CSS pixels. Returns once the page has it, or has died. */
@@ -141,7 +146,13 @@ internal class ScreenWebView(
     override fun onEvent(topic: String, payload: JSONObject) {
         val event = runCatching { WebEvent.fromJson(topic, payload) }.getOrNull() ?: return
         when (event) {
-            is WebEvent.RuntimeReady -> if (state == State.Loading) {
+            is WebEvent.RuntimeReady -> {
+                // The page reloaded itself, as the dev server asks it to. The screen on it is gone.
+                if (state != State.Loading) {
+                    // Not from inside a callback of the WebView this destroys.
+                    webView.post(::terminated)
+                    return
+                }
                 state = State.Warm
                 environment.metrics.mark("webview.warm", "wv" to id, "ms" to Metrics.now() - createdAt)
                 warm.complete(Unit)
@@ -154,12 +165,21 @@ internal class ScreenWebView(
     }
 
     private inner class Client : WebViewClient() {
-        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = environment.intercept(request.url)
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = environment.intercept(request)
 
-        /** The runtime page is the only document; everything else opens outside. */
+        /** The runtime page is the only document. Links to a route open like any screen; the rest opens outside. */
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            if (!request.isForMainFrame || request.url.toString().startsWith(environment.entry)) return false
-            openExternal(request.url)
+            val url = request.url
+            if (!request.isForMainFrame) return false
+            if (!url.toString().startsWith(environment.entry)) {
+                // Nothing to tell the page when no app opens it.
+                runCatching { openExternal(url) }
+                return true
+            }
+            val staysHere = url.toString().substringBefore('#') == view.url?.substringBefore('#')
+            if (state == State.Loading || staysHere) return false
+            // A form nobody handles submits to the address of the page.
+            if (url.path != "/") owner?.onLink(listOfNotNull(url.encodedPath, url.encodedQuery).joinToString("?"))
             return true
         }
 
