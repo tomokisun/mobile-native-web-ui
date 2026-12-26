@@ -1,4 +1,4 @@
-import { checkModule, type Finding } from '@mnwui/vite/check';
+import { adaptersIn, checkModule, type Finding } from '@mnwui/vite/check';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ENTRIES, dependenciesOf, majorOf, readPackage, sourceFiles } from './project.ts';
@@ -21,8 +21,11 @@ export function checkProject(root: string): Report {
   const config = viteConfigs(root);
   const next = config.includes('@mnwui/adapters/next');
   const isEnvDefined = (name: string) => (next && name.startsWith('NEXT_PUBLIC_')) || (config.includes("'REACT_APP_'") && name.startsWith('REACT_APP_'));
+  const own = join(root, 'mobile/web/src');
+  const adapters = adaptersIn([...files.map((file) => join(root, file)), ...(existsSync(own) ? sourceFiles(own).map((file) => join(own, file)) : [])]
+    .map((path) => readFileSync(path, 'utf8')));
   for (const file of files) {
-    for (const finding of checkModule(readFileSync(join(root, file), 'utf8'), file, { next, isEnvDefined })) findings.push({ file, ...finding });
+    for (const finding of checkModule(readFileSync(join(root, file), 'utf8'), file, { next, isEnvDefined, adapters })) findings.push({ file, ...finding });
   }
   return { files: files.length, findings };
 }

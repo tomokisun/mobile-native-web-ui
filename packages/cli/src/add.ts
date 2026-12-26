@@ -43,6 +43,9 @@ export function addMobile(root: string, version: string, options: Partial<AppNam
     rmSync(dir, { recursive: true, force: true });
     throw error;
   }
+  if (dependencies['@tanstack/react-query'] && !Object.values(app.files).some((text) => text.includes('shareQueries('))) {
+    app.notes.push('TanStack Queryのキャッシュを画面の間でそろえるには、mobile/web/src/main.tsx で、`@mnwui/adapters/queries` の `shareQueries` にアプリの QueryClient を渡してください');
+  }
   return { dir, notes: app.notes };
 }
 

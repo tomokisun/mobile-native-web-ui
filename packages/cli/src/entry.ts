@@ -64,6 +64,10 @@ export function convertEntry(code: string, file: string, rebase: (source: string
       const from = local.get(router?.value?.expression?.name);
       if (from) notes.push(`${from.source} の createBrowserRouter に渡している配列をexportして、mobile/web/src の ScreenRouterProvider の routes に渡してください`);
     }
+    if (node.type === 'NewExpression' && isImport(node.callee.name, new Set(['QueryClient']), (s) => s === '@tanstack/react-query')) {
+      edits.push({ start: node.start, end: node.start, text: 'shareQueries(' }, { start: node.end, end: node.end, text: ')' });
+      added.add("import { shareQueries } from '@mnwui/adapters/queries';");
+    }
     if (node.type === 'CallExpression' && isImport(node.callee.name, DATA_ROUTERS, isRouterPackage)) {
       const [routes] = node.arguments as Node[];
       edits.push({ start: node.start, end: routes.start, text: '' }, { start: routes.end, end: node.end, text: '' });

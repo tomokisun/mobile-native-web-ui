@@ -48,6 +48,12 @@ export function MobileApp() {
     expect(code).not.toContain('createBrowserRouter');
   });
 
+  it('shares the query client', () => {
+    const code = convert("import { QueryClient, QueryClientProvider } from '@tanstack/react-query';\nconst client = new QueryClient({ defaultOptions: {} });\nroot.render(<QueryClientProvider client={client} />);")!.code;
+    expect(code).toContain("import { shareQueries } from '@mnwui/adapters/queries';");
+    expect(code).toContain('const client = shareQueries(new QueryClient({ defaultOptions: {} }));');
+  });
+
   it('says what to do with a router from another file', () => {
     expect(convert("import { RouterProvider } from 'react-router';\nimport { router } from './router';\nroot.render(<RouterProvider router={router} />);")!.notes[0]).toContain('./router');
   });
