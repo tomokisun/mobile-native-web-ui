@@ -40,6 +40,9 @@ select=()
 [ -z "${ONLY:-}" ] || select+=("-only-testing:TestHostTests/$ONLY")
 [ -z "${REPEAT:-}" ] || select+=(-test-iterations "$REPEAT")
 
+node ../../tools/dev-server.mjs 5199 > results/dev-server.log 2>&1 &
+trap 'kill $(jobs -p) || true' EXIT
+
 status=0
 echo "| iOS | 端末 | 結果 | 落ちたテスト |
 |---|---|---|---|" >> "$summary"
@@ -61,8 +64,11 @@ for want in "$@"; do
   log="results/$version.log"
   # A simulator that is still booting stalls WebKit's processes for seconds.
   time xcrun simctl bootstatus "$udid" -b > /dev/null
+  python3 push-server.py "$udid" dev.mnwui.TestHost &
+  push=$!
   xcodebuild test-without-building -project TestHost.xcodeproj -scheme TestHost -destination "id=$udid" \
     -derivedDataPath DerivedData -parallel-testing-enabled NO ${select[@]+"${select[@]}"} > "$log" 2>&1 && result=OK || { result=NG; status=1; }
+  kill $push
   xcrun simctl delete "$udid"
   echo "::endgroup::"
   failed=$(grep -oE "Test Case '.*' failed" "$log" | sed -E "s/.*\.([A-Za-z]+ [A-Za-z0-9_]+)\]' failed/\1/" | sort -u | paste -sd, -)
