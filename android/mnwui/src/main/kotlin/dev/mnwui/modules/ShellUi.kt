@@ -85,9 +85,14 @@ internal class ShellUi(private val shell: Shell) : UiModule {
                 topMargin = origin[1] - rootOrigin[1] + (anchor.y * density).toInt()
             },
         )
+        var onResize: View.OnLayoutChangeListener? = null
         try {
             return suspendCancellableCoroutine { continuation ->
                 val popup = PopupMenu(activity, target)
+                // The control is somewhere else once the window has another size.
+                onResize = View.OnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+                    if (right - left != oldRight - oldLeft) target.post { popup.dismiss() }
+                }.also(shell.view::addOnLayoutChangeListener)
                 popup.setForceShowIcon(true)
                 params.items.forEachIndexed { index, item ->
                     popup.menu.add(Menu.NONE, index, index, item.menuTitle(target)).apply {
@@ -108,6 +113,7 @@ internal class ShellUi(private val shell: Shell) : UiModule {
                 }
             }
         } finally {
+            shell.view.removeOnLayoutChangeListener(onResize)
             shell.view.removeView(target)
         }
     }

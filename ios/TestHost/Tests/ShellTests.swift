@@ -500,14 +500,28 @@ final class ShellTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(1_000))
         XCTAssertGreaterThan(textPixels(), 100)
         let home = try XCTUnwrap(shell.visibleScreen?.webView?.webView)
-        try await shell.selectTab(id: shell.manifest.tabs[1].id)
-        try await waitVisible("/settings")
-        try await Task.sleep(for: .milliseconds(6_000))
+        defer { UIView.setAnimationsEnabled(true) }
+        // The system fades from one tab to the other, and text is grey while it does.
+        for isAnimated in [true, false] {
+            try await shell.selectTab(id: shell.manifest.tabs[1].id)
+            try await waitVisible("/settings")
+            // Without text here too, the start of the fade would show none.
+            _ = try await js("""
+            document.querySelector('#filler')?.remove();
+            const filler = document.body.appendChild(document.createElement('p'));
+            filler.id = 'filler';
+            filler.textContent = '設定 '.repeat(2000);
+            """)
+            try await Task.sleep(for: .milliseconds(6_000))
+            XCTAssertGreaterThan(textPixels(), 100)
 
-        keepBusy(home)
-        try await shell.selectTab(id: shell.manifest.tabs[0].id)
-        XCTAssertEqual(shell.status.visibleURL, "/")
-        try await expectText()
+            keepBusy(home)
+            UIView.setAnimationsEnabled(isAnimated)
+            try await shell.selectTab(id: shell.manifest.tabs[0].id)
+            XCTAssertEqual(shell.status.visibleURL, "/")
+            try await expectText(darkerThan: isAnimated ? 180 : 100)
+            UIView.setAnimationsEnabled(true)
+        }
     }
 
     func testAScreenIsNeverEmptyWhenItIsUncovered() async throws {
@@ -531,17 +545,17 @@ final class ShellTests: XCTestCase {
     }
 
     /// For longer than `keepBusy` lasts.
-    private func expectText(line: UInt = #line) async throws {
+    private func expectText(darkerThan limit: UInt8 = 100, line: UInt = #line) async throws {
         var seen: [Int] = []
         for _ in 0..<30 {
             try await Task.sleep(for: .milliseconds(100))
-            seen.append(textPixels())
+            seen.append(textPixels(darkerThan: limit))
         }
-        XCTAssertGreaterThan(seen.min() ?? 0, 100, "\(seen)", line: line)
+        XCTAssertGreaterThan(seen.min() ?? 0, 100, "darker than \(limit): \(seen)", line: line)
     }
 
     /// Dark pixels in the middle of the screen, away from the bars.
-    private func textPixels() -> Int {
+    private func textPixels(darkerThan limit: UInt8 = 100) -> Int {
         let window = SceneDelegate.shared.window!
         let area = window.bounds.insetBy(dx: 0, dy: window.bounds.height * 0.3)
         let width = Int(area.width), height = Int(area.height)
@@ -558,7 +572,7 @@ final class ShellTests: XCTestCase {
             )
             context?.draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: width, height: height))
         }
-        return pixels.count { $0 < 100 }
+        return pixels.count { $0 < limit }
     }
 
     func testClosedScreenGivesItsWebViewToTheNextOne() async throws {
@@ -677,9 +691,18 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/items/1")
         try await tap("次へ")
         try await waitVisible("/items/11")
-        let scene = SceneDelegate.shared.window!.windowScene!
+        let window = SceneDelegate.shared.window!
+        let scene = window.windowScene!
+        defer { window.frame = scene.coordinateSpace.bounds }
         func rotate(_ orientation: UIInterfaceOrientationMask, _ isDone: @escaping (CGSize) -> Bool) async throws {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { XCTFail("\($0)") }
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                // iPadOS refuses to turn an app that runs in a window, so the window takes the turned size.
+                let full = scene.coordinateSpace.bounds.size
+                let size = orientation == .portrait ? full : CGSize(width: full.height, height: full.width)
+                window.frame = CGRect(origin: .zero, size: size)
+            } else {
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { XCTFail("\($0)") }
+            }
             try await wait("rotation") { isDone(SceneDelegate.shared.window!.bounds.size) && shell.visibleScreen?.view.window != nil }
         }
         func assertFits(_ line: UInt = #line) async throws {
@@ -700,6 +723,103 @@ final class ShellTests: XCTestCase {
         stack.popViewController(animated: true)
         try await waitVisible("/")
         try await assertFits()
+    }
+
+    /// Gives the window the size it has next to another app, and the size class that comes with it.
+    private func resizeWindow(width: CGFloat?) async throws {
+        let window = SceneDelegate.shared.window!
+        let full = window.windowScene!.coordinateSpace.bounds
+        window.frame = CGRect(x: 0, y: 0, width: width ?? full.width, height: full.height)
+        if width == nil { window.traitOverrides.remove(UITraitHorizontalSizeClass.self) } else { window.traitOverrides.horizontalSizeClass = .compact }
+        var seen = ""
+        let deadline = Date().addingTimeInterval(10)
+        while true {
+            let web = try XCTUnwrap(shell.visibleScreen?.webView?.webView)
+            let inset = web.scrollView.adjustedContentInset
+            let inner = try await js("return innerWidth") as? Double ?? 0
+            seen = "window \(window.bounds.width), view \(web.bounds.width), insets \(inset.left) \(inset.right), page \(inner)"
+            // The page counts whole pixels.
+            if web.bounds.width <= window.bounds.width, abs(inner - (web.bounds.width - inset.left - inset.right)) < 1 { break }
+            guard Date() < deadline else { return XCTFail("the page does not fit: \(seen)") }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try await Task.sleep(for: .seconds(1))
+    }
+
+    func testResizedWindowKeepsThePageAsItIs() async throws {
+        try await start()
+        defer {
+            let window = SceneDelegate.shared.window!
+            window.traitOverrides.remove(UITraitHorizontalSizeClass.self)
+            window.frame = window.windowScene!.coordinateSpace.bounds
+        }
+        shell.open(URL(string: "app:///items/5")!)
+        try await waitVisible("/items/5")
+        shell.open(URL(string: "app:///article")!)
+        try await waitVisible("/article")
+        let page = shell.visibleScreen!.webView!.webView
+        page.scrollView.delegate?.scrollViewWillBeginDragging?(page.scrollView)
+        // The middle, because the end of the page stays at the end, whatever is at the top then.
+        _ = try await js("scrollTo(0, (document.documentElement.scrollHeight - innerHeight) / 2)")
+        try await wait("scrolled") { page.scrollView.contentOffset.y > 1000 }
+        try await Task.sleep(for: .milliseconds(500))
+        let top = "return [...document.querySelectorAll('p')].findIndex((p) => p.getBoundingClientRect().bottom > 1)"
+        let read = try await js(top) as? Int
+        let paragraph = try XCTUnwrap(read)
+        let full = SceneDelegate.shared.window!.bounds.width
+        let narrow = (full * 0.6).rounded()
+        // What happened to the page, for the message of a failure.
+        _ = try await js("""
+        window.moves = [];
+        for (const type of ['scroll', 'resize']) addEventListener(type, () => moves.push(
+          `${Math.round(performance.now())} ${type} y${Math.round(scrollY)} ${innerWidth}x${innerHeight}`));
+        """)
+        for width in [narrow, nil, (full * 0.8).rounded(), nil] as [CGFloat?] {
+            _ = try await js("moves.length = 0")
+            try await resizeWindow(width: width)
+            // A slow simulator lays the page out late.
+            var seen: [Int] = []
+            for _ in 0..<25 {
+                let now = try await js(top) as? Int
+                seen.append(now ?? -1)
+                if abs(seen.last! - paragraph) <= 1 { break }
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            if abs(seen.last! - paragraph) > 1 {
+                let moves = try await js("return Math.round(performance.now()) + ': ' + moves.join(', ')")
+                XCTFail("paragraph \(paragraph) at the top became \(seen) at \(width ?? full), insets \(page.scrollView.adjustedContentInset), \(moves ?? "")")
+            }
+            XCTAssertTrue(shell.visibleScreen?.webView?.webView === page)
+        }
+        try await resizeWindow(width: narrow)
+        screenshot("narrow")
+        stack.popViewController(animated: true)
+        try await waitVisible("/items/5")
+        // Nothing told the shell about this text, so only the page itself has it.
+        _ = try await js("document.querySelector('[name=memo]').value = 'typed'")
+        try await resizeWindow(width: nil)
+        let memo = try await js("return document.querySelector('[name=memo]').value") as? String
+        XCTAssertEqual(memo, "typed")
+        screenshot("wide")
+    }
+
+    func testChoicesOpenAtEverySize() async throws {
+        try await start()
+        let screen = try XCTUnwrap(shell.visibleScreen?.handle)
+        let items = [MenuItem(id: "a", title: "A")]
+        for anchor in [nil, Rect(x: 20, y: 40, width: 100, height: 40)] {
+            let answer = Task { try await shell.modules.ui.actionSheet(MenuParams(items: items, anchor: anchor), from: screen) }
+            try await wait("action sheet") { shell.topViewController is UIAlertController }
+            try await Task.sleep(for: .milliseconds(500))
+            shell.topViewController.dismiss(animated: false)
+            let result = try await answer.value
+            XCTAssertNil(result.id)
+        }
+        let shared = Task { try await shell.modules.device.share(ShareParams(text: "hello"), from: screen) }
+        try await wait("share sheet") { shell.topViewController is UIActivityViewController }
+        try await Task.sleep(for: .milliseconds(500))
+        shell.topViewController.dismiss(animated: false)
+        shared.cancel()
     }
 
     func testUnknownURLShowsAnErrorScreen() async throws {

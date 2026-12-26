@@ -26,6 +26,11 @@ targets:
       path: App/Info.plist
       properties:
         UILaunchScreen: {}
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         # For the tests with tools/dev-server.mjs.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

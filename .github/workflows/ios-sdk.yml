@@ -36,7 +36,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -79,6 +79,28 @@ jobs:
             echo "::group::log tail"; tail -80 test.log; tail -40 dev-server.log; echo "::endgroup::"
           fi
           exit "${STATUS:-0}"
+      # Runs after a failure too: waiting for a macOS runner takes longer than this.
+      - name: Test what depends on the size on an iPad simulator
+        if: ${{ !cancelled() }}
+        working-directory: ios/TestHost
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPad Pro 13")))')
+          xcrun simctl shutdown all
+          xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" > /dev/null
+          mkdir -p screenshots/ipad
+          export TEST_RUNNER_SCREENSHOT_DIR="$PWD/screenshots/ipad"
+          xcodebuild test-without-building -project TestHost.xcodeproj -scheme TestHost -destination "id=$UDID" \
+            -only-testing:TestHostTests/ShellTests/testPagesStartBelowTheBar \
+            -only-testing:TestHostTests/ShellTests/testSheetReturnsItsResult \
+            -only-testing:TestHostTests/ShellTests/testRestoredShellShowsTheOpenModal \
+            -only-testing:TestHostTests/ShellTests/testRotationFitsEveryScreen \
+            -only-testing:TestHostTests/ShellTests/testResizedWindowKeepsThePageAsItIs \
+            -only-testing:TestHostTests/ShellTests/testChoicesOpenAtEverySize \
+            -only-testing:TestHostTests/ShellTests/testATabIsNeverEmptyWhenItComesBack \
+            -derivedDataPath DerivedData -parallel-testing-enabled NO > ipad.log 2>&1 || STATUS=$?
+          grep -E "error:|Test Case.*(passed|failed)|Executed|\*\* TEST" ipad.log | sort -u | head -150 || true
+          [ "${STATUS:-0}" = 0 ] || grep -A16 "timed out:" ipad.log | head -120 || true
+          exit "${STATUS:-0}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -86,6 +108,7 @@ jobs:
           path: |
             ios/TestHost/screenshots
             ios/TestHost/test.log
+            ios/TestHost/ipad.log
             ios/TestHost/dev-server.log
       - uses: ./.github/actions/tested/record
         with:

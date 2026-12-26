@@ -99,6 +99,8 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         super.viewIsAppearing(animated)
         installWebView()
         isOffScreen = false
+        // A picture of the page at another width would not line up with it.
+        if snapshotView.image?.size.width != view.bounds.width { snapshotView.image = nil }
         if lastLook?.bounds.size != view.bounds.size || lastLookStyle != traitCollection.userInterfaceStyle { removeLastLook() }
         // The bars are in place now, so the same distance from the top lands on the same content.
         if let restoredScroll {
@@ -230,7 +232,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     /// Below the page, once that is off screen.
     private func placeLastLook() {
         guard isOffScreen, phase == .ready else { return }
-        if lastLook == nil, let coverSnapshot {
+        if lastLook == nil, let coverSnapshot, coverSnapshot.size.width == view.bounds.width {
             lastLook = UIImageView(image: coverSnapshot)
             lastLook?.frame = view.bounds
             lastLook?.contentMode = .top

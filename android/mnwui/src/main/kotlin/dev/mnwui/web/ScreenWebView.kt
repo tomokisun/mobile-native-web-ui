@@ -46,7 +46,7 @@ internal class ScreenWebView(
         /** The new child goes before the last one, so that `:first-child` and `:last-child` styles stay. */
         private const val TOUCH_PARENTS = """(() => {
             const root = document.getElementById('root');
-            const parents = [root, ...root.querySelectorAll('*:not(svg, svg *, select, select *):has(> *)')].slice(0, 1000);
+            const parents = [document.body, root, ...root.querySelectorAll('*:not(svg, svg *, select, select *):has(> *)')].slice(0, 1000);
             const children = parents.map((parent) => {
                 const child = document.createElement('span');
                 child.textContent = '.';
@@ -54,7 +54,14 @@ internal class ScreenWebView(
                 parent.insertBefore(child, parent.lastElementChild);
                 return child;
             });
-            setTimeout(() => children.forEach((child) => child.remove()), 150);
+            // A new role makes Chromium look again at everything below, also where a new child is not enough.
+            const role = root.getAttribute('role');
+            root.setAttribute('role', role === 'main' ? 'region' : 'main');
+            setTimeout(() => {
+                children.forEach((child) => child.remove());
+                if (role === null) root.removeAttribute('role');
+                else root.setAttribute('role', role);
+            }, 150);
         })()"""
     }
 
@@ -71,6 +78,7 @@ internal class ScreenWebView(
         private set
 
     val webView = environment.makeWebView(activity, bridge)
+    private val touchParents = Runnable { if (state == State.Claimed) webView.evaluateJavascript(TOUCH_PARENTS, null) }
     private var isRead = false
     private var isDrawn = false
 
@@ -78,6 +86,7 @@ internal class ScreenWebView(
         bridge.delegate = this
         webView.webViewClient = Client()
         webView.webChromeClient = pageUi
+        webView.onWidthChange = { if (isRead && isDrawn) rebuildAccessibilityTree() }
         webView.onRead = {
             if (!isRead) {
                 isRead = true
@@ -127,7 +136,8 @@ internal class ScreenWebView(
      * later times are for a tree that was not complete before: once in many runs two were too few.
      */
     private fun rebuildAccessibilityTree() {
-        for (delay in listOf(500L, 2_500L, 6_000L)) webView.postDelayed({ if (state == State.Claimed) webView.evaluateJavascript(TOUCH_PARENTS, null) }, delay)
+        webView.removeCallbacks(touchParents)
+        for (delay in listOf(500L, 2_500L, 6_000L)) webView.postDelayed(touchParents, delay)
     }
 
     /** Room above the content, in CSS pixels. Returns once the page has it, or has died. */
