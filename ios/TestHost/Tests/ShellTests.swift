@@ -415,16 +415,40 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/settings")
         try await Task.sleep(for: .milliseconds(6_000))
 
-        home.evaluateJavaScript("for (const end = Date.now() + 2000; Date.now() < end;) {}", completionHandler: nil)
+        keepBusy(home)
         try await shell.selectTab(id: shell.manifest.tabs[0].id)
         XCTAssertEqual(shell.status.visibleURL, "/")
+        try await expectText()
+    }
+
+    func testAScreenIsNeverEmptyWhenItIsUncovered() async throws {
+        try await start()
+        try await waitVisible("/")
+        let home = try XCTUnwrap(shell.visibleScreen?.webView?.webView)
+        // A second round, because the first one must not leave an old look behind.
+        for _ in 0..<2 {
+            try await tap("アイテム 1")
+            try await waitVisible("/items/1")
+            try await Task.sleep(for: .milliseconds(6_000))
+            keepBusy(home)
+            stack.popViewController(animated: false)
+            XCTAssertEqual(shell.status.visibleURL, "/")
+            try await expectText()
+        }
+    }
+
+    private func keepBusy(_ webView: WKWebView) {
+        webView.evaluateJavaScript("for (const end = Date.now() + 2000; Date.now() < end;) {}", completionHandler: nil)
+    }
+
+    /// For longer than `keepBusy` lasts.
+    private func expectText(line: UInt = #line) async throws {
         var seen: [Int] = []
         for _ in 0..<30 {
             try await Task.sleep(for: .milliseconds(100))
             seen.append(textPixels())
         }
-        print("text pixels after the tab change: \(seen)")
-        XCTAssertGreaterThan(seen.min() ?? 0, 100, "\(seen)")
+        XCTAssertGreaterThan(seen.min() ?? 0, 100, "\(seen)", line: line)
     }
 
     /// Dark pixels in the middle of the screen, away from the bars.
