@@ -18,6 +18,9 @@ targets:
       - path: ../web/dist
         type: folder
         buildPhase: resources
+      - path: ../web/demo
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: MNWUI
     info:

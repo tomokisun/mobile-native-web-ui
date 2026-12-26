@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlin.concurrent.thread
 
 /**
  * One pass for bench/run.py, the Android twin of bench/app/ios. Uses only the SDK's public API,
@@ -41,10 +42,14 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         waitForSpare()
         delay(500)
         checkpoint("idle")
+        // Runs alone, with the demo's web bundle in place of the bench's own screens.
+        if ("demo" in sections) demo()
+        if ("probe" in sections) probe()
         if (runs("tab")) tab()
         if (runs("push")) repeat(10 * scale) { push(it) }
         if (runs("push")) repeat(10 * scale) { paint(it) }
         if (runs("list")) repeat(8 * scale) { list() }
+        if (runs("scroll")) repeat(2 * scale) { scroll() }
         if (runs("burst")) repeat(scale) { for (interval in listOf(100L, 300L, 500L)) burst(6, interval) }
         if (runs("restore")) repeat(scale) { restore() }
         if (runs("store")) repeat(scale) { store() }
@@ -60,7 +65,8 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
 
     /** Where `launch.sdk` goes. Each step starts where the one before it ends. */
     private fun launchSteps(readyAt: Double) {
-        val page = events.first { it.name == "bench.page" }.fields["data"] as JSONObject
+        // The demo's pages do not report these.
+        val page = (events.firstOrNull { it.name == "bench.page" } ?: return).fields["data"] as JSONObject
         val render = events.first { it.name == "screen.render" }.fields
         val ends = listOf(
             "open" to page.getDouble("opened"),
@@ -93,6 +99,7 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         val frames = FrameMonitor()
         shell.open("/items/$i", null)
         record("push", tapped, before)
+        renderSteps("push", before, mapOf("/items/$i" to tapped))
         delay(300)
         add("push.lateFrameMs", frames.stop())
         val warm = event("webview.warm", before)
@@ -106,18 +113,20 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         waitForSpare()
         delay(200)
         val tapped = now()
-        val painted = async {
-            while (!showsItem() && now() - tapped < 2000) delay(1)
-            now()
-        }
+        val painted = async { blockShownAt(tapped) }
         shell.open("/items/$i", null)
         add("push.tapToPainted", painted.await() - tapped)
         delay(300)
         back()
     }
 
-    /** True once the block of colour on the item page is on screen. */
-    private suspend fun showsItem(): Boolean {
+    private suspend fun blockShownAt(tapped: Double): Double {
+        while (!showsBlock() && now() - tapped < 2000) delay(1)
+        return now()
+    }
+
+    /** True once the block of colour that some pages have is on screen. */
+    private suspend fun showsBlock(): Boolean {
         val screen = Bitmap.createBitmap(90, 200, Bitmap.Config.ARGB_8888)
         val copied = CompletableDeferred<Int>()
         PixelCopy.request(activity.window, screen, { copied.complete(it) }, Handler(Looper.getMainLooper()))
@@ -128,17 +137,40 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
     }
 
     /** The first visit to a tab, then going back and forth between two that are drawn. */
-    private suspend fun tab() {
+    private suspend fun tab() = coroutineScope {
         waitForSpare()
         for (i in 0..20) {
             delay(300)
             val tapped = now()
+            val before = events.size
+            val painted = if (i == 0) async { blockShownAt(tapped) } else null
             shell.open(if (i % 2 == 0) "/more" else "/", null)
             add(if (i == 0) "tab.first.tapToShown" else "tab.switch.tapToShown", now() - tapped)
+            // The tab may show before its page is ready.
+            if (painted != null) {
+                add("tab.first.tapToPainted", painted.await() - tapped)
+                event("screen.render", before)
+                renderSteps("tab.first", before, mapOf("/more" to tapped))
+            }
         }
         delay(500)
         checkpoint("tabs")
         shell.open("/", null)
+    }
+
+    /** What the main thread does until a tab shows for the first time. Goes to the job log, not into the table. */
+    private suspend fun probe() {
+        waitForSpare()
+        delay(300)
+        val before = events.size
+        val tapped = now()
+        val sampler = MainThreadSampler()
+        shell.open("/more", null)
+        val shown = now() - tapped
+        val stacks = sampler.stop()
+        delay(500)
+        val lines = listOf("shown ${shown.toInt()}") + events.drop(before).map { "${(it.at - tapped).toInt()} ${it.name}" } + stacks
+        File(files, "bench-profile.txt").writeText(lines.joinToString("\n"))
     }
 
     private suspend fun list() {
@@ -154,14 +186,83 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
     /** Open, look for [interval] ms, go back, open the next: how often a spare was warm, and the wait it caused. */
     private suspend fun burst(n: Int, interval: Long, keeps: Boolean = true) {
         waitForSpare()
+        val first = events.size
+        val taps = HashMap<String, Double>()
         repeat(n) { i ->
             val tapped = now()
             val before = events.size
+            taps["/items/$i"] = tapped
             shell.open("/items/$i", null)
             if (keeps) add("burst$interval.hitRate", if (record("burst$interval", tapped, before).fields["spareHit"] == true) 1.0 else 0.0)
             delay(interval)
             back()
         }
+        if (keeps) renderSteps("burst$interval", first, taps)
+    }
+
+    /** Where the time from the tap to a drawn screen goes. Screens that closed before they were drawn are not in it. */
+    private fun renderSteps(name: String, first: Int, taps: Map<String, Double>) {
+        for (render in events.drop(first)) {
+            if (render.name != "screen.render") continue
+            val tapped = taps[render.fields["url"]] ?: continue
+            val received = render.fields["receivedAt"] as? Double ?: continue
+            val committed = render.fields["committedAt"] as Double
+            val ready = render.fields["readyAt"] as Double
+            add("$name.step.request", received - tapped)
+            add("$name.step.commit", committed - received)
+            add("$name.step.paint", ready - committed)
+            add("$name.step.settle", render.at - ready)
+        }
+    }
+
+    /** The demo's real screens: each one pushed twice, two tabs for the first time, then four deep and back. */
+    private suspend fun demo() {
+        val screens = listOf("detail" to "/items/3", "reviews" to "/items/3/reviews", "kit" to "/lab/kit", "form" to "/lab/form", "text" to "/lab/text")
+        repeat(2 * scale) {
+            for ((name, url) in screens) {
+                waitForSpare()
+                delay(300)
+                val tapped = now()
+                val before = events.size
+                shell.open(url, null)
+                record("demo.$name", tapped, before)
+                delay(500)
+                renderSteps("demo", before, mapOf(url to tapped))
+                back()
+            }
+        }
+        for (url in listOf("/lab", "/account")) {
+            waitForSpare()
+            delay(300)
+            val tapped = now()
+            shell.open(url, null)
+            add("demo.tab.tapToShown", now() - tapped)
+        }
+        shell.open("/", null)
+        for (id in 1..2) for (url in listOf("/items/$id", "/items/$id/reviews")) {
+            waitForSpare()
+            shell.open(url, null)
+            delay(500)
+        }
+        waitForSpare()
+        delay(500)
+        checkpoint("demo")
+        repeat(4) {
+            val before = events.size
+            back()
+            delay(900)
+            events.drop(before).filter { it.name == "screen.restore" }.forEach { add("demo.restore", it.fields["ms"] as Double) }
+        }
+    }
+
+    private suspend fun scroll() {
+        waitForSpare()
+        val before = events.size
+        shell.open("/scroll", null)
+        val done = event("scroll.done", before).fields["data"] as JSONObject
+        add("scroll.lateMs", done.getDouble("late"))
+        add("scroll.worstMs", done.getDouble("worst"))
+        back()
     }
 
     /** Four deep, then back: restores of screens that left the live window. */
@@ -176,9 +277,15 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         checkpoint("deep")
         repeat(4) {
             val before = events.size
+            val tapped = now()
+            val frames = FrameMonitor()
             back()
             delay(900)
-            events.drop(before).filter { it.name == "screen.restore" }.forEach { add("restore.total", it.fields["ms"] as Double) }
+            add("restore.lateFrameMs", frames.stop())
+            events.drop(before).filter { it.name == "screen.restore" }.forEach {
+                add("restore.total", it.fields["ms"] as Double)
+                add("restore.backToReady", it.at - tapped)
+            }
         }
     }
 
@@ -242,7 +349,7 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
     }
 
     private suspend fun waitForSpare() {
-        while (shell.status.warmSpareWebViews == 0) delay(2)
+        while (shell.status.run { warmSpareWebViews == 0 || warmSpareWebViews < spareWebViews }) delay(2)
     }
 
     private fun runs(section: String) = "all" in sections || section in sections
@@ -283,5 +390,27 @@ private class FrameMonitor : Choreographer.FrameCallback {
     fun stop(): Double {
         Choreographer.getInstance().removeFrameCallback(this)
         return late
+    }
+}
+
+/** Counts, about every 4 ms, which methods the main thread is in. */
+private class MainThreadSampler {
+    private val counts = HashMap<String, Int>()
+    private var total = 0
+    @Volatile private var isRunning = true
+    private val main = Looper.getMainLooper().thread
+    private val worker = thread {
+        while (isRunning) {
+            total++
+            main.stackTrace.map { "${it.className}.${it.methodName}" }.distinct().forEach { counts.merge(it, 1, Int::plus) }
+            Thread.sleep(4)
+        }
+    }
+
+    /** The share of samples each method was somewhere on the stack, most first. */
+    fun stop(): List<String> {
+        isRunning = false
+        worker.join()
+        return listOf("samples $total") + counts.entries.sortedByDescending { it.value }.take(120).map { "${it.value * 100 / total}% ${it.key}" }
     }
 }

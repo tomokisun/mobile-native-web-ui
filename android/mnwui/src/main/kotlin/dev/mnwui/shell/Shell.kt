@@ -31,7 +31,6 @@ import androidx.webkit.WebViewStartUpResult
 import androidx.webkit.WebViewStartupException
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.navigation.NavigationBarView
-import dev.mnwui.BuildConfig
 import dev.mnwui.contract.AppState
 import dev.mnwui.contract.AppStatePayload
 import dev.mnwui.contract.BridgeException
@@ -55,6 +54,7 @@ import dev.mnwui.modules.ShellSession
 import dev.mnwui.modules.defaultModules
 import dev.mnwui.web.SparePool
 import dev.mnwui.web.WebEnvironment
+import dev.mnwui.web.isDebuggable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -267,8 +267,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             )
         }
 
-    /** Ways to force conditions that are hard to reach by hand. Null in release builds of the SDK. */
-    val debug: ShellDebug? = if (BuildConfig.DEBUG) ShellDebug(this) else null
+    /** Ways to force conditions that are hard to reach by hand. Null in release builds of the app. */
+    val debug: ShellDebug? = if (activity.isDebuggable) ShellDebug(this) else null
 
     // endregion
     // region Opening
@@ -583,6 +583,10 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         backStateChanged()
         metrics.mark("stack", "depth" to topStack.entries.size, "live" to status.liveWebViews, "spares" to pool.warmCount)
     }
+
+    /** Draws the top screens of [stack] that hibernated. */
+    internal fun keepLive(stack: List<Screen>) =
+        stack.takeLast(configuration.liveWindow).asReversed().forEach { (it as? WebScreen)?.setWantsLive(true) }
 
     internal fun backStateChanged() {
         if (view.childCount == 0) return

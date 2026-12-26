@@ -1,0 +1,20 @@
+diff --git a/ios/Sources/MNWUI/Shell/StackController.swift b/ios/Sources/MNWUI/Shell/StackController.swift
+index 8f6dc53..1628a24 100644
+--- a/ios/Sources/MNWUI/Shell/StackController.swift
++++ b/ios/Sources/MNWUI/Shell/StackController.swift
+@@ -34,6 +34,15 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
+     func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
+         setNavigationBarHidden((viewController as? WebScreenController)?.options.headerShown == false, animated: animated)
+         applyGuard()
++        if animated, viewController !== known.last, known.contains(viewController) { drawNextBack() }
++    }
++
++    /// The screens the user can go back to next are drawn while this one slides away.
++    private func drawNextBack() {
++        viewControllers.suffix(shell.configuration.liveWindow).reversed().forEach { ($0 as? WebScreenController)?.setWantsLive(true) }
++        transitionCoordinator?.animate(alongsideTransition: nil) { [shell] context in
++            if context.isCancelled { shell.applyLiveWindow() }
++        }
+     }
+ 
+     func navigationController(_ navigationController: UINavigationController, didShow viewController: UIViewController, animated: Bool) {

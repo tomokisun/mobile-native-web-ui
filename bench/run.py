@@ -84,6 +84,9 @@ class Emulator:
     def read(self):
         return sh('adb', 'exec-out', 'cat', f'{self.dir}/bench.json')
 
+    def profile(self):
+        return sh('adb', 'exec-out', 'cat', f'{self.dir}/bench-profile.txt')
+
     def answer(self, request):
         pass  # The app waits a fixed time.
 
@@ -112,6 +115,8 @@ def launch(device, name, sections, scale):
                 device.answer(request)
         time.sleep(0.2)
     samples = json.loads(device.read())
+    if 'bench-profile.txt' in files:
+        print(device.profile(), flush=True)
     device.stop(name)
     time.sleep(1)
     return {**samples, **memory}

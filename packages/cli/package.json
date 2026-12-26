@@ -1,0 +1,13 @@
+{
+  "name": "@mnwui/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": { "mnwui": "./src/cli.ts" },
+  "dependencies": {
+    "@mnwui/vite": "0.1.0",
+    "vite": "^8.4.4"
+  }
+}
