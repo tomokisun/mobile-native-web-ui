@@ -33,6 +33,7 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         waitForSpare()
         delay(500)
         checkpoint("idle")
+        if (runs("tab")) tab()
         if (runs("push")) repeat(10 * scale) { push(it) }
         if (runs("list")) repeat(8 * scale) { list() }
         if (runs("burst")) repeat(scale) { for (interval in listOf(100L, 300L, 500L)) burst(6, interval) }
@@ -89,6 +90,20 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         add("pool.refill", warm.at - tapped)
         add("warm.total", warm.fields["ms"] as Double)
         back()
+    }
+
+    /** The first visit to a tab, then going back and forth between two that are drawn. */
+    private suspend fun tab() {
+        waitForSpare()
+        for (i in 0..20) {
+            delay(300)
+            val tapped = now()
+            shell.open(if (i % 2 == 0) "/more" else "/", null)
+            add(if (i == 0) "tab.first.tapToShown" else "tab.switch.tapToShown", now() - tapped)
+        }
+        delay(500)
+        checkpoint("tabs")
+        shell.open("/", null)
     }
 
     private suspend fun list() {

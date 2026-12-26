@@ -40,6 +40,7 @@ final class Bench {
         await waitForSpare()
         await settle(500)
         await checkpoint("idle")
+        if runs("tab") { await tab() }
         if runs("push") { for i in 0..<10 * scale { await push(i) } }
         if runs("list") { for _ in 0..<8 * scale { await list() } }
         if runs("burst") { for _ in 0..<scale { for interval in [100, 300, 500] { await burst(6, interval: interval) } } }
@@ -104,6 +105,24 @@ final class Bench {
         add("pool.refill", warm.map { $0.at - tapped } ?? 0)
         if let warm, warm.fields["reused"] as? Bool != true { add("warm.total", warm.fields["ms"] as? Double ?? -1) }
         stack.popToRootViewController(animated: false)
+    }
+
+    /// The first visit to a tab, then going back and forth between two that are drawn.
+    private func tab() async {
+        await waitForSpare()
+        for i in 0...20 {
+            await settle(300)
+            let tapped = Self.now(), name = i == 0 ? "tab.first" : "tab.switch"
+            await open(i % 2 == 0 ? "/more" : "/")
+            add("\(name).tapToShown", Self.now() - tapped)
+            let tabs = shell.rootViewController as? UITabBarController ?? shell.rootViewController.children.lazy.compactMap { $0 as? UITabBarController }.first
+            guard let page = tabs?.selectedViewController.flatMap({ webViews(in: $0.view).first }) else { continue }
+            while !painted(page), Self.now() - tapped < 1000 { await settle(2) }
+            add("\(name).tapToPainted", Self.now() - tapped)
+        }
+        await settle(500)
+        await checkpoint("tabs")
+        await open("/")
     }
 
     private func list() async {
