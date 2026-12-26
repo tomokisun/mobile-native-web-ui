@@ -3,7 +3,7 @@ name: Android SDK
 on:
   push:
     branches: [main]
-    paths: &paths ['android/**', 'integration/**', 'packages/**', 'package-lock.json', '.github/workflows/android-sdk.yml', '.github/actions/tested/**']
+    paths: &paths ['android/**', 'integration/**', 'packages/**', 'tools/dev-server.mjs', 'package-lock.json', '.github/workflows/android-sdk.yml', '.github/actions/tested/**']
   pull_request:
     paths: *paths
 
@@ -27,7 +27,7 @@ jobs:
         uses: ./.github/actions/tested
         with:
           name: android-sdk
-          paths: android integration packages/bridge packages/react packages/vite packages/tsconfig.json package.json package-lock.json .github/workflows/android-sdk.yml
+          paths: android integration packages/bridge packages/react packages/vite packages/tsconfig.json tools/dev-server.mjs package.json package-lock.json .github/workflows/android-sdk.yml
 
   test:
     needs: changes
@@ -49,7 +49,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build and run JVM tests
         working-directory: android
-        run: ./gradlew :contract:test :mnwui:lintDebug :testhost:assembleDebug :testhost:assembleDebugAndroidTest
+        run: ./gradlew :contract:test :mnwui:lintDebug :mnwui-fcm:lintDebug :testhost:assembleDebug :testhost:assembleDebugAndroidTest
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
