@@ -42,6 +42,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? {
         NSLog("demo: scene asked for its screens")
+        #if DEBUG
+        // Temporary: tells what the shell saves from what the system does with it.
+        if UserDefaults.standard.bool(forKey: "demoPlainActivity") {
+            let activity = NSUserActivity(activityType: "dev.mnwui.stacks")
+            activity.userInfo = ["plain": true]
+            return activity
+        }
+        #endif
         return shell.stateRestorationActivity
     }
 
