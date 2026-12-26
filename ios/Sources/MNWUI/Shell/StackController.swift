@@ -113,6 +113,22 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
 
     // MARK: Modal
 
+    /// The two-finger scrub of VoiceOver. It asks a guarded screen first, as the back button does.
+    override func accessibilityPerformEscape() -> Bool {
+        if viewControllers.count > 1 {
+            guard transitionCoordinator == nil, !isOpening else { return true }
+            leaveIfAllowed(topViewController)
+            return true
+        }
+        guard isModal else { return super.accessibilityPerformEscape() }
+        if isModalInPresentation, let presentationController {
+            presentationControllerDidAttemptToDismiss(presentationController)
+        } else {
+            shell.dismiss(self)
+        }
+        return true
+    }
+
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
         shell.didDismiss(self)
     }
