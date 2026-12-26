@@ -1,7 +1,7 @@
 import { useState, type HTMLAttributes, type ReactNode } from 'react';
 import { useNavigation } from '../hooks.ts';
 import { cx } from './cx.ts';
-import { strings } from './strings.ts';
+import * as strings from './strings.ts';
 import './display.css';
 
 export interface CardProps extends Omit<HTMLAttributes<HTMLElement>, 'onClick'> {
@@ -49,7 +49,7 @@ export function Chip({ children, selected, onPress, onRemove, disabled }: ChipPr
         <button
           type="button"
           className="mnwui-chip-remove"
-          aria-label={typeof children === 'string' ? `${strings().remove}: ${children}` : strings().remove}
+          aria-label={typeof children === 'string' ? `${strings.remove()}: ${children}` : strings.remove()}
           disabled={disabled}
           onClick={onRemove}
         />

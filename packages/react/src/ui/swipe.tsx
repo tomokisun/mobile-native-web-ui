@@ -25,9 +25,14 @@ const SETTLE = 300;
 /** The one open row. Any touch outside it closes it, and does nothing else. */
 let opened: Swipe | undefined;
 
-/** Moves a row past its actions. It works on styles alone, so a swipe renders nothing. */
+/**
+ * Moves a row past its actions. It works on styles alone, so a swipe renders nothing. Positions count
+ * from the start of the line to its end, so from right to left everything is the other way round.
+ */
 class Swipe {
   private x = 0;
+  /** -1 when the page runs from right to left. */
+  private side = 1;
   /** Width of the actions side by side. */
   private width = 0;
   private start?: { x: number; y: number; from: number };
@@ -41,26 +46,29 @@ class Swipe {
   down({ clientX, clientY, isPrimary, button, timeStamp }: PointerEvent): void {
     this.dragging = false;
     if (!isPrimary || button !== 0 || this.busy) return;
-    this.start = { x: clientX, y: clientY, from: this.x };
-    this.last = { x: clientX, at: timeStamp, speed: 0 };
+    this.turn();
+    const x = clientX * this.side;
+    this.start = { x, y: clientY, from: this.x };
+    this.last = { x, at: timeStamp, speed: 0 };
   }
 
   move({ clientX, clientY, pointerId, timeStamp }: PointerEvent): void {
     if (!this.start) return;
-    const [dx, dy] = [clientX - this.start.x, clientY - this.start.y];
+    const x = clientX * this.side;
+    const [dx, dy] = [x - this.start.x, clientY - this.start.y];
     if (!this.dragging) {
       if (Math.abs(dx) < SLOP && Math.abs(dy) < SLOP) return;
-      // A closed row only goes left. To the right is the way back to the last screen.
+      // A closed row only goes to the start. The other way leads back to the last screen.
       if (Math.abs(dx) <= Math.abs(dy) || (this.start.from === 0 && dx > 0)) { this.start = undefined; return; }
       this.dragging = true;
       this.item.setPointerCapture(pointerId);
       this.measure();
-      this.start.x = clientX;
+      this.start.x = x;
       if (opened !== this) opened?.close();
     }
     const elapsed = timeStamp - this.last.at;
-    if (elapsed > 0) this.last = { x: clientX, at: timeStamp, speed: (clientX - this.last.x) / elapsed };
-    this.place(Math.min(0, this.start.from + clientX - this.start.x), false);
+    if (elapsed > 0) this.last = { x, at: timeStamp, speed: (x - this.last.x) / elapsed };
+    this.place(Math.min(0, this.start.from + x - this.start.x), false);
     const full = -this.x > this.fullAt;
     if (full !== this.full) {
       this.setFull(full);
@@ -90,6 +98,7 @@ class Swipe {
   }
 
   open(): void {
+    this.turn();
     this.measure();
     if (opened !== this) opened?.close();
     opened = this;
@@ -120,6 +129,8 @@ class Swipe {
     }
   }
 
+  private turn(): void { this.side = getComputedStyle(this.item).direction === 'rtl' ? -1 : 1; }
+
   private get fullAt(): number { return Math.max(this.width + 40, this.item.offsetWidth * FULL); }
 
   private measure(): void {
@@ -136,10 +147,10 @@ class Swipe {
   private place(x: number, animated: boolean): void {
     this.x = x;
     this.body.style.transition = animated ? `transform ${SETTLE}ms cubic-bezier(.2, .8, .2, 1)` : 'none';
-    this.body.style.transform = x ? `translateX(${x}px)` : '';
+    this.body.style.transform = x ? `translateX(${x * this.side}px)` : '';
     // Past their own width the actions stretch along.
     this.strip.style.width = -x > this.width ? `${-x}px` : '';
-    // Tells the shell that a drag to the right closes the row and does not go back.
+    // Tells the shell that a drag towards the end closes the row and does not go back.
     this.body.toggleAttribute('data-mnwui-pan-x', x !== 0);
   }
 }
