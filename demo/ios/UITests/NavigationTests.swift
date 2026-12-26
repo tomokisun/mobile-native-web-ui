@@ -167,10 +167,16 @@ final class NavigationTests: DemoTestCase {
         expect(done, timeout: 20)
         XCTAssertEqual(app.state, .runningForeground)
         // Safari drops taps while it is still sliding in.
-        for _ in 0..<3 where done.exists {
-            // The middle of the button is covered by the address field.
-            done.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
-            _ = done.waitForNonExistence(timeout: 3)
+        let middle = done.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let ways: [(String, () -> Void)] = [
+            ("tap", { middle.tap() }),
+            ("press", { middle.press(forDuration: 0.15) }),
+            ("tap left", { done.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap() }),
+            ("element", { done.tap() }),
+        ]
+        for (name, act) in ways where done.exists {
+            act()
+            print("measured: NAV15 \(name) closed: \(done.waitForNonExistence(timeout: 4))")
         }
         expect(bar("トートバッグ 1"))
         XCTAssertEqual(try shellState().url, "/items/1")
