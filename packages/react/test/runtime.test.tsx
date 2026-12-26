@@ -271,7 +271,7 @@ it('starts from the shared state and follows it', async () => {
     route: '/items/:id',
     component: function Cart() {
       const [count, setCount] = useAppState('cart', 0);
-      return <button onClick={() => void setCount(count + 1)}>{count}</button>;
+      return <button onClick={() => { void setCount((n) => n + 1); void setCount((n) => n + 1); }}>{count}</button>;
     },
   }));
   await render(shell, { store: { cart: 2 } });
@@ -279,7 +279,7 @@ it('starts from the shared state and follows it', async () => {
   await act(async () => shell.send('store.changed', { key: 'cart', value: 5 }));
   expect(text()).toBe('5');
   await act(async () => document.querySelector('button')!.click());
-  expect(shell.calls.at(-1)).toEqual({ method: 'store.set', params: { key: 'cart', value: 6 } });
+  expect(shell.calls.at(-1)).toEqual({ method: 'store.set', params: { key: 'cart', value: 7 } });
 });
 
 it('lets WebKit count the bars on iOS', async () => {
