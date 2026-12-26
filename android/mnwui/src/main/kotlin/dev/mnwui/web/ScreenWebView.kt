@@ -44,10 +44,13 @@ internal class ScreenWebView(
 
     companion object {
         private var nextId = 0
+        private val VARIANT = Runtime.getRuntime().exec(arrayOf("getprop", "debug.mnwui.touch")).inputStream.reader().readText().trim()
         /** The new child goes before the last one, so that `:first-child` and `:last-child` styles stay. */
         private const val TOUCH_PARENTS = """(() => {
             const root = document.getElementById('root');
-            const parents = [root, ...root.querySelectorAll('*:not(svg, svg *, select, select *):has(> *)')].slice(0, 1000);
+            const variant = 'VARIANT';
+            if (variant === 'none') return;
+            const parents = variant === 'role' ? [root] : [root, ...root.querySelectorAll('*:not(svg, svg *, select, select *):has(> *)')].slice(0, 1000);
             const children = parents.map((parent) => {
                 const child = document.createElement('span');
                 child.textContent = '.';
@@ -58,7 +61,7 @@ internal class ScreenWebView(
             // A new role makes Chromium look again at everything below: WebView 113 did not even look at the
             // children, and in 129 a section deeper down stayed empty.
             const role = root.getAttribute('role');
-            root.setAttribute('role', role === 'main' ? 'region' : 'main');
+            if (variant !== 'loop') root.setAttribute('role', role === 'main' ? 'region' : 'main');
             setTimeout(() => {
                 children.forEach((child) => child.remove());
                 if (role === null) root.removeAttribute('role');
@@ -140,7 +143,7 @@ internal class ScreenWebView(
      * later times are for a tree that was not complete before: once in many runs two were too few.
      */
     private fun rebuildAccessibilityTree() {
-        for (delay in listOf(500L, 2_500L, 6_000L)) webView.postDelayed({ if (state == State.Claimed) webView.evaluateJavascript(TOUCH_PARENTS, null) }, delay)
+        for (delay in listOf(500L, 2_500L, 6_000L)) webView.postDelayed({ if (state == State.Claimed) webView.evaluateJavascript(TOUCH_PARENTS.replace("VARIANT", VARIANT), null) }, delay)
     }
 
     /** Room above the content, in CSS pixels. Returns once the page has it, or has died. */
