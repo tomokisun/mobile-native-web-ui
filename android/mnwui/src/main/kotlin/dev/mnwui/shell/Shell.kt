@@ -50,6 +50,7 @@ import dev.mnwui.contract.SessionResult
 import dev.mnwui.core.RouteTable
 import dev.mnwui.core.SharedStore
 import dev.mnwui.core.UpdateResult
+import dev.mnwui.modules.PageUi
 import dev.mnwui.modules.ShellSession
 import dev.mnwui.modules.defaultModules
 import dev.mnwui.web.SparePool
@@ -110,7 +111,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private val updates = configuration.updates.takeIf { configuration.devServer == null }?.let { BundleUpdates.of(activity, configuration.webAssets, it) }
     internal val manifest: Manifest = configuration.manifest ?: updates?.directory?.let(::readManifest) ?: readManifest(activity, configuration.webAssets)
     internal val environment = WebEnvironment(activity.applicationContext, configuration.webAssets, updates?.directory, configuration.devServer, metrics)
-    internal val pool = SparePool(activity, scope, environment, configuration.spareCount, ::openExternal)
+    internal val pool = SparePool(activity, scope, environment, configuration.spareCount, ::openExternal, PageUi(this))
     internal val modules: NativeModuleSet = defaultModules(this).also(configuration.configureModules)
 
     private val launchedAt = Metrics.now()

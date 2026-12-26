@@ -77,6 +77,8 @@ TypeScriptの設定では `allowImportingTsExtensions` と `noEmit` を有効に
 
 `nav.push()` と `nav.present()` は、開いた画面が閉じたときに、その結果で解決します。
 
+`alert()` `confirm()` `prompt()` と `<input type="file">` はネイティブのダイアログと選択画面で動きます。ルートに当たる普通の `<a href="/...">` はネイティブの画面として開き、ほかの URL はアプリの外で開きます。
+
 フック以外に `query` `invalidateQueries` `authFetch` `getAccessToken` `appState` `mark` があります。部品は `Link` `List`(`List.Section`、`List.Row`) `Switch` `SegmentedControl` `SearchField` `Button` `EmptyState` です。
 
 `name` か `id` を持つ入力欄の値(パスワードを除く)とスクロール位置は、何も書かなくても復元されます。

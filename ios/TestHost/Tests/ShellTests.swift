@@ -729,6 +729,25 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(part, "206 bytes 0-3/16044 RIFF")
     }
 
+    func testBrowserDialogsAreNative() async throws {
+        try await start()
+        let answers: [(script: String, button: Int, expected: String)] = [
+            ("alert('a')", 0, "undefined"), ("confirm('b')", 1, "true"), ("confirm('b')", 0, "false"), ("prompt('c', 'd')", 1, "d"),
+        ]
+        for (script, button, expected) in answers {
+            _ = try await js("window.said = undefined; setTimeout(() => { window.said = String(\(script)); })")
+            try await wait("dialog of \(script)", seconds: 10) { (shell.topViewController as? UIAlertController).map { !$0.isBeingPresented } ?? false }
+            let alert = try XCTUnwrap(shell.topViewController as? UIAlertController)
+            XCTAssertEqual(alert.message, String(script.split(separator: "'")[1]))
+            let action = alert.actions[button]
+            typealias Handler = @convention(block) (UIAlertAction) -> Void
+            let handler = unsafeBitCast(action.value(forKey: "handler") as AnyObject, to: Handler.self)
+            await withCheckedContinuation { done in alert.dismiss(animated: false) { done.resume() } }
+            handler(action)
+            try await wait("answer of \(script)", seconds: 10) { try await js("return window.said") as? String == expected }
+        }
+    }
+
     func testKeyboardHasNoFormBar() async throws {
         try await start()
         let contentView = shell.visibleScreen?.webView?.webView.scrollView.subviews.first { "\(type(of: $0))" == "WKContentView" }

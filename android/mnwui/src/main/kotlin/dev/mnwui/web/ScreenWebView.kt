@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -35,6 +36,7 @@ internal class ScreenWebView(
     scope: CoroutineScope,
     private val environment: WebEnvironment,
     private val openExternal: (Uri) -> Unit,
+    pageUi: WebChromeClient,
     private var onSpareTerminated: ((ScreenWebView) -> Unit)?,
 ) : Bridge.Delegate {
     enum class State { Loading, Warm, Claimed, Terminated }
@@ -66,6 +68,7 @@ internal class ScreenWebView(
     init {
         bridge.delegate = this
         webView.webViewClient = Client()
+        webView.webChromeClient = pageUi
         webView.onRead = {
             if (!isRead) {
                 isRead = true

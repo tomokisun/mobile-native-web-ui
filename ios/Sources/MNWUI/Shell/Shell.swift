@@ -48,6 +48,8 @@ public final class Shell: NSObject {
         rootViewController = container
         super.init()
 
+        let ui = ShellUI(shell: self)
+        environment.showDialog = { await ui.show($0) }
         modules = NativeModuleSet(shell: self)
         configuration.configureModules?(&modules)
         environment.openExternal = { [weak self] url in Task { try? await self?.openExternal(url) } }

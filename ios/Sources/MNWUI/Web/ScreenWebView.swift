@@ -3,7 +3,7 @@ import WebKit
 /// A WKWebView with the web runtime loaded. Each page it loads shows at most one screen;
 /// `reuse()` loads a new page for the next one.
 @MainActor
-final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
+final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUIDelegate {
     enum State { case loading, warm, claimed, terminated }
 
     private static var nextID = 0
@@ -34,6 +34,7 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
         super.init()
         bridge.delegate = self
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         webView.load(URLRequest(url: environment.origin.entry))
     }
 
@@ -156,6 +157,30 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         terminated()
+    }
+
+    // MARK: WKUIDelegate
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
+        _ = await environment.showDialog(PageDialog(message: message, kind: .alert))
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        await environment.showDialog(PageDialog(message: message, kind: .confirm)).isConfirmed
+    }
+
+    func webView(
+        _ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo
+    ) async -> String? {
+        let reply = await environment.showDialog(PageDialog(message: prompt, kind: .prompt(defaultText ?? "")))
+        return reply.isConfirmed ? reply.text : nil
+    }
+
+    /// The system still asks the user the first time the app uses the camera or the microphone.
+    func webView(
+        _ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType
+    ) async -> WKPermissionDecision {
+        environment.origin.matches(origin) ? .grant : .deny
     }
 }
 

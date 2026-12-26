@@ -27,6 +27,27 @@ final class ShellUI: UiModule {
         }
     }
 
+    /// The page stands still until this returns.
+    func show(_ dialog: PageDialog) async -> PageDialog.Reply {
+        await shell.presentationsSettle()
+        return await withCheckedContinuation { continuation in
+            let answer = Answer(continuation, otherwise: PageDialog.Reply(isConfirmed: false, text: ""))
+            let alert = UIAlertController(title: nil, message: dialog.message, preferredStyle: .alert)
+            if case .prompt(let text) = dialog.kind { alert.addTextField { $0.text = text } }
+            if case .alert = dialog.kind {} else {
+                alert.addAction(UIAlertAction(title: shell.configuration.strings.cancel, style: .cancel) { _ in
+                    answer.send(PageDialog.Reply(isConfirmed: false, text: ""))
+                })
+            }
+            let confirm = UIAlertAction(title: "OK", style: .default) { [weak alert] _ in
+                answer.send(PageDialog.Reply(isConfirmed: true, text: alert?.textFields?.first?.text ?? ""))
+            }
+            alert.addAction(confirm)
+            alert.preferredAction = confirm
+            shell.topViewController.present(alert, animated: true)
+        }
+    }
+
     func actionSheet(_ params: MenuParams, from screen: ScreenHandle) async -> ChoiceResult {
         await shell.presentationsSettle()
         return await withCheckedContinuation { continuation in

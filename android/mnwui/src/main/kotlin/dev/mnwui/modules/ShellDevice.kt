@@ -57,7 +57,7 @@ internal class ShellDevice(private val shell: Shell) : DeviceModule {
     private val activity get() = shell.activity
     private val asked by lazy { activity.getSharedPreferences("dev.mnwui.permissions", Context.MODE_PRIVATE) }
 
-    private suspend fun <I, O> launch(contract: ActivityResultContract<I, O>, input: I): O {
+    internal suspend fun <I, O> launch(contract: ActivityResultContract<I, O>, input: I): O {
         val result = CompletableDeferred<O>()
         val launcher = activity.activityResultRegistry.register(UUID.randomUUID().toString(), contract) { result.complete(it) }
         try {
@@ -89,7 +89,7 @@ internal class ShellDevice(private val shell: Shell) : DeviceModule {
         return withContext(Dispatchers.IO) { PickImageResult(uris.map { publish(it, maxSize) }) }
     }
 
-    private suspend fun takePicture(): Uri? {
+    internal suspend fun takePicture(): Uri? {
         if (!activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) throw BridgeException("unavailable", "no camera")
         // An app that declares CAMERA must hold it before starting the camera app.
         if (declares(permission.CAMERA) && request(PermissionName.Camera) != PermissionStatus.Granted) {
@@ -173,7 +173,7 @@ internal class ShellDevice(private val shell: Shell) : DeviceModule {
         return if (permissions.isEmpty() || askedBefore) PermissionStatus.Denied else PermissionStatus.Undetermined
     }
 
-    private suspend fun request(name: PermissionName): PermissionStatus {
+    internal suspend fun request(name: PermissionName): PermissionStatus {
         val permissions = permissionsFor(name)
         if (status(name) == PermissionStatus.Granted || permissions.isEmpty()) return status(name)
         launch(ActivityResultContracts.RequestMultiplePermissions(), permissions.toTypedArray())

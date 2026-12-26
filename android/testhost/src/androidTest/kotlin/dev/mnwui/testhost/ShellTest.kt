@@ -1,6 +1,10 @@
 package dev.mnwui.testhost
 
+import android.app.Activity
+import android.app.Instrumentation
 import android.app.UiAutomation
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
@@ -11,6 +15,7 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
 import android.widget.Button
+import androidx.core.content.FileProvider
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -20,6 +25,9 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomnavigation.BottomNavigationView
@@ -33,6 +41,7 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -536,6 +545,53 @@ class ShellTest {
         scenario.close()
         start()
         memoryWarningKeepsOnlyTheVisibleScreen()
+    }
+
+    @Test
+    fun browserDialogsAreNative() {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        fun ask(script: String, button: String, expected: String) {
+            js("window.said = undefined; setTimeout(() => { window.said = String($script); })")
+            val found = device.wait(Until.findObject(By.res("android:id/$button")), 10_000)
+            assertNotNull("no dialog for $script", found)
+            if (script == "prompt('c', 'd')") screenshot("prompt")
+            found.click()
+            waitFor("answer of $script", 10_000) { js("return window.said ?? null") != null }
+            assertEquals(expected, js("return window.said"))
+        }
+        ask("alert('a')", "button1", "undefined")
+        ask("confirm('b')", "button1", "true")
+        ask("confirm('b')", "button2", "false")
+        ask("prompt('c', 'd')", "button1", "d")
+    }
+
+    @Test
+    fun fileInputsReadWhatTheUserPicks() {
+        val picked = onMain {
+            val file = File(it.cacheDir, "mnwui-files/picked.txt").apply { writeText("picked") }
+            Intent().setData(FileProvider.getUriForFile(it, "${it.packageName}.mnwui.files", file))
+        }
+        val monitor = InstrumentationRegistry.getInstrumentation().addMonitor(
+            IntentFilter(Intent.ACTION_CHOOSER), Instrumentation.ActivityResult(Activity.RESULT_OK, picked), true,
+        )
+        try {
+            js(
+                """
+                document.querySelector('#root').insertAdjacentHTML('beforeend', '<input type="file" id="file" accept=".txt" style="position:fixed;top:40%;left:0;width:100%;height:80px;z-index:9">');
+                document.querySelector('#file').onchange = async (e) => { window.said = await e.target.files[0].text(); };
+                """,
+            )
+            SystemClock.sleep(500)
+            // Browsers only open files for a real tap.
+            val web = onMain { webView(it) }
+            val location = IntArray(2).also { onMain { _ -> web.getLocationOnScreen(it) } }
+            val y = (js("return document.querySelector('#file').getBoundingClientRect().y + 40") as Number).toDouble() * (js("return devicePixelRatio") as Number).toDouble()
+            UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).click(location[0] + 100, location[1] + y.toInt())
+            waitFor("the file", 10_000) { js("return window.said ?? null") != null }
+            assertEquals("picked", js("return window.said"))
+        } finally {
+            InstrumentationRegistry.getInstrumentation().removeMonitor(monitor)
+        }
     }
 
     /** Players read media in parts, and seek only when the server can answer for a part. */

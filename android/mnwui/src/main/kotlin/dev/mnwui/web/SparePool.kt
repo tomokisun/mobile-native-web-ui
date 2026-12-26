@@ -5,6 +5,7 @@ import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.webkit.WebChromeClient
 import android.widget.FrameLayout
 import dev.mnwui.contract.BridgeException
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +22,7 @@ internal class SparePool(
     private val environment: WebEnvironment,
     private val capacity: Int,
     private val openExternal: (Uri) -> Unit,
+    private val pageUi: WebChromeClient,
 ) {
     val parking = FrameLayout(activity).apply {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -72,7 +74,7 @@ internal class SparePool(
         while (spares.size < capacity) spares += make()
     }
 
-    private fun make(): ScreenWebView = ScreenWebView(activity, scope, environment, openExternal, ::replace).also(::park)
+    private fun make(): ScreenWebView = ScreenWebView(activity, scope, environment, openExternal, pageUi, ::replace).also(::park)
 
     /** Backs off so a bundle that cannot start does not spin. */
     private fun replace(dead: ScreenWebView) {
