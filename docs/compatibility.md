@@ -16,7 +16,7 @@ Reactのコードのうち、画面の中で動くものと動かないものの
 
 | 元のアプリ | CIで確認した組み合わせ |
 |---|---|
-| Vite | React 18、React Router 6、Tailwind CSS 4、`@/` の別名、`.env` |
+| Vite | React 18、TanStack Query、Zustand、React Router 6、Tailwind CSS 4、`@/` の別名、`.env` |
 | Create React App | React Routerのデータルーター、Tailwind CSS 3、`.js` の中のJSX、`REACT_APP_` の環境変数 |
 | Next.js(App Router) | `'use client'` のページ、`params` と `searchParams`、`NEXT_PUBLIC_` の環境変数 |
 
@@ -41,7 +41,7 @@ Reactのコードのうち、画面の中で動くものと動かないものの
 | Context、`useState` | そのまま | `useAppState()` |
 | Zustand、Redux Toolkit | そのまま | `shareStore()` |
 | Jotai | そのまま | `atomWithStorage` と `sharedStorage()` |
-| TanStack Query | そのまま | SDKの `query()` で取ったデータは自動でそろう |
+| TanStack Query 5 | そのまま | `shareQueries()`。SDKの `query()` で取ったデータは何もしなくてもそろう |
 | SWR、Apollo Client | そのまま | 画面ごとに取得する |
 
 ## 見た目と部品
@@ -72,5 +72,6 @@ Reactのコードのうち、画面の中で動くものと動かないものの
 | Service Worker、Webの通知 | 資産は同梱済み。通知の受信はネイティブ側で実装する | ○ |
 | `sessionStorage` での画面間の受け渡し | `useAppState()` | ○ |
 | `beforeunload` | `useScreenOptions({ onBack })` | ○ |
+| 相対パスのAPI(`fetch('/api/…')`) | `connectApi()` で送り先を決める | ○ |
 | `process.env` | `import.meta.env` | ○ |
 | `require()` | `import` | ○ |
