@@ -75,6 +75,22 @@ jobs:
             demo/ios/results
             !demo/ios/results/*.xcresult
 
+  ios-probe:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build -w @mnwui/demo-web && node demo/tools/make-releases.mjs
+      - working-directory: demo/ios
+        run: |
+          for tool in xcodegen ffmpeg; do which $tool || brew install $tool; done > /dev/null
+          xcodegen
+      - run: demo/ios/probe.sh
+
   android:
     runs-on: ubuntu-latest
     concurrency: demo-android-${{ github.ref }}
