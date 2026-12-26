@@ -89,8 +89,9 @@ export class NativeShell {
 
   private close(page: Page): void {
     this.stack.splice(this.stack.indexOf(page), 1);
-    // After the answer, which the page still waits for.
-    setTimeout(() => void page.close());
+    // The native shells keep the page until it has slid out. Until then it gets its answer, and the
+    // click that closed it can end.
+    setTimeout(() => void page.close(), 300);
   }
 
   private post(page: Page, envelope: Envelope): Promise<void> {
