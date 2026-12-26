@@ -52,13 +52,14 @@ export const Bubble = memo(function Bubble({ entry, previous, next, isGroup }: B
       <div className={`line ${isMine ? 'mine' : 'theirs'}${startsRun ? ' starts' : ''}`}>
         {!isMine && isGroup && (startsRun ? <Avatar name={sender} small /> : <span className="avatar-small" />)}
         <div className="column">
-          {!isMine && isGroup && startsRun && <span className="sender">{sender}</span>}
+          {startsRun && <span className={isMine || !isGroup ? 'unseen' : 'sender'}>{isMine ? '自分' : sender}</span>}
           {picture
-            ? <img className="bubble picture" data-key={entry.key} src={server.urlOf(picture)} width={picture.width} height={picture.height} alt="写真" />
+            ? <button type="button" className="picture" data-key={entry.key}><img className="bubble" src={server.urlOf(picture)} width={picture.width} height={picture.height} alt="写真" /></button>
             : <p className="bubble" data-key={entry.key}>{text}</p>}
         </div>
+        {unsent?.failed && <button type="button" className="state failed" data-key={entry.key} aria-label="送信できませんでした" />}
         {unsent
-          ? <span className={unsent.failed ? 'state failed' : 'state'} role="img" aria-label={unsent.failed ? '送信できませんでした' : '送信待ち'} />
+          ? !unsent.failed && <span className="state" role="img" aria-label="送信待ち" />
           : endsRun && <time className="state-time">{timeOf(at)}</time>}
       </div>
     </li>

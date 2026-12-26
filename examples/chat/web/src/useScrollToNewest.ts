@@ -1,23 +1,19 @@
-import { mark, useScreenState } from '@mnwui/react';
+import { useScreenState } from '@mnwui/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { Conversation, Shown } from './conversation.ts';
 
-// PROBE
-const probe = (why: string) => mark('chat.layout', JSON.stringify({
-  why, y: Math.round(scrollY), page: document.documentElement.scrollHeight, inner: innerHeight, client: document.documentElement.clientHeight,
-  vh: Math.round(visualViewport!.height), vtop: Math.round(visualViewport!.offsetTop), vpage: Math.round(visualViewport!.pageTop), secure: isSecureContext, locks: 'locks' in navigator,
-  clipboard: 'clipboard' in navigator, online: navigator.onLine, entries: document.querySelectorAll('.entry').length,
-  bottom: Math.round(document.querySelector('.bottom')?.getBoundingClientRect().bottom ?? -1), hidden: document.hidden,
-}));
-// PROBE END
 /** This close to the end still counts as reading the newest message. */
 const NEAR_END = 60;
+/** This close the page is kept at the end. A scroll further up, however short, is left alone. */
+const AT_END = 8;
 /** Older messages are asked for this far ahead, in screens. */
 const AHEAD = 3;
 
 const page = () => document.documentElement;
 const toEnd = () => window.scrollTo(0, page().scrollHeight);
-const distanceToEnd = () => page().scrollHeight - window.innerHeight - window.scrollY;
+/** iOS counts the area of the home indicator in `innerHeight` while a page scrolls, and leaves the keyboard out of it at times. */
+const visibleHeight = () => Math.min(window.innerHeight, page().clientHeight, window.visualViewport!.height);
+const distanceToEnd = () => page().scrollHeight - visibleHeight() - window.scrollY;
 
 /**
  * A page grows downwards and starts at its top. A conversation starts at its end, stays there when
@@ -35,6 +31,11 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
   // Scrolling under a finger would take the page away from it.
   const follow = useCallback(() => { if (atEnd.current && !isTouched.current) toEnd(); }, []);
   const setAtEnd = useCallback((next: boolean) => { atEnd.current = next; setIsAtEnd(next); }, []);
+  const look = useCallback(() => {
+    const distance = distanceToEnd();
+    atEnd.current = distance < AT_END;
+    setIsAtEnd(distance < NEAR_END);
+  }, []);
 
   useLayoutEffect(() => {
     const first = list.current?.querySelector<HTMLElement>(`[data-key]`);
@@ -45,8 +46,10 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
     } else if (unsent.length > before.current.sent) {
       toEnd();
       setAtEnd(true);
-    } else {
+    } else if (atEnd.current) {
       follow();
+    } else if (before.current.oldest) {
+      setIsAtEnd(distanceToEnd() < NEAR_END);
     }
     before.current = { oldest, top: first ? first.getBoundingClientRect().top + window.scrollY : 0, sent: unsent.length };
   }, [messages, unsent, list, setAtEnd, follow]);
@@ -56,13 +59,13 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
     if (!wanted) return;
     setAtEnd(false);
     void (wanted.oldest < conversation.oldest ? conversation.loadOlder(wanted.oldest) : Promise.resolve())
-      .then(() => { probe('restoring'); window.scrollTo(0, wanted.y); restore.current = null; setTimeout(probe, 1500, 'restored'); });
+      .then(() => { window.scrollTo(0, wanted.y); restore.current = null; });
   }, [conversation, setAtEnd]);
 
   useEffect(() => {
     let settle: ReturnType<typeof setTimeout>;
     const onScroll = () => {
-      setAtEnd(distanceToEnd() < NEAR_END);
+      look();
       if (restore.current) return;
       if (window.scrollY < window.innerHeight * AHEAD) void conversation.loadOlder().catch(() => {});
       clearTimeout(settle);
@@ -71,13 +74,14 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
     // The keyboard and the growing text field take room from the messages.
     const onResize = () => {
       const { height, offsetTop } = window.visualViewport!;
-      page().style.setProperty('--keyboard', `${Math.max(0, window.innerHeight - height - offsetTop)}px`);
+      const keyboard = window.innerHeight - height - offsetTop;
+      const homeIndicator = height > page().clientHeight ? window.innerHeight - page().clientHeight : 0;
+      page().style.setProperty('--below', `${Math.max(0, keyboard, homeIndicator)}px`);
+      page().style.setProperty('--visible', `${visibleHeight()}px`);
       follow();
-      probe('resize'); setTimeout(probe, 700, 'resized');
     };
     const sizes = new ResizeObserver(follow);
     sizes.observe(document.body);
-    probe('mount'); setTimeout(probe, 1500, 'later');
     const onTouch = ({ touches }: TouchEvent) => { isTouched.current = touches.length > 0; };
     const touches = ['touchstart', 'touchend', 'touchcancel'] as const;
     for (const type of touches) addEventListener(type, onTouch, { passive: true });
@@ -92,7 +96,7 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
       removeEventListener('resize', onResize);
       visualViewport!.removeEventListener('resize', onResize);
     };
-  }, [conversation, setAtEnd, setPlace, follow]);
+  }, [conversation, look, setPlace, follow]);
 
   const scrollToEnd = useCallback(() => window.scrollTo({ top: page().scrollHeight, behavior: 'smooth' }), []);
   return { isAtEnd, scrollToEnd };

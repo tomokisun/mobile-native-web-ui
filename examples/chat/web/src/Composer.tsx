@@ -34,7 +34,7 @@ export function Composer({ roomId, onSend, onPicture }: ComposerProps) {
 
   return (
     <form className="composer" onSubmit={(event) => { event.preventDefault(); send(); }}>
-      <button type="button" className="icon-button add" aria-label="写真" onClick={(event) => void choosePicture(event.currentTarget)} />
+      <button type="button" className="icon-button add" aria-label="写真を送る" onClick={(event) => void choosePicture(event.currentTarget)} />
       <textarea ref={field} rows={1} aria-label="メッセージ" value={text} onChange={(event) => void setText(event.target.value)} />
       {/* A tap that takes the focus would close the keyboard. */}
       <button type="submit" className="icon-button send" aria-label="送信" disabled={!text.trim()} onMouseDown={(event) => event.preventDefault()} />

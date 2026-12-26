@@ -125,7 +125,7 @@ test('a picture is shown at once and sent when there is a connection', async ({ 
   await setOnline(false);
   page.once('dialog', (dialog) => dialog.accept('1'));
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: '写真', exact: true }).click();
+  await page.getByRole('button', { name: '写真を送る' }).click();
   await (await chooser).setFiles({ name: 'dot.png', mimeType: 'image/png', buffer: await page.screenshot() });
   const picture = page.getByRole('img', { name: '写真' });
   await expect(picture).toBeInViewport();
@@ -162,4 +162,24 @@ test('missed messages are filled in after a lost connection', async ({ page }) =
   await setOnline(true);
   await expect(bubble(page, '不在中 30')).toBeInViewport();
   await expect(page.locator('p.bubble', { hasText: '不在中' })).toHaveCount(30);
+});
+
+test('a short conversation stays in view above the keyboard', async ({ page }) => {
+  await page.goto('/rooms/family');
+  await online(page, '家族');
+  await page.setViewportSize({ width: 390, height: 420 });
+  await expect(page.locator('.entry').first()).toBeInViewport({ ratio: 1 });
+  await expect(field(page)).toBeInViewport({ ratio: 1 });
+});
+
+test('a refused message can be sent again or dropped from its mark', async ({ page }) => {
+  await page.goto('/rooms/family');
+  await online(page, '家族');
+  await page.route('**/rooms/family/messages', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 400 }) : route.fallback()));
+  await send(page, '断られる');
+  const mark = page.getByRole('button', { name: '送信できませんでした' });
+  await expect(mark).toBeVisible();
+  page.once('dialog', (dialog) => dialog.accept('3'));
+  await mark.press('Enter');
+  await expect(bubble(page, '断られる')).toHaveCount(0);
 });

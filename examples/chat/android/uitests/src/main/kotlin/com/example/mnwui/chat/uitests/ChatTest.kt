@@ -180,7 +180,7 @@ class ChatTest : ChatTestCase() {
 
         launch()
         openRoom("家族")
-        expect("写真").click()
+        expect("写真を送る").click()
         device.wait(Until.findObject(By.text("写真を選ぶ")), 10_000).click()
         val photo = device.wait(Until.findObject(By.desc(Pattern.compile("(?s).*(に撮影|Photo taken).*"))), 30_000)
         assertNotNull("no photo in the picker", photo)

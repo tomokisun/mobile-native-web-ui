@@ -152,7 +152,7 @@ final class ChatTests: ChatTestCase {
         launch()
         openRoom("家族")
         expect(field)
-        button("写真").tap()
+        button("写真を送る").tap()
         app.buttons["写真を選ぶ"].tap()
         let photo = app.images.matching(NSPredicate(format: "identifier BEGINSWITH 'PXGGridLayout'")).firstMatch
         expect(photo, timeout: 30)

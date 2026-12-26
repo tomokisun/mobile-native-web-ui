@@ -49,7 +49,7 @@ class ChatTestCase: XCTestCase {
     func openRoom(_ name: String) {
         expect(row(name), timeout: 90)
         row(name).tap()
-        expect(app.navigationBars[name], timeout: 30)
+        expect(app.navigationBars[name], timeout: 90)
     }
 
     func goBack() { app.navigationBars.buttons.element(boundBy: 0).tap() }

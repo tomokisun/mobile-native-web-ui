@@ -1,36 +1,40 @@
-:root { --page: #fff; --theirs: #e9e9eb; --mine: var(--mnwui-tint); --on-mine: #fff; }
+:root { --page: #fff; --theirs: #e9e9eb; --mine: var(--mnwui-tint); --on-mine: var(--mnwui-on-tint, #fff); }
 @media (prefers-color-scheme: dark) { :root { --page: #000; --theirs: #262628; } }
 :root[data-platform='android'] { --page: #fef7ff; --theirs: #ece6f0; }
-@media (prefers-color-scheme: dark) { :root[data-platform='android'] { --page: #141218; --theirs: #2b2930; --on-mine: #381e72; } }
+@media (prefers-color-scheme: dark) { :root[data-platform='android'] { --page: #141218; --theirs: #2b2930; --on-mine: var(--mnwui-on-tint, #381e72); } }
 
 .avatar { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: #fff; font-size: 20px; font-weight: 600; }
 .avatar-small { flex: none; align-self: start; width: 30px; height: 30px; font-size: 14px; }
-.badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #ff3b30; color: #fff; font-size: 13px; font-weight: 600; }
+.badge { display: inline-grid; place-items: center; min-width: 20px; min-height: 20px; padding: 0 6px; border-radius: 10px; background: #ff3b30; color: #fff; font-size: .76em; font-weight: 600; }
 
 .rooms .mnwui-row-title { font-weight: 600; }
 .rooms .mnwui-row-subtitle { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.room-detail { display: grid; justify-items: end; align-content: start; gap: 4px; min-height: 42px; font-size: 13px; }
+.room-detail { display: grid; justify-items: end; align-content: start; gap: 4px; min-height: 42px; font-size: .76em; }
 
-.room { display: flex; flex-direction: column; min-height: calc(100dvh - env(safe-area-inset-bottom)); }
+.room { display: flex; flex-direction: column; min-height: calc(var(--visible, 100dvh) - env(safe-area-inset-bottom)); }
 /* The app keeps the place itself, because WebKit has no scroll anchoring. */
 .entries { flex: 1; margin: 0; padding: 8px 12px; list-style: none; overflow-anchor: none; }
-.day { margin: 20px 0 8px; text-align: center; font-size: 12px; font-weight: 500; color: var(--mnwui-secondary); }
+.day { margin: 20px 0 8px; text-align: center; font-size: .7em; font-weight: 500; color: var(--mnwui-secondary); }
 .line { display: flex; align-items: flex-end; gap: 6px; margin-top: 2px; }
 .line.starts { margin-top: 12px; }
 .mine { flex-direction: row-reverse; }
 .column { display: grid; min-width: 0; max-width: 76%; }
 .mine .column { justify-items: end; }
 .theirs .column { justify-items: start; }
-.sender { margin: 0 0 2px 12px; font-size: 12px; color: var(--mnwui-secondary); }
+.sender { margin: 0 0 2px 12px; font-size: .7em; color: var(--mnwui-secondary); }
 .bubble { margin: 0; padding: 8px 13px; border-radius: 19px; background: var(--theirs); white-space: pre-wrap; transition: transform .2s; }
 .bubble:active { transform: scale(.97); }
 .mine .bubble { background: var(--mine); color: var(--on-mine); }
-.picture { width: auto; max-width: 100%; height: auto; max-height: 280px; padding: 0; object-fit: cover; }
-.state-time { flex: none; font-size: 11px; color: var(--mnwui-secondary); }
+.picture { display: block; padding: 0; border: 0; background: none; }
+.picture img { display: block; width: auto; max-width: 100%; height: auto; max-height: 280px; padding: 0; object-fit: cover; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.state-time { flex: none; font-size: .65em; color: var(--mnwui-secondary); }
 .state { flex: none; width: 13px; height: 13px; margin-bottom: 4px; border: 1.5px solid var(--mnwui-secondary); border-radius: 50%; background: linear-gradient(var(--mnwui-secondary) 0 0) 50% 25% / 1.5px 5px no-repeat, linear-gradient(var(--mnwui-secondary) 0 0) 75% 55% / 5px 1.5px no-repeat; }
-.state.failed { border: 0; background: var(--mnwui-destructive); }
+.state.failed { position: relative; padding: 0; border: 0; background: var(--mnwui-destructive); }
+.state.failed::after { content: ''; position: absolute; inset: -16px; }
 
-.bottom { position: sticky; bottom: var(--keyboard, 0px); }
+.bottom { position: sticky; bottom: var(--below, 0px); }
+.bottom::after { content: ''; position: absolute; top: 100%; width: 100%; height: var(--below, 0px); background: var(--page); }
 .composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px; background: var(--page); }
 .composer textarea { flex: 1; min-width: 0; max-height: 132px; padding: 7px 14px; border: 1px solid var(--mnwui-separator); border-radius: 19px; outline: 0; resize: none; background: none; line-height: 22px; caret-color: var(--mnwui-tint); }
 [data-platform='android'] .composer textarea { border-color: transparent; background: var(--theirs); }

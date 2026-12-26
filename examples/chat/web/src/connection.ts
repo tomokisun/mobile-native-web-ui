@@ -1,4 +1,4 @@
-import { isNative, mark, useScreenLifecycle } from '@mnwui/react';
+import { isNative, useScreenLifecycle } from '@mnwui/react';
 import { useEffect, useSyncExternalStore } from 'react';
 import { saveNew, type Conversation } from './conversation.ts';
 import { noteMessage, refreshRooms } from './rooms.ts';
@@ -97,7 +97,6 @@ export function useConnection(conversation?: Conversation): boolean {
     onAppear: () => connection.open(),
     onDisappear: () => connection.close(),
     onAppState: (state) => {
-      mark('chat.appState', state); // PROBE
       if (state === 'active') connection.open();
       else if (state === 'background') connection.close();
     },
