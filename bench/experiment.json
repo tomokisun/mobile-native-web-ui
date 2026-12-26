@@ -5,7 +5,7 @@
   "shards": { "android": 2 },
   "sections": ["push", "burst", "touch"],
   "variants": [
-    { "name": "now", "ref": "33edefd" },
+    { "name": "now", "ref": "8364d16" },
     { "name": "ahead", "ref": "849629c" }
   ]
 }
