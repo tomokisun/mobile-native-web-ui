@@ -1,6 +1,5 @@
 package dev.mnwui.shell
 
-import android.content.ActivityNotFoundException
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
@@ -668,7 +667,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             } else {
                 activity.startActivity(Intent(Intent.ACTION_VIEW, url))
             }
-        } catch (_: ActivityNotFoundException) {
+        } catch (_: RuntimeException) {
+            // No app takes it, or the one that would is not open to others.
             throw BridgeException("unavailable", "no app opens $url")
         }
     }

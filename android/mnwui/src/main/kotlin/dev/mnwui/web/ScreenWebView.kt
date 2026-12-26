@@ -24,6 +24,8 @@ import org.json.JSONObject
 internal interface ScreenWebViewOwner {
     suspend fun onCall(method: String, params: JSONObject): JSONObject?
     fun onEvent(event: WebEvent)
+    /** A plain link in the page to a route. */
+    fun onLink(route: String)
     fun onTerminated()
 }
 
@@ -141,7 +143,13 @@ internal class ScreenWebView(
     override fun onEvent(topic: String, payload: JSONObject) {
         val event = runCatching { WebEvent.fromJson(topic, payload) }.getOrNull() ?: return
         when (event) {
-            is WebEvent.RuntimeReady -> if (state == State.Loading) {
+            is WebEvent.RuntimeReady -> {
+                // The page reloaded itself, as the dev server asks it to. The screen on it is gone.
+                if (state != State.Loading) {
+                    // Not from inside a callback of the WebView this destroys.
+                    webView.post(::terminated)
+                    return
+                }
                 state = State.Warm
                 environment.metrics.mark("webview.warm", "wv" to id, "ms" to Metrics.now() - createdAt)
                 warm.complete(Unit)
@@ -156,10 +164,19 @@ internal class ScreenWebView(
     private inner class Client : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = environment.intercept(request.url)
 
-        /** The runtime page is the only document; everything else opens outside. */
+        /** The runtime page is the only document. Links to a route open like any screen; the rest opens outside. */
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            if (!request.isForMainFrame || request.url.toString().startsWith(environment.entry)) return false
-            openExternal(request.url)
+            val url = request.url
+            if (!request.isForMainFrame) return false
+            if (!url.toString().startsWith(environment.entry)) {
+                // Nothing to tell the page when no app opens it.
+                runCatching { openExternal(url) }
+                return true
+            }
+            val staysHere = url.toString().substringBefore('#') == view.url?.substringBefore('#')
+            if (state == State.Loading || staysHere) return false
+            // A form nobody handles submits to the address of the page.
+            if (url.path != "/") owner?.onLink(listOfNotNull(url.encodedPath, url.encodedQuery).joinToString("?"))
             return true
         }
 

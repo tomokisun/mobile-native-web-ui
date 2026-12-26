@@ -110,7 +110,8 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
         guard let event = try? WebEvent(topic: topic, payload: payload) else { return }
         switch event {
         case .runtimeReady(let ready):
-            guard state == .loading else { return }
+            // The page reloaded itself, as the dev server asks it to. The screen on it is gone.
+            guard state == .loading else { return terminated() }
             state = .warm
             bundleVersion = ready.bundleVersion
             environment.metrics.mark("webview.warm", ["wv": id, "ms": Metrics.now() - loadedAt, "reused": isReused])
@@ -129,12 +130,22 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
 
     // MARK: WKNavigationDelegate
 
-    /// The runtime page is the only document; everything else opens outside.
+    /// The runtime page is the only document. Links to a route open like any screen; the rest opens outside.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
         if action.targetFrame?.isMainFrame == false { return .allow }
-        if environment.origin.contains(url), action.targetFrame != nil { return .allow }
-        environment.openExternal(url)
+        guard environment.origin.contains(url) else {
+            environment.openExternal(url)
+            return .cancel
+        }
+        if action.targetFrame != nil {
+            if state == .loading { return .allow }
+            // A form nobody handles would replace the runtime.
+            if [.formSubmitted, .formResubmitted].contains(action.navigationType) { return .cancel }
+            let staysHere = url.withoutFragment == webView.url?.withoutFragment
+            if staysHere, url.fragment() != nil || action.navigationType != .linkActivated { return .allow }
+        }
+        screen?.openLink(url)
         return .cancel
     }
 
@@ -146,4 +157,8 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         terminated()
     }
+}
+
+private extension URL {
+    var withoutFragment: String { absoluteString.components(separatedBy: "#")[0] }
 }

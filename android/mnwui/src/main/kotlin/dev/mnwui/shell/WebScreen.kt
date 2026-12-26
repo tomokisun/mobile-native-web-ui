@@ -20,6 +20,7 @@ import dev.mnwui.R
 import dev.mnwui.contract.BridgeException
 import dev.mnwui.contract.ButtonPressPayload
 import dev.mnwui.contract.NativeEvent
+import dev.mnwui.contract.OpenParams
 import dev.mnwui.contract.Presentation
 import dev.mnwui.contract.RenderParams
 import dev.mnwui.contract.ScreenOptions
@@ -256,6 +257,10 @@ internal class WebScreen(
             is WebEvent.ScreenFailed -> fail(event.value.message)
             else -> Unit
         }
+    }
+
+    override fun onLink(route: String) {
+        shell.scope.launch { runCatching { shell.open(OpenParams(route), this@WebScreen, forcePresent = false) } }
     }
 
     override fun deliver(event: NativeEvent) {

@@ -50,7 +50,7 @@ public final class Shell: NSObject {
 
         modules = NativeModuleSet(shell: self)
         configuration.configureModules?(&modules)
-        environment.openExternal = { [weak self] in self?.openExternal($0) }
+        environment.openExternal = { [weak self] url in Task { try? await self?.openExternal(url) } }
         store.broadcast = { [weak self] event, origin in self?.broadcast(event, except: origin) }
 
         let roots = tabs.isEmpty ? ["/"] : tabs.map(\.url)
@@ -234,7 +234,7 @@ public final class Shell: NSObject {
         let received = Metrics.now()
         if Self.isAbsolute(params.url) {
             guard let url = URL(string: params.url) else { throw BridgeError(code: "bad_params", message: "not a URL: \(params.url)") }
-            openExternal(url)
+            try await openExternal(url)
             return OpenResult()
         }
         // A URL without a route opens too, and shows the error screen the user can go back from.
@@ -245,7 +245,7 @@ public final class Shell: NSObject {
             guard let url = URL(string: params.url, relativeTo: configuration.externalBaseURL), url.scheme != nil else {
                 throw BridgeError(code: "bad_params", message: "externalBaseURL is needed to open \(params.url)")
             }
-            openExternal(url)
+            try await openExternal(url)
             return OpenResult()
         }
         if presentation == .tabRoot, let index = manifest.tabs.firstIndex(where: { RouteTable.path(of: $0.url) == RouteTable.path(of: params.url) }) {
@@ -499,11 +499,11 @@ public final class Shell: NSObject {
 
     // MARK: Helpers
 
-    func openExternal(_ url: URL) {
+    func openExternal(_ url: URL) async throws {
         if url.scheme == "https" || url.scheme == "http" {
             topViewController.present(SFSafariViewController(url: url), animated: true)
-        } else {
-            UIApplication.shared.open(url)
+        } else if await !UIApplication.shared.open(url) {
+            throw BridgeError(code: "unavailable", message: "no app opens \(url)")
         }
     }
 

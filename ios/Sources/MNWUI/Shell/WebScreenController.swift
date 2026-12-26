@@ -432,6 +432,11 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         }
     }
 
+    /// A plain link in the page.
+    func openLink(_ url: URL) {
+        Task { _ = try? await shell.open(OpenParams(url: Shell.route(from: url)), from: handle, forcePresent: false) }
+    }
+
     /// Sends an event now, or as soon as the screen is drawn.
     func deliver(_ event: NativeEvent) {
         if phase == .ready, let webView { webView.bridge.send(event) } else { handle.pendingEvents.append(event) }

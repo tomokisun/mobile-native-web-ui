@@ -98,11 +98,11 @@ final class ShellApp: AppModule {
     private unowned let shell: Shell
     init(shell: Shell) { self.shell = shell }
 
-    func openExternal(_ params: OpenUrlParams, from screen: ScreenHandle) throws {
+    func openExternal(_ params: OpenUrlParams, from screen: ScreenHandle) async throws {
         guard let url = URL(string: params.url), url.scheme != nil else {
             throw BridgeError(code: "bad_params", message: "not an absolute URL: \(params.url)")
         }
-        shell.openExternal(url)
+        try await shell.openExternal(url)
     }
 
     func openSettings(from screen: ScreenHandle) {
