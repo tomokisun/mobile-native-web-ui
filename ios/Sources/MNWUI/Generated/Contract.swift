@@ -242,6 +242,30 @@ public struct RenderParams: JSONModel {
     }
 }
 
+/// iOS only: the page's own background, drawn behind the bars too.
+public struct ScreenBackground: JSONModel {
+    /// `#rrggbb`
+    public var color: String
+    public var dark: Bool
+
+    public init(color: String, dark: Bool) {
+        self.color = color
+        self.dark = dark
+    }
+
+    public init(json: [String: Any]) throws {
+        color = try JSONField.value(json, "color")
+        dark = try JSONField.value(json, "dark")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["color"] = color
+        json["dark"] = dark
+        return json
+    }
+}
+
 public enum FrameSource: String, CaseIterable, Sendable, JSONEnum {
     case raf
     case timeout
@@ -2069,6 +2093,7 @@ public enum WebEvent {
     case runtimeError(RuntimeErrorPayload)
     /// The screen drew its own skeleton while the loader runs; the shell hides its spinner.
     case screenFallback
+    case screenBackground(ScreenBackground)
     case screenReady(RenderResult)
     /// A component threw after `screen.ready`. The shell shows its error view with a retry button.
     case screenFailed(RuntimeErrorPayload)
@@ -2082,6 +2107,7 @@ public enum WebEvent {
         case "runtime.ready": self = .runtimeReady(try RuntimeReadyPayload(json: payload))
         case "runtime.error": self = .runtimeError(try RuntimeErrorPayload(json: payload))
         case "screen.fallback": self = .screenFallback
+        case "screen.background": self = .screenBackground(try ScreenBackground(json: payload))
         case "screen.ready": self = .screenReady(try RenderResult(json: payload))
         case "screen.failed": self = .screenFailed(try RuntimeErrorPayload(json: payload))
         case "screen.state": self = .screenState(try ScreenState(json: payload))

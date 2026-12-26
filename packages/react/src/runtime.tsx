@@ -8,6 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { hydrateStore, startStoreSync } from './appState.ts';
 import { startAuth } from './auth.ts';
+import { reportBackground } from './background.ts';
 import { ScreenContext, type LoaderData, type ScreenContextValue } from './context.ts';
 import { captureFields, restoreFields } from './fields.ts';
 import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec } from './query.ts';
@@ -151,6 +152,7 @@ class Runtime {
     const frameVia = await presentedFrame();
     delete dataset.restoring;
     const result: RenderResult = { url, receivedAt, committedAt, readyAt: now(), frameVia };
+    if (shell().platform === 'ios') reportBackground();
     emit('screen.ready', result);
     addEventListener('scroll', () => this.stateChanged(), { passive: true });
     addEventListener('input', () => this.stateChanged(), { passive: true });

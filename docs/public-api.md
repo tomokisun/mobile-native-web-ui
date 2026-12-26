@@ -98,7 +98,7 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `leftButtons` `rightButtons` | ナビバーのボタン。`id` は必須。ほかに `title` `systemIcon` `androidIcon` `accessibilityLabel` `style`(`plain` `prominent` `destructive`) `disabled` `menu` |
 | `pullToRefresh` | 引っ張って更新。`onRefresh` がなければ、loaderのクエリを取り直す |
 | `bounces` | 端での跳ね返り |
-| `backgroundColor` `backgroundColorDark` | WebViewの後ろの色。`#rrggbb`。iOSでは省くとページの背景色 |
+| `backgroundColor` `backgroundColorDark` | WebViewの後ろの色。`#rrggbb`。iOSでは省くと、ページを描いたときの `body` の背景色 |
 | `sheetDetents` `sheetGrabber` | シートの高さ(`medium` `large`)とつまみ |
 
 `systemIcon` はSF Symbolsの名前です。タブでは、`selectedSystemIcon` がなければ塗りつぶしの記号(`.fill`)があるときそれを使います。Androidでは主なものを同梱のアイコンに置き換え、`androidIcon` を書くとアプリのdrawableを使います。

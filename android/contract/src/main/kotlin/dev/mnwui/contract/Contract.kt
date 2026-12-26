@@ -235,6 +235,30 @@ data class RenderParams(
     }
 }
 
+/** iOS only: the page's own background, drawn behind the bars too. */
+data class ScreenBackground(
+    /** `#rrggbb` */
+    val color: String,
+    val dark: Boolean,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("color", color)
+        json.put("dark", dark)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): ScreenBackground {
+            val json = JsonField.record(value)
+            return ScreenBackground(
+                color = JsonField.read(json, "color", JsonField::string),
+                dark = JsonField.read(json, "dark", JsonField::boolean),
+            )
+        }
+    }
+}
+
 enum class FrameSource(val wire: String) {
     Raf("raf"),
     Timeout("timeout"),;
@@ -1975,6 +1999,7 @@ sealed class WebEvent {
     class RuntimeError(val value: dev.mnwui.contract.RuntimeErrorPayload) : WebEvent()
     /** The screen drew its own skeleton while the loader runs; the shell hides its spinner. */
     class ScreenFallback : WebEvent()
+    class ScreenBackground(val value: dev.mnwui.contract.ScreenBackground) : WebEvent()
     class ScreenReady(val value: dev.mnwui.contract.RenderResult) : WebEvent()
     /** A component threw after `screen.ready`. The shell shows its error view with a retry button. */
     class ScreenFailed(val value: dev.mnwui.contract.RuntimeErrorPayload) : WebEvent()
@@ -1988,6 +2013,7 @@ sealed class WebEvent {
             "runtime.ready" -> RuntimeReady(dev.mnwui.contract.RuntimeReadyPayload.fromJson(payload))
             "runtime.error" -> RuntimeError(dev.mnwui.contract.RuntimeErrorPayload.fromJson(payload))
             "screen.fallback" -> ScreenFallback()
+            "screen.background" -> ScreenBackground(dev.mnwui.contract.ScreenBackground.fromJson(payload))
             "screen.ready" -> ScreenReady(dev.mnwui.contract.RenderResult.fromJson(payload))
             "screen.failed" -> ScreenFailed(dev.mnwui.contract.RuntimeErrorPayload.fromJson(payload))
             "screen.state" -> ScreenState(dev.mnwui.contract.ScreenState.fromJson(payload))

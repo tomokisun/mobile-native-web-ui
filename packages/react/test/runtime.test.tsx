@@ -329,3 +329,13 @@ it('keeps a row marked until the screen it opened closes', async () => {
   await act(async () => shell.send('navigation.result', { screenId: 's2', url: '/items/8' }));
   await vi.waitFor(() => expect(row.dataset.opened).toBeUndefined());
 });
+
+it('tells the iOS shell the background of the page before it is ready', async () => {
+  const shell = await start(defineScreen({ route: '/items/:id', component: () => null }));
+  document.body.style.backgroundColor = 'rgb(242, 242, 247)';
+  await render(shell);
+  document.body.style.backgroundColor = '';
+  const topics = shell.events.map((e) => e.topic);
+  expect(shell.events[topics.indexOf('screen.background')]).toMatchObject({ payload: { color: '#f2f2f7', dark: false } });
+  expect(topics.indexOf('screen.background')).toBeLessThan(topics.indexOf('screen.ready'));
+});

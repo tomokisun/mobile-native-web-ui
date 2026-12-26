@@ -79,14 +79,17 @@ final class ShellTests: XCTestCase {
     func testAreaBehindTheBarsTakesThePagesBackground() async throws {
         try await start()
         let screen = shell.visibleScreen!
-        func behind() -> UIColor { screen.view.backgroundColor!.resolvedColor(with: screen.traitCollection) }
-        XCTAssertEqual(behind(), UIColor.systemBackground.resolvedColor(with: screen.traitCollection))
-        _ = try await js("document.body.style.background = 'rgb(0, 128, 255)'")
-        try await wait("the page's colour") {
-            var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
-            behind().getRed(&red, green: &green, blue: &blue, alpha: nil)
-            return abs(red) < 0.02 && abs(green - 0.5) < 0.02 && abs(blue - 1) < 0.02
+        func behind(_ style: UIUserInterfaceStyle) -> String {
+            var (red, green, blue): (CGFloat, CGFloat, CGFloat) = (0, 0, 0)
+            screen.view.backgroundColor!.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).getRed(&red, green: &green, blue: &blue, alpha: nil)
+            return String(format: "#%02x%02x%02x", Int((red * 255).rounded()), Int((green * 255).rounded()), Int((blue * 255).rounded()))
         }
+        XCTAssertEqual(behind(.light), "#ffffff")
+        screen.handleEvent(.screenBackground(ScreenBackground(color: "#0080ff", dark: false)))
+        XCTAssertEqual(behind(.light), "#0080ff")
+        XCTAssertEqual(behind(.dark), "#000000")
+        screen.handleEvent(.screenBackground(ScreenBackground(color: "#102030", dark: true)))
+        XCTAssertEqual(behind(.dark), "#102030")
     }
 
     func testPushKeepsAnOldScreenAliveAndHibernatesDeeperOnes() async throws {
