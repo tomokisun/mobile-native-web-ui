@@ -1,5 +1,10 @@
 package dev.mnwui.testhost
 
+import android.app.Activity
+import android.app.Instrumentation
+import android.app.UiAutomation
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
@@ -7,9 +12,11 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
 import android.widget.Button
+import androidx.core.content.FileProvider
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -19,6 +26,9 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomnavigation.BottomNavigationView
@@ -26,16 +36,20 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import dev.mnwui.shell.ScreenPhase
 import dev.mnwui.shell.ShellStatus
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -194,6 +208,44 @@ class ShellTest {
         assertEquals(300.0, (js("return window.scrollY") as Number).toDouble(), 3.0)
         val log = text("#log")
         assertTrue("$log", log?.startsWith("appear focus blur disappear") == true)
+    }
+
+    /** The first screen is drawn again while the second is still sliding in. */
+    @Test
+    fun goingBackTwiceKeepsTheScrollPosition() = goBackTwice(withAccessibility = false)
+
+    /** WebViews move between screens in another way while TalkBack is on. */
+    @Test
+    fun goingBackTwiceKeepsTheScrollPositionWithAccessibility() = goBackTwice(withAccessibility = true)
+
+    private fun goBackTwice(withAccessibility: Boolean) {
+        // Tests that use the default automation turn accessibility on for the whole process.
+        InstrumentationRegistry.getInstrumentation().getUiAutomation(if (withAccessibility) 0 else UiAutomation.FLAG_DONT_USE_ACCESSIBILITY)
+        val accessibility = onMain { it.getSystemService(AccessibilityManager::class.java) }
+        waitFor("accessibility $withAccessibility") { accessibility.isEnabled == withAccessibility }
+        for (waits in listOf(true, false, true, false)) {
+            scenario.close()
+            start()
+            tap("アイテム 3")
+            waitVisible("/items/3")
+            js("window.scrollTo(0, 300)")
+            waitFor("scroll") { (js("return window.scrollY") as Number).toInt() in 297..303 }
+            tap("次へ")
+            waitVisible("/items/31")
+            tap("次へ")
+            waitVisible("/items/311")
+            waitFor("hibernation") { status().hibernatedScreens == 2 }
+            waitFor("a spare") { status().warmSpareWebViews > 0 }
+            Espresso.pressBack()
+            waitVisible("/items/31")
+            // The page below is in the window and has a size, whether or not it was when it was drawn.
+            if (waits) waitFor("a page below") { onMain { activity -> findAll(activity.shell.view) { it is WebView && it.isShown && it.width > 0 }.size } >= 2 }
+            Espresso.pressBack()
+            waitVisible("/items/3")
+            assertEquals("waits $waits", 300.0, (js("return window.scrollY") as Number).toDouble(), 3.0)
+            SystemClock.sleep(500)
+            assertEquals("later, waits $waits", 300.0, (js("return window.scrollY") as Number).toDouble(), 3.0)
+        }
     }
 
     @Test
@@ -463,6 +515,62 @@ class ShellTest {
     }
 
     @Test
+    fun reloadedPageComesBackWithItsState() {
+        tap("アイテム 5")
+        waitVisible("/items/5")
+        js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true }))")
+        SystemClock.sleep(500)
+        js("setTimeout(() => location.reload())")
+        waitFor("recovery") { onMain { activity -> activity.metrics.any { it.name == "screen.recover" } } }
+        waitVisible("/items/5")
+        assertEquals("kept", js("return document.querySelector('[name=memo]').value"))
+    }
+
+    /** Links and forms that the runtime knows nothing about, as a library may bring them. */
+    @Test
+    fun plainLinksAndFormsKeepTheRuntime() {
+        val add = "const at = document.querySelector('#root');"
+        js("$add at.insertAdjacentHTML('beforeend', '<form><input name=q><button>send</button></form>'); at.querySelector('form button').click()")
+        SystemClock.sleep(1_000)
+        assertEquals("the form replaced the page", "0", text("#cart"))
+        js("$add at.insertAdjacentHTML('beforeend', '<a id=odd href=\"nobody:opens-this\">odd</a>'); at.querySelector('#odd').click()")
+        SystemClock.sleep(500)
+        js("$add at.insertAdjacentHTML('beforeend', '<a id=plain href=\"/items/7?from=link\">7</a>'); at.querySelector('#plain').click()")
+        waitVisible("/items/7?from=link")
+        assertEquals("アイテム 7", onMain { toolbar(it).title?.toString() })
+        Espresso.pressBack()
+        waitVisible("/")
+    }
+
+    /** Sends a call as the page would and returns `ok` or the code of the error. */
+    private fun call(module: String, method: String, params: String = "{}"): Any? {
+        js(
+            """
+            const port = window.mnwuiBridge, receive = window.receive_ ??= port.onmessage;
+            window.answer = undefined;
+            port.onmessage = (event) => {
+                const { id, ok, error } = JSON.parse(event.data);
+                if (id === 'test') window.answer = ok ? 'ok' : error.code; else receive(event);
+            };
+            port.postMessage(JSON.stringify({ v: 1, kind: 'call', id: 'test', module: '$module', method: '$method', params: $params }));
+            """,
+        )
+        waitFor("$module.$method answers", 10_000) { js("return window.answer ?? null") != null }
+        return js("return window.answer")
+    }
+
+    @Test
+    fun theWebAlwaysGetsAnAnswer() {
+        assertEquals("ok", call("session", "getAccessToken"))
+        onMain { it.token = { withTimeout(50) { awaitCancellation() } } }
+        assertEquals("native_error", call("session", "getAccessToken"))
+        assertEquals("ok", call("ui", "menu", "{ items: [], anchor: { x: 0, y: 0, width: 40, height: 40 } }"))
+        assertEquals("bad_params", call("device", "pickImage", "{ source: 'library', maxSize: 0 }"))
+        assertEquals("unavailable", call("app", "openExternal", "{ url: 'nobody:opens-this' }"))
+        assertEquals("unavailable", call("app", "openExternal", "{ url: 'file:///data/a.txt' }"))
+    }
+
+    @Test
     fun memoryWarningKeepsOnlyTheVisibleScreen() {
         tap("アイテム 5")
         waitVisible("/items/5")
@@ -483,6 +591,71 @@ class ShellTest {
     }
 
     @Test
+    fun browserDialogsAreNative() {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        fun ask(script: String, button: String, expected: String) {
+            js("window.said = undefined; setTimeout(() => { window.said = String($script); })")
+            val found = device.wait(Until.findObject(By.res("android:id/$button")), 10_000)
+            assertNotNull("no dialog for $script", found)
+            if (script == "prompt('c', 'd')") screenshot("prompt")
+            found.click()
+            waitFor("answer of $script", 10_000) { js("return window.said ?? null") != null }
+            assertEquals(expected, js("return window.said"))
+        }
+        ask("alert('a')", "button1", "undefined")
+        ask("confirm('b')", "button1", "true")
+        ask("confirm('b')", "button2", "false")
+        ask("prompt('c', 'd')", "button1", "d")
+    }
+
+    @Test
+    fun fileInputsReadWhatTheUserPicks() {
+        val picked = onMain {
+            val file = File(it.cacheDir, "mnwui-files/picked.txt").apply { writeText("picked") }
+            Intent().setData(FileProvider.getUriForFile(it, "${it.packageName}.mnwui.files", file))
+        }
+        val monitor = InstrumentationRegistry.getInstrumentation().addMonitor(
+            IntentFilter(Intent.ACTION_CHOOSER), Instrumentation.ActivityResult(Activity.RESULT_OK, picked), true,
+        )
+        try {
+            js(
+                """
+                document.querySelector('#root').insertAdjacentHTML('beforeend', '<input type="file" id="file" accept=".txt" style="position:fixed;top:40%;left:0;width:100%;height:80px;z-index:9">');
+                document.querySelector('#file').onchange = async (e) => { window.said = await e.target.files[0].text(); };
+                """,
+            )
+            SystemClock.sleep(500)
+            // Browsers only open files for a real tap.
+            val web = onMain { webView(it) }
+            val location = IntArray(2).also { onMain { _ -> web.getLocationOnScreen(it) } }
+            val y = (js("return document.querySelector('#file').getBoundingClientRect().y + 40") as Number).toDouble() * (js("return devicePixelRatio") as Number).toDouble()
+            UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).click(location[0] + 100, location[1] + y.toInt())
+            waitFor("the file", 10_000) { js("return window.said ?? null") != null }
+            assertEquals("picked", js("return window.said"))
+        } finally {
+            InstrumentationRegistry.getInstrumentation().removeMonitor(monitor)
+        }
+    }
+
+    /** Players read media in parts, and seek only when the server can answer for a part. */
+    @Test
+    fun mediaInTheBundleCanSeek() {
+        js(
+            """
+                const audio = window.audio = new Audio('/tone.wav');
+                audio.onloadedmetadata = () => { audio.currentTime = 1.5; };
+                audio.onseeked = () => { window.heard = audio.currentTime + '/' + audio.duration; };
+                audio.onerror = () => { window.heard = 'error ' + audio.error.message; };
+                audio.preload = 'auto'; audio.load();
+                fetch('/tone.wav', { headers: { Range: 'bytes=0-3' } }).then(async (r) => { window.part = r.status + ' ' + r.headers.get('content-range') + ' ' + await r.text(); });
+            """,
+        )
+        waitFor("seeked", 20_000) { js("return window.heard && window.part") != null }
+        assertEquals("1.5/2", js("return window.heard"))
+        assertEquals("206 bytes 0-3/16044 RIFF", js("return window.part"))
+    }
+
+    @Test
     fun hugeStateIsDroppedInsteadOfCrashing() {
         open("/items/5")
         waitVisible("/items/5")
@@ -491,6 +664,53 @@ class ShellTest {
         scenario.recreate()
         waitVisible("/items/5")
         assertEquals("", js("return document.querySelector('[name=memo]').value"))
+    }
+
+    private fun waitFreed(what: String, reference: WeakReference<*>) = waitFor("$what is freed", 20_000) {
+        Runtime.getRuntime().gc()
+        System.runFinalization()
+        SystemClock.sleep(200)
+        reference.get() == null
+    }
+
+    @Test
+    fun closedScreensAndActivitiesAreFreed() {
+        open("/items/5")
+        waitVisible("/items/5")
+        val page = onMain { WeakReference(webView(it)) }
+        Espresso.pressBack()
+        waitVisible("/")
+        waitFreed("the page", page)
+        val activity = onMain { WeakReference(it) }
+        scenario.recreate()
+        waitVisible("/")
+        waitFreed("the activity", activity)
+    }
+
+    @Test
+    fun rotationKeepsTheScreensAndFitsThem() {
+        tap("アイテム 5")
+        waitVisible("/items/5")
+        js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true })); scrollTo(0, 300)")
+        SystemClock.sleep(500)
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        try {
+            automation.setRotation(UiAutomation.ROTATION_FREEZE_90)
+            waitFor("landscape") { onMain { it.shell.view.width > it.shell.view.height } }
+            waitVisible("/items/5")
+            assertEquals("kept", js("return document.querySelector('[name=memo]').value"))
+            assertEquals(300.0, (js("return scrollY") as Number).toDouble(), 2.0)
+            assertDrawn("メモ")
+            screenshot("landscape")
+        } finally {
+            automation.setRotation(UiAutomation.ROTATION_FREEZE_0)
+        }
+        waitFor("portrait") { onMain { it.shell.view.width < it.shell.view.height } }
+        waitVisible("/items/5")
+        Espresso.pressBack()
+        waitVisible("/")
+        assertDrawn("アイテム 3")
+        automation.setRotation(UiAutomation.ROTATION_UNFREEZE)
     }
 
     @Test
@@ -524,6 +744,37 @@ class ShellTest {
         SystemClock.sleep(1_500)
         waitVisible("/settings")
         assertEquals(2, status().screens.size)
+    }
+
+    @Test
+    fun leavingWhileTheReplacementLoadsStaysOnTheScreenBelow() {
+        tap("アイテム 1")
+        waitVisible("/items/1")
+        tap("差し替え")
+        Espresso.pressBack()
+        SystemClock.sleep(1_500)
+        waitVisible("/")
+        assertEquals(listOf("/", "/settings"), status().screens.map { it.url })
+    }
+
+    @Test
+    fun screenCanRedirectAsSoonAsItIsDrawn() {
+        open("/redirect")
+        waitVisible("/items/7")
+        assertEquals(3, status().screens.size)
+        Espresso.pressBack()
+        waitVisible("/")
+    }
+
+    @Test
+    fun deepLinkSurvivesTheModalItArrivedOn() {
+        open("/pick")
+        waitVisible("/pick")
+        onMain { activity ->
+            activity.shell.open(Uri.parse("app:///slow?delay=1000"))
+            activity.onBackPressedDispatcher.onBackPressed()
+        }
+        waitVisible("/slow?delay=1000")
     }
 
     @Test

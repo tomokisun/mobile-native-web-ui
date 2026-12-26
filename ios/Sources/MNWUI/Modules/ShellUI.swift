@@ -7,7 +7,8 @@ final class ShellUI: UiModule {
     init(shell: Shell) { self.shell = shell }
 
     func alert(_ params: AlertParams, from screen: ScreenHandle) async -> ChoiceResult {
-        await withCheckedContinuation { continuation in
+        await shell.presentationsSettle()
+        return await withCheckedContinuation { continuation in
             let answer = Answer(continuation, otherwise: ChoiceResult())
             let alert = UIAlertController(title: params.title, message: params.message, preferredStyle: .alert)
             for button in params.buttons {
@@ -26,8 +27,30 @@ final class ShellUI: UiModule {
         }
     }
 
+    /// The page stands still until this returns.
+    func show(_ dialog: PageDialog) async -> PageDialog.Reply {
+        await shell.presentationsSettle()
+        return await withCheckedContinuation { continuation in
+            let answer = Answer(continuation, otherwise: PageDialog.Reply(isConfirmed: false, text: ""))
+            let alert = UIAlertController(title: nil, message: dialog.message, preferredStyle: .alert)
+            if case .prompt(let text) = dialog.kind { alert.addTextField { $0.text = text } }
+            if case .alert = dialog.kind {} else {
+                alert.addAction(UIAlertAction(title: shell.configuration.strings.cancel, style: .cancel) { _ in
+                    answer.send(PageDialog.Reply(isConfirmed: false, text: ""))
+                })
+            }
+            let confirm = UIAlertAction(title: "OK", style: .default) { [weak alert] _ in
+                answer.send(PageDialog.Reply(isConfirmed: true, text: alert?.textFields?.first?.text ?? ""))
+            }
+            alert.addAction(confirm)
+            alert.preferredAction = confirm
+            shell.topViewController.present(alert, animated: true)
+        }
+    }
+
     func actionSheet(_ params: MenuParams, from screen: ScreenHandle) async -> ChoiceResult {
-        await withCheckedContinuation { continuation in
+        await shell.presentationsSettle()
+        return await withCheckedContinuation { continuation in
             let answer = Answer(continuation, otherwise: ChoiceResult())
             let sheet = UIAlertController(title: params.title, message: params.message, preferredStyle: .actionSheet)
             for item in params.items {
@@ -53,19 +76,23 @@ final class ShellUI: UiModule {
         guard #available(iOS 17.4, *), let anchor = params.anchor, let source = webView(of: screen) else {
             return await actionSheet(params, from: screen)
         }
+        // UIKit opens neither a menu without items nor one outside the window, and does not say so.
+        guard !params.items.isEmpty, source.window != nil else { return ChoiceResult() }
         return await withCheckedContinuation { continuation in
+            let answer = Answer(continuation, otherwise: ChoiceResult())
             let button = MenuAnchor(frame: frame(anchor, in: source))
-            button.onClose = { id in continuation.resume(returning: ChoiceResult(id: id)) }
+            button.onClose = { id in answer.send(ChoiceResult(id: id)) }
             button.menu = UIMenu(title: params.title ?? "", children: params.items.map { item in
                 item.action { [weak button] in button?.chosen = item.id }
             })
             source.addSubview(button)
-            button.performPrimaryAction()
+            button.open()
         }
     }
 
     func datePicker(_ params: DatePickerParams, from screen: ScreenHandle) async -> DatePickerResult {
-        await withCheckedContinuation { continuation in
+        await shell.presentationsSettle()
+        return await withCheckedContinuation { continuation in
             let answer = Answer(continuation, otherwise: DatePickerResult())
             let picker = DatePickerController(params: params, strings: shell.configuration.strings) { date in
                 answer.send(DatePickerResult(value: date.map { $0.timeIntervalSince1970 * 1000 }))
@@ -103,29 +130,11 @@ final class ShellUI: UiModule {
     }
 }
 
-/// Answers the web once. When the dialog goes away unanswered, for example because the tab
-/// changed under it, the last reference to this goes with it and the web gets `otherwise`.
-private final class Answer<Value> {
-    private var continuation: CheckedContinuation<Value, Never>?
-    private let otherwise: Value
-
-    init(_ continuation: CheckedContinuation<Value, Never>, otherwise: Value) {
-        self.continuation = continuation
-        self.otherwise = otherwise
-    }
-
-    deinit { continuation?.resume(returning: otherwise) }
-
-    func send(_ value: Value) {
-        continuation?.resume(returning: value)
-        continuation = nil
-    }
-}
-
 /// An invisible button that opens its menu where the web control is.
 private final class MenuAnchor: UIButton {
     var chosen: String?
     var onClose: ((String?) -> Void)?
+    private var isShown = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -136,16 +145,34 @@ private final class MenuAnchor: UIButton {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    @available(iOS 17.4, *)
+    func open() {
+        performPrimaryAction()
+        // Something else may be in the way, for example a menu that is still closing.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            if let self, !isShown { close() }
+        }
+    }
+
+    private func close() {
+        onClose?(chosen)
+        onClose = nil
+        removeFromSuperview()
+    }
+
+    override func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?
+    ) {
+        super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
+        isShown = true
+    }
+
     override func contextMenuInteraction(
         _ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?
     ) {
         super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
-        let finish = { [self] in
-            onClose?(chosen)
-            onClose = nil
-            removeFromSuperview()
-        }
-        if let animator { animator.addCompletion(finish) } else { finish() }
+        if let animator { animator.addCompletion { [self] in close() } } else { close() }
     }
 }
 

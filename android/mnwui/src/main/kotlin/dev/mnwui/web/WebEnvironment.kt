@@ -4,8 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
-import android.net.Uri
 import android.os.Build
+import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -18,10 +18,13 @@ import dev.mnwui.contract.BridgeException
 import dev.mnwui.contract.ContractCapabilities
 import dev.mnwui.contract.PlatformName
 import dev.mnwui.contract.ShellInfo
+import dev.mnwui.core.partOf
 import dev.mnwui.shell.Metrics
 import dev.mnwui.shell.Shell
 import org.json.JSONObject
 import java.io.File
+import java.io.FilterInputStream
+import java.io.InputStream
 import java.util.UUID
 
 /** Whether the app is a debug build. The SDK itself is always a release build when it comes from Maven. */
@@ -77,7 +80,22 @@ internal class WebEnvironment(
         "window.__MNWUI_SHELL__ = ${info.toJson()};"
     }
 
-    fun intercept(url: Uri): WebResourceResponse? = loader.shouldInterceptRequest(url)
+    fun intercept(request: WebResourceRequest): WebResourceResponse? {
+        val response = loader.shouldInterceptRequest(request.url) ?: return null
+        val range = request.requestHeaders.entries.firstOrNull { it.key.equals("Range", ignoreCase = true) }?.value ?: return response
+        // Players read media in parts. The streams are files and assets, which know their length.
+        val data = response.data ?: return response
+        val length = data.available().toLong()
+        val part = partOf(range, length) ?: return response
+        var skipped = 0L
+        while (skipped < part.first) skipped += data.skip(part.first - skipped).takeIf { it > 0 } ?: return loader.shouldInterceptRequest(request.url)
+        val size = part.last - part.first + 1
+        return WebResourceResponse(
+            response.mimeType, response.encoding, 206, "Partial Content",
+            mapOf("Accept-Ranges" to "bytes", "Content-Range" to "bytes ${part.first}-${part.last}/$length", "Content-Length" to "$size"),
+            LimitedStream(data, size),
+        )
+    }
 
     fun newFile(extension: String): File = File(filesDirectory, "${UUID.randomUUID()}.$extension")
 
@@ -131,5 +149,15 @@ internal class WebEnvironment(
         WebViewCompat.addWebMessageListener(webView, Bridge.OBJECT_NAME, setOf(origin), bridge)
         WebViewCompat.addDocumentStartJavaScript(webView, handshake, setOf(origin))
         return webView
+    }
+}
+
+private class LimitedStream(source: InputStream, private var left: Long) : FilterInputStream(source) {
+    override fun available() = minOf(left, super.available().toLong()).toInt()
+    override fun markSupported() = false
+    override fun read(): Int = if (left <= 0) -1 else super.read().also { if (it >= 0) left-- }
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (left <= 0) return -1
+        return super.read(buffer, offset, minOf(length.toLong(), left).toInt()).also { if (it > 0) left -= it }
     }
 }

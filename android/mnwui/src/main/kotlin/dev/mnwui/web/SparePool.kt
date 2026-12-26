@@ -3,6 +3,7 @@ package dev.mnwui.web
 import android.content.Context
 import android.net.Uri
 import android.view.View
+import android.webkit.WebChromeClient
 import dev.mnwui.contract.BridgeException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -18,6 +19,7 @@ internal class SparePool(
     private val environment: WebEnvironment,
     private val capacity: Int,
     private val openExternal: (Uri) -> Unit,
+    private val pageUi: WebChromeClient,
 ) {
     val parking = WebViewHost(activity).apply {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -68,7 +70,7 @@ internal class SparePool(
         while (spares.size < capacity) spares += make()
     }
 
-    private fun make(): ScreenWebView = ScreenWebView(activity, scope, environment, openExternal, ::replace).also(::park)
+    private fun make(): ScreenWebView = ScreenWebView(activity, scope, environment, openExternal, pageUi, ::replace).also(::park)
 
     /** Backs off so a bundle that cannot start does not spin. */
     private fun replace(dead: ScreenWebView) {
