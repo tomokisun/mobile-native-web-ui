@@ -5,8 +5,10 @@ const RESERVED = new Set([
   'return', 'super', 'this', 'throw', 'true', 'try', 'typealias', 'typeof', 'val', 'var', 'when', 'while',
 ]);
 const ident = (s: string) => (RESERVED.has(s) ? `\`${s}\`` : s);
+// Comments nest in Kotlin, so the `/*` in `image/*` would open one.
+const plain = (line: string) => line.replace(/\/\*/g, '/&#42;').replace(/\*\//g, '&#42;/');
 const doc = (lines: string[], pad: string) =>
-  lines.length === 0 ? '' : lines.length === 1 ? `${pad}/** ${lines[0]} */\n` : `${pad}/**\n${lines.map((l) => `${pad} * ${l}\n`).join('')}${pad} */\n`;
+  lines.length === 0 ? '' : lines.length === 1 ? `${pad}/** ${plain(lines[0])} */\n` : `${pad}/**\n${lines.map((l) => `${pad} * ${plain(l)}\n`).join('')}${pad} */\n`;
 
 function typeName(t: TypeRef): string {
   switch (t.kind) {

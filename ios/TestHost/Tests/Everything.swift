@@ -5,6 +5,7 @@ import MNWUI
 
 /// Compiled for both platforms by the SDK's tests: every kind of field an app can declare.
 public struct Everything: JSONModel {
+    /// Like `image/*`, which opens a comment in Kotlin.
     public var text: String
     public var count: Int
     public var ratio: Double

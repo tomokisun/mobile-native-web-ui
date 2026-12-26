@@ -30,7 +30,7 @@ data class ClipboardText(
 }
 
 data class PickFilesParams(
-    /** MIME types such as `application/pdf` or `image/*`. Any file when left out. */
+    /** MIME types such as `application/pdf` or `image/&#42;`. Any file when left out. */
     val types: List<String>? = null,
     val multiple: Boolean? = null,
 ) {

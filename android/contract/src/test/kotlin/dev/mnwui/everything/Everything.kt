@@ -15,6 +15,7 @@ import org.json.JSONObject
 
 /** Compiled for both platforms by the SDK's tests: every kind of field an app can declare. */
 data class Everything(
+    /** Like `image/&#42;`, which opens a comment in Kotlin. */
     val text: String,
     val count: Int,
     val ratio: Double,

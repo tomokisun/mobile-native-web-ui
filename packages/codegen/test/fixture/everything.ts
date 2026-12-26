@@ -2,6 +2,7 @@ import type { EmptyPayload, Json, PickedImage, Rect, ToastDuration } from '@mnwu
 
 /** Compiled for both platforms by the SDK's tests: every kind of field an app can declare. */
 export interface Everything {
+  /** Like `image/*`, which opens a comment in Kotlin. */
   text: string;
   /** @int */
   count: number;
