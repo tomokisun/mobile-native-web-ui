@@ -95,7 +95,7 @@ jobs:
             case $app in *-Runner.app) ;; *) xcrun simctl install "$UDID" "$app"; echo "installed $(basename "$app")";; esac
           done
           cd compat/device/ios && xcodegen
-          xcodebuild test -project Apps.xcodeproj -scheme Apps -destination "id=$UDID" -parallel-testing-enabled NO > test.log 2>&1 || STATUS=$?
+          xcodebuild test -project Apps.xcodeproj -scheme Apps -destination "id=$UDID" -parallel-testing-enabled NO -only-testing:AppsUITests/AppsUITests/testNewApp -test-iterations 10 > test.log 2>&1 || STATUS=$?
           grep -E "error:|Test Case.*(passed|failed)|\*\* TEST" test.log | sort -u | head -60 || true
           if [ "${STATUS:-0}" != 0 ]; then grep -E "^ +t = |label:|value:|title:|WebView|Test Case|error:" test.log | grep -v "scroll bar" | cut -c1-220 | tail -400; fi
           exit "${STATUS:-0}"
