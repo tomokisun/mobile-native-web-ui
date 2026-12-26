@@ -1,5 +1,6 @@
 package dev.mnwui.testhost
 
+import android.app.UiAutomation
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
@@ -37,6 +38,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -545,6 +547,53 @@ class ShellTest {
         scenario.recreate()
         waitVisible("/items/5")
         assertEquals("", js("return document.querySelector('[name=memo]').value"))
+    }
+
+    private fun waitFreed(what: String, reference: WeakReference<*>) = waitFor("$what is freed", 20_000) {
+        Runtime.getRuntime().gc()
+        System.runFinalization()
+        SystemClock.sleep(200)
+        reference.get() == null
+    }
+
+    @Test
+    fun closedScreensAndActivitiesAreFreed() {
+        open("/items/5")
+        waitVisible("/items/5")
+        val page = onMain { WeakReference(webView(it)) }
+        Espresso.pressBack()
+        waitVisible("/")
+        waitFreed("the page", page)
+        val activity = onMain { WeakReference(it) }
+        scenario.recreate()
+        waitVisible("/")
+        waitFreed("the activity", activity)
+    }
+
+    @Test
+    fun rotationKeepsTheScreensAndFitsThem() {
+        tap("アイテム 5")
+        waitVisible("/items/5")
+        js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true })); scrollTo(0, 300)")
+        SystemClock.sleep(500)
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        try {
+            automation.setRotation(UiAutomation.ROTATION_FREEZE_90)
+            waitFor("landscape") { onMain { it.shell.view.width > it.shell.view.height } }
+            waitVisible("/items/5")
+            assertEquals("kept", js("return document.querySelector('[name=memo]').value"))
+            assertEquals(300.0, (js("return scrollY") as Number).toDouble(), 2.0)
+            assertDrawn("メモ")
+            screenshot("landscape")
+        } finally {
+            automation.setRotation(UiAutomation.ROTATION_FREEZE_0)
+        }
+        waitFor("portrait") { onMain { it.shell.view.width < it.shell.view.height } }
+        waitVisible("/items/5")
+        Espresso.pressBack()
+        waitVisible("/")
+        assertDrawn("アイテム 3")
+        automation.setRotation(UiAutomation.ROTATION_UNFREEZE)
     }
 
     @Test

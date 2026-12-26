@@ -651,6 +651,57 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/")
     }
 
+    func testClosedScreensAreFreed() async throws {
+        try await start()
+        weak var pushed: UIViewController?
+        weak var modal: UIViewController?
+        shell.open(URL(string: "app:///items/1")!)
+        try await waitVisible("/items/1")
+        pushed = shell.visibleScreen
+        shell.open(URL(string: "app:///pick")!)
+        try await waitVisible("/pick")
+        modal = shell.visibleScreen?.navigationController
+        shell.close(shell.visibleScreen!.handle)
+        try await waitVisible("/items/1")
+        shell.close(shell.visibleScreen!.handle)
+        try await waitVisible("/")
+        // UIKit lets go of the last transition with the next one.
+        shell.open(URL(string: "app:///items/2")!)
+        try await waitVisible("/items/2")
+        try await wait("freed", seconds: 10) { pushed == nil && modal == nil }
+    }
+
+    func testRotationFitsEveryScreen() async throws {
+        try await start()
+        try await tap("アイテム 1")
+        try await waitVisible("/items/1")
+        try await tap("次へ")
+        try await waitVisible("/items/11")
+        let scene = SceneDelegate.shared.window!.windowScene!
+        func rotate(_ orientation: UIInterfaceOrientationMask, _ isDone: @escaping (CGSize) -> Bool) async throws {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { XCTFail("\($0)") }
+            try await wait("rotation") { isDone(SceneDelegate.shared.window!.bounds.size) && shell.visibleScreen?.view.window != nil }
+        }
+        func assertFits(_ line: UInt = #line) async throws {
+            try await wait("the page fits", seconds: 10, line: line) {
+                let width = try await js("return innerWidth") as? Double
+                return width == shell.visibleScreen.map { $0.view.bounds.width - $0.webView!.webView.scrollView.adjustedContentInset.left - $0.webView!.webView.scrollView.adjustedContentInset.right }
+                    && shell.visibleScreen?.webView?.webView.frame == shell.visibleScreen?.view.bounds
+            }
+        }
+        try await rotate(.landscapeRight) { $0.width > $0.height }
+        try await assertFits()
+        screenshot("landscape")
+        stack.popViewController(animated: true)
+        try await waitVisible("/items/1")
+        try await assertFits()
+        try await rotate(.portrait) { $0.width < $0.height }
+        try await assertFits()
+        stack.popViewController(animated: true)
+        try await waitVisible("/")
+        try await assertFits()
+    }
+
     func testUnknownURLShowsAnErrorScreen() async throws {
         try await start()
         shell.open(URL(string: "app:///nowhere")!)
