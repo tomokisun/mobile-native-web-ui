@@ -50,11 +50,13 @@ internal class ScreenWebView(
             const root = document.getElementById('root');
             // A new role makes Chromium look again at everything below, and not only at the children: a section
             // deeper down was empty in 129, and 113 did not even look at the children.
-            root.setAttribute('role', 'main');
+            const role = root.getAttribute('role');
+            root.setAttribute('role', role === 'main' ? 'region' : 'main');
             root.append(child);
             setTimeout(() => {
               child.remove();
-              root.removeAttribute('role');
+              if (role === null) root.removeAttribute('role');
+              else root.setAttribute('role', role);
             }, 150);
         })()"""
     }
