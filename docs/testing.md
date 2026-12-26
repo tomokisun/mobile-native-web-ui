@@ -71,6 +71,7 @@ VitestとStorybookで効くのは `fetch` だけです。axiosなどを使うア
 | `share` `authenticate` | 成功 |
 | `getPermission` `requestPermission` | `granted` |
 | `getPosition` | 東京駅 |
+| 通知の `register` | `test-device` というトークン |
 
 ## 1つの画面を試す
 
@@ -144,7 +145,7 @@ export { expect } from '@playwright/test';
 export const test = base.extend<MnwuiFixtures>(mnwui);
 ```
 
-`playwright.config.ts` の `baseURL` は、Viteがアプリを配るURLにします。
+`playwright.config.ts` の `baseURL` は、`vite build` の結果を配るURL(`vite preview` など)にします。開発サーバーは失敗した画面に自前のエラーを出すので、エラー画面のテストには使えません。
 
 <!-- examples/testing/e2e/shop.spec.ts -->
 ```ts

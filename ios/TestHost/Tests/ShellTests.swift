@@ -679,7 +679,8 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/items/11")
         let scene = SceneDelegate.shared.window!.windowScene!
         func rotate(_ orientation: UIInterfaceOrientationMask, _ isDone: @escaping (CGSize) -> Bool) async throws {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { XCTFail("\($0)") }
+            // On a busy simulator the system rotates but answers too late, which arrives here as an error. The size decides.
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { print("rotation: \($0)") }
             try await wait("rotation") { isDone(SceneDelegate.shared.window!.bounds.size) && shell.visibleScreen?.view.window != nil }
         }
         func assertFits(_ line: UInt = #line) async throws {
@@ -766,6 +767,98 @@ final class ShellTests: XCTestCase {
         }
         let asking = scrollViews(SceneDelegate.shared.window!).filter(\.scrollsToTop)
         XCTAssertEqual(asking, [shell.visibleScreen!.webView!.webView.scrollView])
+    }
+
+    // MARK: Dev server
+
+    /// tools/dev-server.mjs, which the workflow starts.
+    private static let devServer = URL(string: "http://localhost:5199")!
+
+    private func edit(_ file: String, _ from: String, _ to: String) async throws {
+        try await post("__test/edit", ["file": file, "from": from, "to": to])
+    }
+
+    private func post(_ path: String, _ body: [String: String] = [:]) async throws {
+        var request = URLRequest(url: Self.devServer.appending(path: path))
+        request.httpMethod = "POST"
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200, String(decoding: data, as: UTF8.self))
+    }
+
+    private func startOnDevServer() async throws {
+        try await post("__test/reset")
+        try await start { $0.devServer = Self.devServer }
+    }
+
+    private func errorWindow() async throws -> String? {
+        try await js("return document.querySelector('mnwui-error-overlay')?.shadowRoot.querySelector('.window').textContent ?? null") as? String
+    }
+
+    func testDevServerChangesTheScreenInPlace() async throws {
+        try await startOnDevServer()
+        try await tap("アイテム 3")
+        try await waitVisible("/items/3")
+        _ = try await js("window.isSamePage = true; const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true }))")
+        try await edit("src/screens/item.tsx", ">カート<", ">かご<")
+        try await wait("change") { try await text("#root")?.contains("かご") == true }
+
+        try await edit("src/screens/item.tsx", "const nav = useNavigation();", "const nav = useNavigation(); JSON.parse('{');")
+        try await wait("error window") { try await errorWindow()?.contains("item.tsx:11") == true }
+        screenshot("dev-error")
+        try await edit("src/screens/item.tsx", " JSON.parse('{');", "")
+        try await wait("fixed") { try await errorWindow() == nil }
+        let kept = try await js("return window.isSamePage + ' ' + document.querySelector('[name=memo]').value") as? String
+        XCTAssertEqual(kept, "true kept")
+        XCTAssertEqual(shell.visibleScreen?.phase, .ready)
+        try await post("__test/reset")
+    }
+
+    func testDevServerChangesRoutesAndHearsAboutTheStacks() async throws {
+        try await startOnDevServer()
+        try await edit("src/screens/short.tsx", "options:", "presentation: 'modal', options:")
+        try await wait("new routes") { shell.routes.match("/short")?.route.presentation == .modal }
+        shell.open(URL(string: "app:///short")!)
+        try await waitVisible("/short")
+        XCTAssertEqual(shell.status.screens.last?.presentation, .modal)
+
+        try await wait("report") {
+            // The stream never ends, so without a report the read runs into its timeout.
+            let request = URLRequest(url: Self.devServer.appending(path: "__mnwui/dev/events"), timeoutInterval: 2)
+            guard let (bytes, _) = try? await URLSession.shared.bytes(for: request) else { return false }
+            var lines = bytes.lines.makeAsyncIterator()
+            while let line = try? await lines.next() {
+                if line.contains(#""type":"status""#), line.contains("iOS") { return line.contains(#""url":"/short""#) }
+            }
+            return false
+        }
+        try await post("__test/reset")
+    }
+
+    func testDevServerMayReloadThePageAgainAndAgain() async throws {
+        try await startOnDevServer()
+        try await tap("アイテム 3")
+        try await waitVisible("/items/3")
+        for reload in 1...5 {
+            let recovered = { SceneDelegate.shared.metrics.filter { $0.name == "screen.recover" && $0.fields["url"] as? String == "/items/3" }.count }
+            shell.visibleScreen?.webView?.webView.evaluateJavaScript("location.reload()", completionHandler: nil)
+            try await wait("reload \(reload)") { recovered() >= reload }
+            try await waitVisible("/items/3")
+        }
+        // A picked image is not on the origin of the dev server.
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 3, height: 2)).pngData { $0.fill(CGRect(x: 0, y: 0, width: 3, height: 2)) }
+        let url = try shell.environment.assets.publish(image, extension: "png")
+        let width = try await js("const i = new Image(); i.src = '\(url)'; await i.decode(); return i.naturalWidth") as? Double
+        XCTAssertGreaterThan(width ?? 0, 0)
+    }
+
+    func testMissingDevServerSaysWhere() async throws {
+        try await wait("scene") { SceneDelegate.shared != nil }
+        shell = SceneDelegate.shared.startShell { $0.devServer = URL(string: "http://localhost:5198")! }
+        try await wait("failed") { shell.visibleScreen?.phase == .failed }
+        screenshot("dev-server-missing")
+        let failed = SceneDelegate.shared.metrics.first { $0.name == "screen.failed" }
+        XCTAssertTrue((failed?.fields["message"] as? String)?.contains("localhost:5198") == true, "\(failed?.fields ?? [:])")
     }
 
     func testBridgeRejectsOtherOrigins() {

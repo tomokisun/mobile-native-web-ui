@@ -102,6 +102,7 @@ export class Device {
       case 'device.authenticate': return { success: true };
       case 'device.getPermission':
       case 'device.requestPermission': return { status: 'granted' };
+      case 'notifications.register': return { service: this.info.platform === 'ios' ? 'apns' : 'fcm', token: 'test-device' };
       default:
         if (!(method in contractCapabilities)) throw new BridgeError('not_found', method);
         return {};

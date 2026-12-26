@@ -5,6 +5,7 @@ public struct ShellStatus {
     public struct Screen {
         public let id: String
         public let url: String
+        public let presentation: Presentation
         public let phase: ScreenPhase
         public let isVisible: Bool
     }

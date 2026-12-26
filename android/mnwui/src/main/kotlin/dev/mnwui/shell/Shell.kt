@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -39,6 +40,7 @@ import dev.mnwui.contract.Manifest
 import dev.mnwui.contract.NativeEvent
 import dev.mnwui.contract.NativeModuleSet
 import dev.mnwui.contract.NavigationResultPayload
+import dev.mnwui.contract.NotificationPayload
 import dev.mnwui.contract.OpenParams
 import dev.mnwui.contract.OpenResult
 import dev.mnwui.contract.Presentation
@@ -52,6 +54,7 @@ import dev.mnwui.core.UpdateResult
 import dev.mnwui.modules.PageUi
 import dev.mnwui.modules.ShellSession
 import dev.mnwui.modules.defaultModules
+import dev.mnwui.push.PushNotifications
 import dev.mnwui.web.SparePool
 import dev.mnwui.web.WebEnvironment
 import dev.mnwui.web.isDebuggable
@@ -108,19 +111,24 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     internal val scope = MainScope()
     internal val metrics = Metrics(configuration.onMetric)
-    private val updates = configuration.updates.takeIf { configuration.devServer == null }?.let { BundleUpdates.of(activity, configuration.webAssets, it) }
+    /** Whatever answers at that address could use the whole bridge, so only a debug build loads it. */
+    internal val devServer = configuration.devServer?.takeIf {
+        activity.isDebuggable.also { allowed -> if (!allowed) Log.e("mnwui", "ShellConfiguration.devServer is ignored in release builds") }
+    }
+    private val updates = configuration.updates.takeIf { devServer == null }?.let { BundleUpdates.of(activity, configuration.webAssets, it) }
     internal val manifest: Manifest = configuration.manifest ?: updates?.directory?.let(::readManifest) ?: readManifest(activity, configuration.webAssets)
-    internal val environment = WebEnvironment(activity.applicationContext, configuration.webAssets, updates?.directory, configuration.devServer, metrics)
+    internal val environment = WebEnvironment(activity.applicationContext, configuration.webAssets, updates?.directory, devServer, metrics)
     internal val pool = SparePool(activity, scope, environment, configuration.spareCount, ::openExternal, PageUi(this))
     internal val modules: NativeModuleSet = defaultModules(this).also(configuration.configureModules)
 
     private val launchedAt = Metrics.now()
-    private val routes = RouteTable(manifest.routes)
+    internal var routes = RouteTable(manifest.routes)
     private val screens = HashMap<String, Screen>()
     private val stacks: List<ScreenStack>
     private val modals = mutableListOf<ModalView>()
     private var selected = 0
     private val savedModals: JSONArray?
+    private val isRestored: Boolean
     private var isKeyboardShown = false
     private var rewarm: Job? = null
     private var tabChange: Job? = null
@@ -150,6 +158,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
         val saved = activity.savedStateRegistry.consumeRestoredStateForKey(STATE_KEY)?.getString("state")?.let(::JSONObject)
         savedModals = saved?.optJSONArray("modals")
+        isRestored = saved != null
         selected = saved?.optInt("tab")?.takeIf { it in manifest.tabs.indices } ?: 0
         val roots = if (manifest.tabs.isEmpty()) listOf("/") else manifest.tabs.map { it.url }
         val savedStacks = saved?.optJSONArray("stacks")?.takeIf { it.length() == roots.size }
@@ -181,6 +190,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
         activity.onBackPressedDispatcher.addCallback(activity, back)
         observeActivity()
+        devServer?.let { DevConnection(it, this) }
     }
 
     /** Warms the first WebView and draws the first screen. */
@@ -189,6 +199,10 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         showSelectedTab()
         // Sheets are placed relative to the size of the shell.
         savedModals?.let { saved -> view.doOnLayout { scope.launch { restoreModals(saved) } } }
+        PushNotifications.attach(this)
+        // A restored activity still carries the intent that once started it.
+        if (!isRestored) openNotification(activity.intent)
+        activity.addOnNewIntentListener(::openNotification)
         val first = currentStack.top as? WebScreen ?: return
         first.onFallback = { updates?.updater?.setWaiting(true) }
         scope.launch {
@@ -233,6 +247,25 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         }
     }
 
+    /** Opens the screen a tapped notification points to and tells it about the tap. */
+    private fun openNotification(intent: Intent) {
+        val notification = PushNotifications.takeOpened(intent, configuration.push) ?: return
+        scope.launch {
+            notification.url?.let { url ->
+                // A screen on its way in would make the shell ignore this one.
+                while (topStack.isOpening) delay(16)
+                runCatching { open(OpenParams(routeFrom(Uri.parse(url))), null, forcePresent = false) }
+            }
+            topStack.top?.deliver(NativeEvent.NotificationsOpened(notification))
+        }
+    }
+
+    internal val isInFront get() = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
+    internal fun notificationReceived(notification: NotificationPayload) {
+        scope.launch { topStack.top?.deliver(NativeEvent.NotificationsReceived(notification)) }
+    }
+
     /** Opens a URL from a native screen. */
     suspend fun open(url: String, from: ScreenHandle?): OpenResult = open(OpenParams(url), from, forcePresent = false)
 
@@ -258,7 +291,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             val visible = topStack.top
             val entries = allStacks.flatMap { it.entries }
             return ShellStatus(
-                screens = entries.map { ShellStatus.Screen(it.id, it.url, it.phase, it === visible) },
+                screens = entries.map { ShellStatus.Screen(it.id, it.url, it.presentation, it.phase, it === visible) },
                 liveWebViews = entries.count { (it as? WebScreen)?.webView != null },
                 spareWebViews = pool.count,
                 warmSpareWebViews = pool.warmCount,
@@ -559,7 +592,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     private val currentStack get() = stacks[selected]
     private val allStacks get() = stacks + modals.map { it.stack }
-    private val topStack get() = modals.lastOrNull()?.stack ?: currentStack
+    internal val topStack get() = modals.lastOrNull()?.stack ?: currentStack
 
     /**
      * Screens near the top of the current stacks keep a WebView; the rest hibernate. Other tabs
@@ -662,6 +695,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     private fun destroy() {
         activity.unregisterComponentCallbacks(trimCallbacks)
+        PushNotifications.detach(this)
         allStacks.flatMap { it.entries }.forEach(Screen::close)
         pool.drain()
         scope.cancel()
