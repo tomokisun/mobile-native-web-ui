@@ -3,6 +3,7 @@ package com.example.mnwui.demo
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
+import android.util.Log
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
@@ -20,6 +21,7 @@ class MainActivity : ComponentActivity() {
             ShellConfiguration(
                 updates = updatesFor(intent),
                 session = DemoSession(this),
+                onMetric = { if (BuildConfig.DEBUG) Log.i("MNWUI", "${it.name} ${it.fields}") },
                 nativeScreens = mapOf("demoNative" to { context ->
                     TextView(context.shell.activity).apply {
                         text = "ネイティブで描いた画面"

@@ -42,6 +42,8 @@ for theme in light dark; do
   adb pull /sdcard/run.mp4 "results/$theme.mp4"
   STARTED=$(head -1 results/started.txt)
   at() { sed -n "s/^.*WVW07 *: $1 \([0-9.]*\).*/\1/p" "results/transitions-$theme-logcat.txt" | head -1; }
+  echo "Shell timings while recording ($theme):"
+  grep -E " MNWUI *:.*(push|render|restore|tab)" "results/transitions-$theme-logcat.txt" | cut -c1-300
   python3 ../tools/frames.py "results/$theme.mp4" --theme "$theme" --name "android_$theme" --junit "results/frames-$theme.xml" \
     --start "$(python3 -c "print($(at begin) - $STARTED)")" --end "$(python3 -c "print($(at end) - $STARTED)")" || STATUS=1
 done
