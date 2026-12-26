@@ -186,7 +186,7 @@ export function useScreenState<T>(key: string, initial: T): [T, (next: T | ((pre
   return [value, set];
 }
 
-function useLatest<T>(value: T): { readonly current: T } {
+export function useLatest<T>(value: T): { readonly current: T } {
   const ref = useRef(value);
   useLayoutEffect(() => { ref.current = value; });
   return useMemo(() => ref, []);

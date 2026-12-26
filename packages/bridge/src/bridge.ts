@@ -1,4 +1,5 @@
 import type { NativeEvents, ShellInfo, WebEvents, WebModules } from './contract.ts';
+import { devClient } from './dev.ts';
 import { BridgeError, type Client, type Envelope, type NativeClient, type NativeTopic, type ResultEnvelope, type WebTopic } from './envelope.ts';
 import type { Capability } from './generated/capabilities.ts';
 import { detectTransport, type Transport } from './transport.ts';
@@ -12,6 +13,7 @@ type Handler = (params: any) => unknown;
 
 const listeners = new Map<string, Set<Listener>>();
 const handlers = new Map<string, Handler>();
+const dev = devClient();
 let seq = 0;
 let transport: Transport | undefined = detectTransport(receive);
 let info: ShellInfo = (typeof window !== 'undefined' && window.__MNWUI_SHELL__) || {
@@ -42,9 +44,16 @@ export function supports(capability: Capability | (string & {}), version = 1): b
 
 export async function call(module: string, method: string, params: unknown = {}): Promise<unknown> {
   if (!transport) throw new BridgeError('no_shell', `${module}.${method} needs a shell`);
+<<<<<<< HEAD
   const result = await transport.call({ v: 1, kind: 'call', id: `w${++seq}`, module, method, params });
   // Nobody waits for the answer: the page is about to go, and an error would count as one of the app.
   if (!result.ok && result.error.code === 'screen_closed') return new Promise(() => {});
+=======
+  const envelope = { v: 1, kind: 'call', id: `w${++seq}`, module, method, params } as const;
+  dev?.trace('web', envelope);
+  const result = await transport.call(envelope);
+  dev?.trace('native', result);
+>>>>>>> origin/main
   if (!result.ok) throw new BridgeError(result.error.code, result.error.message);
   return result.value;
 }
@@ -60,7 +69,9 @@ export const native = new Proxy({} as Record<string, unknown>, {
 
 /** Fire-and-forget web → native event. */
 export function emit<T extends WebTopic>(topic: T, payload: WebEvents[T]): void {
-  transport?.post({ v: 1, kind: 'event', topic, payload });
+  const envelope = { v: 1, kind: 'event', topic, payload } as const;
+  dev?.trace('web', envelope);
+  transport?.post(envelope);
 }
 
 /** Subscribes to a native → web event and returns the unsubscribe function. */
@@ -80,6 +91,13 @@ export function handle<M extends keyof WebModules, F extends keyof WebModules[M]
 
 /** Entry point for everything the shell sends. */
 export async function receive(envelope: Envelope): Promise<ResultEnvelope | undefined> {
+  dev?.trace('native', envelope);
+  const result = await deliver(envelope);
+  if (result) dev?.trace('web', result);
+  return result;
+}
+
+async function deliver(envelope: Envelope): Promise<ResultEnvelope | undefined> {
   if (envelope.kind === 'event') {
     for (const listener of [...(listeners.get(envelope.topic) ?? [])]) {
       // One broken listener must not keep the others, the runtime's own among them, from the event.

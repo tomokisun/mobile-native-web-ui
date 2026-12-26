@@ -2123,6 +2123,8 @@ public enum WebEvent {
     /// A finger is on something that moves sideways, so swiping there must not go back. iOS only.
     case screenPan(PanPayload)
     case appMark(MarkPayload)
+    /// The routes as they are now. Only pages of a dev server send it, and only shells that load one listen.
+    case devManifest(Manifest)
 
     /// `nil` for topics this shell does not know.
     public init?(topic: String, payload: [String: Any]) throws {
@@ -2135,6 +2137,7 @@ public enum WebEvent {
         case "screen.state": self = .screenState(try ScreenState(json: payload))
         case "screen.pan": self = .screenPan(try PanPayload(json: payload))
         case "app.mark": self = .appMark(try MarkPayload(json: payload))
+        case "dev.manifest": self = .devManifest(try Manifest(json: payload))
         default: return nil
         }
     }

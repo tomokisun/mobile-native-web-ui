@@ -559,6 +559,8 @@ export interface WebEvents {
   /** A finger is on something that moves sideways, so swiping there must not go back. iOS only. */
   'screen.pan': PanPayload;
   'app.mark': MarkPayload;
+  /** The routes as they are now. Only pages of a dev server send it, and only shells that load one listen. */
+  'dev.manifest': Manifest;
 }
 
 // ---------------------------------------------------------------------------

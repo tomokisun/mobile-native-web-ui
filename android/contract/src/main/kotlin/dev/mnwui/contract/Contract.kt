@@ -2028,6 +2028,8 @@ sealed class WebEvent {
     /** A finger is on something that moves sideways, so swiping there must not go back. iOS only. */
     class ScreenPan(val value: dev.mnwui.contract.PanPayload) : WebEvent()
     class AppMark(val value: dev.mnwui.contract.MarkPayload) : WebEvent()
+    /** The routes as they are now. Only pages of a dev server send it, and only shells that load one listen. */
+    class DevManifest(val value: dev.mnwui.contract.Manifest) : WebEvent()
 
     companion object {
         /** Null for topics this shell does not know. */
@@ -2040,6 +2042,7 @@ sealed class WebEvent {
             "screen.state" -> ScreenState(dev.mnwui.contract.ScreenState.fromJson(payload))
             "screen.pan" -> ScreenPan(dev.mnwui.contract.PanPayload.fromJson(payload))
             "app.mark" -> AppMark(dev.mnwui.contract.MarkPayload.fromJson(payload))
+            "dev.manifest" -> DevManifest(dev.mnwui.contract.Manifest.fromJson(payload))
             else -> null
         }
     }

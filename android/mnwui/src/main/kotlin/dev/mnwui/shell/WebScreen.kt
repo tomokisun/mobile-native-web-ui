@@ -234,7 +234,8 @@ internal class WebScreen(
         detach()
         val now = System.currentTimeMillis()
         crashes.removeAll { now - it > 30_000 }
-        crashes += now
+        // Every change of the code may reload the page of a dev server.
+        if (shell.devServer == null) crashes += now
         shell.metrics.mark("screen.recover", "url" to url, "crashes" to crashes.size)
         if (crashes.size > 3) return fail("the renderer keeps crashing")
         phase = ScreenPhase.Hibernated
@@ -330,7 +331,7 @@ internal class WebScreen(
         finish(ScreenPhase.Failed)
         snapshotView.setImageBitmap(null)
         hideError()
-        errorView = makeErrorView().also { layout.body.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+        errorView = makeErrorView(message).also { layout.body.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
     }
 
     private fun hideError() {
@@ -338,11 +339,11 @@ internal class WebScreen(
         errorView = null
     }
 
-    private fun makeErrorView(): View {
+    private fun makeErrorView(message: String): View {
         val pad = (24 * context.resources.displayMetrics.density).toInt()
-        val text = { id: Int, appearance: Int ->
+        val text = { text: CharSequence, appearance: Int ->
             TextView(context).apply {
-                setText(id)
+                setText(text)
                 setTextAppearance(appearance)
                 gravity = Gravity.CENTER
             }
@@ -351,8 +352,8 @@ internal class WebScreen(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(pad, pad, pad, pad)
-            addView(text(R.string.mnwui_error_title, MaterialR.style.TextAppearance_Material3_TitleLarge))
-            addView(text(R.string.mnwui_error_message, MaterialR.style.TextAppearance_Material3_BodyMedium))
+            addView(text(context.getText(R.string.mnwui_error_title), MaterialR.style.TextAppearance_Material3_TitleLarge))
+            addView(text(if (shell.devServer == null) context.getText(R.string.mnwui_error_message) else message, MaterialR.style.TextAppearance_Material3_BodyMedium))
             addView(
                 MaterialButton(context).apply {
                     setText(R.string.mnwui_retry)
