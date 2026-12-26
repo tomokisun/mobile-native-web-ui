@@ -68,7 +68,7 @@ jobs:
               -derivedDataPath DerivedData -scmProvider system -parallel-testing-enabled NO >> test.log 2>&1
           }
           { run build-for-testing && xcrun simctl bootstatus "$UDID" > /dev/null && run test-without-building; } || STATUS=$?
-          grep -E "error:|mobile-native-web-ui|Test Case.*(passed|failed)|\*\* TEST" test.log | sort -u | head -60 || true
+          grep -E "error:|mobile-native-web-ui: |Test Case.*(passed|failed)|\*\* TEST" test.log | sort -u | head -60 || true
           if [ "${STATUS:-0}" != 0 ]; then tail -80 test.log; fi
           exit "${STATUS:-0}"
 
