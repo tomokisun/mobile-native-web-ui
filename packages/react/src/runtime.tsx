@@ -112,6 +112,9 @@ class Runtime {
       options: match.route.options ?? {},
       stateChanged: () => this.stateChanged(),
     };
+    const { dataset } = document.documentElement;
+    // Until the page is where it was, ui.css lays out the rows out of view too.
+    if (this.context.state.scrollY > 0) dataset.restoring = '';
     let failure: Error | undefined;
     const Content = screen.component;
     const Wrapper = this.wrapper ?? (({ children }: { children: ReactNode }) => children);
@@ -125,6 +128,7 @@ class Runtime {
       </Boundary>,
     ));
     if (failure) {
+      delete dataset.restoring;
       flushSync(() => this.root.render(null));
       throw new BridgeError('render_failed', failure.message);
     }
@@ -135,6 +139,7 @@ class Runtime {
       window.scrollTo(0, state.scrollY);
     }
     const frameVia = await presentedFrame();
+    delete dataset.restoring;
     const result: RenderResult = { url, receivedAt, committedAt, readyAt: now(), frameVia };
     emit('screen.ready', result);
     addEventListener('scroll', () => this.stateChanged(), { passive: true });
