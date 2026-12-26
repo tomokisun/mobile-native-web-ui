@@ -32,6 +32,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         shell = startShell()
         if ProcessInfo.processInfo.arguments.contains("-notifications") { shell?.open(URL(string: "app:///notifications")!) }
+        // UI tests launch the app with `-open /path`.
+        if let path = UserDefaults.standard.string(forKey: "open") { shell?.open(URL(string: "app://\(path)")!) }
     }
 
     /// Each test gets a fresh shell in the same window.
