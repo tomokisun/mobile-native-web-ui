@@ -21,6 +21,9 @@ adb shell nsenter -t 1 -m -- mount -t tmpfs tmpfs "$(dirname "$path")"
 adb shell setprop sys.boot_completed 0
 adb shell start
 until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && adb shell pm path android > /dev/null; do sleep 2; done
+# The restart locks the screen, and nothing behind the lock gets the focus.
+adb shell input keyevent 82
+adb shell wm dismiss-keyguard
 adb install -r "$directory/SystemWebView.apk"
 adb shell cmd webviewupdate set-webview-implementation com.android.webview
 rm -r "$directory"

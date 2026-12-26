@@ -109,7 +109,7 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/items/3")
         let memo = try await js("return document.querySelector('[name=memo]').value") as? String
         XCTAssertEqual(memo, "hello")
-        // The page hears of the bars, and of its position below them, a moment after it is on screen.
+        // The scroll view is in place at once. On iOS 27 the page hears of it up to 100 ms later.
         let restored = shell.visibleScreen!.webView!.webView.scrollView
         var scroll = 0.0
         seen = []
@@ -120,7 +120,6 @@ final class ShellTests: XCTestCase {
             if abs(scroll - 300) < 2 { break }
             try await Task.sleep(for: .milliseconds(100))
         }
-        print("restored:", seen)
         XCTAssertEqual(scroll, 300, accuracy: 2, "\(seen)")
         let log = try await text("#log")
         XCTAssertTrue(log?.hasPrefix("appear focus blur disappear") == true, log ?? "nil")
