@@ -1592,6 +1592,142 @@ public struct ManifestTab: JSONModel {
     }
 }
 
+/// Colours of the native parts, as `#rrggbb`.
+public struct ManifestTheme: JSONModel {
+    public var ios: ThemeIos
+    public var android: ThemeAndroid
+
+    public init(ios: ThemeIos, android: ThemeAndroid) {
+        self.ios = ios
+        self.android = android
+    }
+
+    public init(json: [String: Any]) throws {
+        ios = try JSONField.model(json, "ios", ThemeIos.self)
+        android = try JSONField.model(json, "android", ThemeAndroid.self)
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["ios"] = ios.jsonValue
+        json["android"] = android.jsonValue
+        return json
+    }
+}
+
+public struct ThemeIos: JSONModel {
+    public var light: ThemeIosColors
+    public var dark: ThemeIosColors
+
+    public init(light: ThemeIosColors, dark: ThemeIosColors) {
+        self.light = light
+        self.dark = dark
+    }
+
+    public init(json: [String: Any]) throws {
+        light = try JSONField.model(json, "light", ThemeIosColors.self)
+        dark = try JSONField.model(json, "dark", ThemeIosColors.self)
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["light"] = light.jsonValue
+        json["dark"] = dark.jsonValue
+        return json
+    }
+}
+
+public struct ThemeIosColors: JSONModel {
+    public var accent: String
+
+    public init(accent: String) {
+        self.accent = accent
+    }
+
+    public init(json: [String: Any]) throws {
+        accent = try JSONField.value(json, "accent")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["accent"] = accent
+        return json
+    }
+}
+
+public struct ThemeAndroid: JSONModel {
+    public var light: ThemeAndroidColors
+    public var dark: ThemeAndroidColors
+
+    public init(light: ThemeAndroidColors, dark: ThemeAndroidColors) {
+        self.light = light
+        self.dark = dark
+    }
+
+    public init(json: [String: Any]) throws {
+        light = try JSONField.model(json, "light", ThemeAndroidColors.self)
+        dark = try JSONField.model(json, "dark", ThemeAndroidColors.self)
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["light"] = light.jsonValue
+        json["dark"] = dark.jsonValue
+        return json
+    }
+}
+
+/// Roles of Material 3.
+public struct ThemeAndroidColors: JSONModel {
+    public var primary: String
+    public var onPrimary: String
+    public var background: String
+    public var surface: String
+    public var surfaceContainer: String
+    public var onSurface: String
+    public var onSurfaceVariant: String
+    public var secondaryContainer: String
+    public var onSecondaryContainer: String
+
+    public init(primary: String, onPrimary: String, background: String, surface: String, surfaceContainer: String, onSurface: String, onSurfaceVariant: String, secondaryContainer: String, onSecondaryContainer: String) {
+        self.primary = primary
+        self.onPrimary = onPrimary
+        self.background = background
+        self.surface = surface
+        self.surfaceContainer = surfaceContainer
+        self.onSurface = onSurface
+        self.onSurfaceVariant = onSurfaceVariant
+        self.secondaryContainer = secondaryContainer
+        self.onSecondaryContainer = onSecondaryContainer
+    }
+
+    public init(json: [String: Any]) throws {
+        primary = try JSONField.value(json, "primary")
+        onPrimary = try JSONField.value(json, "onPrimary")
+        background = try JSONField.value(json, "background")
+        surface = try JSONField.value(json, "surface")
+        surfaceContainer = try JSONField.value(json, "surfaceContainer")
+        onSurface = try JSONField.value(json, "onSurface")
+        onSurfaceVariant = try JSONField.value(json, "onSurfaceVariant")
+        secondaryContainer = try JSONField.value(json, "secondaryContainer")
+        onSecondaryContainer = try JSONField.value(json, "onSecondaryContainer")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["primary"] = primary
+        json["onPrimary"] = onPrimary
+        json["background"] = background
+        json["surface"] = surface
+        json["surfaceContainer"] = surfaceContainer
+        json["onSurface"] = onSurface
+        json["onSurfaceVariant"] = onSurfaceVariant
+        json["secondaryContainer"] = secondaryContainer
+        json["onSecondaryContainer"] = onSecondaryContainer
+        return json
+    }
+}
+
 public struct Manifest: JSONModel {
     public var version: Int
     public var bundleVersion: String
@@ -1601,14 +1737,17 @@ public struct Manifest: JSONModel {
     public var builtAt: Double?
     public var tabs: [ManifestTab]
     public var routes: [ManifestRoute]
+    /// Without it the bars keep the colours of the app.
+    public var theme: ManifestTheme?
 
-    public init(version: Int, bundleVersion: String, minShellVersion: String, builtAt: Double? = nil, tabs: [ManifestTab], routes: [ManifestRoute]) {
+    public init(version: Int, bundleVersion: String, minShellVersion: String, builtAt: Double? = nil, tabs: [ManifestTab], routes: [ManifestRoute], theme: ManifestTheme? = nil) {
         self.version = version
         self.bundleVersion = bundleVersion
         self.minShellVersion = minShellVersion
         self.builtAt = builtAt
         self.tabs = tabs
         self.routes = routes
+        self.theme = theme
     }
 
     public init(json: [String: Any]) throws {
@@ -1618,6 +1757,7 @@ public struct Manifest: JSONModel {
         builtAt = try JSONField.valueIfPresent(json, "builtAt")
         tabs = try JSONField.array(json, "tabs", ManifestTab.self)
         routes = try JSONField.array(json, "routes", ManifestRoute.self)
+        theme = try JSONField.modelIfPresent(json, "theme", ManifestTheme.self)
     }
 
     public var json: [String: Any] {
@@ -1628,6 +1768,7 @@ public struct Manifest: JSONModel {
         if let builtAt { json["builtAt"] = builtAt }
         json["tabs"] = tabs.map(\.jsonValue)
         json["routes"] = routes.map(\.jsonValue)
+        if let theme { json["theme"] = theme.jsonValue }
         return json
     }
 }
