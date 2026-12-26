@@ -3,6 +3,8 @@ import type { NativeEvents, NativeModules, ShellInfo } from './contract.ts';
 import { BridgeError, type NativeTopic, type ResultEnvelope } from './envelope.ts';
 import { contractCapabilities } from './generated/capabilities.ts';
 
+export { resetBridge };
+
 type MaybePromise<T> = T | Promise<T>;
 export type ShellHandlers = {
   [M in keyof NativeModules]?: {

@@ -40,19 +40,27 @@ function startBelowTheBars(): void {
   if (viewport) viewport.content = viewport.content.replace(/,?\s*viewport-fit=cover/, '');
 }
 
-export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: AppConfig): Promise<void> {
+/** Resolves with a function that takes the screen down again. An app never needs it, tests do. */
+export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: AppConfig): Promise<() => void> {
   const root = createRoot(document.getElementById('root')!);
-  const runtime = new Runtime(root, screens, wrapper);
+  const running = new AbortController();
+  const { signal } = running;
+  const runtime = new Runtime(root, screens, wrapper, signal);
   handle('screen', 'render', (params) => runtime.render(params));
   handle('screen', 'captureState', async () => runtime.captureState());
   startScreenHandlers(() => runtime.refetch());
   startResults();
   startStoreSync();
-  startQuerySync();
+  const stopQuerySync = startQuerySync();
   startAuth();
   // iOS applies :active only when the document listens for touches.
-  document.addEventListener('touchstart', () => {}, { passive: true });
-  addEventListener('unhandledrejection', ({ reason }) => reportError(reason));
+  document.addEventListener('touchstart', () => {}, { passive: true, signal });
+  addEventListener('unhandledrejection', ({ reason }) => reportError(reason), { signal });
+  const stop = () => {
+    running.abort();
+    stopQuerySync();
+    root.unmount();
+  };
 
   // Native shells never load this chunk.
   let store = {};
@@ -66,10 +74,11 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
 
   if (shell().platform === 'browser') {
     await runtime.render({ screenId: 'browser', url: location.pathname + location.search, presentation: 'push', store });
-    return;
+    return stop;
   }
   // Evaluated after `ready` so preloading never delays the spare.
   for (const entry of screens) if (entry.preload) void entry.load();
+  return stop;
 }
 
 class Runtime {
@@ -82,7 +91,10 @@ class Runtime {
     private readonly root: Root,
     private readonly screens: ScreenEntry[],
     private readonly wrapper: AppConfig['wrapper'],
-  ) {}
+    private readonly signal: AbortSignal,
+  ) {
+    signal.addEventListener('abort', () => clearTimeout(this.settle));
+  }
 
   async render({ screenId, url, state, store }: RenderParams): Promise<RenderResult> {
     if (this.rendered) throw new BridgeError('already_rendered', 'a WebView shows one screen');
@@ -145,8 +157,9 @@ class Runtime {
     delete dataset.restoring;
     const result: RenderResult = { url, receivedAt, committedAt, readyAt: now(), frameVia };
     emit('screen.ready', result);
-    addEventListener('scroll', () => this.stateChanged(), { passive: true });
-    addEventListener('input', () => this.stateChanged(), { passive: true });
+    const { signal } = this;
+    addEventListener('scroll', () => this.stateChanged(), { passive: true, signal });
+    addEventListener('input', () => this.stateChanged(), { passive: true, signal });
     // The shell saves its screens soon after this, and the app can be ended at any time from then on.
     on('app.state', (event) => { if (event.state !== 'active') this.reportState(); });
     return result;

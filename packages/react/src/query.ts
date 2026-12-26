@@ -53,9 +53,9 @@ export function invalidateQueries(keyPrefix: QueryKey): Promise<void> {
 }
 
 /** Connects this WebView's query cache to the shared one. */
-export function startQuerySync(): void {
+export function startQuerySync(): () => void {
   const cache = queryClient.getQueryCache();
-  cache.subscribe((event) => {
+  const unsubscribe = cache.subscribe((event) => {
     if (applyingShared || event.type !== 'updated' || event.action.type !== 'success') return;
     const { queryHash: hash, state } = event.query;
     const data = JSON.stringify(state.data);
@@ -68,5 +68,11 @@ export function startQuerySync(): void {
     if (entry) applyShared(known.queryKey, entry.data, entry.updatedAt);
   });
   on('store.queriesInvalidated', ({ keyPrefix }) => void queryClient.invalidateQueries({ queryKey: JSON.parse(keyPrefix) }));
-  on('session.changed', ({ loggedIn }) => { if (!loggedIn) queryClient.clear(); });
+  on('session.changed', ({ loggedIn }) => {
+    if (loggedIn) return;
+    // A mounted screen still draws its data, so that is fetched again instead of taken away.
+    queryClient.removeQueries({ type: 'inactive' });
+    void queryClient.invalidateQueries();
+  });
+  return unsubscribe;
 }
