@@ -20,7 +20,7 @@ function ListRoot({ plain, className, children, ...rest }: ListProps) {
   );
 }
 
-export interface SectionProps {
+export interface ListSectionProps {
   header?: ReactNode;
   footer?: ReactNode;
   /**
@@ -31,7 +31,7 @@ export interface SectionProps {
   children?: ReactNode;
 }
 
-function Section({ header, footer, onMove, children }: SectionProps) {
+function Section({ header, footer, onMove, children }: ListSectionProps) {
   const headerId = useId();
   /** Where a row went, for screen readers. */
   const [said, announce] = useState('');
@@ -49,7 +49,7 @@ function Section({ header, footer, onMove, children }: SectionProps) {
   );
 }
 
-export interface RowProps {
+export interface ListRowProps {
   children: ReactNode;
   subtitle?: ReactNode;
   /** Trailing text, such as a current value. */
@@ -66,7 +66,7 @@ export interface RowProps {
   actions?: RowAction[];
 }
 
-function Row({ children, subtitle, detail, leading, accessory, to, onPress, destructive, disabled, actions }: RowProps) {
+function Row({ children, subtitle, detail, leading, accessory, to, onPress, destructive, disabled, actions }: ListRowProps) {
   const nav = useNavigation();
   const movable = useContext(ReorderContext) !== undefined;
   const press = onPress ?? (to === undefined ? undefined : () => void nav.push(to));

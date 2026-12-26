@@ -13,7 +13,7 @@ shareStore('cart', useCart, ['count', 'user']);
 export const useAlone = create<{ count: number; add(): void }>((set) => ({ count: 0, add: () => set((s) => ({ count: s.count + 1 })) }));
 
 export const counter = createSlice({ name: 'counter', initialState: { count: 0 }, reducers: { add: (state) => { state.count++; } } });
-export const redux = configureStore({ reducer: shared(combineReducers({ counter: counter.reducer })) });
+export const redux = configureStore({ reducer: sharedReducer(combineReducers({ counter: counter.reducer })) });
 shareStore('redux', redux, ['counter']);
 
 export const themeAtom = atomWithStorage('theme', 0, sharedStorage<number>(), { getOnInit: true });

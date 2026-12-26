@@ -13,7 +13,7 @@ export { authFetch, getAccessToken } from './auth.ts';
 export { mark } from './mark.ts';
 export { useNative, type MenuOptions, type NativeApi } from './native.ts';
 export { Link, type LinkProps } from './ui/Link.tsx';
-export { List, type ListProps, type RowProps, type SectionProps } from './ui/List.tsx';
+export { List, type ListProps, type ListRowProps, type ListSectionProps } from './ui/List.tsx';
 export {
   Button, EmptyState, SearchField, SegmentedControl, Switch,
   type ButtonProps, type EmptyStateProps, type SearchFieldProps, type SegmentedControlProps, type SwitchProps,
@@ -33,7 +33,7 @@ export {
 } from './ui/display.tsx';
 export { BridgeError, isNative, shell, supports } from '@mnwui/bridge';
 export type {
-  AlertButton, AlertButtonStyle, AlertParams, AppState, BarButton, BarButtonStyle, DatePickerMode, DatePickerParams, ImageSource, ImpactStyle,
+  AlertButton, AlertButtonStyle, AlertParams, AppState, BarButton, BarButtonStyle, BridgeErrorCode, DatePickerMode, DatePickerParams, ImageSource, ImpactStyle,
   Json, ManifestRoute, MenuItem, NotificationFeedback, NotificationPayload, PermissionName, PermissionStatus, PickedImage, PickImageParams,
   PlatformName, Position, Presentation, PushRegistration, PushService, Rect, ScreenOptions, ShareParams, SheetDetent, ShellInfo, ToastDuration,
 } from '@mnwui/bridge';
