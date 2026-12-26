@@ -3,6 +3,7 @@
     <application
         android:name=".StarterApplication"
         android:enableOnBackInvokedCallback="true"
+        android:icon="@mipmap/ic_launcher"
         android:label="Starter"
         android:theme="@style/Theme.Starter">
         <activity

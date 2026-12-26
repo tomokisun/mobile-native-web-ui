@@ -5,13 +5,20 @@ import PhotosUI
 import UIKit
 import UserNotifications
 
-/// Needs NSCameraUsageDescription, NSLocationWhenInUseUsageDescription and
-/// NSFaceIDUsageDescription in the app's Info.plist for the features it uses.
+/// App Store Connect wants NSCameraUsageDescription and NSLocationWhenInUseUsageDescription in the
+/// Info.plist of every app that contains this code, and NSFaceIDUsageDescription where `authenticate` is used.
 final class ShellDevice: DeviceModule {
     private unowned let shell: Shell
     /// Delegates of system pickers are weak, so the one in use is held here.
     private var active: AnyObject?
     init(shell: Shell) { self.shell = shell }
+
+    /// iOS ends an app that asks for something its Info.plist does not explain.
+    static func requirePurpose(_ key: String, in info: [String: Any]? = Bundle.main.infoDictionary) throws {
+        guard let purpose = info?[key] as? String, !purpose.allSatisfy(\.isWhitespace) else {
+            throw BridgeError(code: "unavailable", message: "Info.plist has no \(key)")
+        }
+    }
 
     func share(_ params: ShareParams, from screen: ScreenHandle) async -> ShareResult {
         var items: [Any] = []
@@ -42,6 +49,7 @@ final class ShellDevice: DeviceModule {
             guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
                 throw BridgeError(code: "unavailable", message: "no camera")
             }
+            try Self.requirePurpose("NSCameraUsageDescription")
             images = await withCheckedContinuation { continuation in
                 let picker = UIImagePickerController()
                 picker.sourceType = .camera
@@ -110,6 +118,7 @@ final class ShellDevice: DeviceModule {
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
             throw BridgeError(code: "unavailable", message: "no biometrics or passcode")
         }
+        if context.biometryType == .faceID { try Self.requirePurpose("NSFaceIDUsageDescription") }
         let success = (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: params.reason)) ?? false
         return AuthenticateResult(success: success)
     }
@@ -138,8 +147,10 @@ final class ShellDevice: DeviceModule {
         guard current.status == .undetermined else { return current }
         switch params.name {
         case .camera:
+            try Self.requirePurpose("NSCameraUsageDescription")
             return PermissionResult(status: await AVCaptureDevice.requestAccess(for: .video) ? .granted : .denied)
         case .location:
+            try Self.requirePurpose("NSLocationWhenInUseUsageDescription")
             let request = LocationRequest()
             active = request
             defer { active = nil }

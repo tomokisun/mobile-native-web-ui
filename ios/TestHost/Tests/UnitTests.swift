@@ -67,6 +67,15 @@ final class UnitTests: XCTestCase {
         XCTAssertNil(try storage.get(StorageKeyParams(key: "k"), from: screen).value)
     }
 
+    @MainActor
+    func testAsksOnlyForWhatTheAppExplains() {
+        let key = "NSCameraUsageDescription"
+        XCTAssertNoThrow(try ShellDevice.requirePurpose(key, in: [key: "To take a photo"]))
+        for info in [[:], [key: " "]] {
+            XCTAssertThrowsError(try ShellDevice.requirePurpose(key, in: info)) { XCTAssertEqual(($0 as? BridgeError)?.code, "unavailable") }
+        }
+    }
+
     func testDeepLinksBecomeRoutes() {
         XCTAssertEqual(Shell.route(from: URL(string: "myapp://items/1?x=a%20b")!), "/items/1?x=a%20b")
         XCTAssertEqual(Shell.route(from: URL(string: "https://example.com/items/1")!), "/items/1")
