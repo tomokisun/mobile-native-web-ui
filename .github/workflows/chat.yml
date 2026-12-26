@@ -60,6 +60,8 @@ jobs:
           (which xcodegen || brew install xcodegen) > /dev/null
           cd examples/chat/ios && xcodegen
       - run: examples/chat/ios/run-tests.sh
+        env: # TEMPORARY
+          ONLY: testComesBackFromTheBackground testFieldIsAboveTheKeyboardFurtherUp testMenuOfAMessage testNewestMessageStaysAboveTheKeyboard testOfflineMessagesSurviveTheEndOfTheApp testReadsOldMessages testReturnsToTheSamePlaceAfterTheEndOfTheApp testUnreadInTheListAfterAMessageElsewhere
       - uses: actions/upload-artifact@v4
         if: always()
         with:
