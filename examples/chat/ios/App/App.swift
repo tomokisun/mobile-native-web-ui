@@ -25,6 +25,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         #endif
 
         let startsFresh = UserDefaults.standard.bool(forKey: "startsFresh")
+        let saved = session.stateRestorationActivity // PROBE
+        NSLog("chat: PROBE connect fresh=%@ activity=%@ bytes=%d session=%@", "\(startsFresh)", saved?.activityType ?? "none", (saved?.userInfo?["json"] as? Data)?.count ?? -1, session.persistentIdentifier)
         let shell = Shell(configuration: configuration, restoring: startsFresh ? nil : session.stateRestorationActivity)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = shell.rootViewController
@@ -35,6 +37,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? {
-        shell?.stateRestorationActivity
+        let activity = shell?.stateRestorationActivity // PROBE
+        NSLog("chat: PROBE asked bytes=%d", (activity?.userInfo?["json"] as? Data)?.count ?? -1)
+        return activity
     }
 }

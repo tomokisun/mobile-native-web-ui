@@ -61,6 +61,8 @@ class ChatTestCase: XCTestCase {
     func openRoom(_ name: String) {
         expect(row(name), timeout: 90)
         row(name).tap()
+        // The first launch after the simulator started can lose a tap.
+        if !app.navigationBars[name].waitForExistence(timeout: 20), row(name).isHittable { row(name).tap() }
         expect(app.navigationBars[name], timeout: 90)
     }
 

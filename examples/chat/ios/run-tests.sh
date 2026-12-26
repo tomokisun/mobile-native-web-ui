@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the UI tests on a simulator against the chat server. Results land in results/.
-# ONLY="testA testB" runs just those.
+# ONLY="testA testB" runs just those, ITERATIONS=5 each of them five times.
 set -uo pipefail
 cd "$(dirname "$0")"
 rm -rf results && mkdir -p results/pictures
@@ -20,7 +20,7 @@ run build-for-testing || { grep "error:" results/test.log | sort -u; tail -20 re
 xcrun simctl bootstatus "$UDID" > /dev/null
 export TEST_RUNNER_PICTURES="$PWD/results/pictures"
 STATUS=0
-run test-without-building ${ONLY:+$(printf -- '-only-testing:ChatUITests/ChatTests/%s ' $ONLY)} || STATUS=1
+run test-without-building ${ITERATIONS:+-test-iterations $ITERATIONS} ${ONLY:+$(printf -- '-only-testing:ChatUITests/ChatTests/%s ' $ONLY)} || STATUS=1
 
 grep -E "error:|Test Case.*(passed|failed)|Executed" results/test.log | awk '!seen[$0]++'
 echo "::group::Screens at failure"; sed -n '/^=== screen at failure/,/^=== end of screen/p' results/test.log; echo "::endgroup::"
