@@ -30,10 +30,22 @@ final class NotificationTests: XCTestCase {
         row.tap()
     }
 
-    private func tapBanner(_ title: String, line: UInt = #line) {
-        let banner = springboard.otherElements.matching(NSPredicate(format: "identifier == 'NotificationShortLookView' AND label CONTAINS %@", title)).firstMatch
-        XCTAssertTrue(banner.waitForExistence(timeout: 30), springboard.debugDescription, line: line)
-        banner.tap()
+    /// A banner leaves after a few seconds, which a busy simulator can miss. The notification is then in the notification centre.
+    private func tapNotification(_ title: String, line: UInt = #line) {
+        let notification = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+        if !notification.waitForExistence(timeout: 15) {
+            let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0))
+            top.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8)))
+        }
+        XCTAssertTrue(notification.waitForExistence(timeout: 15), springboard.debugDescription, line: line)
+        notification.tap()
+    }
+
+    /// Reports a wrong badge without ending the test, which has more to say.
+    private func checkBadge(_ icon: XCUIElement, shows: Bool, line: UInt = #line) {
+        continueAfterFailure = true
+        XCTAssertEqual("\(icon.value ?? "")".contains("3"), shows, "badge: \(icon.value ?? "none"), \(icon.label)", line: line)
+        continueAfterFailure = false
     }
 
     func testNotificationsArriveOpenTheirScreenAndSetTheBadge() throws {
@@ -47,25 +59,26 @@ final class NotificationTests: XCTestCase {
         tapRow("バッジ")
         expectText("done")
 
-        // In front: the screen hears of it, and the banner opens the screen.
+        // In front: the notification opens its screen, and the one that was visible has heard of it.
         try push(title: "前面", url: "/notifications?from=front")
-        expectText("received", "前面", "\"order\":7")
-        tapBanner("前面")
+        tapNotification("前面")
         expectText("opened", "from=front")
+        app.navigationBars.buttons.firstMatch.tap()
+        expectText("received", "前面", "\"order\":7")
 
         // In the background.
         XCUIDevice.shared.press(.home)
         let icon = springboard.icons["TestHost"].firstMatch
         XCTAssertTrue(icon.waitForExistence(timeout: 30))
-        XCTAssertTrue("\(icon.value ?? "")".contains("3"), "badge: \(icon.value ?? "none")")
+        checkBadge(icon, shows: true)
         try push(title: "背面", url: "https://example.com/notifications?from=back")
-        tapBanner("背面")
+        tapNotification("背面")
         expectText("opened", "from=back")
 
         // Not running: the tap launches the app.
         app.terminate()
         try push(title: "停止中", url: "/notifications?from=cold")
-        tapBanner("停止中")
+        tapNotification("停止中")
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60))
         expectText("opened", "from=cold")
 
@@ -73,6 +86,6 @@ final class NotificationTests: XCTestCase {
         expectText("done")
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(icon.waitForExistence(timeout: 30))
-        XCTAssertFalse("\(icon.value ?? "")".contains("3"), "badge: \(icon.value ?? "none")")
+        checkBadge(icon, shows: false)
     }
 }

@@ -69,6 +69,9 @@ jobs:
           grep -E "error:|warning: .*MNWUI|Test Case.*(passed|failed)|Executed|\*\* TEST" test.log | sort -u | head -150 || true
           if [ "${STATUS:-0}" != 0 ]; then
             grep -A16 "timed out:" test.log | head -120 || true
+            # What a UI test did and saw on the screen when it failed.
+            grep -E "^ +t = " test.log | cut -c1-200 | tail -80 || true
+            grep -A150 "UITests/.*error:" test.log | cut -c1-240 | head -300 || true
             echo "::group::log tail"; tail -80 test.log; echo "::endgroup::"
           fi
           exit "${STATUS:-0}"
