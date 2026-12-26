@@ -215,7 +215,13 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
     func webView(
         _ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType
     ) async -> WKPermissionDecision {
-        environment.origin.matches(origin) ? .grant : .deny
+        let purposes = switch type {
+        case .camera: [Purpose.camera]
+        case .microphone: [Purpose.microphone]
+        default: [Purpose.camera, Purpose.microphone]
+        }
+        let isExplained = purposes.allSatisfy { (try? Purpose.require($0)) != nil }
+        return environment.origin.matches(origin) && isExplained ? .grant : .deny
     }
 }
 

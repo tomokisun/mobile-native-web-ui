@@ -8,7 +8,7 @@ let package = Package(
     platforms: [.iOS(.v17)],
     products: [.library(name: "MNWUI", targets: ["MNWUI"])],
     targets: [
-        .target(name: "MNWUI", path: "ios/Sources/MNWUI"),
+        .target(name: "MNWUI", path: "ios/Sources/MNWUI", resources: [.copy("PrivacyInfo.xcprivacy")]),
     ],
     swiftLanguageModes: [.v5]
 )

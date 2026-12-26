@@ -88,6 +88,13 @@ final class UnitTests: XCTestCase {
         XCTAssertNil(try storage.get(StorageKeyParams(key: "k"), from: screen).value)
     }
 
+    func testAsksOnlyForWhatTheAppExplains() {
+        XCTAssertNoThrow(try Purpose.require(Purpose.camera, in: [Purpose.camera: "To take a photo"]))
+        for info in [[:], [Purpose.camera: " "]] {
+            XCTAssertThrowsError(try Purpose.require(Purpose.camera, in: info)) { XCTAssertEqual(($0 as? BridgeError)?.code, "unavailable") }
+        }
+    }
+
     func testRegistrationAnswersEveryCaller() async throws {
         let push = PushNotifications.shared
         let register = { () async throws -> [Task<String, Error>] in

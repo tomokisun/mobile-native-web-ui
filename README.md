@@ -5,6 +5,7 @@
 - [ガイドの目次](docs/guides/README.md)
 - [導入ガイド](docs/getting-started.md)
 - [対応表](docs/compatibility.md)
+- [提出前チェックリスト](docs/store-review.md)
 - [公開API](docs/public-api.md)
 - [Webバンドルの更新を配る](docs/updates.md)
 - [公開の手順](docs/releasing.md)

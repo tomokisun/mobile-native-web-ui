@@ -7,8 +7,8 @@ import UIKit
 import UniformTypeIdentifiers
 import UserNotifications
 
-/// Needs NSCameraUsageDescription, NSLocationWhenInUseUsageDescription and
-/// NSFaceIDUsageDescription in the app's Info.plist for the features it uses.
+/// App Store Connect wants NSCameraUsageDescription and NSLocationWhenInUseUsageDescription in the
+/// Info.plist of every app that contains this code, and NSFaceIDUsageDescription where `authenticate` is used.
 final class ShellDevice: DeviceModule {
     private unowned let shell: Shell
     init(shell: Shell) { self.shell = shell }
@@ -45,6 +45,7 @@ final class ShellDevice: DeviceModule {
             guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
                 throw BridgeError(code: "unavailable", message: "no camera")
             }
+            try Purpose.require(Purpose.camera)
             let photo: UIImage? = await withCheckedContinuation { continuation in
                 let answer = Answer(continuation, otherwise: nil)
                 let picker = UIImagePickerController()
@@ -100,6 +101,7 @@ final class ShellDevice: DeviceModule {
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
             throw BridgeError(code: "unavailable", message: "no biometrics or passcode")
         }
+        if context.biometryType == .faceID { try Purpose.require(Purpose.faceID) }
         let success = (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: params.reason)) ?? false
         return AuthenticateResult(success: success)
     }
@@ -128,8 +130,10 @@ final class ShellDevice: DeviceModule {
         guard current.status == .undetermined else { return current }
         switch params.name {
         case .camera:
+            try Purpose.require(Purpose.camera)
             return PermissionResult(status: await AVCaptureDevice.requestAccess(for: .video) ? .granted : .denied)
         case .location:
+            try Purpose.require(Purpose.location)
             return PermissionResult(status: await LocationRequest().permission())
         case .notifications:
             let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
@@ -251,5 +255,20 @@ private final class LocationRequest: NSObject, @preconcurrency CLLocationManager
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         locationContinuation?.resume(throwing: BridgeError(code: "location_failed", message: error.localizedDescription))
         locationContinuation = nil
+    }
+}
+
+/// The texts in the Info.plist that say what the app wants something for.
+enum Purpose {
+    static let camera = "NSCameraUsageDescription"
+    static let microphone = "NSMicrophoneUsageDescription"
+    static let location = "NSLocationWhenInUseUsageDescription"
+    static let faceID = "NSFaceIDUsageDescription"
+
+    /// iOS ends an app that asks for something its Info.plist does not explain.
+    static func require(_ key: String, in info: [String: Any]? = Bundle.main.infoDictionary) throws {
+        guard let text = info?[key] as? String, !text.allSatisfy(\.isWhitespace) else {
+            throw BridgeError(code: "unavailable", message: "Info.plist has no \(key)")
+        }
     }
 }

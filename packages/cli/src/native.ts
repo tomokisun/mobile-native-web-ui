@@ -9,7 +9,7 @@ export interface AppNames {
 }
 
 /** Packed next to `dist`; inside the repository the starter itself. */
-const TEMPLATE = [join(import.meta.dirname, '../template'), join(import.meta.dirname, '../../../examples/starter')].find(existsSync)!;
+export const TEMPLATE = [join(import.meta.dirname, '../template'), join(import.meta.dirname, '../../../examples/starter')].find(existsSync)!;
 const BUILT = /(^|\/)(node_modules|dist|build|DerivedData|\.gradle|\.kotlin)(\/|$)|\.xcodeproj|package-lock\.json|Info\.plist/;
 const XML_TITLE = '\0xml\0';
 const YAML_TITLE = '\0yaml\0';
@@ -55,7 +55,6 @@ export function copyStarter(part: '' | 'ios' | 'android', target: string, { titl
     if (path === 'ios/project.yml') {
       text = replace(text, 'bundleIdPrefix: com.example\n', `bundleIdPrefix: ${ID_PREFIX}\n`);
       text = replace(text, '      properties:\n', `      properties:\n        CFBundleDisplayName: ${YAML_TITLE}\n`);
-      text = replace(text, '    dependencies:\n      - package: MNWUI\n', `    settings:\n      PRODUCT_BUNDLE_IDENTIFIER: com.example.starter\n    dependencies:\n      - package: MNWUI\n`);
     }
     if (path.endsWith('main/AndroidManifest.xml')) text = replace(text, 'android:label="Starter"', `android:label="${XML_TITLE}"`);
     writeFileSync(to, rename(text));

@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.iOS(.v17)],
     products: [.library(name: "MNWUI", targets: ["MNWUI"])],
     targets: [
-        .target(name: "MNWUI"),
+        .target(name: "MNWUI", resources: [.copy("PrivacyInfo.xcprivacy")]),
     ],
     swiftLanguageModes: [.v5]
 )

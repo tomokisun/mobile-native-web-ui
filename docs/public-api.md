@@ -255,7 +255,7 @@ func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIS
 func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? { shell.stateRestorationActivity }
 ```
 
-使う機能に応じて `Info.plist` に `NSCameraUsageDescription`、`NSLocationWhenInUseUsageDescription`、`NSFaceIDUsageDescription` を書きます。
+`Info.plist` に `NSCameraUsageDescription` と `NSLocationWhenInUseUsageDescription` を書きます。SDKにそのコードがあるため、使わないアプリにもApp Storeが[求めます](store-review.md#用途の説明文)。`authenticate` を使うなら `NSFaceIDUsageDescription`、画面で録音するなら `NSMicrophoneUsageDescription` も書きます。説明文がない機能を呼ぶと `unavailable` のエラーになります。
 
 ## Android
 
