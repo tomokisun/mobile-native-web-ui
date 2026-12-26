@@ -21,7 +21,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         configuration.onMetric = { metric in
             NSLog("demo: %@", "\(metric.name) " + metric.fields.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " "))
         }
-        NSLog("demo: scene connects, saved screens: %@", session.stateRestorationActivity?.activityType ?? "none")
+        NSLog("demo: scene connects, session %@, saved screens: %@", session.persistentIdentifier, session.stateRestorationActivity?.activityType ?? "none")
         shell = Shell(configuration: configuration, restoring: isFresh ? nil : session.stateRestorationActivity)
 
         let window = UIWindow(windowScene: scene)
