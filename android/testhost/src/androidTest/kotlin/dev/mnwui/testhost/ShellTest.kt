@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -219,6 +220,7 @@ class ShellTest {
     fun goingBackTwiceKeepsTheScrollPositionWithAccessibility() = goBackTwice(withAccessibility = true)
 
     private fun goBackTwice(withAccessibility: Boolean) {
+        assumeTrue("tests can run without accessibility", withAccessibility || Build.VERSION.SDK_INT >= 31)
         // Tests that use the default automation turn accessibility on for the whole process.
         InstrumentationRegistry.getInstrumentation().getUiAutomation(if (withAccessibility) 0 else UiAutomation.FLAG_DONT_USE_ACCESSIBILITY)
         val accessibility = onMain { it.getSystemService(AccessibilityManager::class.java) }

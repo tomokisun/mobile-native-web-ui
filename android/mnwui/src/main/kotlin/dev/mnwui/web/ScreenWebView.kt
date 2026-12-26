@@ -48,13 +48,13 @@ internal class ScreenWebView(
             child.textContent = '.';
             child.style.cssText = 'position:absolute;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
             const root = document.getElementById('root');
-            // The WebView Android 14 was released with only looks again at a node that changes its role.
-            const isOld = parseInt(navigator.userAgent.split('Chrome/')[1]) < 124;
-            if (isOld) root.setAttribute('role', 'main');
+            // A new role makes Chromium look again at everything below, and not only at the children: a section
+            // deeper down was empty in 129, and 113 did not even look at the children.
+            root.setAttribute('role', 'main');
             root.append(child);
             setTimeout(() => {
               child.remove();
-              if (isOld) root.removeAttribute('role');
+              root.removeAttribute('role');
             }, 150);
         })()"""
     }
