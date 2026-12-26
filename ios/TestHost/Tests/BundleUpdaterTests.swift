@@ -40,8 +40,10 @@ final class BundleUpdaterTests: XCTestCase {
         ["mnwui.json": #"{"bundleVersion":"\#(version)"}"#, "index.html": "<!doctype html>", "assets/app.js": "run('\(version)')"].mapValues { Data($0.utf8) }
     }
 
+    private func deflate(_ data: Data) -> Data { try! (data as NSData).compressed(using: .zlib) as Data }
+
     private func release(_ files: Files, at: Double, rollout: Double = 1, minShell: String = "0.1.0") -> Release {
-        for data in files.values { server.files["files/\(BundleUpdater.sha256(data))"] = data }
+        for data in files.values { server.files["files/\(BundleUpdater.sha256(data))"] = deflate(data) }
         return Release(version: 1, bundleVersion: "x", minShellVersion: minShell, createdAt: at, rollout: rollout,
                        files: files.map { ReleaseFile(path: $0, sha256: BundleUpdater.sha256($1), size: $1.count) })
     }
@@ -49,7 +51,7 @@ final class BundleUpdaterTests: XCTestCase {
     private func serve(_ releases: Release...) throws {
         let feed = try ReleaseFeed(releases: releases.map { release in
             let payload = try JSONSerialization.data(withJSONObject: release.json)
-            return SignedRelease(payload: payload.base64EncodedString(), signature: try key.signature(for: payload).derRepresentation.base64EncodedString())
+            return SignedRelease(payload: payload.base64EncodedString(), signatures: [try key.signature(for: payload).derRepresentation.base64EncodedString()])
         })
         server.files[BundleUpdater.feed] = try JSONSerialization.data(withJSONObject: feed.json)
     }
@@ -116,7 +118,7 @@ final class BundleUpdaterTests: XCTestCase {
         try serve(target)
         let updater = try process()
         _ = updater.launch()
-        server.files["files/\(target.files.first { $0.path == "assets/app.js" }!.sha256)"] = Data("evil".utf8)
+        server.files["files/\(target.files.first { $0.path == "assets/app.js" }!.sha256)"] = deflate(Data("evil".utf8))
         await assertThrows(.mismatch("assets/app.js"), updater)
         try serve(release(Self.files("1.1.0").merging(["../../x": Data("evil".utf8)]) { $1 }, at: 200))
         await assertThrows(.unsafePath("../../x"), updater)
@@ -212,18 +214,72 @@ final class BundleUpdaterTests: XCTestCase {
 
     func testReadsWhatTheCliSigned() async throws {
         let fixture = Bundle(for: Self.self).url(forResource: "release", withExtension: nil)!
-        let publicKey = try String(contentsOf: fixture.appending(path: "public-key.txt"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
-        let directory = directory
-        let make = {
-            try BundleUpdater(directory: directory, publicKey: publicKey, shellVersion: "0.1.0", embedded: fixture.appending(path: "none"), embeddedBuiltAt: 0) {
-                try Data(contentsOf: fixture.appending(path: $0))
+        let server = Server()
+        for key in ["public-key.txt", "next-public-key.txt"] {
+            let directory = directory.appending(path: key)
+            let publicKey = try String(contentsOf: fixture.appending(path: key), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+            let make = {
+                try BundleUpdater(
+                    directory: directory, publicKey: publicKey, shellVersion: "0.1.0",
+                    embedded: fixture.appending(path: "embedded"), embeddedBuiltAt: 0
+                ) { path in
+                    server.requested.append(path)
+                    return try Data(contentsOf: fixture.appending(path: path))
+                }
             }
+            // The script is only there as a delta, and the delta of the manifest is broken.
+            let updater = try make()
+            _ = updater.launch()
+            let result = try await updater.check()
+            XCTAssertEqual(result, .installed)
+            let bundle = try XCTUnwrap(make().launch())
+            XCTAssertEqual(try version(bundle), "1.1.0")
+            XCTAssertTrue(try String(contentsOf: bundle.appending(path: "assets/app-BBBBBBBB.js"), encoding: .utf8).hasSuffix("run('更新')"))
         }
-        let updater = try make()
-        _ = updater.launch()
-        let result = try await updater.check()
-        XCTAssertEqual(result, .installed)
-        XCTAssertEqual(try version(make().launch()), "1.1.0")
+        XCTAssertEqual(server.requested.count { $0.hasPrefix("deltas/") }, 4)
+        XCTAssertEqual(server.requested.count { $0.hasPrefix("files/") }, 2)
+    }
+
+    func testAnOlderFeedDoesNotBringBackAnOlderRelease() async throws {
+        func update(to version: String, at: Double) async throws {
+            try serve(release(Self.files(version), at: at))
+            let result = try await process().check()
+            XCTAssertEqual(result, .installed)
+        }
+        try await update(to: "1.1.0", at: 200)
+        let proven = try process()
+        _ = proven.launch()
+        proven.confirm()
+        try await update(to: "1.2.0", at: 300)
+        // 1.2.0 is replaced before it ever runs.
+        try await update(to: "1.3.0", at: 400)
+        for _ in 0..<BundleUpdater.maxAttempts { XCTAssertEqual(try version(process().launch()), "1.3.0") }
+        let after = try process()
+        XCTAssertEqual(try version(after.launch()), "1.1.0")
+        try serve(release(Self.files("1.2.0"), at: 300))
+        let result = try await after.check()
+        XCTAssertEqual(result, .upToDate)
+        XCTAssertEqual(try version(process().launch()), "1.1.0")
+        // A rollback is signed again with a new time.
+        try await update(to: "1.2.0", at: 500)
+        XCTAssertEqual(try version(process().launch()), "1.2.0")
+    }
+
+    func testDeltasJoinNewBytesAndCopies() throws {
+        let base = Data("0123456789".utf8)
+        // "ab", 5 bytes from 2, then 3 bytes from 1 (6 before the end of the last copy).
+        let delta = Data([2, 97, 98, 5, 4, 0, 3, 11])
+        XCTAssertEqual(try Delta.apply(delta, to: base, size: 10), Data("ab23456123".utf8))
+        XCTAssertThrowsError(try Delta.apply(delta, to: base, size: 9))
+        XCTAssertThrowsError(try Delta.apply(delta, to: base, size: 11))
+        XCTAssertThrowsError(try Delta.apply(Data([0, 11, 0]), to: base, size: 11))
+        for _ in 0..<5000 {
+            let random = Data((0..<Int.random(in: 1..<40)).map { _ in UInt8.random(in: 0...255) })
+            _ = try? Delta.apply(random, to: base, size: 20)
+            _ = try? Delta.inflate(random, limit: 20)
+        }
+        XCTAssertEqual(try Delta.inflate(deflate(Data(count: 1000)), limit: 1000), Data(count: 1000))
+        XCTAssertThrowsError(try Delta.inflate(deflate(Data(count: 1000)), limit: 999))
     }
 
     func testComparesVersions() {
