@@ -14,16 +14,20 @@ final class AppsUITests: XCTestCase {
     }
 
     private func see(_ text: String, line: UInt = #line) {
-        // The first launch of a simulator can take WebKit most of a minute.
-        let found = app.webViews.staticTexts[text].waitForExistence(timeout: 90)
-        if !found { print(app.debugDescription) }
-        XCTAssertTrue(found, "\(text) never appeared", line: line)
+        wait(for: app.webViews.staticTexts[text], text, line: line)
     }
 
     private func tap(_ kind: XCUIElement.ElementType, _ label: String, line: UInt = #line) {
         let element = app.webViews.descendants(matching: kind)[label]
-        XCTAssertTrue(element.waitForExistence(timeout: 90), "\(label) never appeared", line: line)
+        wait(for: element, label, line: line)
         element.tap()
+    }
+
+    private func wait(for element: XCUIElement, _ label: String, line: UInt) {
+        // The first launch of a simulator can take WebKit most of a minute.
+        let found = element.waitForExistence(timeout: 90)
+        if !found { print(app.debugDescription) }
+        XCTAssertTrue(found, "\(label) never appeared", line: line)
     }
 
     private func back() {
