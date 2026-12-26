@@ -5,3 +5,4 @@
 - [アーキテクチャ設計](docs/architecture.md)
 - [Phase 0 PoC計画](docs/phase0-poc-plan.md)
 - [公開API](docs/public-api.md)
+- [デモアプリの試し方](demo/README.md)
