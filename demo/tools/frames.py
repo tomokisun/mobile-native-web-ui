@@ -31,17 +31,22 @@ def judge(frame, theme):
     return None
 
 
-def picture(path, start, index):
+def steady(start, end):
+    """Filters for a steady frame rate between two times. Recordings hold only changes, so a seek
+    would drop a still screen up to its next change; filling the gaps has to come first."""
+    return f"fps={FPS}:start_time=0,trim={start}:{end},setpts=PTS-STARTPTS"
+
+
+def picture(path, start, end, index):
     """A small JPEG as a data URL, because the log is easier to reach than the recording."""
-    # Counts frames the way read_frames does: seeking straight to a time shows the next change instead.
-    command = ["ffmpeg", "-v", "error", "-ss", str(start), "-i", path, "-frames:v", "1",
-               "-vf", f"fps={FPS},select=eq(n\\,{index}),scale=240:-2", "-q:v", "8", "-f", "mjpeg", "-"]
+    command = ["ffmpeg", "-v", "error", "-i", path, "-frames:v", "1",
+               "-vf", f"{steady(start, end)},select=eq(n\\,{index}),scale=240:-2", "-q:v", "8", "-f", "mjpeg", "-"]
     return "data:image/jpeg;base64," + base64.b64encode(subprocess.run(command, stdout=subprocess.PIPE).stdout).decode()
 
 
 def read_frames(path, start, end):
-    command = ["ffmpeg", "-v", "error", "-ss", str(start), "-to", str(end), "-i", path,
-               "-vf", f"fps={FPS},scale={WIDTH}:{HEIGHT}:flags=area,format=gray", "-f", "rawvideo", "-"]
+    command = ["ffmpeg", "-v", "error", "-i", path,
+               "-vf", f"{steady(start, end)},scale={WIDTH}:{HEIGHT}:flags=area,format=gray", "-f", "rawvideo", "-"]
     process = subprocess.Popen(command, stdout=subprocess.PIPE)
     while len(frame := process.stdout.read(WIDTH * HEIGHT)) == WIDTH * HEIGHT:
         yield frame
@@ -66,7 +71,7 @@ def main():
         if reason:
             bad.append(f"{args.start + index / FPS:.2f}s {reason}")
             if reason != previous and len(pictures) < 5:
-                pictures.append(f"{bad[-1]} {picture(args.video, args.start, index)}")
+                pictures.append(f"{bad[-1]} {picture(args.video, args.start, args.end, index)}")
         previous = reason
     # A recording that ends early must not pass by having nothing to judge.
     expected = (args.end - args.start) * FPS
