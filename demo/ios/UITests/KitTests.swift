@@ -51,6 +51,7 @@ final class KitTests: DemoTestCase {
 
         drag(row("メール3"), from: 0.9, by: CGVector(dx: -app.frame.width * 0.8, dy: 0))
         expect(element("メール3を削除"))
+        awaitStill(element("メール4"))
         tap("メール4")
         expect(element("メール4を開く"))
     }
@@ -86,6 +87,17 @@ final class KitTests: DemoTestCase {
         XCTAssertGreaterThanOrEqual(app.webViews.buttons.matching(NSPredicate(format: "label == '削除'")).count, 10)
         tap("順番")
         expect(element("並べ替え: メール1", in: .button))
+    }
+
+    /// Rows below a removed one slide up for a moment.
+    private func awaitStill(_ element: XCUIElement) {
+        var last = element.frame
+        eventually("\(element) keeps moving") {
+            Thread.sleep(forTimeInterval: 0.3)
+            let now = element.frame
+            defer { last = now }
+            return now == last
+        }
     }
 
     private func row(_ name: String) -> XCUIElement { element(name) }
