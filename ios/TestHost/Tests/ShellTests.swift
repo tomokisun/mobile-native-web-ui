@@ -109,8 +109,19 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/items/3")
         let memo = try await js("return document.querySelector('[name=memo]').value") as? String
         XCTAssertEqual(memo, "hello")
-        let scroll = try await js("return window.scrollY") as? Double
-        XCTAssertEqual(scroll ?? 0, 300, accuracy: 2)
+        // The page hears of the bars, and of its position below them, a moment after it is on screen.
+        let restored = shell.visibleScreen!.webView!.webView.scrollView
+        var scroll = 0.0
+        seen = []
+        for _ in 0..<50 {
+            scroll = try await js("return window.scrollY") as? Double ?? 0
+            let position = "web \(scroll) offset \(restored.contentOffset.y) inset \(restored.adjustedContentInset.top)"
+            if seen.last != position { seen.append(position) }
+            if abs(scroll - 300) < 2 { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        print("restored:", seen)
+        XCTAssertEqual(scroll, 300, accuracy: 2, "\(seen)")
         let log = try await text("#log")
         XCTAssertTrue(log?.hasPrefix("appear focus blur disappear") == true, log ?? "nil")
     }

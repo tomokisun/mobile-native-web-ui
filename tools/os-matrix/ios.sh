@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs the SDK's tests on the given iOS versions, one after the other, with one build.
 #   ios.sh 17.5 18.6     ("latest" is the newest one installed)
+# ONLY=ShellTests/testName REPEAT=10 repeats one test, to find out about one that fails now and then.
 # A version that is not installed is downloaded, which needs Xcode 26: Xcode 27 only offers iOS 26 and later.
 set -uo pipefail
 cd "$(dirname "$0")/../../ios/TestHost"
@@ -35,6 +36,10 @@ xcodebuild build-for-testing -project TestHost.xcodeproj -scheme TestHost -desti
   -derivedDataPath DerivedData > results/build.log 2>&1 || { grep -E "error:|\*\*" results/build.log | sort -u | head -40; tail -40 results/build.log; exit 1; }
 grep -E "warning: " results/build.log | grep MNWUI | sort -u | head -40 || true
 
+select=()
+[ -z "${ONLY:-}" ] || select+=("-only-testing:TestHostTests/$ONLY")
+[ -z "${REPEAT:-}" ] || select+=(-test-iterations "$REPEAT")
+
 status=0
 echo "| iOS | 端末 | 結果 | 落ちたテスト |
 |---|---|---|---|" >> "$summary"
@@ -57,7 +62,7 @@ for want in "$@"; do
   # A simulator that is still booting stalls WebKit's processes for seconds.
   time xcrun simctl bootstatus "$udid" -b > /dev/null
   xcodebuild test-without-building -project TestHost.xcodeproj -scheme TestHost -destination "id=$udid" \
-    -derivedDataPath DerivedData -parallel-testing-enabled NO > "$log" 2>&1 && result=OK || { result=NG; status=1; }
+    -derivedDataPath DerivedData -parallel-testing-enabled NO ${select[@]+"${select[@]}"} > "$log" 2>&1 && result=OK || { result=NG; status=1; }
   xcrun simctl delete "$udid"
   echo "::endgroup::"
   failed=$(grep -oE "Test Case '.*' failed" "$log" | sed -E "s/.*\.([A-Za-z]+ [A-Za-z0-9_]+)\]' failed/\1/" | sort -u | paste -sd, -)
