@@ -15,11 +15,14 @@ import android.widget.FrameLayout
 internal class WebViewHost(context: Context) : FrameLayout(context) {
     private val accessibility = context.getSystemService(AccessibilityManager::class.java)
 
+    /** Whether a WebView leaves the window on its way to another host. It may come back scrolled to the top. */
+    val leavesWindow get() = accessibility.isEnabled
+
     fun host(webView: View) {
         val from = webView.parent
         if (from === this) return
         val params = LayoutParams(MATCH_PARENT, MATCH_PARENT)
-        if (!accessibility.isEnabled && from is WebViewHost && from.isAttachedToWindow && isAttachedToWindow) {
+        if (!leavesWindow && from is WebViewHost && from.isAttachedToWindow && isAttachedToWindow) {
             from.detachViewFromParent(webView)
             attachViewToParent(webView, -1, params)
             webView.requestLayout()
