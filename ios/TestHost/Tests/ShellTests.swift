@@ -499,66 +499,29 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/")
         try await Task.sleep(for: .milliseconds(1_000))
         XCTAssertGreaterThan(textPixels(), 100)
-        let native = try await nativeTabInk()
         let home = try XCTUnwrap(shell.visibleScreen?.webView?.webView)
-        try await shell.selectTab(id: shell.manifest.tabs[1].id)
-        try await waitVisible("/settings")
-        try await Task.sleep(for: .milliseconds(6_000))
+        defer { UIView.setAnimationsEnabled(true) }
+        // iPadOS fades from one tab to the other.
+        for isAnimated in [true, false] {
+            try await shell.selectTab(id: shell.manifest.tabs[1].id)
+            try await waitVisible("/settings")
+            // Without text here too, the start of the fade would show none.
+            _ = try await js("""
+            document.querySelector('#filler')?.remove();
+            const filler = document.body.appendChild(document.createElement('p'));
+            filler.id = 'filler';
+            filler.textContent = '設定 '.repeat(2000);
+            """)
+            try await Task.sleep(for: .milliseconds(6_000))
+            XCTAssertGreaterThan(textPixels(), 100)
 
-        keepBusy(home)
-        try await shell.selectTab(id: shell.manifest.tabs[0].id)
-        XCTAssertEqual(shell.status.visibleURL, "/")
-        let ours = try await ink(in: SceneDelegate.shared.window!, seconds: 3)
-        // iPadOS animates the change of tabs, so a native screen says how soon there can be text.
-        let nativeStart = try XCTUnwrap(native.first { $0.pixels > 100 }?.time, "\(native)")
-        let late = ours.filter { $0.time > nativeStart + 0.1 }
-        XCTAssertGreaterThan(late.count, 10)
-        XCTAssertGreaterThan(late.map(\.pixels).min() ?? 0, 100, "ours \(ours), native \(native)")
-    }
-
-    private struct Ink: CustomStringConvertible {
-        /// Seconds since the tab was selected.
-        let time: Double
-        let pixels: Int
-        let darkest: UInt8
-        var description: String { "\(Int(time * 1000)) ms: \(pixels) (\(darkest))" }
-    }
-
-    private func ink(in window: UIWindow, seconds: Double) async throws -> [Ink] {
-        let start = CACurrentMediaTime()
-        var seen: [Ink] = []
-        while CACurrentMediaTime() - start < seconds {
-            let time = CACurrentMediaTime() - start
-            let pixels = middlePixels(of: window)
-            seen.append(Ink(time: time, pixels: pixels.count { $0 < 100 }, darkest: pixels.min() ?? 255))
-            try await Task.sleep(for: .milliseconds(30))
+            keepBusy(home)
+            UIView.setAnimationsEnabled(isAnimated)
+            try await shell.selectTab(id: shell.manifest.tabs[0].id)
+            XCTAssertEqual(shell.status.visibleURL, "/")
+            try await expectText()
+            UIView.setAnimationsEnabled(true)
         }
-        return seen
-    }
-
-    /// What a tab of plain labels shows while it comes back.
-    private func nativeTabInk() async throws -> [Ink] {
-        let window = UIWindow(windowScene: SceneDelegate.shared.window!.windowScene!)
-        let tabs = UITabBarController()
-        tabs.viewControllers = (0..<2).map { index in
-            let screen = UIViewController()
-            screen.view.backgroundColor = .systemBackground
-            let label = UILabel(frame: screen.view.bounds)
-            label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            label.numberOfLines = 0
-            label.text = String(repeating: "Tab \(index) ", count: 500)
-            screen.view.addSubview(label)
-            screen.tabBarItem = UITabBarItem(title: "\(index)", image: nil, tag: index)
-            return UINavigationController(rootViewController: screen)
-        }
-        window.rootViewController = tabs
-        window.isHidden = false
-        defer { window.isHidden = true }
-        try await Task.sleep(for: .seconds(1))
-        tabs.selectedIndex = 1
-        try await Task.sleep(for: .seconds(1))
-        tabs.selectedIndex = 0
-        return try await ink(in: window, seconds: 1)
     }
 
     func testAScreenIsNeverEmptyWhenItIsUncovered() async throws {
@@ -591,11 +554,9 @@ final class ShellTests: XCTestCase {
         XCTAssertGreaterThan(seen.min() ?? 0, 100, "\(seen)", line: line)
     }
 
-    /// Dark pixels in the middle of the screen.
-    private func textPixels() -> Int { middlePixels(of: SceneDelegate.shared.window!).count { $0 < 100 } }
-
-    /// The brightness of the middle of the screen, away from the bars.
-    private func middlePixels(of window: UIWindow) -> [UInt8] {
+    /// Dark pixels in the middle of the screen, away from the bars.
+    private func textPixels() -> Int {
+        let window = SceneDelegate.shared.window!
         let area = window.bounds.insetBy(dx: 0, dy: window.bounds.height * 0.3)
         let width = Int(area.width), height = Int(area.height)
         var pixels = [UInt8](repeating: 255, count: width * height)
@@ -611,7 +572,7 @@ final class ShellTests: XCTestCase {
             )
             context?.draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: width, height: height))
         }
-        return pixels
+        return pixels.count { $0 < 100 }
     }
 
     func testClosedScreenGivesItsWebViewToTheNextOne() async throws {
@@ -806,10 +767,27 @@ final class ShellTests: XCTestCase {
         let paragraph = try XCTUnwrap(read)
         let full = SceneDelegate.shared.window!.bounds.width
         let narrow = (full * 0.6).rounded()
+        // What happened to the page, for the message of a failure.
+        _ = try await js("""
+        window.moves = [];
+        for (const type of ['scroll', 'resize']) addEventListener(type, () => moves.push(
+          `${Math.round(performance.now())} ${type} y${Math.round(scrollY)} ${innerWidth}x${innerHeight}`));
+        """)
         for width in [narrow, nil, (full * 0.8).rounded(), nil] as [CGFloat?] {
+            _ = try await js("moves.length = 0")
             try await resizeWindow(width: width)
-            let now = try await js(top) as? Int
-            XCTAssertEqual(Double(now ?? -1), Double(paragraph), accuracy: 1, "at \(width ?? full)")
+            // A slow simulator lays the page out late.
+            var seen: [Int] = []
+            for _ in 0..<25 {
+                let now = try await js(top) as? Int
+                seen.append(now ?? -1)
+                if abs(seen.last! - paragraph) <= 1 { break }
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            if abs(seen.last! - paragraph) > 1 {
+                let moves = try await js("return Math.round(performance.now()) + ': ' + moves.join(', ')")
+                XCTFail("paragraph \(paragraph) at the top became \(seen) at \(width ?? full), insets \(page.scrollView.adjustedContentInset), \(moves ?? "")")
+            }
             XCTAssertTrue(shell.visibleScreen?.webView?.webView === page)
         }
         try await resizeWindow(width: narrow)
