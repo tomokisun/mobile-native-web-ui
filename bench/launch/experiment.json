@@ -1,5 +1,5 @@
 {
-  "question": "起動とメモリのうち、素のWebViewだけでかかる分、予備のWebViewの分、SDKの残りの分はそれぞれどれだけか",
+  "question": "起動とメモリのうち、素のWebViewだけでかかる分、予備のWebViewの分、SDKの残りの分は、それぞれどれだけか",
   "primary": "launch.shown",
   "rounds": 12,
   "shards": 2,

@@ -61,7 +61,7 @@ jobs:
           retention-days: 3
 
   measure:
-    needs: build
+    needs: [plan, build]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
