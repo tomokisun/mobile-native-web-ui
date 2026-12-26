@@ -1,11 +1,12 @@
 {
-  "question": "長い一覧を続けてはじくと白くなるのは、見えない行の描画を省く指定(content-visibility)のせいか",
+  "question": "見えない行の描画を省くのを画面が開き終わるまでにすると、開く速さを保ったまま白抜けがなくなるか",
   "primary": "fling.blankRate",
   "rounds": 10,
   "shards": { "android": 2 },
-  "sections": ["list", "scroll", "fling"],
+  "sections": ["push", "list", "scroll", "fling", "restore"],
   "variants": [
-    { "name": "now", "ref": "50234ee" },
-    { "name": "plain", "ref": "50234ee", "patch": "patches/android-no-content-visibility.patch" }
+    { "name": "now", "ref": "0b606e3" },
+    { "name": "opening", "ref": "1f7f590" },
+    { "name": "plain", "ref": "0b606e3", "patch": "patches/android-no-content-visibility.patch" }
   ]
 }
