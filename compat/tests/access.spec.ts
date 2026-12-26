@@ -1,6 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
+import { NativeShell } from './shell.ts';
 
 const setPlatform = (page: Page, platform: string) => page.evaluate((name) => { document.documentElement.dataset.platform = name; }, platform);
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -87,4 +88,19 @@ test('announce reports a change to screen readers', async ({ shell }) => {
   const page = await shell.open('/access');
   await page.getByRole('searchbox').fill('み');
   await expect(page.getByRole('status').filter({ hasText: '3件' })).toHaveCount(1);
+});
+
+test('rem follows the text size of iOS', async ({ context, baseURL }) => {
+  const shell = new NativeShell(context, baseURL!, 'ios');
+  const page = await shell.open('/access');
+  const root = page.locator('html');
+  // Stands in for the font only WebKit has.
+  const pick = (size: number) => page.evaluate((px) => { document.querySelector<HTMLElement>('[data-mnwui-text-size]')!.style.fontSize = `${px}px`; }, size);
+  await pick(17);
+  await expect(root).toHaveCSS('font-size', '16px');
+  await pick(34);
+  await expect(root).toHaveCSS('font-size', '32px');
+  await pick(17);
+  await expect(root).toHaveCSS('font-size', '16px');
+  expect(shell.errors).toEqual([]);
 });
