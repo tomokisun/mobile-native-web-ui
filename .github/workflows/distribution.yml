@@ -35,8 +35,8 @@ jobs:
         uses: ./.github/actions/tested
         with:
           name: swiftpm
-          paths: Package.swift ios/Sources android/gradle.properties packages examples/starter tools package.json package-lock.json .github/workflows/distribution.yml
-          pull-request-paths: Package.swift examples/starter/ios .github/workflows/distribution.yml
+          paths: Package.swift ios/Sources android/gradle.properties packages examples/starter tools package.json package-lock.json .github/workflows/distribution.yml .github/actions/ios-simulator
+          pull-request-paths: Package.swift examples/starter/ios .github/workflows/distribution.yml .github/actions/ios-simulator
       - id: maven
         uses: ./.github/actions/tested
         with:
@@ -77,20 +77,23 @@ jobs:
           git clone --quiet --bare . "$RUNNER_TEMP/release.git"
           git -C "$RUNNER_TEMP/release.git" tag -f "$version" "$(git rev-parse HEAD)"
           git config --global url."file://$RUNNER_TEMP/release.git".insteadOf https://github.com/tomokisun/mobile-native-web-ui
-      - name: Build and test on a simulator
+      - name: Build
         run: |
-          set -o pipefail
           (which xcodegen || brew install xcodegen) > /dev/null
           cd "$RUNNER_TEMP/app/ios"
           xcodegen
-          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
-          xcrun simctl boot "$UDID" &
-          run() {
-            xcodebuild "$1" -project Starter.xcodeproj -scheme Starter -destination "id=$UDID" \
-              -derivedDataPath DerivedData -scmProvider system -parallel-testing-enabled NO >> test.log 2>&1
-          }
-          { run build-for-testing && xcrun simctl bootstatus "$UDID" > /dev/null && run test-without-building; } || STATUS=$?
-          grep -E "error:|mobile-native-web-ui: |Test Case.*(passed|failed)|\*\* TEST" test.log | sort -u | head -60 || true
+          xcodebuild build-for-testing -project Starter.xcodeproj -scheme Starter -destination 'generic/platform=iOS Simulator' \
+            ARCHS=arm64 -derivedDataPath DerivedData -scmProvider system > build.log 2>&1 || STATUS=$?
+          grep -E "error:|mobile-native-web-ui: |\*\* TEST" build.log | sort -u | head -60 || true
+          if [ "${STATUS:-0}" != 0 ]; then tail -80 build.log; fi
+          exit "${STATUS:-0}"
+      - uses: ./.github/actions/ios-simulator
+      - name: Test on a simulator
+        run: |
+          cd "$RUNNER_TEMP/app/ios"
+          xcodebuild test-without-building -project Starter.xcodeproj -scheme Starter -destination "id=$UDID" \
+            -derivedDataPath DerivedData -parallel-testing-enabled NO > test.log 2>&1 || STATUS=$?
+          grep -E "error:|Test Case.*(passed|failed)|\*\* TEST" test.log | sort -u | head -60 || true
           if [ "${STATUS:-0}" != 0 ]; then tail -80 test.log; fi
           exit "${STATUS:-0}"
       - uses: actions/upload-artifact@v4
