@@ -8,6 +8,9 @@ on:
     paths: ['poc/web/**', 'poc/android/**', 'poc/tools/**', '.github/workflows/android.yml']
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
