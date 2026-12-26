@@ -19,6 +19,7 @@ class MainActivity : ComponentActivity() {
         shell = Shell(
             this,
             ShellConfiguration(
+                readyTimeoutMs = readyTimeoutFor(intent),
                 updates = updatesFor(intent),
                 session = DemoSession(this),
                 onMetric = { if (BuildConfig.DEBUG) Log.i("MNWUI", "${it.name} ${it.fields}") },
@@ -41,6 +42,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.data?.let(shell::open)
+    }
+
+    private fun readyTimeoutFor(intent: Intent): Long {
+        val standard = ShellConfiguration().readyTimeoutMs
+        return if (BuildConfig.DEBUG) intent.getStringExtra("demoReadyTimeout")?.toLong() ?: standard else standard
     }
 
     private fun updatesFor(intent: Intent): UpdateConfiguration? {

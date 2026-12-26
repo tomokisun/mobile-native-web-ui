@@ -123,7 +123,8 @@ class WebViewLifetimeTest : DemoTest() {
     /** The CI script records this run and checks every frame (see tools/frames.py). */
     @Test
     fun WVW07_transitionsForRecording() {
-        launch()
+        // The emulator renders a page in 500 ms or more. Past the timeout the shell shows its spinner by design.
+        launch(extras = mapOf("demoReadyTimeout" to "5000"))
         expect("トートバッグ 1")
         Thread.sleep(1_000)
         Log.i("WVW07", "begin ${seconds()}")
@@ -134,7 +135,6 @@ class WebViewLifetimeTest : DemoTest() {
         }
         openItem("トートバッグ 1")
         swipeBack()
-        // Without a spare the tab may take longer than the shell waits, and then a spinner is right.
         eventually("no spare for the next tab", 30_000) { state().spares >= 1 }
         openTab("アカウント")
         expect("安全な保存")
