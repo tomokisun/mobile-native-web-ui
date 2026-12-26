@@ -95,7 +95,7 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
     private func terminated() {
         guard state != .terminated else { return }
         state = .terminated
-        environment.metrics.mark("webview.terminated", ["wv": id])
+        environment.metrics.mark("webview.terminated", ["wv": id], screen: screen?.handle)
         resumeWaiters()
         onTerminate?(self)
     }
@@ -118,9 +118,11 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
             environment.metrics.mark("webview.warm", ["wv": id, "ms": Metrics.now() - loadedAt, "reused": isReused])
             resumeWaiters()
         case .appMark(let mark):
-            environment.metrics.mark(mark.name, ["wv": id, "data": mark.data ?? NSNull()], at: mark.at)
+            environment.metrics.mark(mark.name, ["wv": id, "data": mark.data ?? NSNull()], screen: screen?.handle, at: mark.at)
         case .runtimeError(let error):
-            environment.metrics.mark("runtime.error", ["wv": id, "message": error.message, "stack": error.stack ?? ""])
+            environment.metrics.mark("runtime.error", [
+                "wv": id, "error": error.name ?? "Error", "message": error.message, "stack": error.stack ?? "",
+            ], screen: screen?.handle)
         case .screenReady:
             hasDrawn = true
             screen?.handleEvent(event)
@@ -151,7 +153,7 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        environment.metrics.mark("webview.loadFailed", ["wv": id, "message": error.localizedDescription])
+        environment.metrics.mark("webview.loadFailed", ["wv": id, "message": error.localizedDescription], screen: screen?.handle)
         terminated()
     }
 

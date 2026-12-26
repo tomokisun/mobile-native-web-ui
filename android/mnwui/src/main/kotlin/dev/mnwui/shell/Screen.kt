@@ -15,11 +15,12 @@ internal abstract class Screen(
     context: Context,
     override val id: String,
     override val url: String,
+    override val route: String,
     val presentation: Presentation,
     /** The screen that receives the result when this one closes. */
     val openerId: String?,
     private val staticOptions: ScreenOptions,
-) : ScreenHandle {
+) : ScreenHandle, MetricSource {
     val layout = ScreenLayout(context)
     var stack: ScreenStack? = null
     var result: Any? = null
@@ -57,8 +58,8 @@ internal abstract class Screen(
 }
 
 internal class NativeScreen(
-    context: Context, id: String, url: String, presentation: Presentation, openerId: String?, options: ScreenOptions,
-) : Screen(context, id, url, presentation, openerId, options) {
+    context: Context, id: String, url: String, route: String, presentation: Presentation, openerId: String?, options: ScreenOptions,
+) : Screen(context, id, url, route, presentation, openerId, options) {
     override val phase = ScreenPhase.Native
 
     fun setContent(view: View) = layout.body.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))

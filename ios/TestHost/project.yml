@@ -39,6 +39,8 @@ targets:
       - Tests
       - path: ../../packages/bridge/fixtures/routes.json
         buildPhase: resources
+      - path: ../../packages/bridge/fixtures/telemetry.json
+        buildPhase: resources
       - path: ../../packages/bridge/fixtures/release
         type: folder
         buildPhase: resources

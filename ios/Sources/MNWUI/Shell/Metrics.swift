@@ -11,6 +11,7 @@ public struct ShellMetric {
 
 @MainActor
 final class Metrics {
+    var telemetry: Telemetry?
     private let handler: ((ShellMetric) -> Void)?
     private let signposter = OSSignposter(subsystem: "dev.mnwui", category: "shell")
 
@@ -21,8 +22,16 @@ final class Metrics {
     /// Epoch milliseconds, comparable with `performance.timeOrigin + performance.now()`.
     nonisolated static func now() -> Double { Date().timeIntervalSince1970 * 1000 }
 
-    func mark(_ name: String, _ fields: [String: Any] = [:], at: Double = Metrics.now()) {
+    /// - Parameter screen: Adds its `url` and `route`.
+    func mark(_ name: String, _ fields: [String: Any] = [:], screen: ScreenHandle? = nil, at: Double = Metrics.now()) {
         signposter.emitEvent("mark", "\(name, privacy: .public)")
+        guard handler != nil || telemetry != nil else { return }
+        var fields = fields
+        if let screen {
+            fields["url"] = screen.url
+            fields["route"] = screen.route
+        }
+        telemetry?.record(name, at: at, fields)
         handler?(ShellMetric(name: name, at: at, fields: fields))
     }
 }

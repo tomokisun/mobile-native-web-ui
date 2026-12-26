@@ -102,6 +102,7 @@ final class BundleUpdaterTests: XCTestCase {
         for _ in 0..<BundleUpdater.maxAttempts { XCTAssertEqual(try version(process().launch()), "1.2.0") }
         updater = try process()
         XCTAssertEqual(try version(updater.launch()), "1.1.0")
+        XCTAssertEqual([updater.takeReverted(), updater.takeReverted()], [true, false])
         // Signing the same files again does not bring them back.
         try serve(release(Self.files("1.2.0"), at: 400))
         let result = try await updater.check()

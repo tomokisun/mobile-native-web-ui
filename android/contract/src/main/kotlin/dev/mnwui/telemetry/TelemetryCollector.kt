@@ -114,7 +114,7 @@ class TelemetryCollector(
         private const val MAX_FRAMES = 20
         private const val MAX_MESSAGE = 500
         private val TYPE = Regex("""[A-Za-z_$][\w$]{0,63}""")
-        private val FUNCTION = Regex("""[\w$.<>\[\] /*-]{1,100}""")
+        private val FUNCTION = Regex("""[\w$.<>\[\] /*\-]{1,100}""")
 
         /** Chromium writes `at load (https://host/assets/a.js:1:2)`, WebKit `load@mnwui://app/assets/a.js:1:2`. */
         private val FRAME = Regex(

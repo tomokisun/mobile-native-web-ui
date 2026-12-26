@@ -17,6 +17,18 @@ enum UpdateError: Error, Equatable {
     case missingEntry
     case mismatch(String)
     case http(Int)
+
+    /// Why an update failed, without the addresses and paths in its message. Android uses the same words.
+    static func reason(for error: Error) -> String {
+        switch error {
+        case UpdateError.http(let status): "http_\(status)"
+        case UpdateError.badSignature, UpdateError.unsafePath: "untrusted"
+        case is UpdateError, is BridgeError: "corrupt"
+        case is URLError: "network"
+        case let error as CocoaError where error.code == .propertyListReadCorrupt: "corrupt"
+        default: "other"
+        }
+    }
 }
 
 /// Installs signed web bundles next to the one inside the app.
@@ -56,6 +68,7 @@ final class BundleUpdater: @unchecked Sendable {
     private var state: State
     /// `state.attempts` as this launch counted it. Nil when the running bundle has proven itself.
     private var counted: Int?
+    private var didRevert = false
     private var running: Task<UpdateResult, Error>?
 
     /// - Parameters:
@@ -93,6 +106,7 @@ final class BundleUpdater: @unchecked Sendable {
                     state.installed = state.previous
                     state.previous = nil
                     state.attempts = nil
+                    didRevert = true
                 } else {
                     state.attempts = attempts + 1
                 }
@@ -100,6 +114,14 @@ final class BundleUpdater: @unchecked Sendable {
             counted = state.attempts
             if state.installed != nil || isSaved { try? save() }
             return state.installed.map(folder)
+        }
+    }
+
+    /// Whether `launch()` gave up on a bundle that could not draw its first screen. True once, however many shells ask.
+    func takeReverted() -> Bool {
+        lock.withLock {
+            defer { didRevert = false }
+            return didRevert
         }
     }
 

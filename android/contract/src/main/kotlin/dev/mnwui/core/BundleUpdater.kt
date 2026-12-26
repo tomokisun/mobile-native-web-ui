@@ -1,5 +1,6 @@
 package dev.mnwui.core
 
+import dev.mnwui.contract.BridgeException
 import dev.mnwui.contract.Release
 import dev.mnwui.contract.ReleaseFeed
 import dev.mnwui.contract.ReleaseFile
@@ -8,9 +9,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.PublicKey
@@ -18,6 +23,7 @@ import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 import java.util.UUID
+import javax.net.ssl.SSLException
 
 enum class UpdateResult {
     /** Runs from the next cold start. */
@@ -29,6 +35,18 @@ enum class UpdateResult {
 
     /** The newest release failed to start on this device before. */
     Rejected,
+}
+
+/** An update that failed for a [reason] worth counting: `http_404`, `corrupt`. */
+class UpdateException(val reason: String, message: String) : IOException(message)
+
+/** Why an update failed, without the addresses and paths in its message. iOS uses the same words. */
+fun updateFailure(error: Throwable): String = when (error) {
+    is UpdateException -> error.reason
+    is SecurityException -> "untrusted"
+    is JSONException, is BridgeException, is IllegalArgumentException -> "corrupt"
+    is SocketException, is SocketTimeoutException, is UnknownHostException, is SSLException -> "network"
+    else -> "other"
 }
 
 /**
@@ -88,6 +106,8 @@ class BundleUpdater(
     /** [State.attempts] as this launch counted it. Null when the running bundle has proven itself. */
     private var counted: Int? = null
 
+    private var didRevert = false
+
     /** Picks the bundle for this process. Null means the one inside the app. Call once, before any WebView loads. */
     fun launch(): File? = synchronized(lock) {
         fun Bundle?.usable() = this?.takeIf { it.createdAt > embeddedBuiltAt && File(folder(it), "mnwui.json").exists() }
@@ -110,6 +130,7 @@ class BundleUpdater(
                 installed = previous
                 previous = null
                 attempts = null
+                didRevert = true
             } else if (tried != null) {
                 attempts = tried + 1
             }
@@ -118,6 +139,9 @@ class BundleUpdater(
             installed?.let(::folder)
         }
     }
+
+    /** Whether [launch] gave up on a bundle that could not draw its first screen. True once, however many shells ask. */
+    fun takeReverted(): Boolean = didRevert.also { didRevert = false }
 
     /**
      * While the first screen waits for its data the launch does not count: a user who gives up on a slow network
@@ -202,7 +226,7 @@ class BundleUpdater(
         }
         release.files.firstOrNull { !isSafe(it.path) }?.let { throw SecurityException("unsafe path: ${it.path}") }
         val paths = release.files.map { it.path }
-        if ("index.html" !in paths || "mnwui.json" !in paths) throw IOException("the release has no index.html or mnwui.json")
+        if ("index.html" !in paths || "mnwui.json" !in paths) throw UpdateException("corrupt", "the release has no index.html or mnwui.json")
 
         val current = synchronized(lock) { state.installed }?.let { installed -> { path: String -> File(folder(installed), path).readOrNull() } } ?: embedded
         if (synchronized(lock) { state.installed } == null && release.files.all { matches(it, embedded(it.path)) }) {
@@ -221,7 +245,7 @@ class BundleUpdater(
             val target = File(staging, file.path)
             if (matches(file, target.readOrNull())) continue
             val data = current(file.path).takeIf { matches(file, it) } ?: fetch("files/${file.sha256}")
-            if (!matches(file, data)) throw IOException("${file.path} does not match the release")
+            if (!matches(file, data)) throw UpdateException("corrupt", "${file.path} does not match the release")
             target.parentFile!!.mkdirs()
             target.writeBytes(data!!)
         }
