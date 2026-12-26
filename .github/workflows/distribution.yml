@@ -71,6 +71,13 @@ jobs:
           grep -E "error:|mobile-native-web-ui: |Test Case.*(passed|failed)|\*\* TEST" test.log | sort -u | head -60 || true
           if [ "${STATUS:-0}" != 0 ]; then tail -80 test.log; fi
           exit "${STATUS:-0}"
+      - name: Check a release build against the App Store
+        run: |
+          sdk="$PWD"
+          cd "$RUNNER_TEMP/app/ios"
+          xcodebuild build -project Starter.xcodeproj -scheme Starter -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath DerivedData -scmProvider system CODE_SIGNING_ALLOWED=NO > release.log 2>&1 || { grep -E 'error:' release.log | sort -u; tail -60 release.log; exit 1; }
+          python3 "$sdk/tools/check-store.py" DerivedData/Build/Products/Release-iphoneos/Starter.app
 
   maven:
     needs: npm
@@ -99,8 +106,10 @@ jobs:
         run: |
           sdk="$PWD"
           cd "$RUNNER_TEMP/app/android"
-          ./gradlew -I "$sdk/tools/local-maven.init.gradle.kts" -PlocalMaven="$sdk/android/build/maven" assembleDebug assembleRelease
-          ls -l app/build/outputs/apk/*/*.apk
+          ./gradlew -I "$sdk/tools/local-maven.init.gradle.kts" -PlocalMaven="$sdk/android/build/maven" assembleDebug assembleRelease bundleRelease
+          ls -l app/build/outputs/apk/*/*.apk app/build/outputs/bundle/release/*.aab
+      - name: Check the release build against Google Play
+        run: python3 tools/check-store.py "$RUNNER_TEMP/app/android/app/build/outputs/apk/release/app-release.apk"
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

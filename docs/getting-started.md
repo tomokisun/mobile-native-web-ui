@@ -160,7 +160,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 `Session` は[ログイン](#ログイン)、`nativeScreens` は[ネイティブの画面](#ネイティブの画面)の節で説明します。どちらも不要なら省けます。
 
-`Info.plist` には `UIApplicationSceneManifest` が必要です。Xcodeのテンプレートでは最初から入っています。カメラ、位置情報、Face IDを使うときは、それぞれの用途の説明も書きます。
+`Info.plist` には `UIApplicationSceneManifest` が必要です。Xcodeのテンプレートでは最初から入っています。カメラと位置情報の[用途の説明文](store-review.md#用途の説明文)も書きます。使わないアプリでも、App Storeに出すときに要ります。
 
 ## 3. Androidに組み込む
 
@@ -370,6 +370,7 @@ iOSは、版のタグが付くまで、Xcodeのパッケージ追加画面でブ
 
 ## 次に読むもの
 
+- [提出前チェックリスト](store-review.md): App StoreとGoogle Playに出す前に確かめること
 - [対応表](compatibility.md): 使えるライブラリと、動かない機能の代わり
 - [公開API](public-api.md): フック、部品、`Shell` と `ShellConfiguration` の一覧
 - [Webバンドルの更新](public-api.md#webバンドルの更新): 審査を待たずに画面を直す
