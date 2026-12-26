@@ -46,7 +46,7 @@ internal class ScreenWebView(
         /** The new child goes before the last one, so that `:first-child` and `:last-child` styles stay. */
         private const val TOUCH_PARENTS = """(() => {
             const root = document.getElementById('root');
-            const parents = [root, ...root.querySelectorAll('*:not(svg, svg *, select, select *):has(> *)')].slice(0, 1000);
+            const parents = [document.body, root, ...root.querySelectorAll('*:not(svg, svg *, select, select *):has(> *)')].slice(0, 1000);
             const children = parents.map((parent) => {
                 const child = document.createElement('span');
                 child.textContent = '.';
@@ -54,7 +54,14 @@ internal class ScreenWebView(
                 parent.insertBefore(child, parent.lastElementChild);
                 return child;
             });
-            setTimeout(() => children.forEach((child) => child.remove()), 150);
+            // A new role makes Chromium look again at everything below, also where a new child is not enough.
+            const role = root.getAttribute('role');
+            root.setAttribute('role', role === 'main' ? 'region' : 'main');
+            setTimeout(() => {
+                children.forEach((child) => child.remove());
+                if (role === null) root.removeAttribute('role');
+                else root.setAttribute('role', role);
+            }, 150);
         })()"""
     }
 

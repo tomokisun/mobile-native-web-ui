@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.app.NotificationManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
@@ -195,11 +196,20 @@ class ShellTest {
         while (!readable(automation.rootInActiveWindow, label)) {
             if (SystemClock.uptimeMillis() > deadline) {
                 val tree = outline(automation.rootInActiveWindow)
-                // Tells a tree that one more change repairs from one that stays as it is.
-                js("const child = document.createElement('span'); child.textContent = '.'; document.getElementById('root').append(child); setTimeout(() => child.remove(), 150)")
-                SystemClock.sleep(2_000)
+                // Tells what repairs the tree, if anything does.
+                val repairs = listOf(
+                    "a child of #root" to { js("const child = document.createElement('span'); child.textContent = '.'; document.getElementById('root').append(child); setTimeout(() => child.remove(), 150)") },
+                    "a child of body" to { js("const child = document.createElement('span'); child.textContent = '.'; document.body.append(child); setTimeout(() => child.remove(), 150)") },
+                    "a role" to { js("const root = document.getElementById('root'); root.setAttribute('role', 'main'); setTimeout(() => root.removeAttribute('role'), 150)") },
+                    "an empty cache" to { if (Build.VERSION.SDK_INT >= 34) automation.clearCache() else null },
+                )
+                val repair = repairs.firstOrNull { (_, repair) ->
+                    repair()
+                    SystemClock.sleep(2_000)
+                    readable(automation.rootInActiveWindow, label)
+                }?.first
                 val metrics = onMain { activity -> activity.metrics.takeLast(12).joinToString("\n") { "${it.name} ${it.fields}" } }
-                throw AssertionError("TalkBack cannot read the page. After one more change: ${readable(automation.rootInActiveWindow, label)}\n$state\n$metrics\n$tree")
+                throw AssertionError("TalkBack cannot read the page. Repaired by: $repair\n$state\n$metrics\n$tree")
             }
             SystemClock.sleep(50)
         }
