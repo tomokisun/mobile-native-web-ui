@@ -3,7 +3,7 @@ name: Android SDK
 on:
   push:
     branches: [main]
-    paths: &paths ['android/**', 'integration/**', 'packages/**', 'package-lock.json', '.github/workflows/android-sdk.yml']
+    paths: &paths ['android/**', 'integration/**', 'packages/**', 'tools/dev-server.mjs', 'package-lock.json', '.github/workflows/android-sdk.yml']
   pull_request:
     paths: *paths
 

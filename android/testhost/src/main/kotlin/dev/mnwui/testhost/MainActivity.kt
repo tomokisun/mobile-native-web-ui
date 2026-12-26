@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
         shell = Shell(
             this,
             ShellConfiguration(
+                devServer = intent.getStringExtra("devServer"),
                 nativeScreens = mapOf("about" to { context ->
                     about = context
                     TextView(context.shell.activity).apply { text = "native about" }

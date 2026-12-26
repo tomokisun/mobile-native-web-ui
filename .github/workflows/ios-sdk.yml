@@ -3,7 +3,7 @@ name: iOS SDK
 on:
   push:
     branches: [main]
-    paths: &paths ['ios/**', 'integration/**', 'packages/**', 'package-lock.json', '.github/workflows/ios-sdk.yml']
+    paths: &paths ['ios/**', 'integration/**', 'packages/**', 'tools/dev-server.mjs', 'package-lock.json', '.github/workflows/ios-sdk.yml']
   pull_request:
     paths: *paths
 
@@ -35,6 +35,9 @@ jobs:
           xcrun simctl boot "$UDID" &
           mkdir -p screenshots
           export TEST_RUNNER_SCREENSHOT_DIR="$PWD/screenshots"
+          node ../../tools/dev-server.mjs 5199 > dev-server.log 2>&1 &
+          DEV_SERVER=$!
+          trap 'kill "$DEV_SERVER"' EXIT
           run() {
             xcodebuild "$1" -project TestHost.xcodeproj -scheme TestHost -destination "id=$UDID" \
               -derivedDataPath DerivedData -parallel-testing-enabled NO >> test.log 2>&1
@@ -45,7 +48,7 @@ jobs:
           grep -E "error:|warning: .*MNWUI|Test Case.*(passed|failed)|Executed|\*\* TEST" test.log | sort -u | head -150 || true
           if [ "${STATUS:-0}" != 0 ]; then
             grep -A16 "timed out:" test.log | head -120 || true
-            echo "::group::log tail"; tail -80 test.log; echo "::endgroup::"
+            echo "::group::log tail"; tail -80 test.log; tail -40 dev-server.log; echo "::endgroup::"
           fi
           exit "${STATUS:-0}"
       - uses: actions/upload-artifact@v4
@@ -55,3 +58,4 @@ jobs:
           path: |
             ios/TestHost/screenshots
             ios/TestHost/test.log
+            ios/TestHost/dev-server.log

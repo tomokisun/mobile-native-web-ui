@@ -59,7 +59,10 @@ internal class ScreenWebView(
     val bridge = Bridge(scope)
     val calls = WebScreenModuleCalls(bridge)
     private val createdAt = Metrics.now()
-    private val warm = CompletableDeferred<Unit>()
+    private var warm = CompletableDeferred<Unit>()
+    /** Why the page did not load. */
+    var failure: String? = null
+        private set
 
     val webView = environment.makeWebView(activity, bridge)
     private var isRead = false
@@ -76,6 +79,14 @@ internal class ScreenWebView(
             }
         }
         webView.loadUrl(environment.entry)
+        if (environment.isDevServer) webView.postDelayed(::checkDevServer, 30_000)
+    }
+
+    /** A dev server can answer with a page that is not the app, and that would never report ready. */
+    private fun checkDevServer() {
+        if (state != State.Loading) return
+        failure = "${environment.entry} did not start the app"
+        terminated()
     }
 
     /** Hands the WebView to a screen. */
@@ -148,7 +159,7 @@ internal class ScreenWebView(
         when (event) {
             is WebEvent.RuntimeReady -> {
                 // The page reloaded itself, as the dev server asks it to. The screen on it is gone.
-                if (state != State.Loading) {
+                if (state == State.Claimed) {
                     // Not from inside a callback of the WebView this destroys.
                     webView.post(::terminated)
                     return
@@ -157,6 +168,7 @@ internal class ScreenWebView(
                 environment.metrics.mark("webview.warm", "wv" to id, "ms" to Metrics.now() - createdAt)
                 warm.complete(Unit)
             }
+            is WebEvent.DevManifest -> environment.onManifest?.invoke(event.value)
             is WebEvent.AppMark -> environment.metrics.mark(event.value.name, "wv" to id, "data" to event.value.data, at = event.value.at)
             is WebEvent.RuntimeError ->
                 environment.metrics.mark("runtime.error", "wv" to id, "message" to event.value.message, "stack" to event.value.stack)
@@ -183,9 +195,17 @@ internal class ScreenWebView(
             return true
         }
 
+        /** A spare that reloads itself cannot take a screen until it is through. */
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            if (state != State.Warm) return
+            state = State.Loading
+            warm = CompletableDeferred()
+        }
+
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame) return
             environment.metrics.mark("webview.loadFailed", "wv" to id, "message" to error.description.toString())
+            failure = "${request.url}: ${error.description}"
             terminated()
         }
 

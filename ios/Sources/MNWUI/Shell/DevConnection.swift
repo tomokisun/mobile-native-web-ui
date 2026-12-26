@@ -24,7 +24,7 @@ final class DevConnection {
 
     private func add(_ metric: ShellMetric) {
         if metric.name == "webview.warm" { drawFailedScreen() }
-        let fields = metric.fields.mapValues { JSONSerialization.isValidJSONObject([$0]) ? $0 : "\($0)" }
+        let fields = metric.fields.mapValues { value -> Any in JSONSerialization.isValidJSONObject([value]) ? value : "\(value)" }
         metrics.append(["name": metric.name, "at": metric.at, "fields": fields])
         guard sending == nil else { return }
         sending = Task { [weak self] in
