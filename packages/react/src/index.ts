@@ -18,5 +18,5 @@ export {
   Button, EmptyState, SearchField, SegmentedControl, Switch,
   type ButtonProps, type EmptyStateProps, type SearchFieldProps, type SegmentedControlProps, type SwitchProps,
 } from './ui/controls.tsx';
-export { BridgeError, isNative, shell, supports } from '@mnwui/bridge';
+export { BridgeError, isNative, shell, supports, type NotificationPayload } from '@mnwui/bridge';
 export { useMutation, useQuery, useInfiniteQuery } from '@tanstack/react-query';

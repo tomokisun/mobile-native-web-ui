@@ -5,7 +5,7 @@ extension NativeModuleSet {
         self.init(
             navigation: ShellNavigation(shell: shell), screen: ShellScreen(), ui: ShellUI(shell: shell), haptics: ShellHaptics(),
             session: ShellSession(shell: shell), store: ShellStore(store: shell.store), storage: KeychainStorage(),
-            device: ShellDevice(shell: shell), app: ShellApp(shell: shell)
+            device: ShellDevice(shell: shell), app: ShellApp(shell: shell), notifications: ShellNotifications()
         )
     }
 }

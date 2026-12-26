@@ -1,4 +1,5 @@
 @testable import MNWUI
+import UserNotifications
 import XCTest
 
 @MainActor
@@ -95,6 +96,34 @@ final class UnitTests: XCTestCase {
         XCTAssertEqual(try storage.get(StorageKeyParams(key: "k"), from: screen).value, "2")
         try storage.remove(StorageKeyParams(key: "k"), from: screen)
         XCTAssertNil(try storage.get(StorageKeyParams(key: "k"), from: screen).value)
+    }
+
+    func testRegistrationAnswersEveryCaller() async throws {
+        let push = PushNotifications.shared
+        let register = { () async throws -> [Task<String, Error>] in
+            let calls = [Task { try await push.register() }, Task { try await push.register() }]
+            while push.waiting.count < 2 { await Task.yield() }
+            return calls
+        }
+        var calls = try await register()
+        push.didRegister(deviceToken: Data([0x0a, 0xff]))
+        for call in calls { let token = try await call.value; XCTAssertEqual(token, "0aff") }
+
+        calls = try await register()
+        push.didFailToRegister(error: URLError(.notConnectedToInternet))
+        for call in calls {
+            let result = await call.result
+            XCTAssertThrowsError(try result.get()) { XCTAssertEqual(($0 as? BridgeError)?.code, "unavailable") }
+        }
+    }
+
+    func testNotificationPayload() {
+        let content = UNMutableNotificationContent()
+        content.title = "t"
+        content.userInfo = ["aps": ["alert": "t"], "url": "/items/1", "order": ["id": 7]]
+        let payload = NotificationPayload(UNNotificationRequest(identifier: "n", content: content, trigger: nil))
+        let expected: [String: Any] = ["id": "n", "title": "t", "url": "/items/1", "data": ["url": "/items/1", "order": ["id": 7]] as [String: Any]]
+        XCTAssertEqual(payload.json as NSDictionary, expected as NSDictionary)
     }
 
     func testDeepLinksBecomeRoutes() {
