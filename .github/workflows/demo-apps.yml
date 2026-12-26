@@ -39,6 +39,9 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Branches would otherwise download everything each time, and Maven Central limits that.
+          cache-read-only: false
       - working-directory: demo/android
         run: ./gradlew :app:assembleRelease -PdemoVersionCode=${{ github.run_number }}
       - run: mv demo/android/app/build/outputs/apk/release/app-release.apk mnwui-demo.apk && ls -l mnwui-demo.apk
