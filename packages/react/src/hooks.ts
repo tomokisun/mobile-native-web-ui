@@ -123,8 +123,11 @@ export function useScreenOptions(options: DynamicScreenOptions, _deps?: Dependen
   useLayoutEffect(() => {
     if (!guarded) return;
     void native.navigation.setBackGuard({ enabled: true });
-    return () => void native.navigation.setBackGuard({ enabled: false });
-  }, [guarded]);
+    return () => {
+      backGuard.set(owner, undefined);
+      if (!backGuard.current) void native.navigation.setBackGuard({ enabled: false });
+    };
+  }, [guarded, owner]);
 }
 
 export interface ScreenLifecycle {

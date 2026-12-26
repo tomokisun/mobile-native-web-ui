@@ -8,9 +8,10 @@ import androidx.webkit.WebViewCompat
 import dev.mnwui.contract.BridgeException
 import dev.mnwui.contract.NativeEvent
 import dev.mnwui.contract.WebCaller
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.json.JSONException
 import org.json.JSONObject
@@ -58,9 +59,9 @@ internal class Bridge(private val scope: CoroutineScope) : WebViewCompat.WebMess
             val target = delegate ?: throw BridgeException("terminated", "the WebView is gone")
             val value = target.onCall(method, envelope.optJSONObject("params") ?: JSONObject())
             reply.put("ok", true).put("value", value ?: JSONObject.NULL)
-        } catch (error: CancellationException) {
-            throw error
         } catch (error: Exception) {
+            // The app's own code may cancel or time out its work. The web waits for an answer then too.
+            currentCoroutineContext().ensureActive()
             val code = (error as? BridgeException)?.code ?: "native_error"
             reply.put("ok", false).put("error", JSONObject().put("code", code).put("message", error.message ?: error.toString()))
         }
