@@ -25,7 +25,7 @@ PRIVATE_SELECTORS = {"_killWebContentProcess"}
 ORIENTATIONS = {f"UIInterfaceOrientation{name}" for name in ("Portrait", "PortraitUpsideDown", "LandscapeLeft", "LandscapeRight")}
 
 TARGET_SDK = 36
-PERMISSIONS = {"android.permission.INTERNET", "android.permission.USE_BIOMETRIC"}
+PERMISSIONS = {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.USE_BIOMETRIC"}
 
 problems: list[str] = []
 

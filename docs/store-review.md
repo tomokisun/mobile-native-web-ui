@@ -91,7 +91,7 @@ SDKが使う暗号は、HTTPS、キーチェーン、更新の署名の検証だ
 - [ ] 2023-11-13より後に作った個人の開発者アカウントでは、12人以上が14日続けて参加するクローズドテストを終えた([要件](https://support.google.com/googleplay/android-developer/answer/14151465))
 - [ ] ネイティブのライブラリ(`.so`)を足したなら、16KBのページサイズに対応している。2027-02-01からは、対応していない更新を出せない([要件](https://developer.android.com/guide/practices/page-sizes))
 
-SDKは `.so` を含みません。データを送るのは、[`telemetry`](#telemetry-を使うとき)を設定したときだけです。SDKが足す権限は `INTERNET` と `USE_BIOMETRIC` で、どちらも利用者に許可を求めません。
+SDKは `.so` を含みません。データを送るのは、[`telemetry`](#telemetry-を使うとき)を設定したときだけです。SDKが足す権限は `INTERNET`、`ACCESS_NETWORK_STATE`、`USE_BIOMETRIC` で、どれも利用者に許可を求めません。
 
 ## Webバンドルの更新で配れるもの
 
