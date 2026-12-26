@@ -1,5 +1,5 @@
 {
-  "question": "iOSで画面が離れるときに見た目を1枚残す変更(PR 26)は、pushの画素が見えるまで、アニメーションの遅れ、メモリ、復元を悪くしていないか",
+  "question": "離れる画面の見た目を撮るのをタブ切替のときだけにした修正(PR 27)で、PR 26より前の速さに戻るか",
   "primary": "push.tapToPainted",
   "rounds": 14,
   "shards": {
@@ -16,8 +16,12 @@
       "ref": "08fe797"
     },
     {
-      "name": "after",
+      "name": "look",
       "ref": "126c822"
+    },
+    {
+      "name": "fixed",
+      "ref": "5877ad2"
     }
   ]
 }
