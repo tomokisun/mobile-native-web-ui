@@ -30,6 +30,26 @@ final class UnitTests: XCTestCase {
         XCTAssertNil(try OpenParams(json: ["url": "/", "tappedAt": NSNull()]).tappedAt)
     }
 
+    func testEveryFieldOfAnExtensionSurvivesARoundTrip() async throws {
+        let sent = Everything(
+            text: "t", count: 2, ratio: 1.5, is: true, any: NSNull(), record: ["a": [1]], tags: ["x"], kind: .code128, kinds: [._2d, .in],
+            parts: [Part(name: "p")], rect: Rect(x: 1, y: 2, width: 3, height: 4), images: []
+        )
+        let module = EverythingEcho()
+        let screen = ScreenHandle(url: "/", presentation: .push, openerID: nil)
+        let set = ExtensionSet([module])
+        let target = try XCTUnwrap(set.find("everything.echo"))
+        let echoed = try await target.module.dispatch(target.method, sent.json, from: screen)
+        XCTAssertEqual(try XCTUnwrap(echoed) as NSDictionary, sent.json as NSDictionary)
+        XCTAssertNil(set.find("ui.alert"))
+        XCTAssertEqual(set.capabilities["everything.echo"], 3)
+        XCTAssertEqual(NativeEvent.everythingChanged(Part(name: "p")).topic, "everything.changed")
+        do {
+            _ = try await module.dispatch("take", [:], from: screen)
+            XCTFail("a missing field was accepted")
+        } catch { XCTAssertEqual((error as? BridgeError)?.code, "bad_params") }
+    }
+
     func testAssetsStayInsideTheirDirectories() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -92,4 +112,11 @@ final class UnitTests: XCTestCase {
         XCTAssertEqual(Shell.route(from: URL(string: "https://example.com/items/1")!), "/items/1")
         XCTAssertEqual(Shell.route(from: URL(string: "https://example.com")!), "/")
     }
+}
+
+private final class EverythingEcho: EverythingModule {
+    func echo(_ params: Everything, from screen: ScreenHandle) -> Everything { params }
+    func nothing(from screen: ScreenHandle) {}
+    func take(_ params: Part, from screen: ScreenHandle) {}
+    func make(from screen: ScreenHandle) -> Part { Part(name: "made") }
 }

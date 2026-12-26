@@ -20,6 +20,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func startShell(restoring activity: NSUserActivity? = nil, _ customize: (inout ShellConfiguration) -> Void = { _ in }) -> Shell {
         var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: "dist", withExtension: nil)!)
         metrics = []
+        configuration.extensions = { [Probe(shell: $0)] }
         configuration.onMetric = { [weak self] in self?.metrics.append($0) }
         customize(&configuration)
         window?.subviews.forEach { $0.removeFromSuperview() }
@@ -28,4 +29,35 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         shell.start(in: window!)
         return shell
     }
+}
+
+/// What an app writes for the contract in integration/web/src/native.ts.
+final class Probe: ProbeModule {
+    private unowned let shell: Shell
+    init(shell: Shell) { self.shell = shell }
+
+    func tick(_ params: TickParams, from screen: ScreenHandle) async throws -> Tick {
+        for index in 1...params.times { shell.send(.probeTick(Tick(index: index, screenUrl: screen.url)), to: screen) }
+        return Tick(index: params.times, screenUrl: screen.url)
+    }
+
+    func note(_ params: NoteParams, from screen: ScreenHandle) async throws -> Note {
+        let url = try shell.publishFile(Data(params.name.utf8), extension: "txt")
+        guard let file = shell.publishedFile(url) else { throw BridgeError(code: "missing", message: url) }
+        return Note(url: url, text: try String(contentsOf: file, encoding: .utf8))
+    }
+
+    func ask(from screen: ScreenHandle) async -> Note {
+        await shell.present(otherwise: Note(url: "", text: "closed")) { answer in
+            let controller = AskController()
+            controller.answer = answer
+            return (controller, nil)
+        }
+    }
+
+    func fail(from screen: ScreenHandle) throws { throw BridgeError(code: "probe_failed", message: "as asked") }
+}
+
+final class AskController: UIViewController {
+    var answer: Answer<Note>?
 }

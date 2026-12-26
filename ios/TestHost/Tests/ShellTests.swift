@@ -729,6 +729,28 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(part, "206 bytes 0-3/16044 RIFF")
     }
 
+    func testTheAppsOwnModuleAnswersAndSendsEvents() async throws {
+        try await start()
+        try await shell.selectTab(id: "settings")
+        try await waitVisible("/settings")
+        try await tap("独自機能")
+        try await wait("answers") { try await text("#probed") == "true | 3 | /settings | メモ | probe_failed: as asked" }
+        try await wait("events") { try await text("#ticks") == "123" }
+    }
+
+    func testTheAppsOwnControllerAlwaysAnswers() async throws {
+        try await start()
+        for answered in [true, false] {
+            _ = try await js("window.asked = undefined; window.webkit.messageHandlers.mnwuiBridge.postMessage({ v: 1, kind: 'call', id: 'ask', module: 'probe', method: 'ask', params: {} }).then((reply) => { window.asked = reply.value.text })")
+            try await wait("controller", seconds: 10) { (shell.topViewController as? AskController).map { !$0.isBeingPresented } ?? false }
+            var controller = shell.topViewController as? AskController
+            if answered { controller?.answer?.send(Note(url: "", text: "answered")) }
+            controller?.dismiss(animated: false)
+            controller = nil
+            try await wait("answer", seconds: 10) { try await js("return window.asked") as? String == (answered ? "answered" : "closed") }
+        }
+    }
+
     func testBrowserDialogsAreNative() async throws {
         try await start()
         let answers: [(script: String, button: Int, expected: String)] = [

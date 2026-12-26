@@ -1,4 +1,4 @@
-import { BridgeError, native, now, on, type AppState, type BarButton, type Json, type OpenParams, type Presentation, type ScreenOptions, type ShareParams } from '@mnwui/bridge';
+import { BridgeError, native, now, on, type AppState, type BarButton, type Json, type NativeEvents, type OpenParams, type Presentation, type ScreenOptions, type ShareParams } from '@mnwui/bridge';
 import { useQueries } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DependencyList } from 'react';
 import { useScreenContext, type Route } from './context.ts';
@@ -161,6 +161,12 @@ export function useScreenLifecycle(callbacks: ScreenLifecycle): void {
 export function useScreenResult<T = Json>(listener: (result: T | undefined, url: string) => void): void {
   const latest = useLatest(listener);
   useEffect(() => on('navigation.result', ({ result, url }) => latest.current(result as T | undefined, url)), [latest]);
+}
+
+/** Listens to an event an app's own native module sends, while the component is mounted. */
+export function useNativeEvent<T extends keyof NativeEvents>(topic: T, listener: (payload: NativeEvents[T]) => void): void {
+  const latest = useLatest(listener);
+  useEffect(() => on(topic, (payload) => latest.current(payload)), [topic, latest]);
 }
 
 /** State that survives hibernation and process kills. Values must be JSON. */

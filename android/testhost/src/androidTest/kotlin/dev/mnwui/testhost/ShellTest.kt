@@ -548,6 +548,23 @@ class ShellTest {
     }
 
     @Test
+    fun theAppsOwnModuleAnswersAndSendsEvents() {
+        open("/settings")
+        waitVisible("/settings")
+        tap("独自機能")
+        waitFor("answers") { text("#probed") == "true | 3 | /settings | メモ | probe_failed: as asked" }
+        waitFor("events") { text("#ticks") == "123" }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val answer = Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().putExtra("text", "answered"))
+        val monitor = instrumentation.addMonitor(IntentFilter(Probe.ACTION_ASK), answer, true)
+        try {
+            assertEquals("ok", call("probe", "ask"))
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
+    }
+
+    @Test
     fun browserDialogsAreNative() {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         fun ask(script: String, button: String, expected: String) {

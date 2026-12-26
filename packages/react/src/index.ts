@@ -4,7 +4,7 @@ import './ui/ui.css';
 export { startApp, type AppConfig } from './runtime.tsx';
 export { defineScreen, type Loader, type LoaderArgs, type ScreenDefinition, type ScreenEntry } from './screen.ts';
 export {
-  useLoaderData, useNavigation, useRoute, useScreenLifecycle, useScreenOptions, useScreenResult, useScreenState,
+  useLoaderData, useNativeEvent, useNavigation, useRoute, useScreenLifecycle, useScreenOptions, useScreenResult, useScreenState,
   type BarButtonOptions, type DynamicScreenOptions, type Navigation, type OpenOptions, type ScreenLifecycle,
 } from './hooks.ts';
 export { invalidateQueries, query, queryClient, type QuerySpec } from './query.ts';
@@ -18,5 +18,5 @@ export {
   Button, EmptyState, SearchField, SegmentedControl, Switch,
   type ButtonProps, type EmptyStateProps, type SearchFieldProps, type SegmentedControlProps, type SwitchProps,
 } from './ui/controls.tsx';
-export { BridgeError, isNative, shell, supports } from '@mnwui/bridge';
+export { BridgeError, isNative, native, shell, supports } from '@mnwui/bridge';
 export { useMutation, useQuery, useInfiniteQuery } from '@tanstack/react-query';

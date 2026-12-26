@@ -2,6 +2,7 @@ import {
   BridgeError, emit, handle, hasTransport, matchRoute, now, on, shell,
   type FrameSource, type RenderParams, type RenderResult, type ScreenState,
 } from '@mnwui/bridge';
+import type { ShellHandlers } from '@mnwui/bridge/testing';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Component, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -21,6 +22,8 @@ export interface AppConfig {
   bundleVersion?: string;
   /** Providers shared by every screen. */
   wrapper?: (props: { children: ReactNode }) => ReactNode;
+  /** Stands in for the app's own native modules when a screen runs in a plain browser: `() => import('./native.browser')`. */
+  browser?: () => Promise<{ default: ShellHandlers }>;
 }
 
 /** How long a loader may run before the screen's skeleton is drawn. */
@@ -40,7 +43,7 @@ function startBelowTheBars(): void {
   if (viewport) viewport.content = viewport.content.replace(/,?\s*viewport-fit=cover/, '');
 }
 
-export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: AppConfig): Promise<void> {
+export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, browser }: AppConfig): Promise<void> {
   const root = createRoot(document.getElementById('root')!);
   const runtime = new Runtime(root, screens, wrapper);
   handle('screen', 'render', (params) => runtime.render(params));
@@ -58,7 +61,9 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
   let store = {};
   if (!hasTransport()) {
     const { installBrowserShell } = await import('@mnwui/bridge/browser');
-    ({ store } = installBrowserShell({ optionsFor: (path) => matchRoute(screens, path)?.route.options }));
+    ({ store } = installBrowserShell({
+      optionsFor: (path) => matchRoute(screens, path)?.route.options, handlers: (await browser?.())?.default,
+    }));
   }
   document.documentElement.dataset.platform = shell().platform;
   if (shell().platform === 'ios') startBelowTheBars();
