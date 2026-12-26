@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { loadEnv, type Plugin } from 'vite';
 
 const MODULES = ['link', 'navigation', 'router', 'image', 'dynamic', 'head'];
@@ -10,8 +11,8 @@ const MODULES = ['link', 'navigation', 'router', 'image', 'dynamic', 'head'];
 export function nextAdapter(): Plugin {
   return {
     name: 'mnwui:next',
-    config: ({ root = process.cwd() }, { mode }) => {
-      const env = { ...loadEnv(mode, root, 'NEXT_PUBLIC_') };
+    config: ({ root = '.', envDir }, { mode }) => {
+      const env = envDir === false ? {} : loadEnv(mode, resolve(root, envDir ?? '.'), 'NEXT_PUBLIC_');
       return {
         resolve: { alias: MODULES.map((name) => ({ find: new RegExp(`^next/${name}(\\.js)?$`), replacement: `@mnwui/adapters/next/${name}` })) },
         define: Object.fromEntries(Object.entries(env).map(([key, value]) => [`process.env.${key}`, JSON.stringify(value)])),
