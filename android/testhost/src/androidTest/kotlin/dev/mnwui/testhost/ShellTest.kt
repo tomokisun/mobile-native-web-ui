@@ -223,7 +223,7 @@ class ShellTest {
             val y = height * (from + (to - from) * afterMs / durationMs)
             val event = MotionEvent.obtain(start, start + afterMs, action, width / 2f, y, 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
-            automation.injectInputEvent(event, true)
+            assertTrue("Android took the touch at $afterMs ms", automation.injectInputEvent(event, true))
             event.recycle()
         }
         send(MotionEvent.ACTION_DOWN, 0)
