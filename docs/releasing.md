@@ -4,13 +4,13 @@ npm、Maven Central、SwiftPMに同じ版をまとめて出します。操作は
 
 ## 公開前に決めること
 
-`Release` は、下の3つがそろうまで最初の確認で止まります。まだ何も公開していません。
+`Release` は、ライセンスが決まるまで最初の確認で止まります。まだ何も公開していません。
 
-| 決めること | 候補 | 決まったあとの作業 |
+| 決めること | 状態 | 決まったあとの作業 |
 |---|---|---|
-| ライセンス | MIT、Apache-2.0 | `LICENSE` を置き、`package.json` の `license` と `android/gradle.properties` の `POM_LICENSE_NAME`、`POM_LICENSE_URL` を書く |
-| パッケージ名 | npmは `@mnwui`、Mavenは `dev.mnwui` か `io.github.tomokisun` | Mavenは `GROUP` を変える。`dev.mnwui` には `mnwui.dev` ドメインの所有が要り、`io.github.tomokisun` はGitHubでCentralに登録すれば使える |
-| 公開先のアカウント | npmとMaven Central | 下の表のシークレットを登録する |
+| ライセンス | 未定。候補はMITとApache-2.0 | `LICENSE` を置き、`package.json` の `license` と `android/gradle.properties` の `POM_LICENSE_NAME`、`POM_LICENSE_URL` を書く |
+| パッケージ名 | npmは `@mnwui`、Mavenは `io.github.tomokisun` | npmに組織 `mnwui` を作る。Central PortalにGitHubの `tomokisun` でサインインする |
+| 公開先のアカウント | 未登録 | 下の表のシークレットを登録する |
 
 リポジトリは公開されていますが、ライセンスがない間は、ほかの人はSDKを使えません。
 

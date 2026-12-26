@@ -15,7 +15,7 @@ class MainActivity : ComponentActivity() {
         val createdAt = System.currentTimeMillis().toDouble()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val events = mutableListOf<ShellMetric>()
-        val shell = Shell(this, ShellConfiguration(onMetric = { events += it }))
+        val shell = Shell(this, ShellConfiguration(webAssets = if (intent.getStringExtra("mnwuiBench") == "demo") "demo" else "web", onMetric = { events += it }))
         setContentView(shell.view)
         shell.start()
         val bench = Bench(this, shell, events, createdAt)

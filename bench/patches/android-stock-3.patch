@@ -1,0 +1,65 @@
+diff --git a/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt b/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt
+index d26e931..f8641a3 100644
+--- a/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt
++++ b/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt
+@@ -122,6 +122,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
+     private val savedModals: JSONArray?
+     private var isKeyboardShown = false
+     private var rewarm: Job? = null
++    private var refill: Job? = null
+     private var tabChange: Job? = null
+     private val trimCallbacks = TrimCallbacks()
+ 
+@@ -184,7 +185,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
+ 
+     /** Warms the first WebView and draws the first screen. */
+     fun start() {
+-        pool.replenish()
++        pool.replenish(1)
+         showSelectedTab()
+         // Sheets are placed relative to the size of the shell.
+         savedModals?.let { saved -> view.doOnLayout { scope.launch { restoreModals(saved) } } }
+@@ -340,7 +341,14 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
+     internal fun replenishSpares() {
+         // Closing the shell ends draws in progress, and those come here too.
+         if (activity.lifecycle.currentState == Lifecycle.State.DESTROYED) return
+-        if (allStacks.none { it.isOpening }) pool.replenish()
++        if (allStacks.any { it.isOpening }) return
++        if (pool.warmCount == 0) pool.replenish(1)
++        // Loading a spare competes with the next screen for the one renderer, so not while the user is moving on.
++        refill?.cancel()
++        refill = scope.launch {
++            delay(700)
++            pool.replenish()
++        }
+     }
+ 
+     internal fun webScreen(id: String): WebScreen? = screens[id] as? WebScreen
+diff --git a/android/mnwui/src/main/kotlin/dev/mnwui/shell/ShellConfiguration.kt b/android/mnwui/src/main/kotlin/dev/mnwui/shell/ShellConfiguration.kt
+index 291d4f3..b6d7bd4 100644
+--- a/android/mnwui/src/main/kotlin/dev/mnwui/shell/ShellConfiguration.kt
++++ b/android/mnwui/src/main/kotlin/dev/mnwui/shell/ShellConfiguration.kt
+@@ -48,7 +48,7 @@ class ShellConfiguration(
+     /** Screens from the top of each stack that keep their WebView. */
+     val liveWindow: Int = 2,
+     /** WebViews waiting with the runtime evaluated. */
+-    val spareCount: Int = 1,
++    val spareCount: Int = 3,
+     /** Without it the app only runs the bundle it ships with. */
+     val updates: UpdateConfiguration? = null,
+     val session: SessionProvider? = null,
+diff --git a/android/mnwui/src/main/kotlin/dev/mnwui/web/SparePool.kt b/android/mnwui/src/main/kotlin/dev/mnwui/web/SparePool.kt
+index 1b889df..a5f407c 100644
+--- a/android/mnwui/src/main/kotlin/dev/mnwui/web/SparePool.kt
++++ b/android/mnwui/src/main/kotlin/dev/mnwui/web/SparePool.kt
+@@ -62,8 +62,8 @@ internal class SparePool(
+         spares.clear()
+     }
+ 
+-    fun replenish() {
+-        while (spares.size < capacity) spares += make()
++    fun replenish(upTo: Int = capacity) {
++        while (spares.size < upTo) spares += make()
+     }
+ 
+     private fun make(): ScreenWebView = ScreenWebView(activity, scope, environment, openExternal, ::replace).also(::park)

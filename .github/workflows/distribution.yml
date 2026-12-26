@@ -1,21 +1,14 @@
 # Installs the SDK into examples/starter the way an app outside this repository would.
 name: Distribution
 
+# Pull requests run it only for changes to packaging, because macOS runners are few. Changes to
+# the SDK itself are checked on main and again before a release.
 on:
   push:
     branches: [main]
-    paths: &paths
-      - Package.swift
-      - ios/Sources/**
-      - android/**
-      - packages/**
-      - examples/**
-      - tools/**
-      - docs/getting-started.md
-      - package-lock.json
-      - .github/workflows/distribution.yml
+    paths: ['Package.swift', 'ios/Sources/**', 'android/**', 'packages/**', 'examples/**', 'tools/**', 'docs/**', 'package-lock.json', '.github/workflows/distribution.yml']
   pull_request:
-    paths: *paths
+    paths: ['Package.swift', 'android/**/*.gradle.kts', 'android/**/gradle.properties', 'packages/**/package.json', 'packages/tsconfig*.json', 'packages/vite/**', 'examples/**', 'tools/**', 'docs/getting-started.md', 'docs/public-api.md', 'docs/releasing.md', '.github/workflows/distribution.yml']
   workflow_call:
 
 concurrency:
@@ -75,7 +68,7 @@ jobs:
               -derivedDataPath DerivedData -scmProvider system -parallel-testing-enabled NO >> test.log 2>&1
           }
           { run build-for-testing && xcrun simctl bootstatus "$UDID" > /dev/null && run test-without-building; } || STATUS=$?
-          grep -E "error:|mobile-native-web-ui|Test Case.*(passed|failed)|\*\* TEST" test.log | sort -u | head -60 || true
+          grep -E "error:|mobile-native-web-ui: |Test Case.*(passed|failed)|\*\* TEST" test.log | sort -u | head -60 || true
           if [ "${STATUS:-0}" != 0 ]; then tail -80 test.log; fi
           exit "${STATUS:-0}"
 
@@ -101,7 +94,7 @@ jobs:
         run: |
           ./gradlew publishAllPublicationsToLocalRepository
           find build/maven -type f ! -name '*.md5' ! -name '*.sha*'
-          cat build/maven/dev/mnwui/mnwui/*/*.pom
+          cat build/maven/io/github/tomokisun/mnwui/*/*.pom
       - name: Build the starter
         run: |
           sdk="$PWD"
