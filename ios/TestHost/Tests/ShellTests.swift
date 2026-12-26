@@ -287,6 +287,71 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(shell.status.screens.count, 2)
     }
 
+    func testLeavingWhileTheReplacementLoadsStaysOnTheScreenBelow() async throws {
+        try await start { $0.readyTimeout = .seconds(5) }
+        shell.open(URL(string: "app:///items/1")!)
+        try await waitVisible("/items/1")
+        let screen = try XCTUnwrap(shell.visibleScreen?.handle)
+        let replacing = Task { try await shell.replace(screen, url: "/slow?delay=1500") }
+        try await Task.sleep(for: .milliseconds(200))
+        shell.close(screen)
+        _ = try await replacing.value
+        try await Task.sleep(for: .milliseconds(500))
+        try await waitVisible("/")
+        XCTAssertEqual(shell.status.screens.map(\.url), ["/", "/settings"])
+    }
+
+    func testScreenCanRedirectAsSoonAsItIsDrawn() async throws {
+        try await start()
+        shell.open(URL(string: "app:///redirect")!)
+        try await waitVisible("/items/7")
+        XCTAssertEqual(stack.viewControllers.count, 2)
+        stack.popViewController(animated: true)
+        try await waitVisible("/")
+    }
+
+    func testDeepLinkSurvivesTheModalItArrivedOn() async throws {
+        try await start { $0.readyTimeout = .seconds(5) }
+        shell.open(URL(string: "app:///pick")!)
+        try await waitVisible("/pick")
+        let modal = try XCTUnwrap(shell.visibleScreen?.handle)
+        shell.open(URL(string: "app:///slow?delay=1500")!)
+        try await Task.sleep(for: .milliseconds(200))
+        shell.close(modal)
+        try await waitVisible("/slow?delay=1500")
+        XCTAssertNil(shell.rootViewController.presentedViewController)
+    }
+
+    /// The page asks for the next dialog as soon as it has the answer of the last one.
+    func testDialogsInARowAreAllShown() async throws {
+        try await start()
+        let screen = try XCTUnwrap(shell.visibleScreen?.handle)
+        let ui = shell.modules.ui
+        let answer = Task {
+            let date = try await ui.datePicker(DatePickerParams(mode: .date), from: screen)
+            let choice = try await ui.alert(AlertParams(title: "確認", buttons: [AlertButton(id: "ok", title: "OK")]), from: screen)
+            return (date.value, choice.id)
+        }
+        try await wait("date picker") { shell.topViewController is UINavigationController && !shell.topViewController.isBeingPresented }
+        let picker = try XCTUnwrap(shell.topViewController as? UINavigationController)
+        picker.topViewController?.navigationItem.rightBarButtonItem?.primaryAction?.performWithSender(nil, target: nil)
+        try await wait("alert", seconds: 10) { shell.topViewController is UIAlertController && !shell.topViewController.isBeingPresented }
+        shell.rootViewController.dismiss(animated: false)
+        let (date, choice) = try await answer.value
+        XCTAssertNotNil(date)
+        XCTAssertNil(choice)
+    }
+
+    func testDialogsAtOnceAreAllShown() async throws {
+        try await start()
+        let screen = try XCTUnwrap(shell.visibleScreen?.handle)
+        for title in ["1", "2"] {
+            Task { try await shell.modules.ui.alert(AlertParams(title: title, buttons: [AlertButton(id: "ok", title: "OK")]), from: screen) }
+        }
+        try await wait("both alerts", seconds: 10) { shell.topViewController.presentingViewController is UIAlertController && shell.topViewController is UIAlertController }
+        shell.rootViewController.dismiss(animated: false)
+    }
+
     func testAlertClosedByATabSwitchAnswersTheWeb() async throws {
         try await start()
         let screen = try XCTUnwrap(shell.visibleScreen?.handle)

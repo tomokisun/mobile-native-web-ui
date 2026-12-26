@@ -581,6 +581,37 @@ class ShellTest {
     }
 
     @Test
+    fun leavingWhileTheReplacementLoadsStaysOnTheScreenBelow() {
+        tap("アイテム 1")
+        waitVisible("/items/1")
+        tap("差し替え")
+        Espresso.pressBack()
+        SystemClock.sleep(1_500)
+        waitVisible("/")
+        assertEquals(listOf("/", "/settings"), status().screens.map { it.url })
+    }
+
+    @Test
+    fun screenCanRedirectAsSoonAsItIsDrawn() {
+        open("/redirect")
+        waitVisible("/items/7")
+        assertEquals(3, status().screens.size)
+        Espresso.pressBack()
+        waitVisible("/")
+    }
+
+    @Test
+    fun deepLinkSurvivesTheModalItArrivedOn() {
+        open("/pick")
+        waitVisible("/pick")
+        onMain { activity ->
+            activity.shell.open(Uri.parse("app:///slow?delay=1000"))
+            activity.onBackPressedDispatcher.onBackPressed()
+        }
+        waitVisible("/slow?delay=1000")
+    }
+
+    @Test
     fun recreatedActivityShowsTheSameScreens() {
         tap("アイテム 5")
         waitVisible("/items/5")
