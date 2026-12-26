@@ -324,6 +324,27 @@ class ShellTest {
         assertEquals(2, status().screens.size)
     }
 
+    /** The screen that slides away lies over the one that comes back. */
+    @Test
+    fun aTapRightAfterGoingBackReachesTheScreenBelow() {
+        tap("アイテム 3")
+        waitVisible("/items/3")
+        val place = onMain { activity -> findAll(activity.shell.view) { it is WebView && it.isShown }.first().let { web -> IntArray(2).also(web::getLocationOnScreen) } }
+        waitFor("a spare") { status().warmSpareWebViews > 0 }
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        Espresso.pressBack()
+        SystemClock.sleep(60)
+        val down = SystemClock.uptimeMillis()
+        for ((action, at) in listOf(MotionEvent.ACTION_DOWN to 0L, MotionEvent.ACTION_UP to 40L)) {
+            SystemClock.sleep((down + at - SystemClock.uptimeMillis()).coerceAtLeast(0))
+            val event = MotionEvent.obtain(down, down + at, action, place[0] + 300f, onMain { it.shell.view.height } * 0.7f, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            automation.injectInputEvent(event, true)
+            event.recycle()
+        }
+        waitFor("the next screen") { status().screens.any { it.isVisible && it.url.startsWith("/items/") && it.phase == ScreenPhase.Ready } && status().screens.none { it.url == "/items/3" } }
+    }
+
     /** Drags a finger, in fractions of the screen. */
     private fun drag(from: Float, to: Float, durationMs: Long = 600) {
         val (width, height) = onMain { it.shell.view.width to it.shell.view.height }
