@@ -1,0 +1,52 @@
+name: Simulator experiment
+on:
+  pull_request:
+    paths: ['.github/workflows/sim-experiment.yml']
+permissions:
+  contents: read
+jobs:
+  boot:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci > /dev/null && npm run build -w @mnwui/integration-web > /dev/null && (which xcodegen || brew install xcodegen) > /dev/null && cd ios/TestHost && xcodegen
+      - run: nohup python3 -u .github/sim-sampler.py > "$RUNNER_TEMP/samples" 2>&1 &
+      - name: Build alone
+        run: |
+          cd ios/TestHost; date +%T
+          time xcodebuild build-for-testing -project TestHost.xcodeproj -scheme TestHost -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath DerivedData > build.log 2>&1 || { tail -30 build.log; exit 1; }
+      - name: First boots
+        run: |
+          cd ios/TestHost
+          since() { echo "$(date +%T) $1 $(( $(date +%s) - S ))s"; }
+          tests() {
+            local s=$(date +%s)
+            xcodebuild test-without-building -project TestHost.xcodeproj -scheme TestHost -destination "id=$1" -derivedDataPath DerivedData -parallel-testing-enabled NO \
+              -only-testing:TestHostTests/UnitTests -only-testing:TestHostTests/ShellTests/testBackGuardAsksTheWeb -only-testing:TestHostTests/ShellTests/testSheetReturnsItsResult 2>&1 |
+              while IFS= read -r l; do case $l in *"Test Case"*|*"to launch"*|*"TEST EXECUTE"*) echo "+$(( $(date +%s) - s )) $l";; esac; done | grep -E "Shell|to launch|TEST" | cut -c1-160
+            since "tests done"
+          }
+          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print([r["identifier"] for r in json.load(sys.stdin)["runtimes"] if "iOS" in r["name"] and r["isAvailable"]][-1])')
+          echo "$RUNTIME"; xcrun simctl help boot | grep -i disabled || true
+          try() { # name, services to disable from the first moment
+            S=$(date +%s); echo "== $1"
+            local d=$(xcrun simctl create "$1" "iPhone 17" "$RUNTIME") args=() s
+            for s in $2; do args+=("--disabledJob=$s"); done
+            xcrun simctl boot "$d" "${args[@]}" || { echo "boot with disabled jobs refused"; xcrun simctl boot "$d"; }
+            xcrun simctl bootstatus "$d" > /dev/null; since booted; uptime
+            tests "$d"; uptime
+            [ -s jobs ] || xcrun simctl spawn "$d" launchctl list | awk 'NR>1{print $3}' | grep -v UIKitApplication > jobs
+            xcrun simctl shutdown "$d"; sleep 5
+          }
+          try control ""
+          OFF=$(grep -E 'chronod|news|healthd|HealthBalance|searchd|spotlight|assetsd|photoanalysis|photolibraryd|suggestd|biome|generativeexperiences|modelcatalog|ScreenTime|STExtraction|gamed|homed|tipsd|weather|calaccessd|appstored|itunescloud|amsaccounts|familycircle|callservices|corespeech|assistantd|siri|passd|bookmark|coreduet|proactive|intelligence|parsec|duet' jobs || true)
+          wc -l jobs; echo "off: $OFF" | tr '\n' ' '; echo
+          try disabled "$OFF"
+          try control-again ""
+      - if: always()
+        run: cat "$RUNNER_TEMP/samples"
