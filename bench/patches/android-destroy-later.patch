@@ -1,5 +1,5 @@
 diff --git a/android/mnwui/src/main/kotlin/dev/mnwui/web/ScreenWebView.kt b/android/mnwui/src/main/kotlin/dev/mnwui/web/ScreenWebView.kt
-index f6e8ac3..8ee9c41 100644
+index 630647c..a5f39ed 100644
 --- a/android/mnwui/src/main/kotlin/dev/mnwui/web/ScreenWebView.kt
 +++ b/android/mnwui/src/main/kotlin/dev/mnwui/web/ScreenWebView.kt
 @@ -4,6 +4,8 @@ import android.content.Context
@@ -10,8 +10,8 @@ index f6e8ac3..8ee9c41 100644
 +import android.os.Looper
  import android.view.ViewGroup
  import android.webkit.RenderProcessGoneDetail
- import android.webkit.WebResourceError
-@@ -122,7 +124,8 @@ internal class ScreenWebView(
+ import android.webkit.WebChromeClient
+@@ -127,7 +129,8 @@ internal class ScreenWebView(
          warm.complete(Unit)
          bridge.close()
          (webView.parent as? ViewGroup)?.removeView(webView)
