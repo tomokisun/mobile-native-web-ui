@@ -344,7 +344,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             val startedAt = Metrics.now()
             metrics.mark(
                 "push",
-                "url" to params.url, "presentation" to presentation.wire, "via" to if (inTime) "ready" else "timeout", "spareHit" to hit,
+                "url" to params.url, "presentation" to presentation.wire, "via" to if (inTime) "ready" else "timeout", "spareHit" to hit, "ahead" to (ahead != null),
                 "tapToPush" to (params.tappedAt?.let { startedAt - it } ?: -1.0), "nativeToPush" to startedAt - received,
             )
             if (presentation == Presentation.Modal || presentation == Presentation.Sheet) {

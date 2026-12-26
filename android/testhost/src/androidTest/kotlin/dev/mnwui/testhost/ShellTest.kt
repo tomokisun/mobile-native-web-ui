@@ -254,18 +254,20 @@ class ShellTest {
             "[...document.querySelectorAll('button')].find((b) => b.textContent.includes('$label')).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))",
         )
         waitFor("a spare") { status().warmSpareWebViews > 0 }
+        val before = status().screens.size
         press("アイテム 27")
         waitFor("a screen drawn ahead") { renders("/items/27") == 1 }
-        assertEquals(1, status().screens.size)
+        assertEquals(before, status().screens.size)
         // Nothing opens it, so another link gets its own screen later.
         SystemClock.sleep(1_500)
         waitFor("a spare") { status().warmSpareWebViews > 0 }
         press("アイテム 28")
-        waitFor("a screen drawn ahead") { renders("/items/28") == 1 }
-        tap("アイテム 28")
+        // Within the page, because the screen is only kept for a second.
+        js("setTimeout(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('アイテム 28')).click(), 90)")
         waitVisible("/items/28")
         assertEquals(1, renders("/items/28"))
-        assertEquals(listOf("/", "/items/28"), status().screens.map { it.url })
+        assertEquals(before + 1, status().screens.size)
+        assertEquals(true, onMain { activity -> activity.metrics.last { it.name == "push" } }.fields["ahead"])
     }
 
     /** The first screen is drawn again while the second is still sliding in. */

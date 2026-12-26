@@ -301,7 +301,7 @@ public final class Shell: NSObject {
         default: (openerStack ?? topStack).pushViewController(controller, animated: true)
         }
         metrics.mark("push", [
-            "url": params.url, "presentation": presentation.rawValue, "via": inTime ? "ready" : "timeout", "spareHit": hit,
+            "url": params.url, "presentation": presentation.rawValue, "via": inTime ? "ready" : "timeout", "spareHit": hit, "ahead": ahead != nil,
             "tapToPush": params.tappedAt.map { startedAt - $0 } ?? -1, "nativeToPush": startedAt - received,
         ])
         return OpenResult(screenId: controller.screenHandle?.id)

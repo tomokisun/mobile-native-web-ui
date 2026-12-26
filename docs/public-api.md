@@ -334,7 +334,7 @@ Androidの通知のアイコンは `mnwui_push` というdrawable、チャンネ
 | 名前 | 値 | 起きたこと |
 |---|---|---|
 | `launch.firstReady` | `ms`, `url` | 起動から最初の画面が描けた |
-| `push` | `url`, `presentation`, `via`(`ready` か `timeout`), `spareHit` と各時刻 | 画面を開いた |
+| `push` | `url`, `presentation`, `via`(`ready` か `timeout`), `spareHit`、`ahead`(指が触れている間に描き始めていた)と各時刻 | 画面を開いた |
 | `stack` | `depth`, `live`, `spares` | 積んだ画面と生きているWebViewの数が変わった |
 | `webview.warm` | `wv`, `ms`, `reused` | 予備のWebViewが使えるようになった。`reused` は、閉じた画面のWebViewを使い回したもの(iOSのみ) |
 | `webview.terminated` | `wv` | WebViewのプロセスが終了した |
