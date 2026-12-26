@@ -32,7 +32,7 @@ final class UnitTests: XCTestCase {
 
     func testEveryFieldOfAnExtensionSurvivesARoundTrip() async throws {
         let sent = Everything(
-            text: "t", count: 2, ratio: 1.5, is: true, any: NSNull(), record: ["a": [1]], tags: ["x"], kind: .code128, kinds: [._2d, .in],
+            text: "t", count: 2, ratio: 1.5, is: true, any: NSNull(), record: ["a": [1]], records: [["b": true]], tags: ["x"], kind: .code128, kinds: [._2d, .in],
             parts: [Part(name: "p")], rect: Rect(x: 1, y: 2, width: 3, height: 4), images: []
         )
         let module = EverythingEcho()

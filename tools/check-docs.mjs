@@ -11,7 +11,7 @@ const problems = [];
 const slug = (heading) => heading.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/ /g, '-');
 const anchors = (path) => new Set([...read(path).matchAll(/^#+ (.+)$/gm)].map(([, heading]) => slug(heading)));
 
-for (const doc of ['README.md', 'docs/getting-started.md', 'docs/compatibility.md', 'docs/public-api.md', 'docs/releasing.md']) {
+for (const doc of ['README.md', 'docs/getting-started.md', 'docs/compatibility.md', 'docs/native-modules.md', 'docs/public-api.md', 'docs/releasing.md']) {
   const text = read(doc);
   for (const [, path, code] of text.matchAll(/<!-- (\S+) -->\n```\w*\n([\s\S]*?)```/g)) {
     if (!read(path).includes(code)) problems.push(`${doc}: a snippet differs from ${path}:\n${code.split('\n').slice(0, 3).join('\n')}`);

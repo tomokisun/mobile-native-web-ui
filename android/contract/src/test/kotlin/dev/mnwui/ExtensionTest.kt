@@ -37,7 +37,7 @@ class ExtensionTest {
     @Test
     fun callsReachTheGeneratedInterface() = runTest {
         val sent = Everything(
-            text = "t", count = 2, ratio = 1.5, `is` = true, any = null, record = JSONObject("""{"a":[1]}"""), tags = listOf("x"),
+            text = "t", count = 2, ratio = 1.5, `is` = true, any = null, record = JSONObject("""{"a":[1]}"""), records = listOf(JSONObject("""{"b":true}""")), tags = listOf("x"),
             kind = Kind.Code128, kinds = listOf(Kind._2d, Kind.In), parts = listOf(Part("p")), rect = Rect(1.0, 2.0, 3.0, 4.0), images = emptyList(),
         ).toJson().toString()
         assertEquals(JSONObject(sent).toMap(), JSONObject(call("everything.echo", sent).toString()).toMap())

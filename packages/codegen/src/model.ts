@@ -124,7 +124,11 @@ function read(fileName: string, source: string, sdkTypes: Map<string, 'object' |
       case ts.SyntaxKind.NumberKeyword: return { kind: int ? 'int' : 'double' };
       case ts.SyntaxKind.BooleanKeyword: return { kind: 'boolean' };
     }
-    if (ts.isArrayTypeNode(node)) return { kind: 'array', of: typeRef(node.elementType, int) };
+    if (ts.isArrayTypeNode(node)) {
+      const of = typeRef(node.elementType, int);
+      if (of.kind === 'array' || of.kind === 'json') throw at(node, `${node.getText()} is not supported. Use Json, or an array of a named interface`);
+      return { kind: 'array', of };
+    }
     if (ts.isTypeReferenceNode(node)) {
       const name = node.typeName.getText();
       if (name === 'Json') return { kind: 'json' };

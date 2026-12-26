@@ -14,6 +14,7 @@ public struct Everything: JSONModel {
     public var any: Any
     public var maybeAny: Any?
     public var record: [String: Any]
+    public var records: [[String: Any]]
     public var tags: [String]
     public var numbers: [Double]?
     public var kind: Kind
@@ -25,7 +26,7 @@ public struct Everything: JSONModel {
     public var images: [PickedImage]
     public var duration: ToastDuration?
 
-    public init(text: String, count: Int, ratio: Double, is: Bool, object: String? = nil, any: Any, maybeAny: Any? = nil, record: [String: Any], tags: [String], numbers: [Double]? = nil, kind: Kind, kinds: [Kind], part: Part? = nil, parts: [Part], rect: Rect? = nil, images: [PickedImage], duration: ToastDuration? = nil) {
+    public init(text: String, count: Int, ratio: Double, is: Bool, object: String? = nil, any: Any, maybeAny: Any? = nil, record: [String: Any], records: [[String: Any]], tags: [String], numbers: [Double]? = nil, kind: Kind, kinds: [Kind], part: Part? = nil, parts: [Part], rect: Rect? = nil, images: [PickedImage], duration: ToastDuration? = nil) {
         self.text = text
         self.count = count
         self.ratio = ratio
@@ -34,6 +35,7 @@ public struct Everything: JSONModel {
         self.any = any
         self.maybeAny = maybeAny
         self.record = record
+        self.records = records
         self.tags = tags
         self.numbers = numbers
         self.kind = kind
@@ -54,6 +56,7 @@ public struct Everything: JSONModel {
         any = json["any"] ?? NSNull()
         maybeAny = json["maybeAny"]
         record = try JSONField.value(json, "record")
+        records = try JSONField.value(json, "records")
         tags = try JSONField.value(json, "tags")
         numbers = try JSONField.valueIfPresent(json, "numbers")
         kind = try JSONField.model(json, "kind", Kind.self)
@@ -75,6 +78,7 @@ public struct Everything: JSONModel {
         json["any"] = any
         if let maybeAny { json["maybeAny"] = maybeAny }
         json["record"] = record
+        json["records"] = records
         json["tags"] = tags
         if let numbers { json["numbers"] = numbers }
         json["kind"] = kind.jsonValue

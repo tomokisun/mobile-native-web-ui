@@ -34,6 +34,7 @@ it('leaves out code the contract does not lead to', () => {
 it.each([
   ['a bare result', contract('export interface AModule { go(): string }'), 'native.ts:3: a result must be a named interface, not string'],
   ['an unsupported field', contract('export interface P { when: Date }\nexport interface AModule { go(params: P): void }'), 'native.ts:3: unsupported type Date'],
+  ['an array of arrays', contract('export interface P { grid: string[][] }\nexport interface AModule { go(params: P): void }'), 'string[][] is not supported'],
   ['inheritance', contract('export interface B { x: string }\nexport interface P extends B { y: string }\nexport interface AModule { go(params: P): void }'), 'native.ts:4: P cannot extend'],
   ['a renamed SDK type', contract('export interface P { box: Box }\nexport interface AModule { go(params: P): void }'), 'unsupported type Box'],
   ['a name the SDK has', contract('export interface AModule { go(): void }', 'ui: AModule;'), 'the SDK already has a module named ui'],

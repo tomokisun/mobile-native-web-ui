@@ -12,6 +12,7 @@ export interface Everything {
   any: Json;
   maybeAny?: Json;
   record: Record<string, Json>;
+  records: Record<string, Json>[];
   tags: string[];
   numbers?: number[];
   kind: Kind;

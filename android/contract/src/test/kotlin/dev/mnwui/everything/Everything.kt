@@ -24,6 +24,7 @@ data class Everything(
     val any: Any?,
     val maybeAny: Any? = null,
     val record: JSONObject,
+    val records: List<JSONObject>,
     val tags: List<String>,
     val numbers: List<Double>? = null,
     val kind: Kind,
@@ -45,6 +46,7 @@ data class Everything(
         json.put("any", any ?: JSONObject.NULL)
         maybeAny?.let { json.put("maybeAny", it ?: JSONObject.NULL) }
         json.put("record", record)
+        json.put("records", JSONArray(records))
         json.put("tags", JSONArray(tags))
         numbers?.let { json.put("numbers", JSONArray(it)) }
         json.put("kind", kind.wire)
@@ -69,6 +71,7 @@ data class Everything(
                 any = JsonField.json(json, "any"),
                 maybeAny = JsonField.json(json, "maybeAny"),
                 record = JsonField.read(json, "record", JsonField::record),
+                records = JsonField.list(json, "records", JsonField::record),
                 tags = JsonField.list(json, "tags", JsonField::string),
                 numbers = JsonField.listOrNull(json, "numbers", JsonField::double),
                 kind = JsonField.read(json, "kind", Kind::fromJson),
