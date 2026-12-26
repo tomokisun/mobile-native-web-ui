@@ -31,6 +31,7 @@ import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,12 +46,15 @@ class ShellTest {
 
     @Before
     fun start() {
+        assumeTrue("the WebView is new enough", canRunPages())
         scenario = ActivityScenario.launch(MainActivity::class.java)
         waitFor("first screen") { status().screens.first().phase == ScreenPhase.Ready }
     }
 
     @After
-    fun stop() = scenario.close()
+    fun stop() {
+        if (::scenario.isInitialized) scenario.close()
+    }
 
     // region Helpers
 

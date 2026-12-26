@@ -63,6 +63,8 @@ internal class SparePool(
     }
 
     fun replenish() {
+        // The screen that needs a WebView says so.
+        if (environment.webViewProblem() != null) return
         while (spares.size < capacity) spares += make()
     }
 

@@ -40,6 +40,11 @@ internal class WebEnvironment(
     companion object {
         const val FILES_PATH = "/__mnwui/files/"
         private const val HOST = "app.mnwui.invalid"
+        const val TOO_OLD = "webview_too_old"
+
+        /** Where Google Play has the update. Android has no WebView at all while the user has it disabled. */
+        fun updatePage(context: Context): Uri =
+            Uri.parse("market://details?id=${WebViewCompat.getCurrentWebViewPackage(context)?.packageName ?: "com.google.android.webview"}")
     }
 
     val origin: String = devServer?.trimEnd('/') ?: "https://$HOST"
@@ -74,12 +79,21 @@ internal class WebEnvironment(
 
     fun urlOf(file: File): String = FILES_PATH + file.name
 
+    /**
+     * What is missing for a page to run, or null. The WebView is an app of its own: on a phone that never
+     * got updates it is as old as the phone. Android ends this app when the WebView is updated.
+     */
+    fun webViewProblem(): String? {
+        val current = WebViewCompat.getCurrentWebViewPackage(context) ?: return "there is no WebView"
+        return listOf(WebViewFeature.WEB_MESSAGE_LISTENER, WebViewFeature.DOCUMENT_START_SCRIPT)
+            .firstOrNull { !WebViewFeature.isFeatureSupported(it) }
+            ?.let { "${current.packageName} ${current.versionName} has no $it" }
+    }
+
     /** The defaults from docs/architecture.md (AndroidのWebView設定). */
     @SuppressLint("SetJavaScriptEnabled")
     fun makeWebView(activity: Context, bridge: Bridge): PageWebView {
-        for (feature in listOf(WebViewFeature.WEB_MESSAGE_LISTENER, WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            if (!WebViewFeature.isFeatureSupported(feature)) throw BridgeException("webview_too_old", feature)
-        }
+        webViewProblem()?.let { throw BridgeException(TOO_OLD, it) }
         WebView.setWebContentsDebuggingEnabled(activity.isDebuggable)
         val webView = PageWebView(activity)
         webView.settings.apply {
