@@ -193,7 +193,14 @@ class ShellTest {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         val deadline = SystemClock.uptimeMillis() + 10_000
         while (!readable(automation.rootInActiveWindow, label)) {
-            if (SystemClock.uptimeMillis() > deadline) throw AssertionError("TalkBack cannot read the page.\n$state\n${outline(automation.rootInActiveWindow)}")
+            if (SystemClock.uptimeMillis() > deadline) {
+                val tree = outline(automation.rootInActiveWindow)
+                // Tells a tree that one more change repairs from one that stays as it is.
+                js("const child = document.createElement('span'); child.textContent = '.'; document.getElementById('root').append(child); setTimeout(() => child.remove(), 150)")
+                SystemClock.sleep(2_000)
+                val metrics = onMain { activity -> activity.metrics.takeLast(12).joinToString("\n") { "${it.name} ${it.fields}" } }
+                throw AssertionError("TalkBack cannot read the page. After one more change: ${readable(automation.rootInActiveWindow, label)}\n$state\n$metrics\n$tree")
+            }
             SystemClock.sleep(50)
         }
     }

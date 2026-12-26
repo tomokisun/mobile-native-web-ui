@@ -71,6 +71,7 @@ internal class ScreenWebView(
         private set
 
     val webView = environment.makeWebView(activity, bridge)
+    private val touchParents = Runnable { if (state == State.Claimed) webView.evaluateJavascript(TOUCH_PARENTS, null) }
     private var isRead = false
     private var isDrawn = false
 
@@ -78,6 +79,7 @@ internal class ScreenWebView(
         bridge.delegate = this
         webView.webViewClient = Client()
         webView.webChromeClient = pageUi
+        webView.onWidthChange = { if (isRead && isDrawn) rebuildAccessibilityTree() }
         webView.onRead = {
             if (!isRead) {
                 isRead = true
@@ -127,7 +129,8 @@ internal class ScreenWebView(
      * later times are for a tree that was not complete before: once in many runs two were too few.
      */
     private fun rebuildAccessibilityTree() {
-        for (delay in listOf(500L, 2_500L, 6_000L)) webView.postDelayed({ if (state == State.Claimed) webView.evaluateJavascript(TOUCH_PARENTS, null) }, delay)
+        webView.removeCallbacks(touchParents)
+        for (delay in listOf(500L, 2_500L, 6_000L)) webView.postDelayed(touchParents, delay)
     }
 
     /** Room above the content, in CSS pixels. Returns once the page has it, or has died. */
