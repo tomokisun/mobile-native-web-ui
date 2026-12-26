@@ -7,8 +7,8 @@ const root = process.argv[2];
 export function edit(file, ...changes) {
   let text = readFileSync(join(root, file), 'utf8');
   for (const [from, to] of changes) {
-    if (!text.includes(from)) throw new Error(`${file} has no ${from}`);
-    text = text.replaceAll(from, to);
+    if (from instanceof RegExp ? !from.test(text) : !text.includes(from)) throw new Error(`${file} has no ${from}`);
+    text = from instanceof RegExp ? text.replace(from, to) : text.replaceAll(from, to);
   }
   writeFileSync(join(root, file), text);
 }

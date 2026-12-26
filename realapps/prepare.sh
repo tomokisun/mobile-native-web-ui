@@ -26,6 +26,8 @@ for name in "$@"; do
     (cd "$app/$(field "$name" dir)" && bash -c "$(field "$name" install)") > "$out/$name-install.log" 2>&1 || { tail -30 "$out/$name-install.log"; exit 1; }
   fi
   cd "$app/$(field "$name" dir)"
+  # Without the edits of an earlier run.
+  git checkout -q .
   rm -rf mobile
   "$out/cli/node_modules/.bin/mnwui" add > "$out/$name-add.log"
   # In the order a person works: the edits also cover what stops the install.
