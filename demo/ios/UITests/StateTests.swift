@@ -71,8 +71,7 @@ final class StateTests: DemoTestCase {
     }
 
     func testLIF03_returnsToSameScreenAfterProcessDeath() {
-        get("http://127.0.0.1:8790/terminate")
-        launchFromHost(reset: true)
+        launch()
         openItem("トートバッグ 1")
         let memo = element("メモ", in: .textField)
         memo.tap()
@@ -81,8 +80,8 @@ final class StateTests: DemoTestCase {
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
         // The system saves the scene a moment after the app has left the screen.
         RunLoop.current.run(until: Date().addingTimeInterval(8))
-        get("http://127.0.0.1:8790/terminate")
-        launchFromHost(reset: false)
+        app.terminate()
+        launch(reset: false)
         expect(bar("トートバッグ 1"), timeout: 20)
         eventually("input was lost") { memo.exists && memo.value as? String == "keep" }
         goBack()
