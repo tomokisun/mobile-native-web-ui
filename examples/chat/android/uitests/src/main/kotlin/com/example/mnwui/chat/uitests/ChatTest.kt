@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.provider.MediaStore
+import android.os.SystemClock
 import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.test.platform.app.InstrumentationRegistry
@@ -201,6 +202,8 @@ class ChatTest : ChatTestCase() {
         assertNotNull("no menu", copy)
         picture("menu")
         copy.click()
+        // Android shows what was copied over the text field for six seconds.
+        SystemClock.sleep(8_000)
         openKeyboard()
         device.executeShellCommand("input keyevent 279")
         eventually("not copied") { field().text == "長押しする" }
