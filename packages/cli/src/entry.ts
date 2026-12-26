@@ -8,14 +8,10 @@ export interface ConvertedEntry {
   notes: string[];
 }
 
-const ROUTERS = new Set(['BrowserRouter', 'HashRouter']);
-const DATA_ROUTERS = new Set(['createBrowserRouter', 'createHashRouter']);
-const isRouterPackage = (source: string) => /^react-router(-dom)?(\/dom)?$/.test(source);
 
 /**
  * Turns the entry of a web app (`createRoot(...).render(<Providers><App /></Providers>)`) into a
- * module that exports the same tree as `MobileApp`, with the router replaced. `rebase` rewrites
- * relative imports. Returns undefined when the file does not render anything.
+ * module that exports the same tree as `MobileApp`. `rebase` rewrites relative imports. Returns undefined when the file does not render anything.
  */
 export function convertEntry(code: string, file: string, rebase: (source: string) => string): ConvertedEntry | undefined {
   const { program, errors } = parseSync(file, code, /\.[cm]?js$/.test(file) ? { lang: 'jsx' } : {});
@@ -38,42 +34,17 @@ export function convertEntry(code: string, file: string, rebase: (source: string
     return from !== undefined && names.has(from.name) && source(from.source);
   };
 
-  const dropped = new Set<string>();
-  visit(program as unknown as Node, (node, parent) => {
-    const name = node.name as string;
-    if (node.type === 'JSXIdentifier' && (parent?.type === 'JSXOpeningElement' || parent?.type === 'JSXClosingElement')) {
-      if (isImport(name, ROUTERS, isRouterPackage)) {
-        replace(node, 'ScreenRouter');
-        added.add("import { ScreenRouter } from '@mnwui/adapters/react-router';");
-        dropped.add(name);
-      }
-      if (isImport(name, new Set(['RouterProvider']), isRouterPackage)) {
-        replace(node, 'ScreenRouterProvider');
-        added.add("import { ScreenRouterProvider } from '@mnwui/adapters/react-router';");
-        dropped.add(name);
-      }
-      if (isImport(name, new Set(['RouterProvider']), (s) => s === '@tanstack/react-router')) {
-        replace(node, 'ScreenRouterProvider');
-        added.add("import { ScreenRouterProvider } from '@mnwui/adapters/tanstack-router';");
-        dropped.add(name);
-      }
-    }
-    if (node.type === 'JSXOpeningElement' && isImport(node.name.name, new Set(['RouterProvider']), isRouterPackage)) {
-      const router = (node.attributes as Node[]).find((a) => a.name?.name === 'router');
-      if (router) replace(router.name, 'routes');
-      const from = local.get(router?.value?.expression?.name);
-      if (from) notes.push(`${from.source} の createBrowserRouter に渡している配列をexportして、mobile/web/src の ScreenRouterProvider の routes に渡してください`);
-    }
-    if (node.type === 'NewExpression' && isImport(node.callee.name, new Set(['QueryClient']), (s) => s === '@tanstack/react-query')) {
-      edits.push({ start: node.start, end: node.start, text: 'shareQueries(' }, { start: node.end, end: node.end, text: ')' });
-      added.add("import { shareQueries } from '@mnwui/adapters/queries';");
-    }
-    if (node.type === 'CallExpression' && isImport(node.callee.name, DATA_ROUTERS, isRouterPackage)) {
-      const [routes] = node.arguments as Node[];
-      edits.push({ start: node.start, end: routes.start, text: '' }, { start: routes.end, end: node.end, text: '' });
-      dropped.add(node.callee.name);
-    }
+  visit(program as unknown as Node, (node) => {
+    if (node.type !== 'NewExpression' || !isImport(node.callee.name, new Set(['QueryClient']), (s) => s === '@tanstack/react-query')) return;
+    edits.push({ start: node.start, end: node.start, text: 'shareQueries(' }, { start: node.end, end: node.end, text: ')' });
+    added.add("import { shareQueries } from '@mnwui/adapters/queries';");
   });
+  // `enableMocking().then(() => root.render(<App />))`: the shell decides when to draw.
+  const { expression } = render.statement;
+  const starter = expression?.type === 'AwaitExpression' ? expression.argument : expression;
+  if (starter?.type === 'CallExpression' && !/^(render|hydrate|hydrateRoot)$/.test(starter.callee.property?.name ?? starter.callee.name)) {
+    notes.push(`${file} は、描画の前に \`${code.slice(starter.start, starter.callee.object?.end ?? starter.callee.end).replace(/\s+/g, ' ')}\` を実行しています。アプリでも必要なら、mobile/web/src/main.tsx の \`startApp\` の前で実行してください`);
+  }
 
   const container = new Set<string>();
   for (const statement of body) {
@@ -86,11 +57,6 @@ export function convertEntry(code: string, file: string, rebase: (source: string
       if (/^react-dom(\/client)?$/.test(source)) { replace(statement, ''); continue; }
       if (/reportWebVitals|serviceWorker/i.test(source)) { statement.specifiers.forEach((s: Node) => container.add(s.local.name)); replace(statement, ''); continue; }
       if (source.startsWith('.')) replace(statement.source, JSON.stringify(rebase(source)).replaceAll('"', "'"));
-      const kept = (statement.specifiers as Node[]).filter((s) => !dropped.has(s.local.name));
-      if (kept.length < statement.specifiers.length) {
-        const isNamed = kept.every((s) => s.type === 'ImportSpecifier');
-        replace(statement, kept.length > 0 && isNamed ? `import { ${kept.map((s) => code.slice(s.start, s.end)).join(', ')} } from '${source}';` : '');
-      }
     }
     // The root and its container, `serviceWorker.unregister()` and the like.
     const text = code.slice(statement.start, statement.end);

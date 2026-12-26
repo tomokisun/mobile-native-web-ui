@@ -37,6 +37,13 @@ export function readPackage(root: string): PackageJson {
 
 export const dependenciesOf = (json: PackageJson): Record<string, string> => ({ ...json.devDependencies, ...json.dependencies });
 
+/** Can the range be met by a version of this major that has at least this minor? */
+export const allowsMinor = (range: string, major: number, minor: number): boolean => {
+  const [, prefix, foundMajor, foundMinor] = /^\s*([\^~>=]*)\s*v?(\d+)(?:\.(\d+))?/.exec(range) ?? [];
+  if (Number(foundMajor) !== major || foundMinor === undefined || Number(foundMinor) >= minor) return true;
+  return prefix === '^' || prefix.startsWith('>');
+};
+
 /** The lowest major a range allows: `^18.2.0`, `~18.3`, `18.x`, `>=18 <20`. */
 export const majorOf = (range: string | undefined): number | undefined => {
   const found = /(\d+)/.exec(range ?? '');

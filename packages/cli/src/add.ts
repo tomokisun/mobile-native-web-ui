@@ -1,12 +1,15 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
 import { convertEntry } from './entry.ts';
+import { appPage } from './html.ts';
 import { layoutProviders } from './layout.ts';
 import { checkId, copyStarter, defaultNames, replace, type AppNames } from './native.ts';
-import { ENTRIES, dependenciesOf, majorOf, readPackage, sourceFiles } from './project.ts';
+import { ENTRIES, allowsMinor, dependenciesOf, majorOf, readPackage, sourceFiles } from './project.ts';
 
 /** Packages that must be there once, whichever side imports them. */
 const SHARED = ['react', 'react-dom', 'react-router', 'react-router-dom', '@tanstack/react-router', '@tanstack/react-query', 'wouter', 'jotai', 'zustand', 'react-redux'];
+/** `routerAdapter()` replaces what reads the URL in these. */
+const ROUTERS = ['react-router', 'react-router-dom', '@tanstack/react-router'];
 /** From `mobile/web/src` to the web app. */
 const UP = '../../..';
 
@@ -20,6 +23,11 @@ export function addMobile(root: string, version: string, options: Partial<AppNam
   if ((majorOf(dependencies.react) ?? 18) < 18) throw new Error(`React ${dependencies.react} では動きません。先に18.3以降へ上げてください`);
   const dir = join(root, 'mobile');
   if (existsSync(dir)) throw new Error('mobile フォルダがすでにあります');
+
+  // 18.3 is 18.2 with more warnings. The web app keeps the version it has.
+  if (!allowsMinor(dependencies.react, 18, 3)) {
+    for (const name of ['react', 'react-dom']) dependencies[name] = '^18.3.1';
+  }
 
   const names = { ...defaultNames(basename(json.name ?? basename(root))), ...options };
   checkId(names.id);
@@ -36,7 +44,9 @@ export function addMobile(root: string, version: string, options: Partial<AppNam
     write('package.json', packageJson(names, version, dependencies));
     write('vite.config.ts', viteConfig(root, names, dependencies));
     write('tsconfig.json', tsconfig(root));
-    write('index.html', INDEX);
+    const page = appPage(root);
+    write('index.html', page.html);
+    app.notes.push(...page.notes, ...leftBehind(root, dependencies));
     write('.gitignore', 'node_modules/\ndist/\n');
     for (const part of ['ios', 'android'] as const) copyStarter(part, dir, names, withoutExamples);
   } catch (error) {
@@ -82,9 +92,14 @@ function reactScreens(root: string, dependencies: Record<string, string>): Scree
     files['src/app.tsx'] = component
       ? `export { default as MobileApp } from '${UP}/${component.replace(/\.[jt]sx?$/, '')}';\n`
       : 'export function MobileApp() {\n  return <p>ここに画面の中身を書きます</p>;\n}\n';
-    notes.push(`${entry ?? '起動用のファイル'}から画面を読み取れませんでした。mobile/web/src/app.tsx に、ルーターより内側の部品を書いてください`);
+    notes.push(`${entry ?? '起動用のファイル'}から画面を読み取れませんでした。mobile/web/src/app.tsx に、ルーターを含むアプリ全体の部品を書いてください`);
   }
-  if (!['react-router', 'react-router-dom', '@tanstack/react-router', 'wouter'].some((name) => dependencies[name])) {
+  // Without a router around it, react-admin makes one of its own that reads the URL.
+  if (converted && (dependencies['react-admin'] || dependencies['ra-core']) && !/Router/.test(converted.code)) {
+    files[`src/app.${extension}`] = `import { ScreenRouterProvider } from '@mnwui/adapters/react-router';\n${converted.code
+      .replace('export function MobileApp()', 'function Admin()')}\nconst routes = [{ path: '*', element: <Admin /> }];\n\nexport function MobileApp() {\n  return <ScreenRouterProvider routes={routes} />;\n}\n`;
+  }
+  if (![...ROUTERS, 'wouter'].some((name) => dependencies[name])) {
     files['src/screens/home.tsx'] = screen('/', 'tab-root', 'ホーム');
     return { files, notes };
   }
@@ -107,11 +122,28 @@ export default defineScreen({
 });
 `;
 
+/** What the web app has and `mobile/` does not, where that may matter. */
+function leftBehind(root: string, dependencies: Record<string, string>): string[] {
+  const notes: string[] = [];
+  const read = (pattern: RegExp) => readdirSync(root).filter((file) => pattern.test(file)).map((file) => ({ file, text: readFileSync(join(root, file), 'utf8') }));
+  for (const { file, text } of read(/^vite\.config\.[cm]?[jt]s$/)) {
+    const known = /^(@vitejs\/|@tailwindcss\/vite$|vite$|vitest|vite-tsconfig-paths$|vite-plugin-pwa$|vite-plugin-eslint$|rollup-plugin-visualizer$|@vitest\/|(node:)?(path|url|fs|process)$)/;
+    const plugins = [...text.matchAll(/^import .*?from\s*['"]([^'"]+)['"]/gm)].map(([, source]) => source).filter((source) => !known.test(source));
+    const parts = [...(plugins.length > 0 ? [`プラグイン(${plugins.join('、')})`] : []), ...(/^\s*define\s*:/m.test(text) ? ['`define`'] : [])];
+    if (parts.length > 0) notes.push(`${file} の${parts.join('と')}は写していません。画面の表示に要るものだけを mobile/web/vite.config.ts に足してください`);
+  }
+  if (read(/^tsconfig\.json$/).some(({ text }) => /"include"\s*:\s*\[[^\]]*"(\.\/)?\*\*\//.test(text))) notes.push('元の tsconfig.json の `exclude` に "mobile" を足してください。今は、元のアプリの型チェックに mobile も入ります');
+  if (dependencies.next && [...read(/^(middleware|proxy)\.[jt]s$/), ...(existsSync(join(root, 'src')) ? readdirSync(join(root, 'src')).filter((file) => /^(middleware|proxy)\.[jt]s$/.test(file)) : [])].length > 0) {
+    notes.push('Next.jsのミドルウェアは、アプリの中では動きません。リダイレクトやロケールの付いたURLへの書き換えに頼る所は、リンクの行き先に最初から正しいURLを書いてください');
+  }
+  return notes;
+}
+
 /** One screen for each client page. Pages that render on the server cannot come along. */
 function nextScreens(root: string): Screens {
   const files: Record<string, string> = { 'src/main.tsx': MAIN };
   const onServer: string[] = [];
-  let count = 0;
+  const pages: string[] = [];
   for (const file of sourceFiles(root)) {
     const match = /^(?:src\/)?(app|pages)\/(.*)\.[jt]sx?$/.exec(file);
     if (!match || /^(_|api\/)/.test(match[2]) || (match[1] === 'app' && !/(^|\/)page$/.test(match[2]))) continue;
@@ -119,7 +151,7 @@ function nextScreens(root: string): Screens {
     const code = readFileSync(join(root, file), 'utf8');
     const isServer = match[1] === 'app' ? !/^\s*(\/\/.*\n|\/\*[\s\S]*?\*\/|\s)*['"]use client['"]/.test(code) : /getServerSideProps|getStaticProps|getInitialProps/.test(code);
     if (isServer) { onServer.push(file); continue; }
-    count++;
+    pages.push(file);
     const route = `/${segments.map((s) => (/^\[+\.\.\./.test(s) ? '*' : s.replace(/^\[(.+)\]$/, ':$1'))).join('/')}`;
     const name = segments.map((s) => s.replace(/[^\w-]/g, '')).join('-') || 'home';
     files[`src/screens/${name}.tsx`] = `import { nextPage } from '@mnwui/adapters/next/page';
@@ -147,21 +179,35 @@ export default defineScreen({
 `;
     notes.push('最初のページはサーバーで描画しているため、mobile/web/src/screens/home.tsx に最初の画面を書いてください');
   }
-  notes.unshift(`クライアントで描画するページ${count}個を画面にしました`);
+  notes.unshift(`クライアントで描画するページ${pages.length}個を画面にしました`);
   if (onServer.length > 0) notes.push(`サーバーで描画する次のページは画面にしていません。データをAPIから取る画面として書きます\n${onServer.map((f) => `    ${f}`).join('\n')}`);
-  const layouts = sourceFiles(root).filter((f) => /^(src\/)?(app\/layout|pages\/_app)\.[jt]sx?$/.test(f));
-  const fromLayout = (file: string) => (source: string) => posix.join(UP, posix.dirname(file), source);
-  const css = layouts
-    .flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/import ['"](\.[^'"]+\.s?css)['"]/g)].map(([, css]) => fromLayout(f)(css)));
-  files['src/main.tsx'] = css.map((file) => `import '${file}';\n`).join('') + MAIN;
-  // With both directories, `app` is the newer one.
-  const [layout] = layouts;
-  const { code: providers, skipped } = layout ? layoutProviders(readFileSync(join(root, layout), 'utf8'), layout, fromLayout(layout)) : { skipped: [] };
-  if (providers) {
-    files['src/providers.tsx'] = providers;
-    files['src/main.tsx'] = files['src/main.tsx'].replace("from 'virtual:mnwui/screens';\n", "from 'virtual:mnwui/screens';\nimport { LayoutProviders } from './providers';\n").replace('bundleVersion });', 'bundleVersion, wrapper: LayoutProviders });');
+  const fromFile = (file: string) => (source: string) => posix.join(UP, posix.dirname(file), source);
+  const layouts = sourceFiles(root).filter((f) => /^(src\/)?(app\/(.*\/)?layout|pages\/_app)\.[jt]sx?$/.test(f))
+    .sort((x, y) => x.split('/').length - y.split('/').length);
+  const css = layouts.flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/import ['"](\.[^'"]+\.(?:css|scss|sass))['"]/g)].map(([, source]) => fromFile(f)(source)));
+  // The same wrapper goes around every screen, so only layouts that all the pages share can be in it.
+  const isShared = (f: string) => /\/_app\.|^_app\./.test(f) || pages.every((page) => page.startsWith(`${posix.dirname(f)}/`));
+  const wrappers: string[] = [];
+  const left: string[] = [];
+  for (const file of layouts) {
+    const { code, skipped } = layoutProviders(readFileSync(join(root, file), 'utf8'), file, fromFile(file));
+    if (skipped.length > 0) notes.push(`${file} の ${skipped.join('、')} は、layoutの中の値を受け取るので引き継いでいません。必要なら mobile/web/src/main.tsx の \`wrapper\` に渡してください`);
+    if (!code) continue;
+    if (!isShared(file)) { left.push(file); continue; }
+    const name = `providers${wrappers.length > 0 ? wrappers.length + 1 : ''}`;
+    files[`src/${name}.tsx`] = code;
+    wrappers.push(name);
   }
-  if (skipped.length > 0) notes.push(`${layout} の ${skipped.join('、')} は、layoutの中の値を受け取るので引き継いでいません。必要なら mobile/web/src/main.tsx の \`wrapper\` に渡してください`);
+  if (left.length > 0) notes.push(`一部のページだけに付くProviderは引き継いでいません。必要な画面の部品を囲んでください\n${left.map((f) => `    ${f}`).join('\n')}`);
+  let main = MAIN;
+  if (wrappers.length > 0) {
+    const local = (i: number) => (wrappers.length === 1 ? 'LayoutProviders' : `Layout${i + 1}`);
+    const imports = wrappers.map((name, i) => `import { LayoutProviders${wrappers.length === 1 ? '' : ` as ${local(i)}`} } from './${name}';\n`).join('');
+    const nested = wrappers.reduceRight((inner, _, i) => `<${local(i)}>${inner}</${local(i)}>`, '{children}');
+    const wrapper = wrappers.length === 1 ? 'LayoutProviders' : `({ children }) => ${nested}`;
+    main = main.replace("from 'virtual:mnwui/screens';\n", `from 'virtual:mnwui/screens';\n${imports}`).replace('bundleVersion });', `bundleVersion, wrapper: ${wrapper} });`);
+  }
+  files['src/main.tsx'] = css.map((file) => `import '${file}';\n`).join('') + main;
   return { files, notes };
 }
 
@@ -169,18 +215,6 @@ const MAIN = `import { startApp } from '@mnwui/react';
 import { bundleVersion, screens } from 'virtual:mnwui/screens';
 
 void startApp({ screens, bundleVersion });
-`;
-
-const INDEX = `<!doctype html>
-<html lang="ja">
-  <head>
-    <meta charset="utf-8" />
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
-</html>
 `;
 
 /** Path aliases like `@/` come from the config of the web app. */
@@ -219,6 +253,7 @@ function packageJson(names: AppNames, version: string, dependencies: Record<stri
 function viteConfig(root: string, names: AppNames, dependencies: Record<string, string>): string {
   const isNext = dependencies.next !== undefined;
   const isCra = dependencies['react-scripts'] !== undefined;
+  const hasRouter = ROUTERS.some((name) => dependencies[name]);
   const tailwind = majorOf(dependencies.tailwindcss) ?? 0;
   const tailwindConfig = readdirSync(root).find((file) => /^tailwind\.config\.[cm]?[jt]s$/.test(file));
   const isOldTailwind = tailwind === 3 && tailwindConfig !== undefined;
@@ -226,6 +261,7 @@ function viteConfig(root: string, names: AppNames, dependencies: Record<string, 
   const imports = [
     (tailwind >= 4 || isOldTailwind || isCra) && "import { resolve } from 'node:path';",
     isNext && "import { nextAdapter } from '@mnwui/adapters/next';",
+    hasRouter && "import { routerAdapter } from '@mnwui/adapters/routers';",
     "import { mnwui } from '@mnwui/vite';",
     tailwind >= 4 && "import tailwindcss from '@tailwindcss/vite';",
     "import react from '@vitejs/plugin-react';",
@@ -244,7 +280,7 @@ const tailwindSource: Plugin = {
 // The paths in its config start at the web app.
 process.chdir(resolve(import.meta.dirname, '../..'));`,
   ].filter(Boolean).join('\n');
-  const plugins = ['react()', tailwind >= 4 && 'tailwindSource, tailwindcss()', isNext && 'nextAdapter()'].filter(Boolean).join(', ');
+  const plugins = ['react()', tailwind >= 4 && 'tailwindSource, tailwindcss()', isNext && 'nextAdapter()', hasRouter && 'routerAdapter()'].filter(Boolean).join(', ');
   const shared = ['@mnwui/react', '@mnwui/adapters', ...SHARED.filter((name) => dependencies[name])];
   const config = `{${isOldTailwind ? '\n  root: import.meta.dirname,' : ''}
   plugins: [${plugins}, mnwui({
