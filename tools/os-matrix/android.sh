@@ -3,7 +3,14 @@
 #   android.sh factory|1333730|latest
 set -uo pipefail
 cd "$(dirname "$0")/../.."
-[ "$1" = factory ] || bash tools/os-matrix/webview.sh "$1" || exit 1
+. tools/os-matrix/system.sh
+if [ "$1" != factory ]; then
+  bash tools/os-matrix/webview.sh "$1" || exit 1
+elif [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 29 ]; then
+  # Android 10 now and then starts before the emulator has told it the size of its heap, and dies with 16 MB.
+  adb root; adb wait-for-device
+  stop_system; start_system
+fi
 api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 release=$(adb shell getprop ro.build.version.release | tr -d '\r')
 webview=$(adb shell dumpsys webviewupdate | grep -m1 'Current WebView package' | sed -E 's/.*, ([0-9.]+)\).*/\1/' | tr -d '\r')
