@@ -759,8 +759,9 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/article")
         let page = shell.visibleScreen!.webView!.webView
         page.scrollView.delegate?.scrollViewWillBeginDragging?(page.scrollView)
-        _ = try await js("scrollTo(0, 6000)")
-        try await wait("scrolled") { page.scrollView.contentOffset.y > 5000 }
+        // The middle, because the end of the page stays at the end, whatever is at the top then.
+        _ = try await js("scrollTo(0, (document.documentElement.scrollHeight - innerHeight) / 2)")
+        try await wait("scrolled") { page.scrollView.contentOffset.y > 1000 }
         try await Task.sleep(for: .milliseconds(500))
         let top = "return [...document.querySelectorAll('p')].findIndex((p) => p.getBoundingClientRect().bottom > 1)"
         let read = try await js(top) as? Int
