@@ -16,13 +16,17 @@ def adb(*args: str) -> str:
     return subprocess.run(["adb", *args], capture_output=True, text=True).stdout
 
 
-def find(label: str) -> tuple[int, int] | None:
+def nodes() -> list[ET.Element]:
     dump = adb("exec-out", "uiautomator", "dump", "/dev/tty")
     if "<hierarchy" not in dump:
-        return None
-    tree = ET.fromstring(dump[dump.index("<hierarchy"):dump.rindex(">") + 1])
-    for node in tree.iter("node"):
-        if label in (node.get("text"), node.get("content-desc")):
+        return []
+    return list(ET.fromstring(dump[dump.index("<hierarchy"):dump.rindex(">") + 1]).iter("node"))
+
+
+def find(label: str) -> tuple[int, int] | None:
+    # A WebView may join the texts of a row into one node.
+    for node in nodes():
+        if label in node.get("text", "") or label in node.get("content-desc", ""):
             left, top, right, bottom = map(int, re.findall(r"-?\d+", node.get("bounds", "")))
             if right > left and bottom > top:
                 return (left + right) // 2, (top + bottom) // 2
@@ -36,7 +40,8 @@ def wait(label: str, timeout: float = 90) -> tuple[int, int]:
             print(f"found {label}")
             return spot
         time.sleep(1)
-    print(adb("exec-out", "uiautomator", "dump", "/dev/tty")[:6000])
+    for node in nodes():
+        print(node.get("class"), node.get("bounds"), repr(node.get("text")), repr(node.get("content-desc")))
     print("\n".join(adb("logcat", "-d", "-v", "brief", "*:W").splitlines()[-80:]))
     sys.exit(f"{label} never appeared")
 
