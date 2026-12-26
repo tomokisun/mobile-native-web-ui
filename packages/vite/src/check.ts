@@ -107,6 +107,7 @@ export function checkModule(code: string, file: string, options: CheckOptions = 
       if (!options.next) report(node, 'next', error('Viteの設定に `nextAdapter()`(`@mnwui/adapters/next`)を足すと動きます'));
       return;
     }
+    if (options.next && /^next\/font\//.test(source)) return;
     const known = PACKAGES.find(([pattern]) => pattern.test(source));
     if (known) return report(node, known[1], known[2]);
     for (const { from, names, adapter, rule, result } of IMPORTS) {
@@ -124,7 +125,7 @@ export function checkModule(code: string, file: string, options: CheckOptions = 
         const event = EVENTS[node.arguments[0]?.value];
         if (event) report(node, ...event);
       }
-      if (node.type === 'CallExpression' && node.callee.object?.name === 'window' && node.callee.property.name === 'open' && /^#?\//.test(textOf(node.arguments[0]))) report(node, 'history', error('アプリの中の画面は `window.open` では開きません。`useNavigation()` の `push` か、ルーターの移動を使います'));
+      if (node.type === 'CallExpression' && !options.routers && !options.next && node.callee.object?.name === 'window' && node.callee.property.name === 'open' && /^#?\//.test(textOf(node.arguments[0]))) report(node, 'history', error('アプリの中の画面は `window.open` では開きません。`useNavigation()` の `push` か、ルーターの移動を使います'));
       if (isUsed('@mnwui/adapters/api')) return;
       if (node.type === 'CallExpression' && /^(fetch|axios(\.\w+)?)$/.test(nameOf(node.callee)) && isPath(node.arguments[0])) report(node, 'api', error(API));
       if (node.type === 'Property' && node.key.name === 'baseURL' && isPath(node.value)) report(node, 'api', error(API));

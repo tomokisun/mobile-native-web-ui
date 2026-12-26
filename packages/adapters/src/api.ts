@@ -8,7 +8,7 @@ export interface ApiOptions {
 /**
  * Sends requests for a path of the web app to its server: with `{ '/api': 'https://shop.example.com' }`,
  * `fetch('/api/items')` goes to `https://shop.example.com/api/items`. In an app the path alone would
- * lead into the bundle. Covers `fetch` and `XMLHttpRequest`, and with it axios. Call it before
+ * lead into the bundle. A prefix that ends with a dot, like `/shop.v1.` for gRPC-Web, covers all that starts with it. Covers `fetch` and `XMLHttpRequest`, and with it axios. Call it before
  * `startApp`. The server has to allow the origins of the app (CORS). Cookies are never sent.
  */
 export function connectApi(servers: Record<string, string>, { auth = false }: ApiOptions = {}): void {
@@ -16,7 +16,7 @@ export function connectApi(servers: Record<string, string>, { auth = false }: Ap
   const toServer = (input: string | URL): string | undefined => {
     const url = new URL(input, location.href);
     if (url.origin !== new URL(location.href).origin) return undefined;
-    const prefix = prefixes.find((p) => url.pathname === p || url.pathname.startsWith(p.endsWith('/') ? p : `${p}/`));
+    const prefix = prefixes.find((p) => url.pathname === p || url.pathname.startsWith(/[/.]$/.test(p) ? p : `${p}/`));
     return prefix === undefined ? undefined : servers[prefix].replace(/\/$/, '') + url.pathname + url.search;
   };
 

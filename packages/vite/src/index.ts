@@ -105,7 +105,7 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
           const file = relative(process.cwd(), id);
           const next = config.plugins.some((plugin) => plugin.name === 'mnwui:next');
           const routers = config.plugins.some((plugin) => plugin.name === 'mnwui:routers');
-          const isEnvDefined = (name: string) => `process.env.${name}` in (config.define ?? {});
+          const isEnvDefined = (name: string) => 'process.env' in (config.define ?? {}) || `process.env.${name}` in (config.define ?? {});
           for (const { line, message, rule } of checkModule(code, file, { next, routers, isEnvDefined, adapters })) this.warn(`${file}:${line} ${message} (${rule})`);
         }
         if (!options.jsxInJs || !id.endsWith('.js')) return undefined;

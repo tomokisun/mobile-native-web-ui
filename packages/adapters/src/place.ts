@@ -39,6 +39,31 @@ let target: string | undefined;
 on('screen.disappear', () => { isCovered = true; });
 on('screen.appear', () => { isCovered = false; target = undefined; });
 
+/** Where an address the page opens leads inside the app, also with the `#/path` of a hash router. */
+function innerUrl(input: string | URL | undefined): string | undefined {
+  if (!input) return undefined;
+  const { origin, pathname, search, hash } = new URL(input, location.href);
+  if (origin !== new URL(location.href).origin) return undefined;
+  if (hash.startsWith('#/')) return hash.slice(1);
+  // A file in the bundle is not a screen.
+  return pathname === '/' || /\.\w+$/.test(pathname) ? undefined : pathname + search + hash;
+}
+
+let opener: PlaceControls | undefined;
+/** `window.open('/items/1')` makes a new tab on the web, and a screen here. */
+function catchWindows(controls: PlaceControls): void {
+  if (!opener) {
+    const open = window.open.bind(window);
+    window.open = (input, ...rest) => {
+      const url = innerUrl(input);
+      if (url === undefined) return open(input, ...rest);
+      opener!.go({ url });
+      return null;
+    };
+  }
+  opener = controls;
+}
+
 /**
  * One screen is one history entry. Going back always leaves the screen, whatever changed in its
  * query, so that the back button in the bar and the swipe do what `navigate(-1)` does.
@@ -77,5 +102,6 @@ export function useScreenPlace(): [Place, PlaceControls] {
     },
     back: () => void nav.pop(),
   }), [keep, nav]);
+  useEffect(() => catchWindows(controls), [controls]);
   return [place, controls];
 }

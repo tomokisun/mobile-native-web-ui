@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { loadEnv, type Plugin } from 'vite';
+import { withFonts } from './font-imports.ts';
 import { SERVER_EXPORTS, withoutServerExports } from './server-exports.ts';
 
 const MODULES = ['link', 'navigation', 'router', 'image', 'dynamic', 'head'];
@@ -18,13 +19,17 @@ export function nextAdapter(): Plugin {
       const env = envDir === false ? {} : loadEnv(mode, resolve(root, envDir ?? '.'), 'NEXT_PUBLIC_');
       return {
         resolve: { alias: MODULES.map((name) => ({ find: new RegExp(`^next/${name}(\\.js)?$`), replacement: `@mnwui/adapters/next/${name}` })) },
+        optimizeDeps: { include: ['@mnwui/adapters/next/font'] },
         define: Object.fromEntries(Object.entries(env).map(([key, value]) => [`process.env.${key}`, JSON.stringify(value)])),
       };
     },
     transform(code, id) {
       const file = id.split('?')[0];
-      if (!/\/pages\/.*\.[jt]sx?$/.test(file) || file.includes('/node_modules/') || !SERVER_EXPORTS.test(code)) return undefined;
-      return { code: withoutServerExports(code, file), map: null };
+      if (!/\.[jt]sx?$/.test(file) || file.includes('/node_modules/')) return undefined;
+      let result = code;
+      if (file.includes('/pages/') && SERVER_EXPORTS.test(code)) result = withoutServerExports(result, file);
+      if (/['"]next\/font\/(google|local)['"]/.test(code)) result = withFonts(result, file);
+      return result === code ? undefined : { code: result, map: null };
     },
   };
 }
