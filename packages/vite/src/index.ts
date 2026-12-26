@@ -8,7 +8,7 @@ import { browserCode, serveDevTools } from './dev/server.ts';
 import { readScreenMeta } from './screenMeta.ts';
 import { manifestTheme, themeCss, type Theme } from './theme.ts';
 
-export type { Theme };
+export type { ManifestRoute, ManifestTab, Theme };
 
 export interface MnwuiOptions {
   /** Every module here that default-exports `defineScreen(...)` becomes a route. */

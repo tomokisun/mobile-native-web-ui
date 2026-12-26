@@ -150,14 +150,14 @@ class BundleUpdater(
      * While the first screen waits for its data the launch does not count: a user who gives up on a slow network
      * says nothing about the bundle.
      */
-    fun setWaiting(waiting: Boolean) = synchronized(lock) {
+    fun setWaiting(waiting: Boolean): Unit = synchronized(lock) {
         val counted = counted ?: return@synchronized
         state.attempts = if (waiting) counted - 1 else counted
         trySave()
     }
 
     /** The running bundle works. */
-    fun confirm() = synchronized(lock) {
+    fun confirm(): Unit = synchronized(lock) {
         counted = null
         if (state.attempts != null) {
             state.attempts = null

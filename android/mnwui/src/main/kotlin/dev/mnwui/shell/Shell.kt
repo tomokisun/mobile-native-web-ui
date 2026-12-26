@@ -763,5 +763,5 @@ class ShellDebug internal constructor(private val shell: Shell) {
         shell.webScreen(visible.id)?.webView?.webView?.webViewRenderProcess?.terminate()
     }
 
-    fun simulateMemoryWarning() = shell.handleMemoryWarning()
+    fun simulateMemoryWarning(): Unit = shell.handleMemoryWarning()
 }

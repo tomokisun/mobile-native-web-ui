@@ -31,5 +31,11 @@ export {
   Avatar, Badge, Card, Chip, ChipGroup, Tag,
   type AvatarProps, type BadgeProps, type CardProps, type ChipGroupProps, type ChipProps, type TagProps,
 } from './ui/display.tsx';
-export { BridgeError, isNative, shell, supports, type NotificationPayload } from '@mnwui/bridge';
+export { BridgeError, isNative, shell, supports } from '@mnwui/bridge';
+export type {
+  AlertButton, AlertButtonStyle, AlertParams, AppState, BarButton, BarButtonStyle, DatePickerMode, DatePickerParams, ImageSource, ImpactStyle,
+  Json, ManifestRoute, MenuItem, NotificationFeedback, NotificationPayload, PermissionName, PermissionStatus, PickedImage, PickImageParams,
+  PlatformName, Position, Presentation, PushRegistration, PushService, Rect, ScreenOptions, ShareParams, SheetDetent, ShellInfo, ToastDuration,
+} from '@mnwui/bridge';
+export type { Route } from './context.ts';
 export { useMutation, useQuery, useInfiniteQuery } from '@tanstack/react-query';

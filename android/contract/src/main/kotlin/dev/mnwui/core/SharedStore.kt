@@ -19,7 +19,7 @@ class SharedStore {
     var broadcast: (NativeEvent, ScreenHandle?) -> Unit = { _, _ -> }
 
     operator fun get(key: String): Any? = values[key]
-    operator fun set(key: String, value: Any?) = set(key, value, null)
+    operator fun set(key: String, value: Any?): Unit = set(key, value, null)
 
     fun set(key: String, value: Any?, origin: ScreenHandle?) {
         val stored = value.takeUnless { it == JSONObject.NULL }
@@ -45,7 +45,7 @@ class SharedStore {
         broadcast(NativeEvent.StoreQueriesInvalidated(QueryInvalidateParams(keyPrefix)), origin)
     }
 
-    fun clearQueries() = queries.clear()
+    fun clearQueries(): Unit = queries.clear()
 
     private companion object {
         const val MAX_QUERIES = 256

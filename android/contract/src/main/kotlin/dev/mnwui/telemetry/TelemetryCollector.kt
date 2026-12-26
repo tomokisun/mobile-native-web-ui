@@ -20,7 +20,7 @@ class TelemetryCollector(
     private val timings = LinkedHashMap<Series, Values>()
     private val errors = LinkedHashMap<ErrorKey, Seen>()
 
-    val isEmpty get() = counts.isEmpty() && timings.isEmpty()
+    val isEmpty: Boolean get() = counts.isEmpty() && timings.isEmpty()
 
     fun record(name: String, at: Double, fields: Map<String, Any?>) {
         val route = fields["route"] as? String
