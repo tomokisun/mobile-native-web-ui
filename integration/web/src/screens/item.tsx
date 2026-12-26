@@ -26,6 +26,7 @@ function Item() {
         <List.Row onPress={() => void appState.set('cart', null)}>空にする</List.Row>
       </List.Section>
       <List.Section>{Array.from({ length: 40 }, (_, i) => <List.Row key={i}>行 {i}</List.Row>)}</List.Section>
+      <List.Section><List.Row onPress={() => { throw new RangeError(`secret of ${item.name}`); }}>例外</List.Row></List.Section>
     </List>
   );
 }

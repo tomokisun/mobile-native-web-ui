@@ -8,6 +8,7 @@
     "./client": "./client.d.ts"
   },
   "dependencies": {
+    "@material/material-color-utilities": "0.3.0",
     "@mnwui/bridge": "0.1.0"
   },
   "peerDependencies": {

@@ -49,6 +49,10 @@ public final class Shell: NSObject {
         let (updater, webDirectory) = Self.launchBundle(configuration)
         self.updater = updater
         manifest = configuration.manifest ?? Self.readManifest(webDirectory)
+        if let telemetry = configuration.telemetry, configuration.devServer == nil {
+            metrics.telemetry = Telemetry(configuration: telemetry, bundleVersion: manifest.bundleVersion)
+        }
+        if updater?.takeReverted() == true { metrics.mark("update.reverted") }
         routes = RouteTable(routes: manifest.routes)
         environment = WebEnvironment(webDirectory: webDirectory, devServer: configuration.devServer, metrics: metrics)
         pool = SparePool(environment: environment, capacity: configuration.spareCount)
@@ -111,7 +115,7 @@ public final class Shell: NSObject {
         Task {
             _ = await first.waitUntilSettled(timeout: .seconds(60))
             first.onFallback = nil
-            metrics.mark("launch.firstReady", ["ms": Metrics.now() - launchedAt, "url": first.handle.url])
+            metrics.mark("launch.firstReady", ["ms": Metrics.now() - launchedAt, "ok": first.phase == .ready], screen: first.handle)
             if first.phase == .ready || first.didLoaderFail {
                 updater?.confirm()
             } else if first.phase == .failed {
@@ -159,7 +163,7 @@ public final class Shell: NSObject {
             metrics.mark("update", ["result": result.rawValue])
             return result
         } catch {
-            metrics.mark("update", ["error": "\(error)"])
+            metrics.mark("update", ["error": "\(error)", "reason": UpdateError.reason(for: error)])
             throw error
         }
     }
@@ -235,10 +239,11 @@ public final class Shell: NSObject {
         if stack.viewControllers.first === controller { dismiss(stack) } else { stack.popViewController(animated: true) }
     }
 
-    /// Tell the shell about a login or logout that happened outside the bridge.
+    /// Tell the shell about a login or logout that happened outside the bridge. Either way the next user must not see
+    /// data of the last one.
     public func sessionChanged(loggedIn: Bool) {
         (modules.session as? ShellSession)?.forgetRefresh()
-        if !loggedIn { store.clearQueries() }
+        store.clearQueries()
         broadcast(.sessionChanged(SessionResult(loggedIn: loggedIn)), except: nil)
     }
 
@@ -273,7 +278,7 @@ public final class Shell: NSObject {
         if forcePresent, presentation == .push || presentation == .tabRoot { presentation = .modal }
 
         if presentation == .external {
-            guard let url = URL(string: params.url, relativeTo: configuration.externalBaseURL), url.scheme != nil else {
+            guard let url = URL(string: Self.rooted(params.url), relativeTo: configuration.externalBaseURL), url.scheme != nil else {
                 throw BridgeError(code: "bad_params", message: "externalBaseURL is needed to open \(params.url)")
             }
             try await openExternal(url)
@@ -314,15 +319,15 @@ public final class Shell: NSObject {
         default: (openerStack ?? topStack).pushViewController(controller, animated: true)
         }
         metrics.mark("push", [
-            "url": params.url, "presentation": presentation.rawValue, "via": inTime ? "ready" : "timeout", "spareHit": hit,
+            "presentation": presentation.rawValue, "via": inTime ? "ready" : "timeout", "spareHit": hit,
             "tapToPush": params.tappedAt.map { startedAt - $0 } ?? -1, "nativeToPush": startedAt - received,
-        ])
+        ], screen: controller.screenHandle)
         return OpenResult(screenId: controller.screenHandle?.id)
     }
 
     private func makeScreen(url: String, presentation: Presentation, openerID: String?, id: String = UUID().uuidString, state: ScreenState? = nil) -> UIViewController {
         let match = routes.match(url)
-        let handle = ScreenHandle(id: id, url: url, presentation: presentation, openerID: openerID)
+        let handle = ScreenHandle(id: id, url: url, route: match?.route.pattern ?? "unmatched", presentation: presentation, openerID: openerID)
         screens[id] = handle
         if let name = match?.route.native, let make = configuration.nativeScreens[name] {
             let controller = make(NativeScreenContext(screen: handle, params: match?.params ?? [:], shell: self))
@@ -554,6 +559,8 @@ public final class Shell: NSObject {
         }
         // The first check waits for the first screen.
         observe(UIApplication.didBecomeActiveNotification) { if $0.lastUpdateCheck != nil { $0.checkForUpdatesIfDue() } }
+        // The process can end at any time from then on.
+        observe(UIApplication.didEnterBackgroundNotification) { $0.metrics.telemetry?.flushInBackground() }
         observe(UIApplication.didReceiveMemoryWarningNotification) { $0.handleMemoryWarning() }
     }
 
@@ -579,12 +586,16 @@ public final class Shell: NSObject {
         url.range(of: "^[a-zA-Z][a-zA-Z0-9+.-]*:", options: .regularExpression) != nil
     }
 
+    /// Starts with exactly one slash. With two, URL parsers read the first segment as a host.
+    private static func rooted(_ path: String) -> String {
+        "/" + path.drop { $0 == "/" || $0 == "\\" }
+    }
+
     /// `myapp://items/1` and `https://example.com/items/1` both open `/items/1`.
     static func route(from url: URL) -> String {
         let web = url.scheme == "https" || url.scheme == "http"
         let host = web ? "" : url.host(percentEncoded: true).map { "/" + $0 } ?? ""
-        let path = host + url.path(percentEncoded: true)
-        return (path.isEmpty ? "/" : path) + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")
+        return rooted(host + url.path(percentEncoded: true)) + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")
     }
 
     private static func readManifest(_ directory: URL) -> Manifest {

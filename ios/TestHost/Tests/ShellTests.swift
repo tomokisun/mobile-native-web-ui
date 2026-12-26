@@ -640,6 +640,41 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/")
     }
 
+    func testFormsCannotTakeThePageElsewhere() async throws {
+        try await start()
+        _ = try await js("document.body.insertAdjacentHTML('beforeend', '<form id=out method=post action=\"nobody:opens-this\"><input name=q></form>'); document.querySelector('#out').submit()")
+        try await Task.sleep(for: .seconds(1))
+        let (origin, cart) = (try await js("return location.protocol + '//' + location.host") as? String, try await text("#cart"))
+        XCTAssertEqual(origin, "mnwui://app")
+        XCTAssertEqual(cart, "0")
+    }
+
+    /// The screen asked for its data as the user who has left since.
+    func testDataOfTheLastUserIsNotShared() async throws {
+        try await start()
+        let share = { (hash: String) in
+            _ = try await self.js("""
+            await window.webkit.messageHandlers.mnwuiBridge.postMessage({
+                v: 1, kind: 'call', id: 't', module: 'store', method: 'setQuery', params: { hash: '\(hash)', data: '1', updatedAt: 1 }
+            })
+            """)
+        }
+        try await share("before")
+        XCTAssertNotNil(shell.store.query("before"))
+        let url = "/slow?delay=hold"
+        shell.open(URL(string: "app://\(url)")!)
+        try await wait("the push of the slow screen") { shell.status.visibleURL == url && shell.visibleScreen?.webView != nil }
+        shell.sessionChanged(loggedIn: true)
+        XCTAssertNil(shell.store.query("before"))
+        try await share("late")
+        XCTAssertEqual(shell.visibleScreen?.phase, .loading)
+        XCTAssertNil(shell.store.query("late"))
+        _ = try await js("window.released = true")
+        try await waitVisible(url)
+        try await share("after")
+        XCTAssertNotNil(shell.store.query("after"))
+    }
+
     func testMemoryWarningKeepsOnlyTheVisibleScreen() async throws {
         try await start()
         try await tap("アイテム 5")
@@ -737,8 +772,8 @@ final class ShellTests: XCTestCase {
         for (script, button, expected) in answers {
             // Not awaited: the page answers nothing while its dialog is open.
             shell.visibleScreen?.webView?.webView.evaluateJavaScript("window.said = undefined; setTimeout(() => { window.said = String(\(script)); }, 100); 0", completionHandler: nil)
-            // The prompt brings up the keyboard, whose first launch is slow on a busy simulator.
-            try await wait("dialog of \(script)") { (shell.topViewController as? UIAlertController).map { !$0.isBeingPresented } ?? false }
+            // The first keyboard of a busy simulator takes more than 10 seconds, and the prompt waits for it.
+            try await wait("dialog of \(script)", seconds: 60) { (shell.topViewController as? UIAlertController).map { !$0.isBeingPresented } ?? false }
             let alert = try XCTUnwrap(shell.topViewController as? UIAlertController)
             XCTAssertEqual(alert.message, String(script.split(separator: "'")[1]))
             let action = alert.actions[button]
@@ -746,7 +781,7 @@ final class ShellTests: XCTestCase {
             let handler = unsafeBitCast(action.value(forKey: "handler") as AnyObject, to: Handler.self)
             await withCheckedContinuation { done in alert.dismiss(animated: false) { done.resume() } }
             handler(action)
-            try await wait("answer of \(script)") { try await js("return window.said") as? String == expected }
+            try await wait("answer of \(script)", seconds: 10) { try await js("return window.said") as? String == expected }
         }
     }
 

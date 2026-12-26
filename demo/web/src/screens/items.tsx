@@ -27,7 +27,7 @@ function Items() {
 
   return (
     <List>
-      {refreshed > 0 && <List.Row>更新 {refreshed}回</List.Row>}
+      {refreshed > 0 && <List.Row>{`更新 ${refreshed}回`}</List.Row>}
       {items.filter((item) => !stockOnly || item.inStock).map((item) => (
         <List.Row key={item.id} detail={item.liked ? 'お気に入り' : `${item.price}円`} onPress={() => void nav.push(`/items/${item.id}`)}>
           {item.name}

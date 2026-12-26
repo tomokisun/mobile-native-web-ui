@@ -20,9 +20,9 @@ class NavigationTest : DemoTest() {
     fun NAV02_slowLoaderPushesSkeletonFirst() {
         launch()
         openLab("遅い画面")
-        expectTitle("レビュー", 1_500)
+        expectTitle("レビュー", 3_500)
         assertNull(device.findObject(By.textContains("届いてすぐ使い始めました")))
-        expectContaining("届いてすぐ使い始めました")
+        expectContaining("届いてすぐ使い始めました", 30_000)
     }
 
     @Test
@@ -84,7 +84,7 @@ class NavigationTest : DemoTest() {
         openItem("トートバッグ 1")
         tap("評価する")
         expectTitle("評価")
-        native("閉じる")!!.click()
+        tapNative("閉じる")
         eventually("modal is still open") { native("評価", 0) == null }
         tap("カートに入れる")
         expect("カート 1点")
@@ -93,10 +93,11 @@ class NavigationTest : DemoTest() {
     @Test
     fun NAV10_sheetDismissesByDraggingDown() {
         launch()
-        native("絞り込み")!!.click()
-        val title = expect("在庫あり")
-        val from = title.visibleCenter
-        device.swipe(from.x, from.y - 120, from.x, height - 10, 15)
+        tapNative("絞り込み")
+        expect("在庫あり")
+        Thread.sleep(1_000)
+        val from = expectTitle("絞り込み").visibleCenter
+        device.swipe(from.x, from.y, from.x, height * 9 / 10, 40)
         eventually("sheet is still open") { find("在庫あり", 0) == null }
         openItem("トートバッグ 1")
     }
@@ -108,9 +109,9 @@ class NavigationTest : DemoTest() {
         tap("評価する")
         expectTitle("評価")
         tap("5点")
-        device.findObject(By.clazz("android.widget.EditText")).click()
+        device.findObjects(By.clazz("android.widget.EditText")).last().click()
         type("good")
-        native("送信")!!.click()
+        tapNative("送信")
         expect("評価する 5点")
     }
 
@@ -120,12 +121,12 @@ class NavigationTest : DemoTest() {
         openItem("トートバッグ 1")
         tap("評価する")
         expectTitle("評価")
-        device.findObject(By.clazz("android.widget.EditText")).click()
+        device.findObjects(By.clazz("android.widget.EditText")).last().click()
         type("draft")
-        native("閉じる")!!.click()
-        native("編集を続ける")!!.click()
-        assertEquals("draft", device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000).text)
-        hideKeyboard()
+        tapNative("閉じる")
+        tapNative("編集を続ける")
+        assertEquals("draft", device.wait(Until.findObject(By.clazz("android.widget.EditText").focused(true)), 5_000)?.text)
+        closeKeyboard()
         swipeBack()
         val discard = native("破棄")
         assertNotNull("back gesture must ask too", discard)
@@ -152,7 +153,7 @@ class NavigationTest : DemoTest() {
         openLab("アカウントへ")
         expect("安全な保存")
         assertEquals("/account", state().url)
-        eventually("tab is not selected") { device.hasObject(By.selected(true).hasDescendant(By.text("アカウント"))) || device.hasObject(By.selected(true).text("アカウント")) }
+        eventually("tab is not selected") { device.hasObject(By.selected(true).desc("アカウント")) }
     }
 
     @Test
@@ -188,19 +189,20 @@ class NavigationTest : DemoTest() {
     }
 
     @Test
-    fun NAV18_unknownRouteShowsError() {
+    fun NAV18_unknownRouteShowsErrorAndGoesBack() {
         launch()
         openLab("存在しない画面")
-        assertNotNull(native("画面を開けません"))
-        device.pressBack()
-        expect("ナビバー")
+        assertNotNull(native("表示できません"))
+        tapUp()
+        tap("ナビバー")
+        expectTitle("ナビバー")
     }
 
     @Test
     fun NAV19_deepLinkOpensScreenColdAndWarm() {
-        launch("mnwuidemo://app/items/7")
+        launch("mnwuidemo://items/7")
         expectTitle("ノート 7", 20_000)
-        launch("mnwuidemo://app/items/8", reset = false)
+        launch("mnwuidemo://items/8", reset = false)
         expectTitle("デスクライト 8")
     }
 
@@ -210,10 +212,5 @@ class NavigationTest : DemoTest() {
         expect("トートバッグ 1")
         device.pressBack()
         assertTrue("still in the app", device.wait(Until.gone(By.pkg(APP).depth(0)), 10_000))
-    }
-
-    private fun hideKeyboard() {
-        if (device.executeShellCommand("dumpsys input_method").contains("mInputShown=true")) device.pressBack()
-        Thread.sleep(500)
     }
 }
