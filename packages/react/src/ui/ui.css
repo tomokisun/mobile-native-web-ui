@@ -104,6 +104,7 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 [data-ios26] .mnwui-section { margin-bottom: 35px; }
 [data-ios26] .mnwui-section-header { margin-top: -8px; padding-block: 0 9px; font-size: 1em; font-weight: 600; line-height: calc(22 / 17); }
 [data-ios26][data-large-title] .mnwui-section:first-child .mnwui-section-header { margin-top: 0; padding-top: 9px; }
+[data-ios26] .mnwui-section:has(> .mnwui-section-footer) + .mnwui-section > .mnwui-section-header { margin-top: -21px; }
 [data-ios26] .mnwui-section-footer { margin-bottom: -13px; padding-block: 6.5px 0; font-size: calc(13em / 17); line-height: calc(18 / 13); }
 
 /*
@@ -126,7 +127,17 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 [data-ios26] .mnwui-list { text-autospace: normal; }
 [data-ios26] .mnwui-row { padding-block: 14px; line-height: calc(22 / 17); }
 [data-ios26] .mnwui-row-item + .mnwui-row-item .mnwui-row::before { inset-inline-end: var(--mnwui-gutter); transform: none; }
+/* The line is the last point of the row above. A swipable row clips it there. */
+[data-ios26] .mnwui-row-item + .mnwui-row-item:not(.mnwui-swipable) .mnwui-row::before { top: -1px; }
+[data-ios26] .mnwui-row:has(.mnwui-row-subtitle) { min-height: 72.33px; }
 [data-ios26] .mnwui-row-subtitle { font-size: calc(15em / 17); line-height: calc(20 / 15); color: var(--mnwui-subtitle); }
+/* As in native rows, the detail goes under the title when the user asks for very large text. */
+[data-ios26] .mnwui-group { container: mnwui-group / inline-size; }
+@container mnwui-group (width < 14em) {
+  [data-ios26] .mnwui-row:has(> .mnwui-row-detail):not(:has(> .mnwui-row-leading)) { display: grid; grid-template-columns: 1fr auto; row-gap: 2px; }
+  [data-ios26] .mnwui-row:not(:has(> .mnwui-row-leading)) > .mnwui-row-detail { grid-area: 2 / 1; }
+  [data-ios26] .mnwui-row > .mnwui-row-detail ~ * { grid-area: 1 / 2 / span 2; }
+}
 .mnwui-row.mnwui-destructive { color: var(--mnwui-destructive); }
 .mnwui-chevron { flex: none; width: 8px; height: 8px; border: solid var(--mnwui-secondary); border-width: 2px 2px 0 0; opacity: .5; transform: rotate(45deg); }
 [data-platform='android'] .mnwui-chevron { display: none; }

@@ -19,12 +19,6 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
     /// The screen this WebView was given to. Calls and events go there.
     weak var screen: WebScreenController?
     var onTerminate: ((ScreenWebView) -> Void)?
-    /// The background colour of the page changed.
-    var onBackground: (() -> Void)?
-
-    /// The colour WebKit has under a page without a background of its own.
-    private let emptyBackground: UIColor?
-    private var backgroundObservation: NSKeyValueObservation?
 
     private let environment: WebEnvironment
     private var loadedAt = Metrics.now()
@@ -39,11 +33,7 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
         self.environment = environment
         bridge = Bridge(allowedOrigin: environment.origin)
         webView = environment.makeWebView(bridge: bridge, frame: frame)
-        emptyBackground = webView.underPageBackgroundColor
         super.init()
-        backgroundObservation = webView.observe(\.underPageBackgroundColor) { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.onBackground?() }
-        }
         bridge.delegate = self
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -51,12 +41,6 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
     }
 
     var calls: WebScreenModuleCalls { WebScreenModuleCalls(bridge: bridge) }
-
-    /// The background the page sets on `html` or `body`, if any.
-    var background: UIColor? {
-        guard let color = webView.underPageBackgroundColor, color != emptyBackground, color.cgColor.alpha == 1 else { return nil }
-        return color
-    }
 
     func claim() {
         if state == .warm { state = .claimed }
@@ -83,7 +67,6 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
         isReused = true
         screen = nil
         onTerminate = nil
-        onBackground = nil
         webView.endEditing(true)
         let scrollView = webView.scrollView
         scrollView.refreshControl = nil
@@ -110,7 +93,6 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
     func dispose() {
         state = .terminated
         onTerminate = nil
-        onBackground = nil
         resumeWaiters()
         webView.configuration.userContentController.removeAllScriptMessageHandlers()
         webView.navigationDelegate = nil
