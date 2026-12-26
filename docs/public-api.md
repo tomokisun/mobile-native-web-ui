@@ -295,6 +295,7 @@ class MainActivity : ComponentActivity() {
 | `nativeScreens` | 空 | `native` の名前からネイティブ画面を作る関数 |
 | `configureModules` | なし | ブリッジのモジュールの差し替え |
 | `onMetric` | なし | 計測イベントの受け取り |
+| `telemetry` | なし | 本番の性能とエラーの集計と送信。[運用ガイド](monitoring.md)に設定と届く項目がある |
 
 シェルが出す文言(エラー画面、再試行、キャンセル)は端末の言語に合わせて日本語か英語になります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。
 
@@ -331,23 +332,28 @@ Androidの通知のアイコンは `mnwui_push` というdrawable、チャンネ
 
 ## 計測イベント
 
-`onMetric` に届く名前と値は両OSで同じです。
+`onMetric` に届く名前と値は両OSで同じです。画面に関わるイベントには、`url` と、その型の `route`(`/items/:id`。どのルートにも合わなければ `unmatched`)が付きます。予備のWebViewで起きたものには付きません。
+
+`url`、`message`、`stack` には利用者の情報が入ることがあります。外へ送るなら、それらを除いて集計する[`telemetry`](monitoring.md)を使ってください。
 
 | 名前 | 値 | 起きたこと |
 |---|---|---|
-| `launch.firstReady` | `ms`, `url` | 起動から最初の画面が描けた |
-| `push` | `url`, `presentation`, `via`(`ready` か `timeout`), `spareHit` と各時刻 | 画面を開いた |
+| `launch.firstReady` | `ms`, `ok` | 起動から最初の画面が描けた。`ok` が偽なら、エラー画面か60秒の時間切れ |
+| `push` | `presentation`, `via`(`ready` か `timeout`), `spareHit` と各時刻 | 画面を開いた |
 | `stack` | `depth`, `live`, `spares` | 積んだ画面と生きているWebViewの数が変わった |
 | `webview.warm` | `wv`, `ms`, `reused` | 予備のWebViewが使えるようになった。`reused` は、閉じた画面のWebViewを使い回したもの(iOSのみ) |
 | `webview.terminated` | `wv` | WebViewのプロセスが終了した |
 | `webview.loadFailed` | `wv`, `message` | ページを読めなかった |
-| `runtime.error` | `wv`, `message`, `stack` | JavaScriptで捕まえられなかったエラー |
-| `screen.render`, `screen.restore` | `url`, `wv`, `hit`, `ms`, `frameVia`, `receivedAt`, `committedAt`, `readyAt` | 画面を描いた、または休眠や終了から描き直した。最後の3つはWebが描画を受け取り、反映し、表示した時刻 |
-| `screen.hibernate` | `url`, `wv` | 画面を休眠させた |
-| `screen.recover` | `url`, `crashes` | 終了したWebViewを作り直した |
-| `screen.failed` | `url`, `message` | エラー画面を出した |
+| `runtime.error` | `wv`, `error`, `message`, `stack` | JavaScriptで捕まえられなかったエラー。`error` は `TypeError` などのクラス名 |
+| `screen.render`, `screen.restore` | `wv`, `hit`, `ms`, `frameVia`, `receivedAt`, `committedAt`, `readyAt` | 画面を描いた、または休眠や終了から描き直した。最後の3つはWebが描画を受け取り、反映し、表示した時刻 |
+| `screen.hibernate` | `wv` | 画面を休眠させた |
+| `screen.recover` | `crashes`, `visible` | 終了したWebViewを作り直した。`visible` は、いちばん手前の画面だったか |
+| `screen.failed` | `reason`, `message`, `error`, `stack` | エラー画面を出した。`reason` は `loader_failed`、`render_failed`、`route_not_found`、`component_error`(描いたあとの例外)、`crashed` など。`error` と `stack` は `component_error` のときだけ |
 | `app.memoryWarning` | なし | メモリ警告で予備と裏の画面を手放した |
-| `update` | `result` か `error` | Webバンドルの更新を確かめた |
+| `update` | `result` か、`error` と `reason` | Webバンドルの更新を確かめた。`reason` は `network`、`http_404` など、`untrusted`(署名が違う)、`corrupt`(中身が壊れている)、`other` |
+| `update.reverted` | なし | 最初の画面を描けない版を捨て、前の版に戻って起動した |
+
+`mark()` で送ったイベントには `wv` と `data` が付きます。
 
 ## Webバンドルの更新
 
@@ -361,22 +367,21 @@ configuration.updates = UpdateConfiguration(url: URL(string: "https://cdn.exampl
 ShellConfiguration(updates = UpdateConfiguration(url = "https://cdn.example.com/app-1/release.json", publicKey = "MFkw…"))
 ```
 
-配信はCLIが作るディレクトリを静的ファイルとして置くだけです。変わったファイルだけが端末に落ちます。
+配信はCLIが作るディレクトリを静的ファイルとして置くだけです。変わったファイルだけを、前の版との差分で端末に落とします。鍵の準備から、段階配信、ロールバック、鍵の交換までの手順は[Webバンドルの更新を配る](updates.md)にあります。
 
 ```sh
 npx mnwui-release keygen --key release-key.pem             # 公開鍵を表示する。秘密鍵はCIのシークレットへ
 npx mnwui-release publish dist --out cdn --rollout 0.1     # 10%の端末へ
 npx mnwui-release rollout 1 --out cdn                      # 全端末へ
 npx mnwui-release rollback 1.0.0 --out cdn                 # 前の版へ戻す
+npx mnwui-release resign --out cdn --key old.pem --key new.pem  # 新しい鍵の署名も付ける
+npx mnwui-release status --out cdn                         # いま配っている版
 ```
 
-`cdn` を反映するときは `files/` を先に、`release.json` を最後に送ります。
-
 - `minShellVersion` を満たさない端末と段階配信の対象外の端末は、一覧の中で次に新しい版を受け取ります。
-- 最初の画面を描けないまま2回起動に失敗した版は端末が自分で捨て、直前の版に戻ります。同じ中身は二度と入れません。データの取得に失敗したときと、スケルトンを出してデータを待つ間に閉じられたときは、失敗に数えません。
+- 最初の画面を描けないまま2回起動に失敗した版は端末が自分で捨て、直前の版に戻ります。
+- 一度入れた版より前に署名された版は入れません。`rollback` は新しい時刻で署名し直すので届きます。
 - アプリ本体に同梱したバンドルのほうが新しければ、同梱版を使います。
-
-本体の機能に合わせて配信を分けるときは、`app-1` のように本体の版ごとにURLを分けます。
 
 ## ルートの照合
 

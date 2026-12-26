@@ -51,6 +51,7 @@ import dev.mnwui.contract.SessionResult
 import dev.mnwui.core.RouteTable
 import dev.mnwui.core.SharedStore
 import dev.mnwui.core.UpdateResult
+import dev.mnwui.core.updateFailure
 import dev.mnwui.modules.PageUi
 import dev.mnwui.modules.ShellSession
 import dev.mnwui.modules.defaultModules
@@ -81,6 +82,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         /** Strings travel as UTF-16 and all of an app's transactions share 1 MB. */
         private const val MAX_SAVED_CHARS = 200_000
         private const val REWARM_MS = 10_000L
+        private const val UNMATCHED = "unmatched"
         private const val FIRST_SCREEN_MS = 60_000L
         private val ABSOLUTE = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")
 
@@ -153,6 +155,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     }
 
     init {
+        metrics.telemetry = configuration.telemetry.takeIf { configuration.devServer == null }?.let { startTelemetry(activity, it, manifest.bundleVersion) }
+        if (updates?.updater?.takeReverted() == true) metrics.mark("update.reverted")
         activity.enableEdgeToEdge()
         store.broadcast = ::broadcast
 
@@ -208,7 +212,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         scope.launch {
             first.awaitSettled(FIRST_SCREEN_MS)
             first.onFallback = null
-            metrics.mark("launch.firstReady", "ms" to Metrics.now() - launchedAt, "url" to first.url)
+            metrics.mark("launch.firstReady", "ms" to Metrics.now() - launchedAt, "ok" to (first.phase == ScreenPhase.Ready), source = first)
             if (first.phase == ScreenPhase.Ready || first.didLoaderFail) {
                 updates?.updater?.confirm()
             } else if (first.phase == ScreenPhase.Failed) {
@@ -226,7 +230,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         updates.checkedAt = SystemClock.elapsedRealtime()
         return runCatching { updates.updater.check() }
             .onSuccess { metrics.mark("update", "result" to it.name.replaceFirstChar(Char::lowercase)) }
-            .onFailure { metrics.mark("update", "error" to it.toString()) }
+            .onFailure { metrics.mark("update", "error" to it.toString(), "reason" to updateFailure(it)) }
             .getOrThrow()
     }
 
@@ -347,8 +351,9 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             val startedAt = Metrics.now()
             metrics.mark(
                 "push",
-                "url" to params.url, "presentation" to presentation.wire, "via" to if (inTime) "ready" else "timeout", "spareHit" to hit,
+                "presentation" to presentation.wire, "via" to if (inTime) "ready" else "timeout", "spareHit" to hit,
                 "tapToPush" to (params.tappedAt?.let { startedAt - it } ?: -1.0), "nativeToPush" to startedAt - received,
+                source = screen,
             )
             if (presentation == Presentation.Modal || presentation == Presentation.Sheet) {
                 present(listOf(screen), presentation)
@@ -371,13 +376,14 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     ): Screen {
         val match = routes.match(url)
         val options = match?.route?.options ?: ScreenOptions()
+        val route = match?.route?.pattern ?: UNMATCHED
         val native = match?.route?.native?.let(configuration.nativeScreens::get)
         val screen = if (native != null) {
-            NativeScreen(activity, id, url, presentation, openerId, options).also {
+            NativeScreen(activity, id, url, route, presentation, openerId, options).also {
                 it.setContent(native(NativeScreenContext(it, match.params, this)))
             }
         } else {
-            WebScreen(activity, this, id, url, presentation, openerId, options, restored)
+            WebScreen(activity, this, id, url, route, presentation, openerId, options, restored)
         }
         screens[id] = screen
         return screen
@@ -679,7 +685,11 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         activity.registerComponentCallbacks(trimCallbacks)
     }
 
-    private fun report(state: AppState) = broadcast(NativeEvent.AppState(AppStatePayload(state)), null)
+    private fun report(state: AppState) {
+        broadcast(NativeEvent.AppState(AppStatePayload(state)), null)
+        // The process can end at any time from now on.
+        if (state == AppState.Background) metrics.telemetry?.flush()
+    }
 
     private inner class TrimCallbacks : ComponentCallbacks2 {
         // TRIM_MEMORY_UI_HIDDEN only says the app left the screen, which is no reason to drop WebViews.

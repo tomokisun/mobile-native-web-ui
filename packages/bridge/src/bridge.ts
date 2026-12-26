@@ -96,7 +96,7 @@ async function deliver(envelope: Envelope): Promise<ResultEnvelope | undefined> 
     for (const listener of [...(listeners.get(envelope.topic) ?? [])]) {
       // One broken listener must not keep the others, the runtime's own among them, from the event.
       try { listener(envelope.payload); } catch (error) {
-        emit('runtime.error', error instanceof Error ? { message: error.message, stack: error.stack } : { message: String(error) });
+        emit('runtime.error', error instanceof Error ? { name: error.name, message: error.message, stack: error.stack } : { message: String(error) });
       }
     }
     return undefined;
