@@ -113,18 +113,20 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         waitForSpare()
         delay(200)
         val tapped = now()
-        val painted = async {
-            while (!showsItem() && now() - tapped < 2000) delay(1)
-            now()
-        }
+        val painted = async { blockShownAt(tapped) }
         shell.open("/items/$i", null)
         add("push.tapToPainted", painted.await() - tapped)
         delay(300)
         back()
     }
 
-    /** True once the block of colour on the item page is on screen. */
-    private suspend fun showsItem(): Boolean {
+    private suspend fun blockShownAt(tapped: Double): Double {
+        while (!showsBlock() && now() - tapped < 2000) delay(1)
+        return now()
+    }
+
+    /** True once the block of colour that some pages have is on screen. */
+    private suspend fun showsBlock(): Boolean {
         val screen = Bitmap.createBitmap(90, 200, Bitmap.Config.ARGB_8888)
         val copied = CompletableDeferred<Int>()
         PixelCopy.request(activity.window, screen, { copied.complete(it) }, Handler(Looper.getMainLooper()))
@@ -135,16 +137,18 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
     }
 
     /** The first visit to a tab, then going back and forth between two that are drawn. */
-    private suspend fun tab() {
+    private suspend fun tab() = coroutineScope {
         waitForSpare()
         for (i in 0..20) {
             delay(300)
             val tapped = now()
             val before = events.size
+            val painted = if (i == 0) async { blockShownAt(tapped) } else null
             shell.open(if (i % 2 == 0) "/more" else "/", null)
             add(if (i == 0) "tab.first.tapToShown" else "tab.switch.tapToShown", now() - tapped)
             // The tab may show before its page is ready.
-            if (i == 0) {
+            if (painted != null) {
+                add("tab.first.tapToPainted", painted.await() - tapped)
                 event("screen.render", before)
                 renderSteps("tab.first", before, mapOf("/more" to tapped))
             }

@@ -1,14 +1,12 @@
 {
-  "question": "iOSのpush後の遅れは、画素を見る処理が重い(約100ms)ための見かけか。Androidで初めて開くタブの470msは何に使われているか",
-  "primary": "probe.parkedRate",
-  "rounds": 5,
+  "question": "Androidで初めて開くタブを待機用の層で描き、フレームを待たずに切り替えると、画素が早く見えるか",
+  "primary": "tab.first.tapToPainted",
+  "rounds": 18,
   "shards": {
-    "ios": 1,
-    "android": 1
+    "android": 2
   },
   "sections": [
-    "probe",
-    "push"
+    "tab"
   ],
   "variants": [
     {
@@ -16,9 +14,9 @@
       "ref": "290ee74"
     },
     {
-      "name": "held",
+      "name": "parked",
       "ref": "290ee74",
-      "patch": "patches/ios-held.patch"
+      "patch": "patches/android-tab-parked.patch"
     }
   ]
 }
