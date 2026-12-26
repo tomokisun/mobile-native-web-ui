@@ -1,8 +1,8 @@
-import { native, now, on, type AppState, type BarButton, type Json, type OpenParams, type Presentation, type ScreenOptions, type ShareParams } from '@mnwui/bridge';
+import { BridgeError, native, now, on, type AppState, type BarButton, type Json, type OpenParams, type Presentation, type ScreenOptions, type ShareParams } from '@mnwui/bridge';
 import { useQueries } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DependencyList } from 'react';
 import { useScreenContext, type Route } from './context.ts';
-import { opened } from './results.ts';
+import { appeared, opened } from './results.ts';
 import type { QuerySpec } from './query.ts';
 import { backGuard, buttonHandlers, refreshHandler } from './screenHandlers.ts';
 
@@ -41,7 +41,16 @@ const openParams = (url: string, options?: OpenOptions): OpenParams => ({ url, t
 const navigation: Navigation = {
   push: (url, options) => opened(native.navigation.push(openParams(url, options))),
   present: (url, options) => opened(native.navigation.present(openParams(url, options))),
-  replace: async (url) => { await native.navigation.replace({ url }); },
+  replace: async (url) => {
+    try {
+      await native.navigation.replace({ url });
+    } catch (error) {
+      // A redirect while the screen is drawn comes before the shell has put the screen on its stack.
+      if (!(error instanceof BridgeError) || error.code !== 'not_visible') throw error;
+      await appeared();
+      await native.navigation.replace({ url });
+    }
+  },
   pop: (result) => native.navigation.pop({ result }),
   popToRoot: () => native.navigation.popToRoot(),
   dismiss: (result) => native.navigation.dismiss({ result }),

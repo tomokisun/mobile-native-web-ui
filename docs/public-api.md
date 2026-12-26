@@ -1,6 +1,6 @@
 # 公開API
 
-SDKを使うアプリが触れる面を1枚にまとめたものです。型の正は `packages/bridge/src/contract.ts` で、Swift・Kotlin・Web側の型はそこから `npm run generate` で作ります。
+SDKを使うアプリが触れる面を1枚にまとめたものです。アプリへの入れ方は[導入ガイド](getting-started.md)にあります。型の正は `packages/bridge/src/contract.ts` で、Swift・Kotlin・Web側の型はそこから `npm run generate` で作ります。
 
 ## 配置
 
@@ -9,11 +9,15 @@ SDKを使うアプリが触れる面を1枚にまとめたものです。型の�
 | `packages/bridge` | `@mnwui/bridge`。ブリッジの定義(`contract.ts`)、通信路、ブラウザ用シェル、テスト用シェル |
 | `packages/react` | `@mnwui/react`。画面の定義、フック、UIキット、ランタイム |
 | `packages/vite` | `@mnwui/vite`。画面を集めて `mnwui.json`(ルートマニフェスト)を作るViteプラグイン |
+| `packages/adapters` | `@mnwui/adapters`。React Router、TanStack Router、wouter、Next.jsのコードを画面で動かす部品と、ストアの共有 |
+| `packages/cli` | `@mnwui/cli`。新しいアプリの作成、既存のReactアプリへの追加、動かない書き方の検査 |
 | `packages/release` | `mnwui-release`。Webバンドルの署名、段階配信、ロールバックをするCLI |
 | `packages/codegen` | `contract.ts` からSwift・Kotlinを生成 |
 | `ios` | Swift Package `MNWUI`(iOS 17以降) |
 | `android` | Gradleプロジェクト。`:mnwui`(minSdk 29)と、Android SDKなしでテストできる `:contract` |
 | `demo` | 全機能を使うデモアプリ |
+| `compat` | 主なライブラリと既存アプリの形を、画面と同じ条件で動かすテスト |
+| `examples/starter` | リポジトリの外から組み込む最小のアプリ。導入ガイドのコードの元 |
 
 npmはリポジトリ直下のworkspacesです。`npm install` は直下で1回だけ実行し、`demo/*` にロックファイルを置きません。
 
@@ -61,7 +65,7 @@ export default defineScreen({
 
 React 18.3以降と19で動きます。SDKの既定のCSS(文字を選択できなくする、リンクの色を消すなど)はカスケードレイヤー `mnwui` に入れてあり、アプリのCSSが必ず勝ちます。Tailwind CSSのようにレイヤーを使うものも同じです。
 
-TypeScriptの設定では `allowImportingTsExtensions` と `noEmit` を有効にし、`types` に `@mnwui/vite/client` を足します。
+TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。このリポジトリの中のアプリは、SDKをTypeScriptのまま読むので `allowImportingTsExtensions` と `noEmit` も要ります。
 
 ### フック
 
@@ -79,7 +83,107 @@ TypeScriptの設定では `allowImportingTsExtensions` と `noEmit` を有効に
 
 `nav.push()` と `nav.present()` は、開いた画面が閉じたときに、その結果で解決します。
 
-フック以外に `query` `invalidateQueries` `authFetch` `getAccessToken` `appState` `mark` があります。部品は `Link` `List`(`List.Section`、`List.Row`) `Switch` `SegmentedControl` `SearchField` `Button` `EmptyState` です。
+### 画面の設定
+
+`defineScreen` の `options` と `useScreenOptions` で使える項目です。後者が前者を上書きします。
+
+| 項目 | 役割 |
+|---|---|
+| `title` | ナビバーのタイトル |
+| `largeTitle` | 大きいタイトル |
+| `headerShown` `tabBarHidden` | ナビバーを出すか、タブバーを隠すか |
+| `backTitle` | この画面の上に開いた画面の「戻る」の文字(iOS) |
+| `leftButtons` `rightButtons` | ナビバーのボタン。`id` は必須。ほかに `title` `systemIcon` `androidIcon` `accessibilityLabel` `style`(`plain` `prominent` `destructive`) `disabled` `menu` |
+| `pullToRefresh` | 引っ張って更新。`onRefresh` がなければ、loaderのクエリを取り直す |
+| `bounces` | 端での跳ね返り |
+| `backgroundColor` `backgroundColorDark` | WebViewの後ろの色。`#rrggbb` |
+| `sheetDetents` `sheetGrabber` | シートの高さ(`medium` `large`)とつまみ |
+
+`systemIcon` はSF Symbolsの名前です。Androidでは主なものを同梱のアイコンに置き換え、`androidIcon` を書くとアプリのdrawableを使います。
+
+### ネイティブの機能
+
+`useNative()` が返す関数です。キャンセルされたときは `undefined` か `false` を返します。
+
+| 関数 | 結果 |
+|---|---|
+| `alert({ title, message, buttons })` | 押したボタンの `id`。`buttons` を省くとOKだけ |
+| `actionSheet({ title, message, items, anchor })` | 選んだ項目の `id` |
+| `menu({ items, anchor })` | 選んだ項目の `id`。`anchor` は元になる要素 |
+| `datePicker({ mode, value, min, max })` | `Date`。`mode` は `date` `time` `datetime` |
+| `toast(message, duration)` | なし。`duration` は `short` `long` |
+| `haptics.impact(style)` `haptics.selection()` `haptics.notification(type)` | なし |
+| `share({ title, text, url })` | 共有したかどうか |
+| `pickImage({ source, multiple, maxSize })` | `{ url, width, height }` の配列。`source` は `camera` `library`。`url` はアプリを再起動するまで有効 |
+| `getPosition()` | `{ latitude, longitude, accuracy, timestamp }` |
+| `authenticate(reason)` | 生体認証か端末のパスコードで本人と確かめられたか |
+| `getPermission(name)` `requestPermission(name)` | `granted` `denied` `undetermined`。`name` は `camera` `location` `notifications` |
+| `storage.get(key)` `storage.set(key, value)` `storage.remove(key)` | KeychainとKeystoreで暗号化した保存 |
+| `login()` `logout()` | `login` はログインしたかどうか |
+| `openExternal(url)` `openSettings()` | アプリ内ブラウザか、OSの設定画面を開く |
+| `supports(name, version)` | このシェルに機能があるか。例: `supports('ui.datePicker', 2)` |
+
+失敗したときは `BridgeError` を投げます。`code` で理由を見分けます。
+
+### データ
+
+| API | 役割 |
+|---|---|
+| `query(key, fetch, { staleTime })` | loaderが返すサーバーのデータ。全画面で共有する |
+| `invalidateQueries(keyPrefix)` | 前方一致するクエリを全画面で古いものとし、取り直す |
+| `useQuery` `useInfiniteQuery` `useMutation` | TanStack Queryと同じ。loaderの外で使う |
+| `queryClient` | この画面のTanStack Queryのクライアント |
+| `authFetch(input, init)` | アクセストークンを付けた `fetch`。401なら1回だけ取り直す |
+| `getAccessToken({ forceRefresh })` | アクセストークン。ログアウト中は `undefined` |
+| `appState.get` `appState.set` `appState.subscribe` | Reactの外から使う `useAppState`。`null` を入れると消える |
+| `mark(name, data)` | 計測イベントを送る |
+| `shell()` `isNative()` | シェルの版やOSの情報、ネイティブの中で動いているか |
+
+### 部品
+
+| 部品 | 主なprops |
+|---|---|
+| `Link` | `to` `presentation` |
+| `List` | `plain`(画面の端まで伸ばす) |
+| `List.Section` | `header` `footer` |
+| `List.Row` | `to` `onPress` `subtitle` `detail` `leading` `accessory` `destructive` `disabled` |
+| `Button` | `variant`(`filled` `tinted` `plain`) `destructive` |
+| `Switch` | `checked` `onChange` `label` `name` `disabled` |
+| `SegmentedControl` | `value` `options` `onChange` `label` |
+| `SearchField` | `value` `onChange` `placeholder` `onSubmit` |
+| `EmptyState` | `title` `message` `icon` `action` |
+
+### ルーターとストアの橋渡し
+
+`@mnwui/adapters` は、Webアプリとして書いたコードを画面の中で動かします。同じパスのまま検索条件などを変えるとその画面に留まり、別のパスへ移るとネイティブの画面が開きます。対応する範囲は[対応表](compatibility.md)にあります。
+
+| import | 使い方 |
+|---|---|
+| `@mnwui/adapters/react-router` | `<BrowserRouter>` を `<ScreenRouter>` に、`<RouterProvider router={createBrowserRouter(routes)}>` を `<ScreenRouterProvider routes={routes}>` に替える |
+| `@mnwui/adapters/tanstack-router` | `<RouterProvider router={router}>` を `<ScreenRouterProvider router={router}>` に替える |
+| `@mnwui/adapters/wouter` | ルートを `<ScreenRouter>` で囲む |
+| `@mnwui/adapters/next` | Viteの `plugins` に `nextAdapter()` を足す。`next/link` などのimportはそのままで動く |
+| `@mnwui/adapters/next/page` | `nextPage(Page)`。`params` と `searchParams` を受け取るページを画面の `component` にする |
+| `@mnwui/adapters/stores` | `shareStore(name, store, keys)` で、ZustandやReduxの指定した値を全画面でそろえる。値はJSONにできるものに限る。Reduxは `shared(rootReducer)` も使う。Jotaiは `atomWithStorage(key, 初期値, sharedStorage())` |
+
+```ts
+export const useCart = create<Cart>()((set) => ({ items: [], add: (id) => set((s) => ({ items: [...s.items, id] })) }));
+shareStore('cart', useCart, ['items']);
+```
+
+### コマンド
+
+| コマンド | 役割 |
+|---|---|
+| `mnwui new <フォルダ>` | Web、iOS、Androidのそろった新しいアプリを作る |
+| `mnwui add [フォルダ]` | 既存のReactアプリに `mobile` フォルダを足す。元のコードとビルドには触らない |
+| `mnwui check [フォルダ]` | アプリの中では動かない書き方を、直し方と一緒に出す |
+
+`new` と `add` は `--title` でアプリの名前、`--id` でBundle IDと `applicationId` を決めます。
+
+`check` と同じ検査はViteプラグインにも入っていて、開発サーバーとビルドで警告します。`mnwui({ check: false })` で止まります。1か所だけ止めるときは、その行か1つ上の行に `// mnwui-ignore` と書きます。`mnwui({ jsxInJs: true })` は `.js` ファイルの中のJSXを通します。
+
+### 復元
 
 `name` か `id` を持つ入力欄の値(パスワードを除く)とスクロール位置は、何も書かなくても復元されます。
 
@@ -155,6 +259,8 @@ class MainActivity : ComponentActivity() {
 | `Shell` | 役割 |
 |---|---|
 | `open(url)` | ディープリンクを開く |
+| `open(url, from)` | ネイティブの画面から別の画面を開く |
+| `close(screen, result)` | ネイティブの画面を閉じ、開いた画面に結果を渡す |
 | `status` | 画面のURL、生存中・予備・休眠の数 |
 | `store` | 共有状態の読み書き |
 | `sessionChanged(loggedIn)` | ネイティブ側で起きたログイン・ログアウトを全画面に知らせる |
