@@ -272,7 +272,9 @@ internal class WebScreen(
 
     override fun deliver(event: NativeEvent) {
         val current = webView
-        if (phase == ScreenPhase.Ready && current != null) current.bridge.send(event) else pendingEvents += event
+        // The loader may be waiting for this very data.
+        val isAwaited = event is NativeEvent.StoreQueryChanged && phase == ScreenPhase.Loading
+        if ((phase == ScreenPhase.Ready || isAwaited) && current != null) current.bridge.send(event) else pendingEvents += event
     }
 
     override suspend fun confirmBack(): Boolean {
