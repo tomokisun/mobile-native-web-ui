@@ -1,23 +1,22 @@
 {
-  "question": "Androidで、最初の画面が準備できた直後のWebView作りを2フレーム待たせると、画面は早く出るか。連続タップで予備は間に合うか",
+  "question": "Androidで、HTMLとJSをエンジンの起動中にメモリへ読んでおくと、最初の画面は早く出るか",
   "primary": "launch.sdk",
   "rounds": 45,
   "shards": {
-    "ios": 0,
     "android": 2
   },
   "sections": [
-    "burst"
+    "launch"
   ],
   "variants": [
     {
       "name": "now",
-      "ref": "489682c"
+      "ref": "120aefc"
     },
     {
-      "name": "later",
-      "ref": "489682c",
-      "patch": "patches/android-refill-after-frame.patch"
+      "name": "ahead",
+      "ref": "120aefc",
+      "patch": "patches/android-read-ahead.patch"
     }
   ]
 }
