@@ -18,6 +18,7 @@ on:
       - tools/pack-npm.mjs
       - tools/android_ui.py
       - .github/workflows/cli.yml
+      - .github/actions/tested/**
   pull_request:
     paths: *paths
 
@@ -26,6 +27,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.tested.outputs.key }}
+      run: ${{ steps.tested.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tested
+        uses: ./.github/actions/tested
+        with:
+          name: cli-ios
+          paths: >-
+            ios Package.swift packages/adapters packages/bridge packages/cli packages/react packages/vite package-lock.json
+            examples/starter compat/apps compat/build-apps.sh compat/device/ios tools/pack-npm.mjs android/gradle.properties .github/workflows/cli.yml
+
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -52,14 +69,15 @@ jobs:
       - run: npx playwright test -c playwright.apps.config.ts
         working-directory: compat
       # An archive, because the artifact would lose the mode of gradlew.
-      - run: tar -C "$APPS" --exclude node_modules -czf apps.tgz new vite/mobile cra/mobile next/mobile
+      - run: tar -C "$APPS" --exclude node_modules -czf apps.tgz new vite/mobile cra/mobile next/mobile rr5/mobile
       - uses: actions/upload-artifact@v4
         with:
           name: apps
           path: apps.tgz
 
   ios:
-    needs: web
+    needs: [web, changes]
+    if: needs.changes.outputs.run == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -79,7 +97,7 @@ jobs:
         run: |
           (which xcodegen || brew install xcodegen) > /dev/null
           tar -C "$RUNNER_TEMP" -xzf apps.tgz
-          for app in new vite/mobile cra/mobile next/mobile; do
+          for app in new vite/mobile cra/mobile next/mobile rr5/mobile; do
             cd "$RUNNER_TEMP/$app/ios"
             xcodegen
             scheme=$(basename *.xcodeproj .xcodeproj)
@@ -99,6 +117,13 @@ jobs:
           grep -E "error:|Test Case.*(passed|failed)|\*\* TEST" test.log | sort -u | head -60 || true
           if [ "${STATUS:-0}" != 0 ]; then grep -E "^ +t = |label:|value:|title:|WebView|Test Case|error:" test.log | grep -v "scroll bar" | cut -c1-220 | tail -400; fi
           exit "${STATUS:-0}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.changes.outputs.key }}
+          path: .github/actions/tested/action.yml
+          include-hidden-files: true
+          retention-days: 3
+          overwrite: true
 
   android:
     needs: web
@@ -120,7 +145,7 @@ jobs:
       - name: Build
         run: |
           tar -C "$RUNNER_TEMP" -xzf apps.tgz
-          for app in new vite/mobile cra/mobile next/mobile; do
+          for app in new vite/mobile cra/mobile next/mobile rr5/mobile; do
             (cd "$RUNNER_TEMP/$app/android" && ./gradlew -I "$GITHUB_WORKSPACE/tools/local-maven.init.gradle.kts" -PlocalMaven="$GITHUB_WORKSPACE/android/build/maven" assembleRelease)
           done
       - name: Enable KVM
