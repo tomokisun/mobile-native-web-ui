@@ -18,7 +18,7 @@ Reactのコードのうち、画面の中で動くものと動かないものの
 |---|---|
 | Vite | React 18、TanStack Query、Zustand、React Router 6、Tailwind CSS 4、`@/` の別名、`.env` |
 | Create React App | React Routerのデータルーター、Tailwind CSS 3、`.js` の中のJSX、`REACT_APP_` の環境変数 |
-| Next.js(App Router) | `'use client'` のページ、`params` と `searchParams`、`NEXT_PUBLIC_` の環境変数 |
+| Next.js(App Router) | `'use client'` のページ、`params` と `searchParams`、layoutのProvider、`NEXT_PUBLIC_` の環境変数 |
 
 ## ルーター
 
