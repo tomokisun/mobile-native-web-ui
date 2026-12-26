@@ -144,7 +144,6 @@ Webバンドルだけを先に更新すると、機能を持たないアプリ�
 |---|---|---|
 | 呼んだ画面へイベントを送る | `shell.send(event, to: screen)` | `shell.send(event, screen)` |
 | 全画面へイベントを送る | `shell.send(event)` | `shell.send(event)` |
-| 呼んだ画面のViewを使う | `screen.viewController` | `shell.viewOf(screen)` |
 | ネイティブの画面を出す | `await shell.present(controller)` | `shell.activity` |
 | 画面を出して答えを待つ | `await shell.present(otherwise:)` | `shell.launch(contract, input)` |
 | ファイルをWebに渡す | `shell.publishFile(data, extension:)` | `shell.newFile(ext)` に書いて `shell.urlOf(file)` |

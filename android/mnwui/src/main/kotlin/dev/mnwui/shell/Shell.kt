@@ -284,8 +284,10 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         if (to == null) broadcast(event, null) else screens[to.id]?.deliver(event)
     }
 
-    /** What a screen is drawn in, bar included. Null once the screen is closed. */
-    fun viewOf(screen: ScreenHandle): View? = screens[screen.id]?.layout
+    /** Keeps the display on while no other screen covers this one. */
+    fun keepAwake(screen: ScreenHandle, enabled: Boolean) {
+        screens[screen.id]?.keepsAwake = enabled
+    }
 
     /** Starts another activity, or asks for a permission, and waits for its result. */
     suspend fun <I, O> launch(contract: ActivityResultContract<I, O>, input: I): O {

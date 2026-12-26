@@ -109,8 +109,5 @@ private class ShellFiles(private val shell: Shell) : FilesModule {
 }
 
 private class ShellDisplay(private val shell: Shell) : DisplayModule {
-    /** Android looks at this only while the view is in sight, so covered and closed screens stop counting. */
-    override suspend fun keepAwake(params: KeepAwakeParams, screen: ScreenHandle) {
-        shell.viewOf(screen)?.keepScreenOn = params.enabled
-    }
+    override suspend fun keepAwake(params: KeepAwakeParams, screen: ScreenHandle) = shell.keepAwake(screen, params.enabled)
 }

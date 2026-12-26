@@ -10,6 +10,7 @@ SDKを使うアプリが触れる面を1枚にまとめたものです。アプ�
 | `packages/react` | `@mnwui/react`。画面の定義、フック、UIキット、ランタイム |
 | `packages/vite` | `@mnwui/vite`。画面を集めて `mnwui.json`(ルートマニフェスト)を作るViteプラグイン |
 | `packages/adapters` | `@mnwui/adapters`。React Router、TanStack Router、wouter、Next.jsのコードを画面で動かす部品と、ストアの共有 |
+| `packages/extras` | `@mnwui/extras`。クリップボード、ファイル、画面の点灯維持、コードの読み取り、連絡先、カレンダー |
 | `packages/cli` | `@mnwui/cli`。新しいアプリの作成、既存のReactアプリへの追加、動かない書き方の検査 |
 | `packages/release` | `mnwui-release`。Webバンドルの署名、段階配信、ロールバックをするCLI |
 | `packages/codegen` | `@mnwui/codegen`。`contract.ts` とアプリ独自の契約からSwift・Kotlinを生成 |
@@ -129,6 +130,38 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 失敗したときは `BridgeError` を投げます。`code` で理由を見分けます。
 
 ここにない機能は、アプリのSwiftとKotlinで書いて `native.<モジュール>.<メソッド>()` で呼べます。手順は[アプリ独自のネイティブ機能](native-modules.md)にあります。
+
+### 追加の機能
+
+使うアプリだけが入れる機能です。本体に含めないので、使わないアプリに権限の説明や容量は増えません。
+
+| import | 関数 | 結果 |
+|---|---|---|
+| `@mnwui/extras/device` | `clipboard.read()` `clipboard.write(text)` | 文字列。文字がなければ `undefined` |
+| | `pickFiles({ types, multiple })` | `{ url, name, type, size }` の配列。`url` はアプリを再起動するまで有効 |
+| | `saveFile(name, content)` `shareFile(name, content)` | 保存または共有したか。`content` は文字列、`Blob`、`{ url }`。Androidの共有は、実際に共有したかが分からず常に `true` |
+| | `useKeepAwake(enabled)` | この画面が見えているあいだ、画面を消灯させない |
+| `@mnwui/extras/scanner` | `scanCode(formats)` | `{ text, format }`。QRコードと主なバーコードを読む |
+| `@mnwui/extras/organizer` | `pickContact(field)` | `{ name, value }`。`field` は `phone` `email`。連絡先の権限は要らない |
+| | `addCalendarEvent({ title, start, end, allDay, location, notes })` | 保存したか。Androidは分からないので `undefined`。カレンダーの権限は要らない |
+
+`npm install @mnwui/extras` のあと、使うものをネイティブ側にも足します。
+
+| | iOSのproduct | Androidの依存 | シェルに渡す関数 |
+|---|---|---|---|
+| device | `MNWUIDevice` | `io.github.tomokisun:mnwui-device` | `deviceExtensions(shell)` |
+| scanner | `MNWUIScanner` | `io.github.tomokisun:mnwui-scanner` | `scannerExtensions(shell)` |
+| organizer | `MNWUIOrganizer` | `io.github.tomokisun:mnwui-organizer` | `organizerExtensions(shell)` |
+
+```swift
+configuration.extensions = { deviceExtensions($0) + scannerExtensions($0) }
+```
+
+```kotlin
+ShellConfiguration(extensions = { deviceExtensions(it) + scannerExtensions(it) })
+```
+
+scannerは、iOSでは `NSCameraUsageDescription` が要ります。AndroidではGoogle Play開発者サービスの画面を使うので権限は要らず、サービスのない端末では `unavailable` になります。ブラウザで画面を開くときの代わりは `startApp({ screens, bundleVersion, browser: () => import('@mnwui/extras/browser') })` で入ります。
 
 ### データ
 
