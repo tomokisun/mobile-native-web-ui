@@ -711,14 +711,19 @@ final class ShellTests: XCTestCase {
         try await wait("the page fits", seconds: 10) {
             guard let web = shell.visibleScreen?.webView?.webView else { return false }
             let inset = web.scrollView.adjustedContentInset
-            return web.bounds.width <= window.bounds.width && (try await js("return innerWidth") as? Double) == web.bounds.width - inset.left - inset.right
+            let inner = try await js("return innerWidth") as? Double
+            return web.bounds.width <= window.bounds.width && inner == web.bounds.width - inset.left - inset.right
         }
         try await Task.sleep(for: .seconds(1))
     }
 
     func testResizedWindowKeepsThePageAsItIs() async throws {
         try await start()
-        defer { SceneDelegate.shared.window!.traitOverrides.remove(UITraitHorizontalSizeClass.self) }
+        defer {
+            let window = SceneDelegate.shared.window!
+            window.traitOverrides.remove(UITraitHorizontalSizeClass.self)
+            window.frame = window.windowScene!.coordinateSpace.bounds
+        }
         shell.open(URL(string: "app:///items/5")!)
         try await waitVisible("/items/5")
         shell.open(URL(string: "app:///article")!)
@@ -729,12 +734,13 @@ final class ShellTests: XCTestCase {
         try await wait("scrolled") { page.scrollView.contentOffset.y > 5000 }
         try await Task.sleep(for: .milliseconds(500))
         let top = "return [...document.querySelectorAll('p')].findIndex((p) => p.getBoundingClientRect().bottom > 1)"
-        let paragraph = try XCTUnwrap(try await js(top) as? Int)
+        let read = try await js(top) as? Int
+        let paragraph = try XCTUnwrap(read)
         let full = SceneDelegate.shared.window!.bounds.width
         for width in [full * 0.6, nil, full * 0.8, nil] as [CGFloat?] {
             try await resizeWindow(width: width)
-            let now = try XCTUnwrap(try await js(top) as? Int)
-            XCTAssertEqual(Double(now), Double(paragraph), accuracy: 1, "at \(width ?? full)")
+            let now = try await js(top) as? Int
+            XCTAssertEqual(Double(now ?? -1), Double(paragraph), accuracy: 1, "at \(width ?? full)")
             XCTAssertTrue(shell.visibleScreen?.webView?.webView === page)
         }
         try await resizeWindow(width: full * 0.6)
