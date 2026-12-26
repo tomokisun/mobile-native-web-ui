@@ -26,7 +26,7 @@ class ChatTest : ChatTestCase() {
     fun opensAtTheNewestMessage() {
         ChatServer.say("いちばん新しい", "team")
         launch()
-        openRoom("開発チーム")
+        openRoom("開発チーム", showing = "いちばん新しい")
         expectReadable("いちばん新しい")
         val gestureBar = InstrumentationRegistry.getInstrumentation().context.getSystemService(WindowManager::class.java)
             .maximumWindowMetrics.windowInsets.getInsets(WindowInsets.Type.navigationBars()).bottom
@@ -38,7 +38,7 @@ class ChatTest : ChatTestCase() {
     fun newestMessageStaysAboveTheKeyboard() {
         ChatServer.say("キーボードの前", "ito")
         launch()
-        openRoom("伊藤")
+        openRoom("伊藤", showing = "キーボードの前")
         expectReadable("キーボードの前")
         openKeyboard()
         expectReadable("キーボードの前")
@@ -195,7 +195,7 @@ class ChatTest : ChatTestCase() {
     fun menuOfAMessage() {
         ChatServer.say("長押しする", "ito")
         launch()
-        openRoom("伊藤")
+        openRoom("伊藤", showing = "長押しする")
         expectReadable("長押しする")
         expect("長押しする").click(1_000)
         val copy = device.wait(Until.findObject(By.text("コピー")), 10_000)

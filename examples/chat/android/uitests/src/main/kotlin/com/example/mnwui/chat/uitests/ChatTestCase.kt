@@ -76,8 +76,8 @@ abstract class ChatTestCase {
         return found!!
     }
 
-    protected fun row(name: String, timeout: Long = 60_000): UiObject2 {
-        val found = find(Pattern.compile("${Pattern.quote(name)}.+", Pattern.DOTALL), timeout)
+    protected fun row(name: String, showing: String = "", timeout: Long = 60_000): UiObject2 {
+        val found = find(Pattern.compile("${Pattern.quote(name)}.+${Pattern.quote(showing)}.*", Pattern.DOTALL), timeout)
         assertNotNull("no row: $name", found)
         return found!!
     }
@@ -112,8 +112,9 @@ abstract class ChatTestCase {
 
     // Acting
 
-    protected fun openRoom(name: String) {
-        row(name).click()
+    /** A message sent while the app was closed moves its row up, so such a test waits for the row [showing] it. */
+    protected fun openRoom(name: String, showing: String = "") {
+        row(name, showing).click()
         expectTitle(name)
         field()
     }
