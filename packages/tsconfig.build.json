@@ -1,0 +1,12 @@
+{
+  // What npm users get. Run through `npm run pack`.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "rewriteRelativeImportExtensions": true,
+    "rootDir": ".",
+    "outDir": "../.release/build"
+  },
+  "include": ["bridge/src", "react/src", "vite/src", "release/src", "vite/client.d.ts"]
+}
