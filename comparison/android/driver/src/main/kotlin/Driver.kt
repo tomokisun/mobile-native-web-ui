@@ -65,6 +65,7 @@ class Driver : Instrumentation() {
             result.putString("picture", runCatching { picture() }.getOrDefault(""))
         }
         shell("am force-stop ${app.packageName}")
+        if (::screen.isInitialized) screen.close()
         finish(Activity.RESULT_OK, result)
     }
 
@@ -128,7 +129,7 @@ class Driver : Instrumentation() {
         val from = System.nanoTime()
         context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         // The launcher may have some red of its own, but not next to magenta.
-        val shown = screen.first(from, 30_000) { it[Colour.Home].count >= ENOUGH && it[Colour.ToDetail].count > 0 } ?: error("the first screen never appeared")
+        val shown = screen.first(from, 30_000) { home(it) && it[Colour.ToDetail].count > 0 } ?: error("the first screen never appeared")
         add("launch.shown", from, shown.at)
         if (measured) screen.settle(from, quietMs = 800, same = ::identical)
     }
@@ -136,33 +137,38 @@ class Driver : Instrumentation() {
     /** A tap on the first screen as soon as it can be seen. */
     private fun firstTap(at: Point) {
         val from = tap(at)
-        add("firstTap.shown", from, shown(from, Colour.Opened, "firstTap.missed") { tap(at) })
+        add("firstTap.shown", from, shown(from, "firstTap.missed", ::opened) { tap(at) })
     }
 
     private fun open(name: String, at: Point, settles: Boolean = true) {
         screen.clear()
         val from = tap(at)
-        add("$name.shown", from, shown(from, Colour.Opened, "$name.missed") { tap(at) })
+        add("$name.shown", from, shown(from, "$name.missed", ::opened) { tap(at) })
         if (!settles) return
-        val end = screen.settle(from) { a, b -> a[Colour.Opened].sameAs(b[Colour.Opened]) }
+        val end = screen.settle(from) { a, b -> a[Colour.Opened].sameAs(b[Colour.Opened]) && a[Colour.Avatar].sameAs(b[Colour.Avatar]) }
         add("$name.settled", from, end)
         val rows = screen.latest[Colour.Avatar].count
         if (rows > 0) add("$name.filled", from, screen.since(from).first { it[Colour.Avatar].count >= rows * 0.9 }.at)
     }
 
-    /** When the next screen showed. Input the app ignored counts as [MISSED_MS] and is repeated. */
-    private fun shown(from: Long, colour: Colour, missed: String, repeatInput: () -> Long): Long {
-        val seen = screen.first(from, MISSED_MS) { it[colour].count >= ENOUGH }
+    /** When a screen that [matches] showed. Input the app ignored counts as [MISSED_MS] and is repeated. */
+    private fun shown(from: Long, missed: String, matches: (Frame) -> Boolean, repeatInput: () -> Long): Long {
+        val seen = screen.first(from, MISSED_MS, matches)
         samples.getOrPut(missed) { mutableListOf() } += if (seen == null) 1.0 else 0.0
         if (seen != null) return seen.at
-        screen.first(repeatInput(), 10_000) { it[colour].count >= ENOUGH } ?: error("$missed: nothing happened the second time either")
+        screen.first(repeatInput(), 10_000, matches) ?: error("$missed: nothing happened the second time either")
         return from + MISSED_MS * 1_000_000
     }
+
+    /** Ionic opens the long list where it was left, so the band may be out of view and only rows show. */
+    private fun opened(frame: Frame) = frame[Colour.Opened].count >= ENOUGH || frame[Colour.Avatar].count >= ENOUGH
+
+    private fun home(frame: Frame) = frame[Colour.Home].count >= ENOUGH
 
     private fun back(name: String, settles: Boolean = true) {
         screen.clear()
         val from = key(KeyEvent.KEYCODE_BACK)
-        add("$name.shown", from, shown(from, Colour.Home, "$name.missed") { key(KeyEvent.KEYCODE_BACK) })
+        add("$name.shown", from, shown(from, "$name.missed", ::home) { key(KeyEvent.KEYCODE_BACK) })
         if (settles) add("$name.settled", from, screen.settle(from) { a, b -> a[Colour.Home].sameAs(b[Colour.Home]) })
     }
 

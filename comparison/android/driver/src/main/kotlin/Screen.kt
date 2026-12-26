@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.graphics.Point
 import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
@@ -32,6 +33,7 @@ class Screen(displays: DisplayManager, private val width: Int, private val heigh
     /** How long after being shown the frames arrive here; a check on the timestamps. */
     val delays = ArrayList<Double>()
 
+    private val display: VirtualDisplay
     /** Whether frames keep their picture, for [bitmap]. */
     @Volatile var keepsPixels = false
 
@@ -52,7 +54,7 @@ class Screen(displays: DisplayManager, private val width: Int, private val heigh
                 }
             }
         }, Handler(thread.looper))
-        displays.createVirtualDisplay("driver", width, height, density, reader.surface, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR)
+        display = displays.createVirtualDisplay("driver", width, height, density, reader.surface, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR)
     }
 
     private fun read(buffer: ByteBuffer, stride: Int, at: Long): Frame {
@@ -97,6 +99,13 @@ class Screen(displays: DisplayManager, private val width: Int, private val heigh
     }
 
     fun bitmap(pixels: IntArray): Bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+
+    fun close() {
+        display.release()
+        thread.quitSafely()
+        thread.join()
+        reader.close()
+    }
 
     val latest get() = synchronized(frames) { frames.last() }
 

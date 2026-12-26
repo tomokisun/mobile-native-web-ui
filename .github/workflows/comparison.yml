@@ -81,7 +81,7 @@ jobs:
           ram-size: 4096M
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: python3 comparison/run.py out 3 out/shard-${{ matrix.shard }}.json ${{ matrix.shard == 1 && 'shots' || '' }}
+          script: python3 comparison/run.py out 6 out/shard-${{ matrix.shard }}.json ${{ matrix.shard == 1 && 'shots' || '' }}
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

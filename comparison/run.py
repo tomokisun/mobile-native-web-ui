@@ -32,10 +32,22 @@ def drive(name, mode):
     if answer := re.search(r'INSTRUMENTATION_RESULT: answer=(.*)', out):
         return json.loads(answer[1])
     print(f'{name}: {out.strip()}', flush=True)
-    log = adb('logcat', '-d', '-v', 'brief', '-b', 'main,system,crash', '*:E', check=False).splitlines()
-    print('\n'.join(log[-60:]), flush=True)
+    log = adb('logcat', '-d', '-v', 'brief', '-b', 'system,crash', '*:W', check=False).splitlines()
+    print('\n'.join(line for line in log if re.search('watchdog|FATAL|system_server|^F/|Killing', line, re.I)), flush=True)
     adb('logcat', '-c', check=False)
+    recover()
     return None
+
+
+def recover():
+    """Now and then the emulator's system process dies and starts over. The run goes on once it is back."""
+    for _ in range(60):
+        if 'package:' in adb('shell', 'pm', 'path', DRIVER, check=False) and 'mCurrentFocus=Window' in adb('shell', 'dumpsys', 'window', check=False):
+            break
+        time.sleep(3)
+    time.sleep(20)
+    adb('shell', 'input', 'keyevent', 'WAKEUP', check=False)
+    adb('shell', 'wm', 'dismiss-keyguard', check=False)
 
 
 def order(names, i):
@@ -62,7 +74,7 @@ def main(apks, rounds, out, shots=None):
     for i in range(int(rounds) + 1):
         for name in order(list(APPS), i):
             started = time.time()
-            samples = drive(name, 'measure')
+            samples = drive(name, 'measure') or drive(name, 'measure')
             print(f'round {i} {name}: {time.time() - started:.0f}s {"ok" if samples else "FAILED"}', flush=True)
             if samples and (frame := samples.pop('blankFrame', None)) and i == 0:
                 print('BLANK', name, frame, flush=True)
