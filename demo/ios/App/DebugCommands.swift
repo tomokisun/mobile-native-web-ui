@@ -17,9 +17,26 @@ struct DebugCommands {
         case "check-updates": return (try? await shell.checkForUpdates().rawValue) ?? "error"
         case "exit-in-background": exitInBackground()
         case "memory-warning": shell.debug.simulateMemoryWarning()
+        case "watch-touches": _ = await evaluate(Self.watchTouches)
+        case "touches": return await evaluate("window.demoTouches.join(' ')")
         default: return nil
         }
         return "ok"
+    }
+
+    /// Notes which touch events the visible page gets, to tell a lost touch from a lost call.
+    private static let watchTouches = """
+        window.demoTouches = [];
+        for (const type of ['touchstart', 'touchend', 'touchcancel', 'click', 'dblclick', 'scroll'])
+          document.addEventListener(type, (event) => {
+            demoTouches.push(Math.round(event.timeStamp) + ':' + type + (event.defaultPrevented ? '!' : '') + '@' + (event.target.closest?.('button')?.textContent ?? event.target.nodeName));
+          }, { capture: true, passive: true });
+        'watching'
+        """
+
+    private func evaluate(_ script: String) async -> String? {
+        guard let view = visibleStack?.topViewController?.view, let webView = webViews(in: view).first else { return nil }
+        return try? await webView.evaluateJavaScript(script) as? String
     }
 
     private func state() -> String {

@@ -167,16 +167,9 @@ final class NavigationTests: DemoTestCase {
         expect(done, timeout: 20)
         XCTAssertEqual(app.state, .runningForeground)
         // Safari drops taps while it is still sliding in.
-        let middle = done.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let ways: [(String, () -> Void)] = [
-            ("tap", { middle.tap() }),
-            ("press", { middle.press(forDuration: 0.15) }),
-            ("tap left", { done.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap() }),
-            ("element", { done.tap() }),
-        ]
-        for (name, act) in ways where done.exists {
-            act()
-            print("measured: NAV15 \(name) closed: \(done.waitForNonExistence(timeout: 4))")
+        for _ in 0..<3 where done.exists {
+            done.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            _ = done.waitForNonExistence(timeout: 4)
         }
         expect(bar("トートバッグ 1"))
         XCTAssertEqual(try shellState().url, "/items/1")
@@ -186,8 +179,11 @@ final class NavigationTests: DemoTestCase {
         launch()
         let row = element("トートバッグ 1")
         expect(row)
+        debug("watch-touches")
         row.doubleTap()
-        expect(bar("トートバッグ 1"))
+        if !bar("トートバッグ 1").waitForExistence(timeout: 10) {
+            XCTFail("nothing was pushed, the page saw: \(String(decoding: debug("touches") ?? Data(), as: UTF8.self))")
+        }
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
         XCTAssertEqual(try shellState().depth, 2)
     }

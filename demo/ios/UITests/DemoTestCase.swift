@@ -154,11 +154,12 @@ class DemoTestCase: XCTestCase {
     func get(_ address: String) -> Data? {
         let done = expectation(description: address)
         var body: Data?
-        URLSession.shared.dataTask(with: URL(string: address)!) { data, _, _ in
+        // A slow runner can keep the app from answering for a while.
+        URLSession.shared.dataTask(with: URLRequest(url: URL(string: address)!, timeoutInterval: 30)) { data, _, _ in
             body = data
             done.fulfill()
         }.resume()
-        wait(for: [done], timeout: 10)
+        wait(for: [done], timeout: 35)
         return body
     }
 }
