@@ -35,6 +35,8 @@ jobs:
       run: ${{ steps.tested.outputs.run }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - id: tested
         uses: ./.github/actions/tested
         with:
@@ -42,6 +44,8 @@ jobs:
           paths: >-
             ios Package.swift packages/adapters packages/bridge packages/cli packages/react packages/vite package-lock.json
             examples/starter compat/apps compat/build-apps.sh compat/device/ios tools/pack-npm.mjs android/gradle.properties .github/workflows/cli.yml
+          # Changes to the adapters are tested in Chromium here, and on a simulator on main.
+          pull-request-paths: packages/cli compat/apps compat/device/ios .github/workflows/cli.yml
 
   web:
     runs-on: ubuntu-latest
