@@ -64,6 +64,8 @@ import java.util.concurrent.TimeUnit
 import shark.AndroidObjectInspectors
 import shark.AndroidReferenceMatchers
 import shark.FilteringLeakingObjectFinder
+import shark.HeapAnalysis
+import shark.HeapAnalysisSuccess
 import shark.HeapAnalyzer
 import shark.OnAnalysisProgressListener
 
@@ -729,12 +731,15 @@ class ShellTest {
                 reference.get() == null
             }
         } catch (error: AssertionError) {
-            throw AssertionError("${error.message}\n${leaks()}")
+            val leaks = leaks()
+            // The first releases of Android 14 keep every activity themselves (UiModeManager).
+            if (leaks is HeapAnalysisSuccess && leaks.applicationLeaks.isEmpty() && leaks.libraryLeaks.isNotEmpty()) return
+            throw AssertionError("${error.message}\n$leaks")
         }
     }
 
     /** What keeps activities and views that are gone. */
-    private fun leaks(): String {
+    private fun leaks(): HeapAnalysis {
         val dump = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "leaks.hprof")
         Debug.dumpHprofData(dump.path)
         return HeapAnalyzer(OnAnalysisProgressListener.NO_OP).analyze(
@@ -742,7 +747,7 @@ class ShellTest {
             leakingObjectFinder = FilteringLeakingObjectFinder(AndroidObjectInspectors.appLeakingObjectFilters),
             referenceMatchers = AndroidReferenceMatchers.appDefaults,
             objectInspectors = AndroidObjectInspectors.appDefaults,
-        ).toString().also { dump.delete() }
+        ).also { dump.delete() }
     }
 
     @Test
