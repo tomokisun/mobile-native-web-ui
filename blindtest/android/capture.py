@@ -95,6 +95,21 @@ def stills(variant: str, label: str, presses: bool) -> None:
     shoot(f"{label}-settings-{variant}")
 
 
+def parts(variant: str, label: str) -> None:
+    """The parts that the shop does not use, each screen over a new start."""
+    for screen, text in (("inputs", "領収書"), ("display", "雨の日")):
+        launch(variant)
+        # To the running activity (FLAG_ACTIVITY_SINGLE_TOP).
+        shell(f"am start -W -f 0x20000000 -n {PACKAGE}/.MainActivity --es screen {screen}")
+        find(text)
+        shoot(f"{label}-{screen}-{variant}")
+        if screen == "inputs" and label == "light":
+            tap("名前")
+            time.sleep(1)
+            shell("input text Hanako")
+            shoot(f"{label}-typing-{variant}")
+
+
 def motion(variant: str) -> None:
     launch(variant)
     x, y = find("マグカップ 1")
@@ -126,9 +141,11 @@ VARIANTS = ("native", "sdk")
 shell("cmd uimode night no")
 for variant in VARIANTS:
     stills(variant, "light", presses=True)
+    parts(variant, "light")
 shell("cmd uimode night yes")
 for variant in VARIANTS:
     stills(variant, "dark", presses=True)
+    parts(variant, "dark")
 shell("cmd uimode night no")
 shell("settings put system font_scale 1.5")
 time.sleep(2)
@@ -136,6 +153,7 @@ time.sleep(2)
 clean_status_bar()
 for variant in VARIANTS:
     stills(variant, "large", presses=False)
+    parts(variant, "large")
 shell("settings put system font_scale 1.0")
 time.sleep(2)
 clean_status_bar()

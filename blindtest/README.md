@@ -6,6 +6,8 @@
 
 ## 撮る
 
+`inputs` と `display` は、店の画面で使わない部品を並べた画面です。Androidだけで撮り、当てる問題には入れません。
+
 `Blind test Android` と `Blind test iOS` のワークフローが両方の版を同じ手順で操作して撮ります。macOSの枠が少ないため、iOSは `blindtest/ios` を変えたpushだけで動きます。SDKの変更を撮るときは `blindtest/ios/capture-for.txt` を書き換えます。画像はジョブのログにも入っています。
 
 ```sh
