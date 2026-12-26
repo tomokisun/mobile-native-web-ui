@@ -8,21 +8,28 @@ final class WebEnvironment {
     let metrics: Metrics
     var openExternal: (URL) -> Void = { _ in }
     var showDialog: (PageDialog) async -> PageDialog.Reply = { _ in PageDialog.Reply(isConfirmed: false, text: "") }
-    private let handshake: WKUserScript
+    /// Pages loaded before a change are in the old language, and must not be used again.
+    private(set) var languageVersion = 0
+    var language: ShellLanguage? { didSet { languageVersion += 1 } }
 
-    init(webDirectory: URL, devServer: URL?, metrics: Metrics) {
+    init(webDirectory: URL, devServer: URL?, language: ShellLanguage?, metrics: Metrics) {
         origin = devServer.map(WebOrigin.init(url:)) ?? .bundle
         assets = AssetSchemeHandler(root: webDirectory)
         self.metrics = metrics
+        self.language = language
+    }
+
+    private var handshake: WKUserScript {
         let info = ShellInfo(
             platform: .ios,
             sdkVersion: Shell.version,
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0",
             osVersion: UIDevice.current.systemVersion,
-            capabilities: ContractCapabilities.versions
+            capabilities: ContractCapabilities.versions,
+            language: language
         )
         let json = (try? JSONSerialization.data(withJSONObject: info.json)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
-        handshake = WKUserScript(source: "window.__MNWUI_SHELL__ = \(json);", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        return WKUserScript(source: "window.__MNWUI_SHELL__ = \(json);", injectionTime: .atDocumentStart, forMainFrameOnly: true)
     }
 
     /// The defaults from docs/architecture.md (iOSのWKWebView設定).
