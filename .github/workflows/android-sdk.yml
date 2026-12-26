@@ -3,7 +3,7 @@ name: Android SDK
 on:
   push:
     branches: [main]
-    paths: &paths ['android/**', 'integration/**', 'packages/**', 'package-lock.json', '.github/workflows/android-sdk.yml', '.github/actions/tested/**']
+    paths: &paths ['android/**', 'integration/**', 'packages/**', 'tools/dev-server.mjs', 'package-lock.json', '.github/workflows/android-sdk.yml', '.github/actions/tested/**']
   pull_request:
     paths: *paths
 
@@ -30,7 +30,7 @@ jobs:
         uses: ./.github/actions/tested
         with:
           name: android-sdk
-          paths: android integration packages/bridge packages/react packages/vite packages/tsconfig.json package.json package-lock.json .github/workflows/android-sdk.yml
+          paths: android integration packages/bridge packages/react packages/vite packages/tsconfig.json tools/dev-server.mjs package.json package-lock.json .github/workflows/android-sdk.yml
 
   test:
     needs: changes
