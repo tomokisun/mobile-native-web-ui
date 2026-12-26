@@ -8,6 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { hydrateStore, startStoreSync } from './appState.ts';
 import { startAuth } from './auth.ts';
+import { followHomeIndicator } from './bottomInset.ts';
 import { ScreenContext, type LoaderData, type ScreenContextValue } from './context.ts';
 import { captureFields, restoreFields } from './fields.ts';
 import { reportPans } from './pan.ts';
@@ -63,7 +64,7 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
     ({ store } = installBrowserShell({ optionsFor: (path) => matchRoute(screens, path)?.route.options }));
   }
   document.documentElement.dataset.platform = shell().platform;
-  if (shell().platform === 'ios') { startBelowTheBars(); reportPans(); }
+  if (shell().platform === 'ios') { startBelowTheBars(); reportPans(); followHomeIndicator(); }
   devClient()?.start({ keep: () => runtime.keep(), update: () => runtime.update(), setOptions: (options) => void native.screen.setOptions(options), emit });
   emit('runtime.ready', { at: now(), bundleVersion });
 
