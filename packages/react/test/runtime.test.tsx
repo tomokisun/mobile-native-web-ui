@@ -243,3 +243,42 @@ it('replaces a screen that redirects before it is on the stack', async () => {
   shell.send('screen.appear', {});
   await vi.waitFor(() => expect(replace).toHaveBeenCalledTimes(2));
 });
+
+it('ripples where an Android button is pressed, but not when the finger scrolls', async () => {
+  await start(defineScreen({ route: '/items/:id', component: () => null }));
+  const { startRipples } = await import('../src/ui/ripple.ts');
+  vi.useFakeTimers();
+  const stop = new AbortController();
+  startRipples(stop.signal);
+  try {
+    document.body.innerHTML = '<button class="mnwui-button"><span>押す</span></button>';
+    const button = document.querySelector('button')!;
+    const send = (type: string) => button.firstElementChild!.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: 12, clientY: 8 }));
+
+    send('pointerdown');
+    send('pointercancel');
+    vi.advanceTimersByTime(500);
+    expect(button.dataset.mnwuiRipple).toBeUndefined();
+
+    send('pointerdown');
+    vi.advanceTimersByTime(100);
+    expect(button.dataset.mnwuiRipple).toBe('in');
+    expect(button.style.getPropertyValue('--mnwui-ripple-at')).toBe('12px 8px');
+    vi.advanceTimersByTime(2000);
+    expect(button.dataset.mnwuiRipple).toBe('in');
+    send('pointerup');
+    expect(button.dataset.mnwuiRipple).toBe('out');
+    vi.advanceTimersByTime(150);
+    expect(button.dataset.mnwuiRipple).toBeUndefined();
+
+    // A quick tap still shows the whole ripple.
+    send('pointerdown');
+    send('pointerup');
+    expect(button.dataset.mnwuiRipple).toBe('in');
+    vi.advanceTimersByTime(225);
+    expect(button.dataset.mnwuiRipple).toBe('out');
+  } finally {
+    stop.abort();
+    vi.useRealTimers();
+  }
+});

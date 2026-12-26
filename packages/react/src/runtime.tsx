@@ -14,6 +14,7 @@ import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec }
 import { startResults } from './results.ts';
 import type { ScreenEntry } from './screen.ts';
 import { startScreenHandlers } from './screenHandlers.ts';
+import { startRipples } from './ui/ripple.ts';
 
 export interface AppConfig {
   /** `import { screens } from 'virtual:mnwui/screens'` */
@@ -62,6 +63,7 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
   }
   document.documentElement.dataset.platform = shell().platform;
   if (shell().platform === 'ios') startBelowTheBars();
+  if (shell().platform === 'android') startRipples();
   emit('runtime.ready', { at: now(), bundleVersion });
 
   if (shell().platform === 'browser') {
