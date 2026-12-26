@@ -1,12 +1,15 @@
-import { useScreenState } from '@mnwui/react';
+import { mark, useScreenState } from '@mnwui/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { Conversation, Shown } from './conversation.ts';
 
+// PROBE
+const probe = (why: string) => mark('chat.layout', JSON.stringify({ why, y: Math.round(scrollY), page: page().scrollHeight, inner: innerHeight, client: page().clientHeight, vh: Math.round(visualViewport!.height), vtop: Math.round(visualViewport!.offsetTop) }));
+// PROBE END
 /** This close to the end still counts as reading the newest message. */
 const NEAR_END = 60;
 /** A finger that moves the page further up than this takes it away from the end. */
 const AT_END = 8;
-/** For this long after a scroll to the end, iOS may still report where the page was before. */
+/** For this long after a scroll to the end, iOS may still report where the page was before, or be moving it itself. */
 const LATE = 2000;
 /** Older messages are asked for this far ahead, in screens. */
 const AHEAD = 3;
@@ -40,6 +43,10 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
     followedAt.current = performance.now();
     toEnd();
   }, []);
+  /** Puts right what iOS made of it, once the page is still: it adds its own scroll to a field that gets the keyboard. */
+  const settle = useCallback(() => {
+    if (atEnd.current && !isTouched.current && Math.abs(distanceToEnd()) > 1) toEnd();
+  }, []);
   const setAtEnd = useCallback((next: boolean) => { atEnd.current = next; setIsAtEnd(next); }, []);
   const look = useCallback(() => {
     const distance = distanceToEnd();
@@ -47,9 +54,7 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
     if (distance < AT_END) {
       atEnd.current = true;
       if (!isTouched.current) isMovedByFinger.current = false;
-    } else if (atEnd.current && isLate) {
-      toEnd();
-    } else {
+    } else if (!isLate) {
       atEnd.current = false;
     }
     setIsAtEnd(atEnd.current || distance < NEAR_END);
@@ -81,13 +86,19 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
   }, [conversation, setAtEnd]);
 
   useEffect(() => {
-    let settle: ReturnType<typeof setTimeout>;
+    let stillness: ReturnType<typeof setTimeout>;
+    const whenStill = (then: () => void) => {
+      clearTimeout(stillness);
+      stillness = setTimeout(then, 200);
+    };
     const onScroll = () => {
       if (restore.current) return;
       look();
       if (window.scrollY < window.innerHeight * AHEAD) void conversation.loadOlder().catch(() => {});
-      clearTimeout(settle);
-      settle = setTimeout(() => setPlace(atEnd.current ? null : { oldest: conversation.oldest, y: window.scrollY }), 200);
+      whenStill(() => {
+        settle();
+        setPlace(atEnd.current ? null : { oldest: conversation.oldest, y: window.scrollY });
+      });
     };
     // The keyboard and the growing text field take room from the messages.
     const onResize = () => {
@@ -95,7 +106,9 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
       const keyboard = window.innerHeight - height - offsetTop;
       const homeIndicator = height > page().clientHeight ? window.innerHeight - page().clientHeight : 0;
       page().style.setProperty('--below', `${Math.max(0, keyboard, homeIndicator)}px`);
+      probe('resize');
       follow();
+      whenStill(() => { probe('still'); settle(); setTimeout(probe, 500, 'settled'); });
     };
     const sizes = new ResizeObserver(follow);
     sizes.observe(document.body);
@@ -109,7 +122,7 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
     addEventListener('resize', onResize);
     visualViewport!.addEventListener('resize', onResize);
     return () => {
-      clearTimeout(settle);
+      clearTimeout(stillness);
       sizes.disconnect();
       for (const type of touches) removeEventListener(type, onTouch);
       for (const type of moves) removeEventListener(type, onMove);
@@ -117,7 +130,7 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
       removeEventListener('resize', onResize);
       visualViewport!.removeEventListener('resize', onResize);
     };
-  }, [conversation, look, setPlace, follow]);
+  }, [conversation, look, setPlace, follow, settle]);
 
   const scrollToEnd = useCallback(() => window.scrollTo({ top: end(), behavior: 'smooth' }), []);
   return { isAtEnd, scrollToEnd };
