@@ -3,7 +3,6 @@ package dev.mnwui.web
 import android.content.Context
 import android.net.Uri
 import android.view.View
-import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import dev.mnwui.contract.BridgeException
 import kotlinx.coroutines.CoroutineScope
@@ -57,7 +56,7 @@ internal class SparePool(
     fun release(webView: ScreenWebView) = webView.dispose()
 
     /** Hosts a WebView while it draws a screen that is not on the stack yet, [height] pixels high if that is known. */
-    fun park(webView: ScreenWebView, height: Int? = null) = parking.host(webView.webView, height ?: ViewGroup.LayoutParams.MATCH_PARENT)
+    fun park(webView: ScreenWebView, height: Int? = null) = parking.host(webView.webView, height)
 
     /** Frees the spares under memory pressure. The next [take] or [replenish] brings them back. */
     fun drain() {

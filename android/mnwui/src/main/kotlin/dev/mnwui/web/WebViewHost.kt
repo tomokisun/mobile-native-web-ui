@@ -17,11 +17,11 @@ internal class WebViewHost(context: Context) : FrameLayout(context) {
     private val accessibility = context.getSystemService(AccessibilityManager::class.java)
 
     /** With a [height] the page is laid out at once, so what it draws next fits. */
-    fun host(webView: View, height: Int = MATCH_PARENT) {
+    fun host(webView: View, height: Int? = null) {
         val from = webView.parent
-        val params = LayoutParams(MATCH_PARENT, height)
-        if (from !== this) move(webView, from, params) else if (webView.layoutParams.height != height) webView.layoutParams = params
-        if (height == MATCH_PARENT || webView.height == height || width == 0) return
+        val params = LayoutParams(MATCH_PARENT, height ?: MATCH_PARENT)
+        if (from !== this) move(webView, from, params) else if (webView.layoutParams.height != params.height) webView.layoutParams = params
+        if (height == null || height <= 0 || webView.height == height || width == 0) return
         webView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
         webView.layout(0, 0, width, height)
     }
