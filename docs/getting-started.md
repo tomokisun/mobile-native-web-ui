@@ -336,6 +336,51 @@ iOSは `Info.plist` の `CFBundleURLTypes`、Androidはマニフェストの `in
     }
 ```
 
+## プッシュ通知
+
+画面からは許可を求めて登録し、返ってきた宛先をサーバーに送ります。宛先は変わることがあるので、起動のたびに登録します。
+
+```tsx
+const { notifications, requestPermission } = useNative();
+if ((await requestPermission('notifications')) === 'granted') {
+  const { service, token } = await notifications.register();   // apns か fcm
+  await authFetch('/devices', { method: 'POST', body: JSON.stringify({ service, token }) });
+}
+```
+
+サーバーは通知のデータに `url` を入れます。タップすると、その画面がアプリの起動中でも未起動でも開きます。
+
+**iOS**: Xcodeの **Signing & Capabilities** で **Push Notifications** を足し、`AppDelegate` に次のコードを書きます。
+
+```swift
+func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+    PushNotifications.shared.install()
+    return true
+}
+
+func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+    PushNotifications.shared.didRegister(deviceToken: token)
+}
+
+func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+    PushNotifications.shared.didFailToRegister(error: error)
+}
+```
+
+APNsには `{ "aps": { "alert": { "title": "発送しました" } }, "url": "/orders/7" }` の形で送ります。Appleのアカウントがなくても、`xcrun simctl push booted <Bundle ID> payload.json` でシミュレータに届きます。
+
+**Android**: Firebaseのプロジェクトを作り、`google-services.json` と `com.google.gms.google-services` プラグインをアプリに足してから、依存を1つ加えます。
+
+```kotlin
+implementation("io.github.tomokisun:mnwui-fcm:0.1.0")
+```
+
+`ShellConfiguration` に `push = FcmPush()` を渡します。受信するサービスと通知の権限は、依存と一緒に入ります。Activityには `android:launchMode="singleTop"` が必要です。ないと、通知のタップで開いていた画面が作り直されます。
+
+FCMの `token` はFirebaseのインストールIDです。サーバーは送信先の `fid` に入れます。`data` に `"url": "/orders/7"` を加えます。
+
+アプリの中での受け取り方は[公開API](public-api.md#プッシュ通知)にあります。
+
 ## 画面をテストする
 
 `installTestShell()` がネイティブの代わりをするので、画面はNode.jsだけでテストできます。

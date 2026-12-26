@@ -53,11 +53,24 @@ targets:
         link: false
     settings:
       GENERATE_INFOPLIST_FILE: YES
+  TestHostUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UITests
+    info:
+      path: UITests/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    dependencies:
+      - target: TestHost
 schemes:
   TestHost:
     build:
       targets:
         TestHost: all
         TestHostTests: [test]
+        TestHostUITests: [test]
     test:
-      targets: [TestHostTests]
+      targets: [TestHostTests, TestHostUITests]
