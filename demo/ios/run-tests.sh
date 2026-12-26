@@ -43,9 +43,9 @@ xcrun simctl install "$UDID" DerivedData/Build/Products/Debug-iphonesimulator/MN
 xcrun simctl launch "$UDID" com.example.mnwui.MNWUIDemo > /dev/null && sleep 45
 xcrun simctl terminate "$UDID" com.example.mnwui.MNWUIDemo
 
-# ONLY="Class/test Class/test" runs just those.
+# ONLY="Class/test Class/test" runs just those, REPEAT times.
 if [ -n "${ONLY:-}" ]; then
-  run only $(printf -- '-only-testing:MNWUIDemoUITests/%s ' $ONLY)
+  run only $(printf -- '-only-testing:MNWUIDemoUITests/%s ' $ONLY) ${REPEAT:+-test-iterations $REPEAT}
   app_log; exit $STATUS
 fi
 
