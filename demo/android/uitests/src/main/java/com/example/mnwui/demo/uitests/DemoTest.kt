@@ -161,6 +161,7 @@ abstract class DemoTest {
             appendLine("window ${root.packageName}")
             visit(root, " ")
         }
+        appendLine(device.executeShellCommand("logcat -d -t 25 -s MNWUI:V chromium:V AndroidRuntime:E").prependIndent("log: "))
         appendLine(runCatching { Pixels.dataUrl() }.getOrElse { it.toString() })
     }
 
