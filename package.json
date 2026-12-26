@@ -10,6 +10,8 @@
   "scripts": {
     "generate": "node packages/codegen/src/cli.ts",
     "generate:check": "node packages/codegen/src/cli.ts --check",
+    "api": "node tools/api.mjs",
+    "api:check": "node tools/api.mjs --check",
     "typecheck": "tsc -p packages/tsconfig.json",
     "test": "vitest run --config packages/vitest.config.ts"
   },
