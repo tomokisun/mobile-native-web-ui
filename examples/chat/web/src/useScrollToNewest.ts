@@ -1,7 +1,15 @@
-import { useScreenState } from '@mnwui/react';
+import { mark, useScreenState } from '@mnwui/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { Conversation, Shown } from './conversation.ts';
 
+// PROBE
+const probe = (why: string) => mark('chat.layout', {
+  why, y: Math.round(scrollY), page: document.documentElement.scrollHeight, inner: innerHeight, client: document.documentElement.clientHeight,
+  vh: Math.round(visualViewport!.height), vtop: Math.round(visualViewport!.offsetTop), vpage: Math.round(visualViewport!.pageTop), secure: isSecureContext, locks: 'locks' in navigator,
+  clipboard: 'clipboard' in navigator, online: navigator.onLine, entries: document.querySelectorAll('.entry').length,
+  bottom: Math.round(document.querySelector('.bottom')?.getBoundingClientRect().bottom ?? -1), hidden: document.hidden,
+});
+// PROBE END
 /** This close to the end still counts as reading the newest message. */
 const NEAR_END = 60;
 /** Older messages are asked for this far ahead, in screens. */
@@ -43,7 +51,7 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
     if (!wanted) return;
     setAtEnd(false);
     void (wanted.oldest < conversation.oldest ? conversation.loadOlder(wanted.oldest) : Promise.resolve())
-      .then(() => { window.scrollTo(0, wanted.y); restore.current = null; });
+      .then(() => { probe('restoring'); window.scrollTo(0, wanted.y); restore.current = null; setTimeout(probe, 1500, 'restored'); });
   }, [conversation, setAtEnd]);
 
   useEffect(() => {
@@ -60,9 +68,11 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
       const { height, offsetTop } = window.visualViewport!;
       page().style.setProperty('--keyboard', `${Math.max(0, window.innerHeight - height - offsetTop)}px`);
       if (atEnd.current) toEnd();
+      probe('resize'); setTimeout(probe, 700, 'resized');
     };
     const sizes = new ResizeObserver(() => { if (atEnd.current) toEnd(); });
     sizes.observe(document.body);
+    probe('mount'); setTimeout(probe, 1500, 'later');
     addEventListener('scroll', onScroll, { passive: true });
     addEventListener('resize', onResize);
     visualViewport!.addEventListener('resize', onResize);
