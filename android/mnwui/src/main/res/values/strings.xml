@@ -6,4 +6,7 @@
     <string name="mnwui_cancel">Cancel</string>
     <string name="mnwui_close">Close</string>
     <string name="mnwui_back">Back</string>
+    <!-- The id of the channel. Apps may replace it with one of their own. -->
+    <string name="mnwui_push_channel" translatable="false">mnwui</string>
+    <string name="mnwui_push_channel_name">Notifications</string>
 </resources>
