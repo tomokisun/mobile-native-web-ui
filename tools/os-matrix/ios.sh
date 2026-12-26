@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the SDK's tests on the given iOS versions, one after the other, with one build.
-#   ios.sh 17.5 18.6     ("latest" is the newest one installed)
+#   ios.sh 17.0 18.6     ("latest" is the newest one installed)
 # ONLY=ShellTests/testName REPEAT=10 repeats one test, to find out about one that fails now and then.
 # A version that is not installed is downloaded, which needs Xcode 26: Xcode 27 only offers iOS 26 and later.
 set -uo pipefail
@@ -47,7 +47,7 @@ for want in "$@"; do
   echo "::group::iOS $want"
   read -r id version <<< "$(runtime "$want")"
   if [ -z "${id:-}" ]; then
-    time xcodebuild -downloadPlatform iOS -buildVersion "$want" 2>&1 | tail -3
+    time xcodebuild -downloadPlatform iOS -buildVersion "$want" 2>&1 | tr '\r' '\n' | tail -1
     read -r id version <<< "$(runtime "$want")"
   fi
   if [ -z "${id:-}" ]; then
