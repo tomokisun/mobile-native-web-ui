@@ -3,9 +3,9 @@ package dev.mnwui.shell
 import android.content.Context
 import dev.mnwui.contract.Manifest
 import dev.mnwui.core.BundleUpdater
+import dev.mnwui.core.UpdateException
 import org.json.JSONObject
 import java.io.File
-import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 
@@ -42,7 +42,7 @@ internal class BundleUpdates private constructor(val updater: BundleUpdater) {
             connection.readTimeout = TIMEOUT_MS
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
                 connection.disconnect()
-                throw IOException("${connection.responseCode} $url")
+                throw UpdateException("http_${connection.responseCode}", "${connection.responseCode} $url")
             }
             // Read to the end and not disconnected, the connection serves the next file too.
             return connection.inputStream.use { it.readBytes() }

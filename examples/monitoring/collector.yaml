@@ -1,0 +1,38 @@
+# OpenTelemetry Collector (contrib): apps send here, and only this machine holds the keys of the services behind it.
+#   otelcol-contrib --config collector.yaml
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: ${env:LISTEN:-127.0.0.1:4318}
+        max_request_body_size: 1048576
+
+processors:
+  # Anyone can post to an address that is inside an app, so take only what the SDK sends.
+  filter:
+    error_mode: ignore
+    metrics:
+      metric:
+        - not IsMatch(name, "^mnwui\\.")
+
+exporters:
+  # Replace this with your service. Datadog takes the metrics as they are:
+  #   otlp_http:
+  #     metrics_endpoint: https://otlp.datadoghq.com/v1/metrics
+  #     headers: { dd-api-key: "${env:DD_API_KEY}" }
+  # Prometheus and Grafana want running totals. Add the `deltatocumulative` processor after `filter`.
+  debug:
+    verbosity: detailed
+
+service:
+  telemetry:
+    metrics:
+      level: none
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [filter]
+      exporters: [debug]
+    logs:
+      receivers: [otlp]
+      exporters: [debug]

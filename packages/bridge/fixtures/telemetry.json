@@ -1,0 +1,394 @@
+{
+  "marks": ["search.done", "cart.added"],
+  "resource": {"os.name": "test", "service.name": "com.example.app"},
+  "start": 1766700000000,
+  "end": 1766700060000,
+  "events": [
+    {"name": "launch.firstReady", "at": 1766700000000, "fields": {"ms": 812.5, "ok": true, "url": "/", "route": "/"}},
+    {
+      "name": "push",
+      "at": 1766700001000,
+      "fields": {"url": "/users/taro@example.com?token=s3cret", "route": "/users/:id", "presentation": "push", "via": "ready", "spareHit": true, "tapToPush": 42.25, "nativeToPush": 30}
+    },
+    {
+      "name": "push",
+      "at": 1766700002000,
+      "fields": {"url": "/users/hanako?token=s3cret", "route": "/users/:id", "presentation": "push", "via": "ready", "spareHit": true, "tapToPush": 61.75, "nativeToPush": 50}
+    },
+    {
+      "name": "push",
+      "at": 1766700003000,
+      "fields": {"url": "/users/9", "route": "/users/:id", "presentation": "push", "via": "timeout", "spareHit": false, "tapToPush": -1, "nativeToPush": 151}
+    },
+    {"name": "screen.render", "at": 1766700004000, "fields": {"url": "/users/9", "route": "/users/:id", "wv": 3, "hit": false, "ms": 20000, "frameVia": "raf"}},
+    {"name": "screen.restore", "at": 1766700005000, "fields": {"url": "/nowhere/taro", "route": "unmatched", "wv": 4, "hit": true, "ms": 10}},
+    {"name": "webview.terminated", "at": 1766700006000, "fields": {"wv": 4, "url": "/users/9", "route": "/users/:id"}},
+    {"name": "screen.recover", "at": 1766700007000, "fields": {"url": "/users/9", "route": "/users/:id", "crashes": 1, "visible": true}},
+    {"name": "webview.loadFailed", "at": 1766700008000, "fields": {"wv": 5, "message": "no file for taro"}},
+    {"name": "app.memoryWarning", "at": 1766700009000, "fields": {}},
+    {"name": "screen.failed", "at": 1766700010000, "fields": {"url": "/users/9", "route": "/users/:id", "reason": "loader_failed", "message": "loader_failed: taro was not found"}},
+    {
+      "name": "screen.failed",
+      "at": 1766700011000,
+      "fields": {
+        "url": "/users/9",
+        "route": "/users/:id",
+        "reason": "component_error",
+        "error": "RangeError",
+        "message": "bad: taro",
+        "stack": "RangeError: bad: taro\n    at new Chart (https://app.mnwui.invalid/assets/chart-1a2b.js:3:44)\n    at async https://app.mnwui.invalid/assets/index-9f.js?v=taro:1:8"
+      }
+    },
+    {
+      "name": "runtime.error",
+      "at": 1766700012000,
+      "fields": {
+        "wv": 3,
+        "url": "/users/9",
+        "route": "/users/:id",
+        "error": "TypeError",
+        "message": "taro at x (https://evil.example/taro.js:1:1)\nis not a function",
+        "stack": "TypeError: taro at x (https://evil.example/taro.js:1:1)\nis not a function\n    at Object.load (https://app.mnwui.invalid/assets/users-3f.js:1:234)\n    at taro@example.com (https://app.mnwui.invalid/assets/users-3f.js:2:5)\n    at <anonymous>"
+      }
+    },
+    {
+      "name": "runtime.error",
+      "at": 1766700013000,
+      "fields": {
+        "wv": 3,
+        "url": "/users/9",
+        "route": "/users/:id",
+        "error": "TypeError",
+        "message": "hanako is not a function",
+        "stack": "TypeError: hanako is not a function\n    at Object.load (https://app.mnwui.invalid/assets/users-3f.js:1:234)\n    at taro@example.com (https://app.mnwui.invalid/assets/users-3f.js:2:5)\n    at <anonymous>"
+      }
+    },
+    {
+      "name": "runtime.error",
+      "at": 1766700014000,
+      "fields": {
+        "wv": 6,
+        "error": "not a class: taro",
+        "message": "taro",
+        "stack": "load@mnwui://app/assets/index-9f.js:1:99\n@mnwui://app/assets/index-9f.js:2:1\n[native code]\nglobal code@mnwui://app/assets/index-9f.js:3:7"
+      }
+    },
+    {"name": "update", "at": 1766700015000, "fields": {"result": "installed"}},
+    {"name": "update", "at": 1766700016000, "fields": {"error": "404 https://cdn.example.com/taro/release.json", "reason": "http_404"}},
+    {"name": "update.reverted", "at": 1766700017000, "fields": {}},
+    {"name": "stack", "at": 1766700018000, "fields": {"depth": 2, "live": 2, "spares": 1}},
+    {"name": "search.done", "at": 1766700019000, "fields": {"wv": 3, "route": "/users/:id", "data": {"ms": 310, "text": "taro"}}},
+    {"name": "cart.added", "at": 1766700020000, "fields": {"wv": 3, "route": "/users/:id", "data": null}},
+    {"name": "typed.taro", "at": 1766700021000, "fields": {"wv": 3, "data": {"ms": 5}}},
+    {"name": "push", "at": 1766700022000, "fields": {"wv": 3, "data": {"ms": 5}}}
+  ],
+  "metrics": {
+    "resourceMetrics": [
+      {
+        "resource": {"attributes": [{"key": "os.name", "value": {"stringValue": "test"}}, {"key": "service.name", "value": {"stringValue": "com.example.app"}}]},
+        "scopeMetrics": [
+          {
+            "metrics": [
+              {
+                "name": "mnwui.webview.terminated",
+                "unit": "1",
+                "sum": {
+                  "aggregationTemporality": 1,
+                  "dataPoints": [{"attributes": [], "startTimeUnixNano": "1766700000000000000", "timeUnixNano": "1766700060000000000", "asInt": "1"}],
+                  "isMonotonic": true
+                }
+              },
+              {
+                "name": "mnwui.screen.recovered",
+                "unit": "1",
+                "sum": {
+                  "aggregationTemporality": 1,
+                  "dataPoints": [
+                    {
+                      "attributes": [{"key": "route", "value": {"stringValue": "/users/:id"}}, {"key": "visible", "value": {"stringValue": "true"}}],
+                      "startTimeUnixNano": "1766700000000000000",
+                      "timeUnixNano": "1766700060000000000",
+                      "asInt": "1"
+                    }
+                  ],
+                  "isMonotonic": true
+                }
+              },
+              {
+                "name": "mnwui.webview.load_failed",
+                "unit": "1",
+                "sum": {
+                  "aggregationTemporality": 1,
+                  "dataPoints": [{"attributes": [], "startTimeUnixNano": "1766700000000000000", "timeUnixNano": "1766700060000000000", "asInt": "1"}],
+                  "isMonotonic": true
+                }
+              },
+              {
+                "name": "mnwui.memory_warning",
+                "unit": "1",
+                "sum": {
+                  "aggregationTemporality": 1,
+                  "dataPoints": [{"attributes": [], "startTimeUnixNano": "1766700000000000000", "timeUnixNano": "1766700060000000000", "asInt": "1"}],
+                  "isMonotonic": true
+                }
+              },
+              {
+                "name": "mnwui.screen.failed",
+                "unit": "1",
+                "sum": {
+                  "aggregationTemporality": 1,
+                  "dataPoints": [
+                    {
+                      "attributes": [{"key": "reason", "value": {"stringValue": "loader_failed"}}, {"key": "route", "value": {"stringValue": "/users/:id"}}],
+                      "startTimeUnixNano": "1766700000000000000",
+                      "timeUnixNano": "1766700060000000000",
+                      "asInt": "1"
+                    },
+                    {
+                      "attributes": [{"key": "reason", "value": {"stringValue": "component_error"}}, {"key": "route", "value": {"stringValue": "/users/:id"}}],
+                      "startTimeUnixNano": "1766700000000000000",
+                      "timeUnixNano": "1766700060000000000",
+                      "asInt": "1"
+                    }
+                  ],
+                  "isMonotonic": true
+                }
+              },
+              {
+                "name": "mnwui.runtime.error",
+                "unit": "1",
+                "sum": {
+                  "aggregationTemporality": 1,
+                  "dataPoints": [
+                    {
+                      "attributes": [{"key": "route", "value": {"stringValue": "/users/:id"}}, {"key": "type", "value": {"stringValue": "RangeError"}}],
+                      "startTimeUnixNano": "1766700000000000000",
+                      "timeUnixNano": "1766700060000000000",
+                      "asInt": "1"
+                    },
+                    {
+                      "attributes": [{"key": "route", "value": {"stringValue": "/users/:id"}}, {"key": "type", "value": {"stringValue": "TypeError"}}],
+                      "startTimeUnixNano": "1766700000000000000",
+                      "timeUnixNano": "1766700060000000000",
+                      "asInt": "2"
+                    },
+                    {"attributes": [{"key": "type", "value": {"stringValue": "Error"}}], "startTimeUnixNano": "1766700000000000000", "timeUnixNano": "1766700060000000000", "asInt": "1"}
+                  ],
+                  "isMonotonic": true
+                }
+              },
+              {
+                "name": "mnwui.update.check",
+                "unit": "1",
+                "sum": {
+                  "aggregationTemporality": 1,
+                  "dataPoints": [
+                    {
+                      "attributes": [{"key": "result", "value": {"stringValue": "installed"}}],
+                      "startTimeUnixNano": "1766700000000000000",
+                      "timeUnixNano": "1766700060000000000",
+                      "asInt": "1"
+                    },
+                    {
+                      "attributes": [{"key": "reason", "value": {"stringValue": "http_404"}}, {"key": "result", "value": {"stringValue": "error"}}],
+                      "startTimeUnixNano": "1766700000000000000",
+                      "timeUnixNano": "1766700060000000000",
+                      "asInt": "1"
+                    }
+                  ],
+                  "isMonotonic": true
+                }
+              },
+              {
+                "name": "mnwui.update.reverted",
+                "unit": "1",
+                "sum": {
+                  "aggregationTemporality": 1,
+                  "dataPoints": [{"attributes": [], "startTimeUnixNano": "1766700000000000000", "timeUnixNano": "1766700060000000000", "asInt": "1"}],
+                  "isMonotonic": true
+                }
+              },
+              {
+                "name": "mnwui.mark",
+                "unit": "1",
+                "sum": {
+                  "aggregationTemporality": 1,
+                  "dataPoints": [{"attributes": [{"key": "mark", "value": {"stringValue": "cart.added"}}], "startTimeUnixNano": "1766700000000000000", "timeUnixNano": "1766700060000000000", "asInt": "1"}],
+                  "isMonotonic": true
+                }
+              },
+              {
+                "name": "mnwui.launch.duration",
+                "unit": "ms",
+                "histogram": {
+                  "aggregationTemporality": 1,
+                  "dataPoints": [
+                    {
+                      "attributes": [{"key": "ok", "value": {"stringValue": "true"}}],
+                      "startTimeUnixNano": "1766700000000000000",
+                      "timeUnixNano": "1766700060000000000",
+                      "count": "1",
+                      "sum": 812.5,
+                      "bucketCounts": ["0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "1", "0", "0", "0", "0"],
+                      "explicitBounds": [10, 20, 35, 50, 75, 100, 150, 200, 300, 500, 750, 1000, 2000, 5000, 10000],
+                      "max": 812.5,
+                      "min": 812.5
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "mnwui.push.duration",
+                "unit": "ms",
+                "histogram": {
+                  "aggregationTemporality": 1,
+                  "dataPoints": [
+                    {
+                      "attributes": [
+                        {"key": "presentation", "value": {"stringValue": "push"}},
+                        {"key": "route", "value": {"stringValue": "/users/:id"}},
+                        {"key": "spare_hit", "value": {"stringValue": "true"}},
+                        {"key": "start", "value": {"stringValue": "tap"}},
+                        {"key": "via", "value": {"stringValue": "ready"}}
+                      ],
+                      "startTimeUnixNano": "1766700000000000000",
+                      "timeUnixNano": "1766700060000000000",
+                      "count": "2",
+                      "sum": 104,
+                      "bucketCounts": ["0", "0", "0", "1", "1", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"],
+                      "explicitBounds": [10, 20, 35, 50, 75, 100, 150, 200, 300, 500, 750, 1000, 2000, 5000, 10000],
+                      "max": 61.75,
+                      "min": 42.25
+                    },
+                    {
+                      "attributes": [
+                        {"key": "presentation", "value": {"stringValue": "push"}},
+                        {"key": "route", "value": {"stringValue": "/users/:id"}},
+                        {"key": "spare_hit", "value": {"stringValue": "false"}},
+                        {"key": "start", "value": {"stringValue": "app"}},
+                        {"key": "via", "value": {"stringValue": "timeout"}}
+                      ],
+                      "startTimeUnixNano": "1766700000000000000",
+                      "timeUnixNano": "1766700060000000000",
+                      "count": "1",
+                      "sum": 151,
+                      "bucketCounts": ["0", "0", "0", "0", "0", "0", "0", "1", "0", "0", "0", "0", "0", "0", "0", "0"],
+                      "explicitBounds": [10, 20, 35, 50, 75, 100, 150, 200, 300, 500, 750, 1000, 2000, 5000, 10000],
+                      "max": 151,
+                      "min": 151
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "mnwui.screen.render.duration",
+                "unit": "ms",
+                "histogram": {
+                  "aggregationTemporality": 1,
+                  "dataPoints": [
+                    {
+                      "attributes": [
+                        {"key": "restored", "value": {"stringValue": "false"}},
+                        {"key": "route", "value": {"stringValue": "/users/:id"}},
+                        {"key": "spare_hit", "value": {"stringValue": "false"}}
+                      ],
+                      "startTimeUnixNano": "1766700000000000000",
+                      "timeUnixNano": "1766700060000000000",
+                      "count": "1",
+                      "sum": 20000,
+                      "bucketCounts": ["0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "1"],
+                      "explicitBounds": [10, 20, 35, 50, 75, 100, 150, 200, 300, 500, 750, 1000, 2000, 5000, 10000],
+                      "max": 20000,
+                      "min": 20000
+                    },
+                    {
+                      "attributes": [{"key": "restored", "value": {"stringValue": "true"}}, {"key": "route", "value": {"stringValue": "unmatched"}}, {"key": "spare_hit", "value": {"stringValue": "true"}}],
+                      "startTimeUnixNano": "1766700000000000000",
+                      "timeUnixNano": "1766700060000000000",
+                      "count": "1",
+                      "sum": 10,
+                      "bucketCounts": ["1", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"],
+                      "explicitBounds": [10, 20, 35, 50, 75, 100, 150, 200, 300, 500, 750, 1000, 2000, 5000, 10000],
+                      "max": 10,
+                      "min": 10
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "mnwui.mark.duration",
+                "unit": "ms",
+                "histogram": {
+                  "aggregationTemporality": 1,
+                  "dataPoints": [
+                    {
+                      "attributes": [{"key": "mark", "value": {"stringValue": "search.done"}}],
+                      "startTimeUnixNano": "1766700000000000000",
+                      "timeUnixNano": "1766700060000000000",
+                      "count": "1",
+                      "sum": 310,
+                      "bucketCounts": ["0", "0", "0", "0", "0", "0", "0", "0", "0", "1", "0", "0", "0", "0", "0", "0"],
+                      "explicitBounds": [10, 20, 35, 50, 75, 100, 150, 200, 300, 500, 750, 1000, 2000, 5000, 10000],
+                      "max": 310,
+                      "min": 310
+                    }
+                  ]
+                }
+              }
+            ],
+            "scope": {"name": "mnwui"}
+          }
+        ]
+      }
+    ]
+  },
+  "logs": {
+    "resourceLogs": [
+      {
+        "resource": {"attributes": [{"key": "os.name", "value": {"stringValue": "test"}}, {"key": "service.name", "value": {"stringValue": "com.example.app"}}]},
+        "scopeLogs": [
+          {
+            "logRecords": [
+              {
+                "attributes": [
+                  {"key": "count", "value": {"stringValue": "1"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "new Chart (assets/chart-1a2b.js:3:44)\n? (assets/index-9f.js:1:8)"}},
+                  {"key": "exception.type", "value": {"stringValue": "RangeError"}},
+                  {"key": "route", "value": {"stringValue": "/users/:id"}}
+                ],
+                "timeUnixNano": "1766700011000000000",
+                "body": {"stringValue": "RangeError"},
+                "severityNumber": 17,
+                "severityText": "ERROR"
+              },
+              {
+                "attributes": [
+                  {"key": "count", "value": {"stringValue": "2"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "Object.load (assets/users-3f.js:1:234)\n? (assets/users-3f.js:2:5)"}},
+                  {"key": "exception.type", "value": {"stringValue": "TypeError"}},
+                  {"key": "route", "value": {"stringValue": "/users/:id"}}
+                ],
+                "timeUnixNano": "1766700013000000000",
+                "body": {"stringValue": "TypeError"},
+                "severityNumber": 17,
+                "severityText": "ERROR"
+              },
+              {
+                "attributes": [
+                  {"key": "count", "value": {"stringValue": "1"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "load (assets/index-9f.js:1:99)\n? (assets/index-9f.js:2:1)\nglobal code (assets/index-9f.js:3:7)"}},
+                  {"key": "exception.type", "value": {"stringValue": "Error"}}
+                ],
+                "timeUnixNano": "1766700014000000000",
+                "body": {"stringValue": "Error"},
+                "severityNumber": 17,
+                "severityText": "ERROR"
+              }
+            ],
+            "scope": {"name": "mnwui"}
+          }
+        ]
+      }
+    ]
+  }
+}

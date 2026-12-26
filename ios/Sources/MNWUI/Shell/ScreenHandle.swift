@@ -7,6 +7,8 @@ public final class ScreenHandle {
     public let id: String
     public let url: String
     public let presentation: Presentation
+    /// The pattern of the route, which says nothing about the user.
+    let route: String
     public internal(set) weak var viewController: UIViewController?
 
     /// The screen that receives the result when this one closes.
@@ -16,9 +18,10 @@ public final class ScreenHandle {
     /// Events for a hibernated screen wait here until it is drawn again.
     var pendingEvents: [NativeEvent] = []
 
-    init(id: String = UUID().uuidString, url: String, presentation: Presentation, openerID: String?) {
+    init(id: String = UUID().uuidString, url: String, route: String, presentation: Presentation, openerID: String?) {
         self.id = id
         self.url = url
+        self.route = route
         self.presentation = presentation
         self.openerID = openerID
     }

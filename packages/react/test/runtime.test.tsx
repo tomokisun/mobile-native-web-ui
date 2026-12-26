@@ -91,6 +91,17 @@ it('reports a component that throws on its first render', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const shell = await start(defineScreen({ route: '/items/:id', component: () => { throw new Error('boom'); } }));
   expect(await render(shell)).toMatchObject({ ok: false, error: { code: 'render_failed', message: 'boom' } });
+  expect(shell.events.at(-1)).toMatchObject({ topic: 'runtime.error', payload: { name: 'Error', message: 'boom' } });
+});
+
+it('reports errors nothing caught', async () => {
+  const shell = await start(defineScreen({ route: '/items/:id', component: () => null }));
+  const reported = () => shell.events.filter(({ topic }) => topic === 'runtime.error').map(({ payload }) => payload);
+  dispatchEvent(new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.' }));
+  expect(reported()).toEqual([]);
+  const error = new TypeError('no such thing');
+  dispatchEvent(new ErrorEvent('error', { error, message: error.message }));
+  expect(reported()).toContainEqual({ name: 'TypeError', message: 'no such thing', stack: error.stack });
 });
 
 it('draws the skeleton only when the loader is slow', async () => {

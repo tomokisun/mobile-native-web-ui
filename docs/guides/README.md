@@ -25,6 +25,11 @@ npx @mnwui/cli new my-app
 - [ネイティブの機能](native.md)
 - [部品](components.md)
 
+## 配る
+
+- [Webバンドルの更新](../updates.md)
+- [公開後の性能とエラー](../monitoring.md)
+
 ## 調べる
 
 - [公開API](../public-api.md): フック、部品、`Shell` と `ShellConfiguration` の一覧

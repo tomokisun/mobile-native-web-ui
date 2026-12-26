@@ -80,7 +80,7 @@ final class UnitTests: XCTestCase {
 
     func testKeychain() throws {
         let storage = KeychainStorage(service: "test")
-        let screen = ScreenHandle(url: "/", presentation: .push, openerID: nil)
+        let screen = ScreenHandle(url: "/", route: "/", presentation: .push, openerID: nil)
         try storage.set(StorageSetParams(key: "k", value: "1"), from: screen)
         try storage.set(StorageSetParams(key: "k", value: "2"), from: screen)
         XCTAssertEqual(try storage.get(StorageKeyParams(key: "k"), from: screen).value, "2")

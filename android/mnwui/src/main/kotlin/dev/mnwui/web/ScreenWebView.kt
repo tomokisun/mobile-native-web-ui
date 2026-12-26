@@ -15,6 +15,7 @@ import android.webkit.WebViewClient
 import dev.mnwui.contract.BridgeException
 import dev.mnwui.contract.WebEvent
 import dev.mnwui.contract.WebScreenModuleCalls
+import dev.mnwui.shell.MetricSource
 import dev.mnwui.shell.Metrics
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -22,7 +23,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /** Where a WebView that shows a screen sends its calls and events. */
-internal interface ScreenWebViewOwner {
+internal interface ScreenWebViewOwner : MetricSource {
     suspend fun onCall(method: String, params: JSONObject): JSONObject?
     fun onEvent(event: WebEvent)
     /** A plain link in the page to a route. */
@@ -43,12 +44,18 @@ internal class ScreenWebView(
 
     companion object {
         private var nextId = 0
-        private const val TOUCH_ROOT = """(() => {
-            const child = document.createElement('span');
-            child.textContent = '.';
-            child.style.cssText = 'position:absolute;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
-            document.getElementById('root').append(child);
-            setTimeout(() => child.remove(), 150);
+        /** The new child goes before the last one, so that `:first-child` and `:last-child` styles stay. */
+        private const val TOUCH_PARENTS = """(() => {
+            const root = document.getElementById('root');
+            const parents = [root, ...root.querySelectorAll('*:not(svg, svg *, select, select *):has(> *)')].slice(0, 1000);
+            const children = parents.map((parent) => {
+                const child = document.createElement('span');
+                child.textContent = '.';
+                child.style.cssText = 'position:absolute;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
+                parent.insertBefore(child, parent.lastElementChild);
+                return child;
+            });
+            setTimeout(() => children.forEach((child) => child.remove()), 150);
         })()"""
     }
 
@@ -116,12 +123,12 @@ internal class ScreenWebView(
 
     /**
      * Chromium remembers the children of a node once it was read, until it reports a change of
-     * that node. Now and then it reads `#root` before its children are there and drops the report,
-     * so TalkBack finds an empty page. A child that comes and goes makes it report again. The
+     * that node. Now and then it reads a node before its children are there and drops the report,
+     * so TalkBack finds nothing in it: mostly `#root`, but also a list further down. A child that comes and goes makes it report again. The
      * later times are for a tree that was not complete before: once in many runs two were too few.
      */
     private fun rebuildAccessibilityTree() {
-        for (delay in listOf(500L, 2_500L, 6_000L)) webView.postDelayed({ if (state == State.Claimed) webView.evaluateJavascript(TOUCH_ROOT, null) }, delay)
+        for (delay in listOf(500L, 2_500L, 6_000L)) webView.postDelayed({ if (state == State.Claimed) webView.evaluateJavascript(TOUCH_PARENTS, null) }, delay)
     }
 
     /** Room above the content, in CSS pixels. Returns once the page has it, or has died. */
@@ -144,7 +151,7 @@ internal class ScreenWebView(
     private fun terminated() {
         if (state == State.Terminated) return
         state = State.Terminated
-        environment.metrics.mark("webview.terminated", "wv" to id)
+        environment.metrics.mark("webview.terminated", "wv" to id, source = owner)
         warm.complete(Unit)
         owner?.onTerminated() ?: onSpareTerminated?.invoke(this)
     }
@@ -169,9 +176,12 @@ internal class ScreenWebView(
                 warm.complete(Unit)
             }
             is WebEvent.DevManifest -> environment.onManifest?.invoke(event.value)
-            is WebEvent.AppMark -> environment.metrics.mark(event.value.name, "wv" to id, "data" to event.value.data, at = event.value.at)
+            is WebEvent.AppMark -> environment.metrics.mark(event.value.name, "wv" to id, "data" to event.value.data, source = owner, at = event.value.at)
             is WebEvent.RuntimeError ->
-                environment.metrics.mark("runtime.error", "wv" to id, "message" to event.value.message, "stack" to event.value.stack)
+                environment.metrics.mark(
+                    "runtime.error", "wv" to id, "error" to (event.value.name ?: "Error"), "message" to event.value.message, "stack" to event.value.stack,
+                    source = owner,
+                )
             else -> owner?.onEvent(event)
         }
     }
@@ -204,7 +214,7 @@ internal class ScreenWebView(
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame) return
-            environment.metrics.mark("webview.loadFailed", "wv" to id, "message" to error.description.toString())
+            environment.metrics.mark("webview.loadFailed", "wv" to id, "message" to error.description.toString(), source = owner)
             failure = "${request.url}: ${error.description}"
             terminated()
         }
