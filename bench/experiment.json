@@ -1,12 +1,10 @@
 {
-  "question": "見えない行の描画を省くのを画面が開き終わるまでにすると、開く速さを保ったまま白抜けがなくなるか",
-  "primary": "fling.blankRate",
+  "question": "VirtualRowsの最初の描き直しを省くと、1,000行の一覧が速く開くか",
+  "primary": "render.rows",
   "rounds": 10,
-  "shards": { "android": 2 },
-  "sections": ["push", "list", "scroll", "fling", "restore"],
+  "sections": ["list"],
   "variants": [
-    { "name": "now", "ref": "0b606e3" },
-    { "name": "opening", "ref": "1f7f590" },
-    { "name": "plain", "ref": "0b606e3", "patch": "patches/android-no-content-visibility.patch" }
+    { "name": "now", "ref": "7074e1a" },
+    { "name": "once", "ref": "70c4ab5" }
   ]
 }
