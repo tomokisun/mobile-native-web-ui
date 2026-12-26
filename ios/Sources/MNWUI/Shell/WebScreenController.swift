@@ -153,6 +153,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         let restoring = phase == .hibernated
         phase = .loading
         didLoaderFail = false
+        handle.missedSessionChange = false
         generation += 1
         let current = generation
         hideError()
@@ -204,6 +205,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             keepAtTop()
             let events = handle.pendingEvents
             handle.pendingEvents = []
+            handle.missedSessionChange = false
             events.forEach { webView?.bridge.send($0) }
         }
         resumeWaiters()
@@ -445,7 +447,9 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         var isAwaited = false
         // The loader may be waiting for this very data.
         if case .storeQueryChanged = event { isAwaited = phase == .loading }
-        if phase == .ready || isAwaited, let webView { webView.bridge.send(event) } else { handle.pendingEvents.append(event) }
+        if phase == .ready || isAwaited, let webView { return webView.bridge.send(event) }
+        if case .sessionChanged = event { handle.missedSessionChange = true }
+        handle.pendingEvents.append(event)
     }
 
     /// Asks the web whether the screen may close.
