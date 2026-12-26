@@ -284,7 +284,7 @@ class MainActivity : ComponentActivity() {
 | `ShellConfiguration` | 既定値 | 役割 |
 |---|---|---|
 | `manifest` | `mnwui.json` | ルートとタブの差し替え |
-| `devServer` | なし | 開発ビルドで読み込むVite開発サーバーのURL |
+| `devServer` | なし | Vite開発サーバーのURL。配布用のビルドでは無視する |
 | `externalBaseURL`(Androidは `externalBaseUrl`) | なし | `external` のルートを開くときの前半のURL。`/help` なら `https://example.com` を補う |
 | `readyTimeout`(Androidは `readyTimeoutMs`) | 150ms | readyを待つ上限 |
 | `liveWindow` | 2 | 各スタックで生かしておく画面数 |
@@ -306,7 +306,7 @@ class MainActivity : ComponentActivity() {
 | `open(url)` | ディープリンクを開く |
 | `open(url, from)` | ネイティブの画面から別の画面を開く |
 | `close(screen, result)` | ネイティブの画面を閉じ、開いた画面に結果を渡す |
-| `status` | 画面のURL、生存中・予備・休眠の数 |
+| `status` | 画面のURLと開き方と状態、生存中・予備・休眠の数 |
 | `store` | 共有状態の読み書き |
 | `sessionChanged(loggedIn)` | ネイティブ側で起きたログイン・ログアウトを全画面に知らせる |
 | `checkForUpdates()` | Webバンドルの更新をいま確かめる |

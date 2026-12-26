@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { transformWithOxc, type Plugin, type ResolvedConfig, type UserConfig } from 'vite';
 import { adaptersIn, checkModule } from './check.ts';
+import { browserCode, serveDevTools } from './dev/server.ts';
 import { readScreenMeta } from './screenMeta.ts';
 
 export interface MnwuiOptions {
@@ -23,6 +24,8 @@ export interface MnwuiOptions {
 export const MANIFEST_FILE = 'mnwui.json';
 const VIRTUAL = 'virtual:mnwui/screens';
 const RESOLVED = `\0${VIRTUAL}`;
+const DEV_CLIENT = 'virtual:mnwui/dev-client';
+const RESOLVED_DEV_CLIENT = `\0${DEV_CLIENT}`;
 const VIEWPORT = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content';
 
 /** Reproducible builds set `SOURCE_DATE_EPOCH` (seconds). */
@@ -41,10 +44,15 @@ const isAppCode = (id: string) => /^[^\0?]+\.[cm]?[jt]sx?$/.test(id) && !/[\\/]n
 
 type Screen = { file: string; meta: ManifestRoute };
 
-export function mnwui(options: MnwuiOptions = {}): Plugin {
+/** How a module takes its own update, as @vitejs/plugin-react writes it. */
+const ACCEPT_SELF = 'import.meta.hot.accept((nextExports)';
+
+export function mnwui(options: MnwuiOptions = {}): Plugin[] {
   const { tabs = [], routes = [], bundleVersion = '0.0.0', minShellVersion = '0.1.0' } = options;
   let config: ResolvedConfig;
   let adapters = new Set<string>();
+  /** What the pages of the dev server know about the screens. Undefined while a screen cannot be read. */
+  let served: ManifestRoute[] | undefined;
   const dir = () => resolve(config.root, options.screensDir ?? 'src/screens');
   const isScreenFile = (file: string) => resolve(file).startsWith(dir() + sep) && /\.[jt]sx?$/.test(file);
 
@@ -69,10 +77,10 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
   });
   const manifestText = () => JSON.stringify(manifest(), null, 2);
 
-  return {
+  const plugin: Plugin = {
     name: 'mnwui',
     // Bundles are served from the app's own origin at any path depth.
-    config: () => ({
+    config: (userConfig, { command }) => ({
       base: '/',
       build: {
         target: ['safari17', 'chrome120'],
@@ -85,6 +93,10 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
         entries: ['index.html', `${options.screensDir ?? 'src/screens'}/**/*.{js,jsx,ts,tsx}`],
         ...(options.jsxInJs && { rolldownOptions: { moduleTypes: { '.js': 'jsx' } } }),
       },
+      // A phone has no console to look at. React greets every page with `console.info`.
+      ...(command === 'serve' && userConfig.server?.forwardConsole === undefined && {
+        server: { forwardConsole: { unhandledErrors: false, logLevels: ['error', 'warn', 'log'] } },
+      }),
       // Vitest hands packages to Node, which cannot import the CSS of @mnwui/react.
       test: { server: { deps: { inline: [/[\\/]@mnwui[\\/]/] } } },
     } as UserConfig),
@@ -95,7 +107,7 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
       const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((file) => /\.[jt]sx?$/.test(file));
       adapters = adaptersIn(files.map((file) => readFileSync(join(src, file), 'utf8')));
     },
-    resolveId(id) { return id === VIRTUAL ? RESOLVED : undefined; },
+    resolveId(id) { return id === VIRTUAL ? RESOLVED : id === DEV_CLIENT ? RESOLVED_DEV_CLIENT : undefined; },
     transform: {
       // Before TypeScript and JSX are gone, so that the lines are those of the file.
       order: 'pre',
@@ -113,25 +125,56 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
       },
     },
     load(id) {
+      if (id === RESOLVED_DEV_CLIENT) return browserCode('client');
       if (id !== RESOLVED) return undefined;
-      const rows = scan().map(({ file, meta }) =>
+      served = undefined;
+      const screens = scan();
+      const rows = screens.map(({ file, meta }) =>
         `  { ...${JSON.stringify(meta)}, load: () => import(${JSON.stringify(file)}) },`);
-      return `export const bundleVersion = ${JSON.stringify(bundleVersion)};\nexport const screens = [\n${rows.join('\n')}\n];\n`;
+      const code = `export const bundleVersion = ${JSON.stringify(bundleVersion)};\nexport const screens = [\n${rows.join('\n')}\n];\n`;
+      if (config.command !== 'serve' || config.mode === 'test') return code;
+      served = screens.map((s) => s.meta);
+      const files = JSON.stringify(screens.map((s) => s.file));
+      const urls = JSON.stringify(screens.map((s) => `/${relative(config.root, s.file).split(sep).join('/')}`));
+      return `${code}
+import { connect, replaced } from '${DEV_CLIENT}';
+connect(screens, ${urls}, ${JSON.stringify(manifest())});
+import.meta.hot?.accept(${files}, (modules) => modules.forEach((module, i) => { if (module) replaced(i, module); }));
+`;
     },
-    transformIndexHtml(html) {
+    transformIndexHtml(html, { server }) {
       return {
         html: html.replace(/\s*<meta name="viewport"[^>]*>/, ''),
         tags: [
           { tag: 'meta', attrs: { name: 'viewport', content: VIEWPORT }, injectTo: 'head-prepend' },
           // Makes the layer of the SDK's defaults the first one, so the styles of the app win.
           { tag: 'style', children: '@layer mnwui;', injectTo: 'head-prepend' },
+          // First, so that it is there when the app does not even start.
+          ...(server ? [{ tag: 'script', attrs: { type: 'module', src: `/@id/__x00__${DEV_CLIENT}` }, injectTo: 'head-prepend' as const }] : []),
         ],
       };
     },
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: MANIFEST_FILE, source: JSON.stringify({ ...manifest(), builtAt: buildTime() }, null, 2) });
     },
+    hotUpdate({ type, file }) {
+      if (type !== 'update' || this.environment.name !== 'client' || !isScreenFile(file)) return undefined;
+      let next: ManifestRoute[];
+      try { next = scan().map((s) => s.meta); } catch { return undefined; }
+      if (served && JSON.stringify(next) === JSON.stringify(served)) return undefined;
+      const table = this.environment.moduleGraph.getModuleById(RESOLVED);
+      if (table) this.environment.moduleGraph.invalidateModule(table);
+      if (!served || next.map((r) => r.pattern).join() !== served.map((r) => r.pattern).join()) {
+        served = next;
+        this.environment.hot.send({ type: 'full-reload' });
+        return [];
+      }
+      served = next;
+      this.environment.hot.send('mnwui:manifest', manifest());
+      return undefined;
+    },
     configureServer(server) {
+      serveDevTools(server, (file) => file.startsWith(SDK));
       server.middlewares.use(`/${MANIFEST_FILE}`, (_request, response) => {
         response.setHeader('Content-Type', 'application/json');
         response.end(manifestText());
@@ -144,6 +187,16 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
       server.watcher.on('add', refresh).on('unlink', refresh);
     },
   };
+
+  /** A screen exports no component, so its module would refuse each update. `virtual:mnwui/screens` takes it instead. */
+  const refresh: Plugin = {
+    name: 'mnwui:refresh',
+    apply: 'serve',
+    // After @vitejs/plugin-react, before Vite looks for `accept`.
+    enforce: 'post',
+    transform: (code, id) => (isScreenFile(id.split('?')[0]) && code.includes(ACCEPT_SELF) ? { code: code.replace(ACCEPT_SELF, '((nextExports)'), map: null } : undefined),
+  };
+  return [plugin, refresh];
 }
 
 export default mnwui;

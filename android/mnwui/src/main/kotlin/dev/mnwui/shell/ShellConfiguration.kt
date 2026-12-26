@@ -40,7 +40,7 @@ class ShellConfiguration(
     val webAssets: String = "web",
     /** Replaces `mnwui.json`. */
     val manifest: Manifest? = null,
-    /** Loads the web app from a Vite dev server instead of the bundle, for example `http://10.0.2.2:5173`. */
+    /** Loads the web app from a Vite dev server instead of the bundle, for example `http://10.0.2.2:5173`. Release builds of the app ignore it. */
     val devServer: String? = null,
     /** Resolves relative URLs of `external` routes. */
     val externalBaseUrl: String? = null,

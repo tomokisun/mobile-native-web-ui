@@ -23,8 +23,8 @@ export type WebTopic = keyof WebEvents;
 
 export class BridgeError extends Error {
   readonly code: string;
-  constructor(code: string, message: string) {
-    super(message);
+  constructor(code: string, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'BridgeError';
     this.code = code;
   }
