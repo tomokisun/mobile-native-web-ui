@@ -1,0 +1,103 @@
+name: Comparison
+
+# The same small app on the SDK and on other foundations (comparison/README.md). Runs only for
+# changes to itself, because its numbers are for reading, not for guarding pull requests.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['comparison/**', '!comparison/**.md', '.github/workflows/comparison.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: comparison-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        app: [gradle, ionic, react-native]
+    steps:
+      - uses: actions/checkout@v4
+      # The SDK app follows the whole repository; the others change only with their own folder.
+      - id: built
+        if: matrix.app != 'gradle'
+        uses: actions/cache@v4
+        with:
+          path: out
+          key: comparison-${{ matrix.app }}-${{ hashFiles(format('comparison/{0}/**', matrix.app), 'comparison/content/**', 'comparison/build.sh') }}
+      - uses: actions/setup-node@v4
+        if: steps.built.outputs.cache-hit != 'true'
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        if: steps.built.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.built.outputs.cache-hit != 'true'
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: comparison/build.sh ${{ matrix.app }} out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ matrix.app }}
+          path: out/*.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  measure:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: apk-*
+          merge-multiple: true
+          path: out
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 comparison/run.py out 6 out/shard-${{ matrix.shard }}.json ${{ matrix.shard == 1 && 'shots' || '' }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: shard-${{ matrix.shard }}
+          path: out/shard-*.json
+
+  report:
+    needs: measure
+    if: ${{ !cancelled() && needs.measure.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: out
+      - run: |
+          python3 comparison/sizes.py out > sizes.json
+          python3 comparison/report.py sizes.json out/shard-*.json | tee -a "$GITHUB_STEP_SUMMARY"

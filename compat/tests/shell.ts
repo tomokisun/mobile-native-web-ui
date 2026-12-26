@@ -86,8 +86,8 @@ export class NativeShell {
 
   private close(page: Page): void {
     this.stack.splice(this.stack.indexOf(page), 1);
-    // A screen lives on while it slides away. Closed at once, it would take down the click that closed it.
-    setTimeout(() => void page.close().catch(() => {}), 300);
+    // A native shell removes the page after the animation. The click that left the screen has ended by then too.
+    setTimeout(() => void page.close(), 350);
   }
 
   private post(page: Page, envelope: Envelope): Promise<void> {

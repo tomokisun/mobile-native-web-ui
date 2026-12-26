@@ -1,0 +1,25 @@
+{
+  "name": "comparison-ionic",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/app": "^9.0.0",
+    "@capacitor/cli": "9.2.1",
+    "@capacitor/core": "9.2.1",
+    "@ionic/react": "9.1.2",
+    "@ionic/react-router": "9.1.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "7.18.8",
+    "react-router-dom": "7.18.8",
+    "react-virtuoso": "4.18.28"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "8.4.6"
+  }
+}
