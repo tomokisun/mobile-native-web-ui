@@ -134,13 +134,9 @@ internal class WebScreen(
             throw error
         } catch (error: Exception) {
             if (generation == current) {
-<<<<<<< HEAD
                 val bridged = error as? BridgeException
+                didLoaderFail = bridged?.code == "loader_failed"
                 fail(bridged?.let { "${it.code}: ${it.message}" } ?: error.toString(), isTooOld = bridged?.code == WebEnvironment.TOO_OLD)
-=======
-                didLoaderFail = (error as? BridgeException)?.code == "loader_failed"
-                fail((error as? BridgeException)?.let { "${it.code}: ${it.message}" } ?: error.toString())
->>>>>>> origin/main
             }
         } finally {
             shell.replenishSpares()
