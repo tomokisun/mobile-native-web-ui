@@ -84,7 +84,7 @@ test('a screen that fails to load is drawn once it is fixed', async ({ shell, ed
 test('a screen that does not compile answers the shell', async ({ shell, edit }) => {
   await edit(ITEM, 'return (', 'return ((');
   const page = await shell.open('/items/3');
-  await expect(page.locator('mnwui-error-overlay .window, vite-error-overlay .window').first()).toContainText('item.tsx:30');
+  await expect(page.locator('mnwui-error-overlay .window, vite-error-overlay .window').first()).toContainText('item.tsx:31');
   await edit(ITEM, 'return ((', 'return (');
   await expect(page.getByText('カート')).toBeVisible();
 });
