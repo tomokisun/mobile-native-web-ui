@@ -15,11 +15,12 @@ const ROWS: [label: string, url: string][] = [
   ['UIキット', '/lab/kit'],
   ['ライフサイクル', '/lab/lifecycle'],
   ['ブリッジ', '/lab/bridge'],
-  ['遅い画面', '/items/1/reviews?delay=2000'],
+  ['遅い画面', '/items/1/reviews?delay=10000'],
   ['お知らせ', '/lab/news'],
   ['ネイティブ画面', '/lab/native-screen'],
   ['存在しない画面', '/missing'],
   ['アカウントへ', '/account'],
+  ['タッチの位置', '/lab/touch'],
 ];
 
 function Lab() {

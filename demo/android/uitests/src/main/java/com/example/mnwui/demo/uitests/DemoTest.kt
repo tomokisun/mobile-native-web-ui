@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Point
 import android.net.Uri
+import android.graphics.Rect
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -16,11 +18,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.regex.Pattern
 import org.json.JSONObject
-import org.junit.After
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
+import org.junit.Rule
+import org.junit.rules.TestRule
+import org.junit.runners.model.Statement
 
 /** Drives the demo app from a separate process and finds elements by what TalkBack would perceive. */
 abstract class DemoTest {
@@ -28,31 +32,53 @@ abstract class DemoTest {
     protected val width get() = device.displayWidth
     protected val height get() = device.displayHeight
 
+    /** Fails with what was on screen, because the emulator is gone by the time anyone reads the log. */
+    @get:Rule
+    val reportScreen = TestRule { base, _ ->
+        object : Statement() {
+            override fun evaluate() = try {
+                base.evaluate()
+            } catch (failure: Throwable) {
+                throw AssertionError("${failure.message ?: failure}\n${describeScreen()}", failure)
+            } finally {
+                stop()
+            }
+        }
+    }
+
     @Before
     fun wake() {
         device.wakeUp()
         device.setOrientationNatural()
+        device.pressHome()
+        // Leaves out what is hidden from TalkBack, such as covered screens.
+        device.setCompressedLayoutHierarchy(true)
     }
 
-    @After
-    fun stop() {
+    protected fun stop() {
         device.executeShellCommand("am force-stop $APP")
     }
 
-    protected fun launch(url: String? = null, reset: Boolean = true) {
+    protected fun launch(url: String? = null, reset: Boolean = true, extras: Map<String, String> = emptyMap()) {
+        if (reset) {
+            device.executeShellCommand("pm clear $APP")
+            // Only the app speaks Japanese: a Japanese keyboard would compose the typed letters.
+            device.executeShellCommand("cmd locale set-app-locales $APP --locales ja")
+        }
         val context = ApplicationProvider.getApplicationContext<Context>()
         val intent = if (url == null) context.packageManager.getLaunchIntentForPackage(APP)!!
         else Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(APP)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        intent.putExtra("demoDebugServer", true).putExtra("demoReset", reset)
+        intent.putExtra("demoDebugServer", true)
+        extras.forEach { (key, value) -> intent.putExtra(key, value) }
         context.startActivity(intent)
         assertTrue("app did not start", device.wait(Until.hasObject(By.pkg(APP)), 20_000))
     }
 
     // Finding. WebView content appears as text or content description depending on the element.
 
-    /** Matches a label exactly, or a row whose label continues with its detail text. */
-    private fun pattern(label: String) = Pattern.compile("^${Pattern.quote(label)}( .*)?$", Pattern.DOTALL)
+    /** Matches a label exactly, or a row whose label continues with its detail text. A row that is not a button runs them together. */
+    private fun pattern(label: String) = Pattern.compile("^${label.split(" ").joinToString("\\s*", transform = Pattern::quote)}( .*)?$", Pattern.DOTALL)
 
     protected fun find(label: String, timeout: Long = 10_000): UiObject2? {
         val deadline = System.currentTimeMillis() + timeout
@@ -80,11 +106,11 @@ abstract class DemoTest {
     }
 
     /** Native views only: anything inside a WebView does not count. */
-    protected fun native(text: String, timeout: Long = 10_000): UiObject2? {
+    protected fun native(text: String, timeout: Long = 10_000, where: (UiObject2) -> Boolean = { true }): UiObject2? {
         val deadline = System.currentTimeMillis() + timeout
         do {
             device.findObjects(By.text(text)).plus(device.findObjects(By.desc(text)))
-                .firstOrNull { !it.isInsideWebView() }?.let { return it }
+                .firstOrNull { runCatching { !it.isInsideWebView() && where(it) }.getOrDefault(false) }?.let { return it }
             Thread.sleep(150)
         } while (System.currentTimeMillis() < deadline)
         return null
@@ -94,7 +120,8 @@ abstract class DemoTest {
         generateSequence(this) { it.parent }.any { it.className == "android.webkit.WebView" }
 
     protected fun expectTitle(title: String, timeout: Long = 10_000): UiObject2 {
-        val bar = native(title, timeout)
+        // The tab bar may show the same word at the bottom.
+        val bar = native(title, timeout) { it.visibleCenter.y < height / 2 }
         assertNotNull("no native title: $title", bar)
         return bar!!
     }
@@ -108,23 +135,80 @@ abstract class DemoTest {
         fail(message)
     }
 
+    private fun describeScreen(): String = buildString {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
+        appendLine("state: " + runCatching { debug("state") }.getOrElse { it.toString() })
+        appendLine("ink: " + runCatching { Pixels().inkRatio(0.0, 0.2, 1.0, 0.6) }.getOrNull())
+        var left = 70
+        fun visit(node: AccessibilityNodeInfo, indent: String) {
+            if (left == 0) return
+            val label = listOfNotNull(node.text, node.contentDescription).joinToString(" / ").take(60)
+            val flags = listOfNotNull(
+                "hidden".takeIf { !node.isVisibleToUser }, "disabled".takeIf { !node.isEnabled },
+                "checkable".takeIf { node.isCheckable }, "checked".takeIf { node.isChecked }, "focused".takeIf { node.isFocused },
+                node.stateDescription?.let { "state=$it" }, node.extras.getCharSequence("AccessibilityNodeInfo.roleDescription")?.let { "role=$it" },
+            ).joinToString(" ")
+            val shown = label.isNotEmpty() || node.isCheckable || node.className == "android.webkit.WebView"
+            if (shown) {
+                left--
+                appendLine("$indent${node.className?.toString()?.substringAfterLast('.')} \"$label\" ${Rect().also(node::getBoundsInScreen).toShortString()} $flags")
+            }
+            for (index in 0 until node.childCount) node.getChild(index)?.let { visit(it, if (shown) "$indent " else indent) }
+        }
+        InstrumentationRegistry.getInstrumentation().uiAutomation.windows.forEach { window ->
+            val root = window.root ?: return@forEach
+            if (root.packageName == "com.android.systemui") return@forEach
+            appendLine("window ${root.packageName}")
+            visit(root, " ")
+        }
+        appendLine(runCatching { Pixels.dataUrl() }.getOrElse { it.toString() })
+    }
+
     // Acting
 
     protected fun scroll(direction: Direction, percent: Float = 0.6f) {
-        device.findObject(By.clazz("android.webkit.WebView")).apply { setGestureMargin(width / 6) }.scroll(direction, percent)
+        val web = device.wait(Until.findObject(By.clazz("android.webkit.WebView")), 10_000)
+        assertNotNull("no WebView to scroll", web)
+        web.apply { setGestureMargin(width / 6) }.scroll(direction, percent)
+    }
+
+    protected fun reveal(label: String) {
+        repeat(8) {
+            if (find(label, 1_000) != null) return
+            scroll(Direction.DOWN, 0.4f)
+        }
+        fail("not found while scrolling: $label")
     }
 
     protected fun tap(label: String) {
         repeat(8) {
             val target = find(label, if (it == 0) 10_000 else 500)
-            // Leave room for the tab bar, which can overlap a row that is only partly visible.
-            if (target != null && target.visibleCenter.y < height * 0.86 && target.visibleBounds.height() > 8) return target.click()
+            // The page may redraw between finding a row and pressing it.
+            if (runCatching { target!!.visibleBounds.height() > 8 && target.click().let { true } }.getOrDefault(false)) return
             scroll(Direction.DOWN, 0.4f)
         }
         fail("could not tap: $label")
     }
 
-    protected fun openTab(name: String) = native(name)!!.click()
+    /** The control itself; its row carries the same label. Chromium reports switches as toggle buttons. */
+    protected fun expectSwitch(label: String): UiObject2 {
+        val control = Pattern.compile("android\\.widget\\.(Switch|ToggleButton)")
+        val found = device.wait(Until.findObject(By.clazz(control).text(label)), 10_000) ?: device.findObject(By.clazz(control).desc(label))
+        assertNotNull("no switch: $label", found)
+        return found!!
+    }
+
+    protected fun openTab(name: String) = tapNative(name) { it.visibleCenter.y > height / 2 }
+
+    protected fun tapNative(text: String, where: (UiObject2) -> Boolean = { true }) {
+        // Bars are rebuilt when the keyboard or a screen moves, which can happen between finding and pressing.
+        repeat(3) {
+            val target = native(text, where = where)
+            assertNotNull("no native control: $text", target)
+            if (runCatching { target!!.click() }.isSuccess) return
+        }
+        fail("could not tap: $text")
+    }
 
     protected fun openLab(row: String) {
         openTab("ラボ")
@@ -149,8 +233,19 @@ abstract class DemoTest {
         else device.swipe(1, y, width * 2 / 3, y, 20)
     }
 
+    /** Fills the focused field. Key events would go through the Japanese keyboard and turn into kana. */
     protected fun type(text: String) {
-        device.executeShellCommand("input text $text")
+        val field = device.wait(Until.findObject(By.clazz("android.widget.EditText").focused(true)), 10_000)
+        assertNotNull("no focused field", field)
+        field.text = text
+    }
+
+    protected fun keyboardShown() = device.executeShellCommand("dumpsys input_method").contains("mInputShown=true")
+
+    protected fun closeKeyboard() {
+        eventually("keyboard did not open") { keyboardShown() }
+        device.pressBack()
+        eventually("keyboard did not close") { !keyboardShown() }
     }
 
     // Debug server of the demo app
@@ -161,14 +256,17 @@ abstract class DemoTest {
         val live = json.getInt("live")
         val spares = json.getInt("spares")
         val hibernated = json.getInt("hibernated")
+        val bundle: String = json.getString("bundle")
     }
 
     protected fun state() = ShellState(JSONObject(debug("state")))
 
-    protected fun debug(path: String): String {
-        val connection = URL("http://127.0.0.1:8788/$path").openConnection() as HttpURLConnection
+    protected fun debug(path: String): String = get("http://127.0.0.1:8788/$path")
+
+    protected fun get(address: String): String {
+        val connection = URL(address).openConnection() as HttpURLConnection
         connection.connectTimeout = 5_000
-        connection.readTimeout = 10_000
+        connection.readTimeout = 20_000
         return connection.inputStream.bufferedReader().use { it.readText() }
     }
 

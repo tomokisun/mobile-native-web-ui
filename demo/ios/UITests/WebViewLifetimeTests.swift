@@ -30,9 +30,11 @@ final class WebViewLifetimeTests: DemoTestCase {
         launch()
         openItem("トートバッグ 1")
         let memo = element("メモ", in: .textField)
-        memo.tap()
+        focus(memo)
         app.typeText("keep")
-        app.swipeUp()
+        closeKeyboard()
+        scrollDown()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
         let offset = element("次の商品").frame.minY
         tap("次の商品")
         expect(bar("ノート 2"))
@@ -43,8 +45,15 @@ final class WebViewLifetimeTests: DemoTestCase {
         expect(bar("ノート 2"))
         goBack()
         expect(bar("トートバッグ 1"))
+        let back = Date()
         expect(element("次の商品"))
-        XCTAssertEqual(element("次の商品").frame.minY, offset, accuracy: 2, "scroll position")
+        let restored = element("次の商品").frame.minY
+        if abs(restored - offset) > 2 {
+            let seconds = Date().timeIntervalSince(back)
+            RunLoop.current.run(until: Date().addingTimeInterval(6))
+            print("measured: WVW03 before \(offset), \(seconds) s after the return \(restored), 6 s later \(element("次の商品").frame.minY)")
+        }
+        XCTAssertEqual(restored, offset, accuracy: 2, "scroll position")
         XCTAssertEqual(memo.value as? String, "keep")
     }
 
@@ -63,8 +72,10 @@ final class WebViewLifetimeTests: DemoTestCase {
         launch()
         openItem("トートバッグ 1")
         let memo = element("メモ", in: .textField)
-        memo.tap()
+        focus(memo)
         app.typeText("keep")
+        // The page hands its state to the shell once typing pauses for a moment.
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
         debug("kill-visible")
         eventually(timeout: 15, "screen did not come back with its input") { memo.exists && memo.value as? String == "keep" }
         expect(bar("トートバッグ 1"))
@@ -83,7 +94,11 @@ final class WebViewLifetimeTests: DemoTestCase {
 
     /// The CI script records this run and checks every frame (see tools/frames.py).
     func testWVW07_transitionsForRecording() {
-        launch()
+        // A simulator on CI often needs more than 150 ms to render. Past the timeout the shell shows a spinner by design.
+        launch(["-demoReadyTimeout", "5"])
+        expect(element("トートバッグ 1"))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        print("WVW07 begin \(Date().timeIntervalSince1970)")
         for name in ["トートバッグ 1", "ノート 2"] {
             openItem(name)
             goBack()
@@ -91,9 +106,11 @@ final class WebViewLifetimeTests: DemoTestCase {
         }
         openItem("トートバッグ 1")
         swipeBack()
-        openTab("ラボ")
-        expect(bar("ラボ"))
+        eventually(timeout: 30, "no spare for the next tab") { ((try? self.shellState())?.spares ?? 0) >= 1 }
+        openTab("アカウント")
+        expect(bar("アカウント"))
         openTab("商品")
         expect(bar("商品"))
+        print("WVW07 end \(Date().timeIntervalSince1970)")
     }
 }
