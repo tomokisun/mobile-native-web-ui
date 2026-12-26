@@ -92,14 +92,14 @@ final class UnitTests: XCTestCase {
     func testOneScreenSendsAtATime() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }
-        var now: TimeInterval = 0
+        var now = ContinuousClock.now
         let outbox = Outbox(directory: directory, now: { now })
         for id in ["1", "2"] { try outbox.add(PendingWrite(id: id, name: "note", data: "{}", createdAt: 5)) }
         XCTAssertEqual(outbox.take(by: "a").write?.id, "1")
         XCTAssertEqual(outbox.take(by: "b").busy, true)
         XCTAssertTrue(outbox.release(by: "a"))
         XCTAssertEqual(outbox.take(by: "b").write?.id, "1")
-        now = 60
+        now += .seconds(60)
         XCTAssertEqual(outbox.take(by: "a").write?.id, "1")
         try outbox.finish(WriteOutcomeParams(id: "1", outcome: .refused, error: "too long"), by: "a")
         XCTAssertEqual(outbox.take(by: "a").write?.id, "2")

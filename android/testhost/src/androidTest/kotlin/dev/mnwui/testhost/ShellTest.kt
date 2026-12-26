@@ -458,7 +458,7 @@ class ShellTest {
         onMain { it.shell.sessionChanged(false) }
         restart()
         open("/offline")
-        waitFor("nothing is left") { status().screens.last().phase == ScreenPhase.Failed }
+        waitFor("nothing is left") { status().screens.last { it.isVisible }.phase == ScreenPhase.Failed }
     }
 
     @Test
@@ -475,7 +475,7 @@ class ShellTest {
                 it.shell.store["reachable"] = null
             }
             open("/broken")
-            waitFor("error") { status().screens.last().phase == ScreenPhase.Failed }
+            waitFor("error") { status().screens.last { it.isVisible }.phase == ScreenPhase.Failed }
             onMain { it.shell.store["fixed"] = true }
         } finally {
             shell("cmd connectivity airplane-mode disable")

@@ -65,14 +65,15 @@ final class SavedQueries {
     func write(_ entry: QueryEntry) throws {
         guard entry.data.utf8.count <= Self.maxBytes / 4 else { return }
         try replace("\(entry.updatedAt)\n\(entry.hash)\n\(entry.data)", in: file(for: entry.hash))
-        let saved = files.map { file in
-            let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
-            return (file: file, date: values?.contentModificationDate ?? .distantPast, size: values?.fileSize ?? 0)
-        }.sorted { $0.date > $1.date }
-        var bytes = 0
-        for (index, item) in saved.enumerated() {
-            bytes += item.size
-            if index >= Self.maxFiles || bytes > Self.maxBytes { try? FileManager.default.removeItem(at: item.file) }
+        let sizes = files.map { (file: $0, bytes: (try? $0.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+        var bytes = sizes.reduce(0) { $0 + $1.bytes }, count = sizes.count
+        guard count > Self.maxFiles || bytes > Self.maxBytes else { return }
+        // A little more than needed, so that this does not happen at every write.
+        for item in sizes.map({ (file: $0.file, bytes: $0.bytes, updatedAt: parts(of: $0.file)?.updatedAt ?? 0) }).sorted(by: { $0.updatedAt < $1.updatedAt })
+        where count > Self.maxFiles * 9 / 10 || bytes > Self.maxBytes * 9 / 10 {
+            try? FileManager.default.removeItem(at: item.file)
+            count -= 1
+            bytes -= item.bytes
         }
     }
 
@@ -89,7 +90,7 @@ final class SavedQueries {
     private func file(for hash: String) -> URL { directory.appending(path: sha256(hash)) }
 
     private var files: [URL] {
-        (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? []
+        (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey])) ?? []
     }
 
     private func parts(of file: URL) -> (updatedAt: Double, hash: String, data: String)? {
@@ -103,7 +104,7 @@ final class SavedQueries {
 /// Writes that wait for the server, oldest first, a file each. Only one screen at a time gets to send.
 final class Outbox {
     /// Longer than a page waits for an answer, so that two never send the same write.
-    private static let sendingSeconds: TimeInterval = 60
+    private static let sendingTime = Duration.seconds(60)
 
     private struct Entry {
         let file: URL
@@ -111,11 +112,11 @@ final class Outbox {
     }
 
     private let directory: URL
-    private let now: () -> TimeInterval
+    private let now: () -> ContinuousClock.Instant
     private var entries: [Entry]
-    private var sending: (id: String, by: String, until: TimeInterval)?
+    private var sending: (id: String, by: String, until: ContinuousClock.Instant)?
 
-    init(directory: URL, now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+    init(directory: URL, now: @escaping () -> ContinuousClock.Instant = { .now }) {
         self.directory = directory
         self.now = now
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
@@ -139,7 +140,7 @@ final class Outbox {
     func take(by screen: String) -> NextWrite {
         guard let next = entries.first(where: { $0.write.error == nil })?.write else { return NextWrite() }
         if let sending, sending.by != screen, now() < sending.until { return NextWrite(busy: true) }
-        sending = (next.id, screen, now() + Self.sendingSeconds)
+        sending = (next.id, screen, now() + Self.sendingTime)
         return NextWrite(write: next)
     }
 

@@ -53,10 +53,11 @@ class OfflineStoreTest {
     @Test
     fun theOldestQueriesMakeRoom() {
         val queries = open().queries
-        repeat(256) { queries.write(entry("[$it]")) }
-        File(directory, "queries").listFiles()!!.forEach { it.setLastModified(1_000_000) }
-        queries.write(entry("[\"new\"]"))
-        assertEquals(256, File(directory, "queries").list()!!.size)
+        repeat(256) { queries.write(entry("[$it]", updatedAt = 1000.0 + it)) }
+        assertEquals("[0]", queries.read("[0]")?.hash)
+        queries.write(entry("[\"new\"]", updatedAt = 5000.0))
+        assertNull(queries.read("[0]"))
+        assertEquals(230, File(directory, "queries").list()!!.size)
         assertEquals("[\"new\"]", queries.read("[\"new\"]")?.hash)
     }
 

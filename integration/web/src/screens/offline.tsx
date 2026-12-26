@@ -15,7 +15,7 @@ export default defineScreen({
         <p id="online">{useOnline() ? 'online' : 'offline'}</p>
         <p id="notes">{notes.join()}</p>
         <p id="waiting">{waiting.map(({ params }) => params).join()}</p>
-        <Button onPress={() => void note.send(`n${notes.length + waiting.length + 1}`)}>書く</Button>
+        <Button onClick={() => void note.send(`n${notes.length + waiting.length + 1}`)}>書く</Button>
       </>
     );
   },

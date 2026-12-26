@@ -58,12 +58,18 @@ class SavedQueries(private val directory: File) {
     }
 
     fun write(entry: QueryEntry) {
-        if (entry.data.length > MAX_CHARS / 4) return
+        if (entry.data.length > MAX_BYTES / 4) return
         fileOf(entry.hash).replaceWith("${entry.updatedAt}\n${entry.hash}\n${entry.data}")
-        var chars = 0L
-        files().sortedByDescending { it.lastModified() }.forEachIndexed { index, file ->
-            chars += file.length()
-            if (index >= MAX_FILES || chars > MAX_CHARS) file.delete()
+        val files = files()
+        var count = files.size
+        var bytes = files.sumOf { it.length() }
+        if (count <= MAX_FILES && bytes <= MAX_BYTES) return
+        // A little more than needed, so that this does not happen at every write.
+        for (file in files.sortedBy { it.readParts()?.first()?.toDoubleOrNull() ?: 0.0 }) {
+            if (count <= MAX_FILES * 9 / 10 && bytes <= MAX_BYTES * 9 / 10) return
+            count--
+            bytes -= file.length()
+            file.delete()
         }
     }
 
@@ -87,7 +93,7 @@ class SavedQueries(private val directory: File) {
 
     private companion object {
         const val MAX_FILES = 256
-        const val MAX_CHARS = 20_000_000L
+        const val MAX_BYTES = 20_000_000L
     }
 }
 

@@ -479,7 +479,7 @@ final class ShellTests: XCTestCase {
         shell.sessionChanged(loggedIn: false)
         try await start()
         open()
-        try await wait("nothing is left") { shell.status.screens.last?.phase == .failed }
+        try await wait("nothing is left") { shell.status.screens.first { $0.isVisible }?.phase == .failed }
         shell.store["reachable"] = true
         shell.connectivity.onChange(true)
         try await waitVisible("/offline")
