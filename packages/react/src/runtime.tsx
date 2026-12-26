@@ -10,7 +10,6 @@ import { hydrateStore, startStoreSync } from './appState.ts';
 import { startAuth } from './auth.ts';
 import { ScreenContext, type LoaderData, type ScreenContextValue } from './context.ts';
 import { captureFields, restoreFields } from './fields.ts';
-import { onPrefetch } from './prefetch.ts';
 import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec } from './query.ts';
 import { startResults } from './results.ts';
 import type { ScreenEntry } from './screen.ts';
@@ -51,7 +50,6 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
   startStoreSync();
   startQuerySync();
   startAuth();
-  onPrefetch((url) => runtime.prefetch(url));
   // iOS applies :active only when the document listens for touches.
   document.addEventListener('touchstart', () => {}, { passive: true });
   addEventListener('unhandledrejection', ({ reason }) => reportError(reason));
@@ -152,16 +150,6 @@ class Runtime {
     // The shell saves its screens soon after this, and the app can be ended at any time from then on.
     on('app.state', (event) => { if (event.state !== 'active') this.reportState(); });
     return result;
-  }
-
-  /** Queries land in the shared cache. The screen that opens next reports a failure, if it fails there too. */
-  prefetch(url: string): void {
-    const { origin, pathname, searchParams } = new URL(url, 'https://mnwui.invalid');
-    const match = origin === 'https://mnwui.invalid' ? matchRoute(this.screens, pathname) : undefined;
-    if (!match?.route.preload) return;
-    void match.route.load()
-      .then(async ({ default: screen }) => load(await screen.loader?.({ url, params: match.params, query: searchParams })))
-      .catch(() => {});
   }
 
   captureState(): ScreenState {
