@@ -37,6 +37,8 @@ test('opens at the newest message and shows older ones without moving', async ({
   expect(await toEnd(page)).toBeLessThan(2);
 
   // The message in view stays where the finger left it, however much is put above it.
+  await page.mouse.move(195, 400);
+  await scrollUp(page, 300);
   for (let round = 0; round < 6; round++) {
     const moved = await page.evaluate(async () => {
       const entries = document.getElementsByClassName('entry');

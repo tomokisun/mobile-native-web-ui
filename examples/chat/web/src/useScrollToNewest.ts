@@ -6,6 +6,8 @@ import type { Conversation, Shown } from './conversation.ts';
 const NEAR_END = 60;
 /** A finger that moves the page further up than this takes it away from the end. */
 const AT_END = 8;
+/** For this long after a scroll to the end, iOS may still report where the page was before. */
+const LATE = 2000;
 /** Older messages are asked for this far ahead, in screens. */
 const AHEAD = 3;
 
@@ -22,25 +24,34 @@ const toEnd = () => window.scrollTo(0, end());
  * messages or the keyboard come, and must not move while older messages are put above.
  */
 export function useScrollToNewest(conversation: Conversation, { messages, unsent }: Shown, list: RefObject<HTMLElement | null>) {
-  const [isAtEnd, setIsAtEnd] = useState(true);
-  const atEnd = useRef(true);
   const isTouched = useRef(false);
   const isMovedByFinger = useRef(false);
   const before = useRef({ oldest: 0, top: 0, sent: 0 });
   // The SDK brings back `scrollY`, which only means the same if the same messages are above.
   const [place, setPlace] = useScreenState<{ oldest: number; y: number } | null>('place', null);
   const restore = useRef(place);
+  const [isAtEnd, setIsAtEnd] = useState(!place);
+  const atEnd = useRef(!place);
+  const followedAt = useRef(0);
 
   // Scrolling under a finger would take the page away from it.
-  const follow = useCallback(() => { if (atEnd.current && !isTouched.current) toEnd(); }, []);
+  const follow = useCallback(() => {
+    if (!atEnd.current || isTouched.current) return;
+    followedAt.current = performance.now();
+    toEnd();
+  }, []);
   const setAtEnd = useCallback((next: boolean) => { atEnd.current = next; setIsAtEnd(next); }, []);
   const look = useCallback(() => {
     const distance = distanceToEnd();
-    // While many messages come, iOS reports positions from before the last one. Only a finger or a
-    // jump, such as VoiceOver's, leaves the end.
-    const reach = isMovedByFinger.current ? AT_END : visibleHeight() / 2;
-    atEnd.current = distance < (atEnd.current ? reach : AT_END);
-    if (distance < AT_END && !isTouched.current) isMovedByFinger.current = false;
+    const isLate = !isMovedByFinger.current && performance.now() - followedAt.current < LATE;
+    if (distance < AT_END) {
+      atEnd.current = true;
+      if (!isTouched.current) isMovedByFinger.current = false;
+    } else if (atEnd.current && isLate) {
+      toEnd();
+    } else {
+      atEnd.current = false;
+    }
     setIsAtEnd(atEnd.current || distance < NEAR_END);
   }, []);
 
@@ -51,8 +62,8 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
       const previous = list.current!.children[before.current.oldest - oldest]?.querySelector<HTMLElement>('[data-key]');
       if (previous) window.scrollBy(0, previous.getBoundingClientRect().top + window.scrollY - before.current.top);
     } else if (unsent.length > before.current.sent) {
-      toEnd();
       setAtEnd(true);
+      follow();
     } else if (atEnd.current) {
       follow();
     } else if (before.current.oldest) {
@@ -72,8 +83,8 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
   useEffect(() => {
     let settle: ReturnType<typeof setTimeout>;
     const onScroll = () => {
-      look();
       if (restore.current) return;
+      look();
       if (window.scrollY < window.innerHeight * AHEAD) void conversation.loadOlder().catch(() => {});
       clearTimeout(settle);
       settle = setTimeout(() => setPlace(atEnd.current ? null : { oldest: conversation.oldest, y: window.scrollY }), 200);
