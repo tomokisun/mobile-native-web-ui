@@ -38,6 +38,7 @@ jobs:
 
   ios:
     needs: build
+    if: github.event_name != 'push' # while Android is being worked on
     strategy:
       fail-fast: false
       matrix:
