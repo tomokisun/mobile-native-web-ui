@@ -123,7 +123,7 @@ final class BundleUpdaterTests: XCTestCase {
         try serve(release(Self.files("1.1.0").merging(["../../x": Data("evil".utf8)]) { $1 }, at: 200))
         await assertThrows(.unsafePath("../../x"), updater)
         let foreign = try P256.Signing.PrivateKey().signature(for: Data("{}".utf8)).derRepresentation.base64EncodedString()
-        let feed = ReleaseFeed(releases: [SignedRelease(payload: Data("{}".utf8).base64EncodedString(), signature: foreign)])
+        let feed = ReleaseFeed(releases: [SignedRelease(payload: Data("{}".utf8).base64EncodedString(), signatures: [foreign])])
         server.files[BundleUpdater.feed] = try JSONSerialization.data(withJSONObject: feed.json)
         await assertThrows(.badSignature, updater)
         XCTAssertNil(try process().launch())

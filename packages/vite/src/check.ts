@@ -54,7 +54,7 @@ const GLOBALS: [RegExp, string, Rule][] = [
   [/^history\.(pushState|replaceState|back|forward|go)(\.|$)/, 'history', error(HISTORY)],
   [/^document\.cookie(\.|$)/, 'cookie', error('アプリの中の画面にはCookieがありません。ログインは `authFetch()`、保存は `useNative().storage` を使います')],
   [/^navigator\.serviceWorker(\.|$)/, 'service-worker', error('アプリの中ではService Workerは動きません。画面の資産は最初から同梱されています')],
-  [/^(Notification|PushManager)(\.|$)/, 'notification', error('Webの通知はアプリの中では動きません。許可は `useNative().requestPermission()`、通知の受信はネイティブ側で実装します')],
+  [/^(Notification|PushManager)(\.|$)/, 'notification', error('Webの通知はアプリの中では動きません。許可は `useNative().requestPermission()`、受信は `useNative().notifications` と `useScreenLifecycle()` を使います')],
   [/^navigator\.(geolocation|share|mediaDevices)(\.|$)/, 'device', warning('OSによって動きが違います。`useNative()` の `getPosition`、`share`、`pickImage` を使うと、両OSで同じように動きます')],
   [/^sessionStorage(\.|$)/, 'session-storage', warning('画面をまたぐ値の受け渡しには使えません。`useAppState()` か `@mnwui/adapters/stores` を使います')],
   [/^require(\.|$)/, 'require', error('Viteは `require()` を変換しません。`import` に替えます')],

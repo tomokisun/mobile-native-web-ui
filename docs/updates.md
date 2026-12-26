@@ -113,4 +113,4 @@ npx mnwui-release rollback 1.0.0 --out cdn
 npx serve cdn -l 8790
 ```
 
-ここまでの流れは、CIの `Distribution` がiOSのシミュレータとAndroidのエミュレータで毎回通しています。中身は `tools/check-updates.mjs` にあります。
+ここまでの流れは、CIの `Distribution` がiOSのシミュレータとAndroidのエミュレータで確かめています。中身は `tools/check-updates.mjs` にあります。
