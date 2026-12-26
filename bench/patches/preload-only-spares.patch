@@ -1,0 +1,41 @@
+diff --git a/packages/react/src/runtime.tsx b/packages/react/src/runtime.tsx
+index eadef89..161290b 100644
+--- a/packages/react/src/runtime.tsx
++++ b/packages/react/src/runtime.tsx
+@@ -28,6 +28,7 @@ const FALLBACK_DELAY = 32;
+ /** Off-screen WebViews may throttle rAF, so a timer races it. */
+ const FRAME_TIMEOUT = 50;
+ const STATE_SETTLE = 250;
++const PRELOAD_DELAY = 100;
+ 
+ /**
+  * With `cover` WebKit does not count the insets of the bars, so `scrollY`, client coordinates
+@@ -66,13 +67,18 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
+     await runtime.render({ screenId: 'browser', url: location.pathname + location.search, presentation: 'push', store });
+     return;
+   }
+-  // Evaluated after `ready` so preloading never delays the spare.
+-  for (const entry of screens) if (entry.preload) void entry.load();
++  // Late enough that a page with a screen already waiting for it, as at launch, draws that screen
++  // instead. It shows no other screen, so it needs no other chunk.
++  setTimeout(() => {
++    if (runtime.isUsed) return;
++    for (const entry of screens) if (entry.preload) void entry.load();
++  }, PRELOAD_DELAY);
+ }
+ 
+ class Runtime {
+   private context?: ScreenContextValue;
+   private rendered = false;
++  isUsed = false;
+   private settle?: ReturnType<typeof setTimeout>;
+ 
+   constructor(
+@@ -83,6 +89,7 @@ class Runtime {
+ 
+   async render({ screenId, url, state, store }: RenderParams): Promise<RenderResult> {
+     if (this.rendered) throw new BridgeError('already_rendered', 'a WebView shows one screen');
++    this.isUsed = true;
+     const receivedAt = now();
+     hydrateStore(store);
+     const { pathname, searchParams } = new URL(url, 'https://mnwui.invalid');

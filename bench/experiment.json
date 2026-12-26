@@ -1,22 +1,23 @@
 {
-  "question": "Androidで、HTMLとJSを先にメモリへ読む案の再測定。1回目は-2.2%(-5.4〜+1.0、90組)で、180組のこの回だけで決める",
+  "question": "画面を待たせているページではpreloadをやめると、最初の画面は早く出るか。連続タップは遅くならないか",
   "primary": "launch.sdk",
-  "rounds": 90,
+  "rounds": 40,
   "shards": {
+    "ios": 2,
     "android": 2
   },
   "sections": [
-    "launch"
+    "burst"
   ],
   "variants": [
     {
       "name": "now",
-      "ref": "0fd65ab"
+      "ref": "2aeb140"
     },
     {
-      "name": "ahead",
-      "ref": "0fd65ab",
-      "patch": "patches/android-read-ahead.patch"
+      "name": "spares",
+      "ref": "2aeb140",
+      "patch": "patches/preload-only-spares.patch"
     }
   ]
 }
