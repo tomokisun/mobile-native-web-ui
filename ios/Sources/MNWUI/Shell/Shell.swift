@@ -512,10 +512,7 @@ public final class Shell: NSObject {
     // MARK: Events
 
     private func broadcast(_ event: NativeEvent, except origin: ScreenHandle?) {
-        // Screens that are being opened are not on a stack yet.
-        for screen in screens.values.compactMap({ $0.viewController as? WebScreenController }) where screen.webView != nil && screen.handle !== origin {
-            screen.deliver(event)
-        }
+        for screen in allStacks.flatMap(\.screens) where screen.webView != nil && screen.handle !== origin { screen.deliver(event) }
     }
 
     private func observeApp() {

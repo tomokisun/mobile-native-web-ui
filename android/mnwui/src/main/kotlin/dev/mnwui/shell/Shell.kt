@@ -628,8 +628,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     // region Activity
 
     private fun broadcast(event: NativeEvent, origin: ScreenHandle?) {
-        // Screens that are being opened are not on a stack yet.
-        screens.values.toList().forEach { if (it is WebScreen && it.webView != null && it !== origin) it.deliver(event) }
+        allStacks.flatMap { it.entries }.forEach { if (it is WebScreen && it.webView != null && it !== origin) it.deliver(event) }
     }
 
     private fun observeActivity() {
