@@ -168,7 +168,8 @@ final class NavigationTests: DemoTestCase {
         XCTAssertEqual(app.state, .runningForeground)
         // Safari drops taps while it is still sliding in.
         for _ in 0..<3 where done.exists {
-            done.tap()
+            // The middle of the button is covered by the address field.
+            done.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
             _ = done.waitForNonExistence(timeout: 3)
         }
         expect(bar("トートバッグ 1"))
