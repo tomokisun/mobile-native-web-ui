@@ -1345,21 +1345,26 @@ public struct RuntimeReadyPayload: JSONModel {
 }
 
 public struct RuntimeErrorPayload: JSONModel {
+    /// The class of the error, such as `TypeError`.
+    public var name: String?
     public var message: String
     public var stack: String?
 
-    public init(message: String, stack: String? = nil) {
+    public init(name: String? = nil, message: String, stack: String? = nil) {
+        self.name = name
         self.message = message
         self.stack = stack
     }
 
     public init(json: [String: Any]) throws {
+        name = try JSONField.valueIfPresent(json, "name")
         message = try JSONField.value(json, "message")
         stack = try JSONField.valueIfPresent(json, "stack")
     }
 
     public var json: [String: Any] {
         var json: [String: Any] = [:]
+        if let name { json["name"] = name }
         json["message"] = message
         if let stack { json["stack"] = stack }
         return json

@@ -1396,11 +1396,14 @@ data class RuntimeReadyPayload(
 }
 
 data class RuntimeErrorPayload(
+    /** The class of the error, such as `TypeError`. */
+    val name: String? = null,
     val message: String,
     val stack: String? = null,
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
+        name?.let { json.put("name", it) }
         json.put("message", message)
         stack?.let { json.put("stack", it) }
         return json
@@ -1410,6 +1413,7 @@ data class RuntimeErrorPayload(
         fun fromJson(value: Any): RuntimeErrorPayload {
             val json = JsonField.record(value)
             return RuntimeErrorPayload(
+                name = JsonField.readOrNull(json, "name", JsonField::string),
                 message = JsonField.read(json, "message", JsonField::string),
                 stack = JsonField.readOrNull(json, "stack", JsonField::string),
             )
