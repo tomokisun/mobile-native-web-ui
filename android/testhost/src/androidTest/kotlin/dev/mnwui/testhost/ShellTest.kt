@@ -33,6 +33,7 @@ import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import dev.mnwui.shell.ScreenPhase
+import dev.mnwui.shell.Shell
 import dev.mnwui.shell.ShellStatus
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.awaitCancellation
@@ -41,6 +42,7 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -497,6 +499,44 @@ class ShellTest {
         assertEquals("アイテム 7", onMain { toolbar(it).title?.toString() })
         Espresso.pressBack()
         waitVisible("/")
+    }
+
+    @Test
+    fun formsCannotTakeThePageElsewhere() {
+        js("document.body.insertAdjacentHTML('beforeend', '<form id=out method=post action=\"https://example.com/\"><input name=q></form>'); document.querySelector('#out').submit()")
+        SystemClock.sleep(2_000)
+        assertEquals("https://app.mnwui.invalid", js("return location.origin"))
+        assertEquals("0", text("#cart"))
+        assertEquals(emptyList<String>(), onMain { activity -> activity.metrics.map { it.name }.filter { it == "screen.recover" || it == "screen.failed" } })
+    }
+
+    @Test
+    fun deepLinksAlwaysBecomeRoutes() {
+        val routes = mapOf(
+            "app://items/1?a=b" to "/items/1?a=b", "app:///items/1" to "/items/1", "app:" to "/", "https://example.com" to "/",
+            "https://example.com//evil.example/x" to "/evil.example/x", "app:////evil.example" to "/evil.example",
+            "app:https://evil.example/" to "/",
+        )
+        for ((url, route) in routes) assertEquals(url, route, Shell.routeFrom(Uri.parse(url)))
+    }
+
+    /** The screen asked for its data as the user who has left since. */
+    @Test
+    fun dataOfTheLastUserIsNotShared() {
+        val share = { hash: String -> call("store", "setQuery", "{ hash: '$hash', data: '1', updatedAt: 1 }") }
+        val isShared = { hash: String -> onMain { it.shell.store.query(hash) != null } }
+        assertEquals("ok", share("before"))
+        assertTrue(isShared("before"))
+        open("/slow?delay=6000")
+        waitFor("the push of the slow screen") { status().screens.last { it.isVisible }.url == "/slow?delay=6000" }
+        onMain { it.shell.sessionChanged(loggedIn = true) }
+        assertFalse(isShared("before"))
+        assertEquals("ok", share("late"))
+        assertEquals(ScreenPhase.Loading, status().screens.last { it.isVisible }.phase)
+        assertFalse(isShared("late"))
+        waitVisible("/slow?delay=6000")
+        assertEquals("ok", share("after"))
+        assertTrue(isShared("after"))
     }
 
     /** Sends a call as the page would and returns `ok` or the code of the error. */
