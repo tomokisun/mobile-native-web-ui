@@ -45,8 +45,15 @@ final class WebViewLifetimeTests: DemoTestCase {
         expect(bar("ノート 2"))
         goBack()
         expect(bar("トートバッグ 1"))
+        let back = Date()
         expect(element("次の商品"))
-        XCTAssertEqual(element("次の商品").frame.minY, offset, accuracy: 2, "scroll position")
+        let restored = element("次の商品").frame.minY
+        if abs(restored - offset) > 2 {
+            let seconds = Date().timeIntervalSince(back)
+            RunLoop.current.run(until: Date().addingTimeInterval(6))
+            print("measured: WVW03 before \(offset), \(seconds) s after the return \(restored), 6 s later \(element("次の商品").frame.minY)")
+        }
+        XCTAssertEqual(restored, offset, accuracy: 2, "scroll position")
         XCTAssertEqual(memo.value as? String, "keep")
     }
 
