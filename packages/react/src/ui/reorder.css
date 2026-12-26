@@ -1,6 +1,6 @@
 .mnwui-movable { position: relative; }
-.mnwui-movable > .mnwui-row { padding-right: 56px; }
-.mnwui-handle { position: absolute; inset: 0 0 0 auto; width: 56px; padding: 0; border: 0; background: none; touch-action: none; }
+.mnwui-movable > .mnwui-row { padding-inline-end: 56px; }
+.mnwui-handle { position: absolute; inset-block: 0; inset-inline: auto 0; width: 56px; padding: 0; border: 0; background: none; touch-action: none; }
 .mnwui-handle::before { content: ''; display: block; width: 20px; height: 13px; margin: auto; opacity: .6; background: repeating-linear-gradient(var(--mnwui-secondary) 0 1.5px, transparent 0 5.75px); }
 [data-platform='android'] .mnwui-handle::before { width: 16px; height: 8px; opacity: 1; background: repeating-linear-gradient(var(--mnwui-secondary) 0 2px, transparent 0 6px); }
 .mnwui-lifted { z-index: 1; background: var(--mnwui-surface); box-shadow: 0 0 12px rgb(0 0 0 / 20%); }

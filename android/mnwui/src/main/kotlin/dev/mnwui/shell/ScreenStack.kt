@@ -49,7 +49,8 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
             if (isActive) top?.deliver(if (value) NativeEvent.ScreenBlur() else NativeEvent.ScreenFocus())
         }
 
-    private val shift = 96 * resources.displayMetrics.density
+    /** How far screens move while they come and go. Against the reading direction it is negative. */
+    private val shift get() = 96 * density * if (layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1
     private val density = resources.displayMetrics.density
 
     fun setInitial(initial: List<Screen>) {

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
@@ -25,6 +26,8 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewOutcomeReceiver
 import androidx.webkit.WebViewStartUpConfig
@@ -48,9 +51,12 @@ import dev.mnwui.contract.ScreenHandle
 import dev.mnwui.contract.ScreenOptions
 import dev.mnwui.contract.ScreenState
 import dev.mnwui.contract.SessionResult
+import dev.mnwui.contract.ShellLanguage
+import dev.mnwui.contract.TextDirection
 import dev.mnwui.core.RouteTable
 import dev.mnwui.core.SharedStore
 import dev.mnwui.core.UpdateResult
+import dev.mnwui.core.translated
 import dev.mnwui.modules.PageUi
 import dev.mnwui.modules.ShellSession
 import dev.mnwui.modules.defaultModules
@@ -82,6 +88,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         private const val MAX_SAVED_CHARS = 200_000
         private const val REWARM_MS = 10_000L
         private const val FIRST_SCREEN_MS = 60_000L
+        private const val SYSTEM_RECREATES_MS = 1_000L
         private val ABSOLUTE = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")
 
         /** Loads the WebView engine off the main thread. Call it from `Application.onCreate`. */
@@ -104,7 +111,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         }
     }
 
-    val store = SharedStore()
+    private val kept = ViewModelProvider(activity)[KeptState::class.java]
+    val store: SharedStore get() = kept.store
 
     /** Install this with `setContentView`. */
     val view = FrameLayout(activity)
@@ -116,8 +124,17 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         activity.isDebuggable.also { allowed -> if (!allowed) Log.e("mnwui", "ShellConfiguration.devServer is ignored in release builds") }
     }
     private val updates = configuration.updates.takeIf { devServer == null }?.let { BundleUpdates.of(activity, configuration.webAssets, it) }
-    internal val manifest: Manifest = configuration.manifest ?: updates?.directory?.let(::readManifest) ?: readManifest(activity, configuration.webAssets)
-    internal val environment = WebEnvironment(activity.applicationContext, configuration.webAssets, updates?.directory, devServer, metrics)
+    private val bundleManifest = configuration.manifest ?: updates?.directory?.let(::readManifest) ?: readManifest(activity, configuration.webAssets)
+    private val appLanguage = AppLanguage(activity, bundleManifest)
+
+    /** The language of the app. Null when the bundle does not declare its languages. */
+    val language: ShellLanguage? = appLanguage.current
+
+    /** The activity with resources in [language]. Native screens take their texts and dialogs from it. */
+    val context: Context = appLanguage.context
+    internal val manifest: Manifest = bundleManifest.translated(language?.locale)
+    internal val environment =
+        WebEnvironment(activity.applicationContext, configuration.webAssets, updates?.directory, devServer, language, metrics)
     internal val pool = SparePool(activity, scope, environment, configuration.spareCount, ::openExternal, PageUi(this))
     internal val modules: NativeModuleSet = defaultModules(this).also(configuration.configureModules)
 
@@ -134,10 +151,10 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private var tabChange: Job? = null
     private val trimCallbacks = TrimCallbacks()
 
-    private val content = FrameLayout(activity)
-    private val main = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val overlay = FrameLayout(activity)
-    private val tabBar: BottomNavigationView? = if (manifest.tabs.isEmpty()) null else BottomNavigationView(activity)
+    private val content = FrameLayout(context)
+    private val main = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val overlay = FrameLayout(context)
+    private val tabBar: BottomNavigationView? = if (manifest.tabs.isEmpty()) null else BottomNavigationView(context)
 
     private val back = object : OnBackPressedCallback(false) {
         private val canPreview get() = topStack.entries.size > 1 && topStack.top?.guarded != true
@@ -155,6 +172,12 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     init {
         activity.enableEdgeToEdge()
         store.broadcast = ::broadcast
+        language?.let {
+            view.layoutDirection = if (it.direction == TextDirection.Rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            // The server may have answered in the last language.
+            if (kept.locale != null && kept.locale != it.locale) store.clearQueries()
+            kept.locale = it.locale
+        }
 
         val saved = activity.savedStateRegistry.consumeRestoredStateForKey(STATE_KEY)?.getString("state")?.let(::JSONObject)
         savedModals = saved?.optJSONArray("modals")
@@ -163,7 +186,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         val roots = if (manifest.tabs.isEmpty()) listOf("/") else manifest.tabs.map { it.url }
         val savedStacks = saved?.optJSONArray("stacks")?.takeIf { it.length() == roots.size }
         stacks = roots.mapIndexed { index, url ->
-            ScreenStack(activity, this).apply {
+            ScreenStack(context, this).apply {
                 setInitial(savedStacks?.optJSONArray(index)?.let(::restoreStack) ?: listOf(makeScreen(url, Presentation.TabRoot, null)))
             }
         }
@@ -234,6 +257,23 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         val interval = configuration.updates?.checkIntervalMs ?: return
         val checkedAt = updates?.checkedAt
         if (checkedAt == null || SystemClock.elapsedRealtime() - checkedAt >= interval) scope.launch { runCatching { checkForUpdates() } }
+    }
+
+    // endregion
+    // region Language
+
+    /**
+     * Keeps the language for the next launches and creates the activity again in it, with the same
+     * screens. [tag] is one of the bundle's `locales`, or null to follow the device.
+     */
+    fun setLocale(tag: String?) {
+        if (tag == language?.chosen) return
+        appLanguage.choose(tag)
+        scope.launch {
+            // The system does it itself, unless the new language is what the device has anyway.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) delay(SYSTEM_RECREATES_MS)
+            activity.recreate()
+        }
     }
 
     // endregion
@@ -373,11 +413,11 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         val options = match?.route?.options ?: ScreenOptions()
         val native = match?.route?.native?.let(configuration.nativeScreens::get)
         val screen = if (native != null) {
-            NativeScreen(activity, id, url, presentation, openerId, options).also {
+            NativeScreen(context, id, url, presentation, openerId, options).also {
                 it.setContent(native(NativeScreenContext(it, match.params, this)))
             }
         } else {
-            WebScreen(activity, this, id, url, presentation, openerId, options, restored)
+            WebScreen(context, this, id, url, presentation, openerId, options, restored)
         }
         screens[id] = screen
         return screen
@@ -401,8 +441,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     private suspend fun present(screens: List<Screen>, presentation: Presentation, animated: Boolean = true) {
         val covered = topStack
-        val stack = ScreenStack(activity, this)
-        val modal = ModalView(activity, this, stack, isSheet = presentation == Presentation.Sheet)
+        val stack = ScreenStack(context, this)
+        val modal = ModalView(context, this, stack, isSheet = presentation == Presentation.Sheet)
         stack.setInitial(screens)
         modals += modal
         overlay.addView(modal, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -556,7 +596,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     private fun fillTabBar(bar: BottomNavigationView) {
         manifest.tabs.forEachIndexed { index, tab ->
-            bar.menu.add(0, index + 1, index, tab.title).icon = Icons.find(activity, tab.androidIcon, tab.systemIcon)
+            bar.menu.add(0, index + 1, index, tab.title).icon = Icons.find(context, tab.androidIcon, tab.systemIcon)
         }
         bar.labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
         bar.selectedItemId = selected + 1
@@ -694,6 +734,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     }
 
     private fun destroy() {
+        // It outlives this shell when the activity is created again.
+        store.broadcast = { _, _ -> }
         activity.unregisterComponentCallbacks(trimCallbacks)
         PushNotifications.detach(this)
         allStacks.flatMap { it.entries }.forEach(Screen::close)
@@ -739,6 +781,12 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             throw BridgeException("unavailable", "no app opens $url")
         }
     }
+}
+
+/** What stays when Android creates the activity again, for example for another language. */
+internal class KeptState : ViewModel() {
+    val store = SharedStore()
+    var locale: String? = null
 }
 
 /** Debug builds only. */

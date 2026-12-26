@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { isNative, native } from '@mnwui/bridge';
 import { useLatest } from '../hooks.ts';
 import { useNative } from '../native.ts';
-import { strings } from './strings.ts';
+import * as strings from './strings.ts';
 import './reorder.css';
 import './unseen.css';
 
@@ -124,7 +124,7 @@ export function ReorderHandle({ title }: { title: ReactNode }) {
     flushSync(() => latest.current(from, to));
     // React may have taken the row out of the page to move it.
     button.current?.focus({ preventScroll: true });
-    announce(strings().moved(to + 1, last + 1));
+    announce(strings.moved(to + 1, last + 1));
   };
   const down = ({ isPrimary, button: pressed, clientY, pointerId }: PointerEvent) => {
     dragged.current = false;
@@ -153,17 +153,16 @@ export function ReorderHandle({ title }: { title: ReactNode }) {
       const { from, last } = place();
       if (current.to === from) return current.finish();
       current.finish(() => flushSync(() => latest.current(from, current.to)));
-      announce(strings().moved(current.to + 1, last + 1));
+      announce(strings.moved(current.to + 1, last + 1));
     });
   };
   const choose = async () => {
     if (dragged.current) return;
     const { from, last } = place();
-    const words = strings();
     const targets: Record<string, number> = { top: 0, up: from - 1, down: from + 1, bottom: last };
     const id = await menu({
       anchor: button.current,
-      items: (['top', 'up', 'down', 'bottom'] as const).map((name) => ({ id: name, title: words[name], disabled: name === 'top' || name === 'up' ? from === 0 : from === last })),
+      items: (['top', 'up', 'down', 'bottom'] as const).map((name) => ({ id: name, title: strings[name](), disabled: name === 'top' || name === 'up' ? from === 0 : from === last })),
     });
     if (id && button.current) moveTo(targets[id]);
   };
@@ -178,7 +177,7 @@ export function ReorderHandle({ title }: { title: ReactNode }) {
       ref={button}
       type="button"
       className="mnwui-handle"
-      aria-label={typeof title === 'string' ? `${strings().move}: ${title}` : strings().move}
+      aria-label={typeof title === 'string' ? `${strings.reorder()}: ${title}` : strings.reorder()}
       onPointerDown={down}
       onPointerMove={follow}
       onPointerUp={() => up(false)}

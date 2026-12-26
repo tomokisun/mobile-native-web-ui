@@ -19,7 +19,7 @@ final class DevConnection {
         url = server.appending(path: "__mnwui/dev/shell")
         self.shell = shell
         shell.metrics.observer = { [weak self] in self?.add($0) }
-        shell.environment.onManifest = { [weak shell] in shell?.routes = RouteTable(routes: $0.routes) }
+        shell.environment.onManifest = { [weak shell] in shell?.routesChanged(in: $0) }
     }
 
     private func add(_ metric: ShellMetric) {

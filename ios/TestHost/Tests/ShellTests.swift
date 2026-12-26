@@ -115,6 +115,70 @@ final class ShellTests: XCTestCase {
         XCTAssertTrue(log?.hasPrefix("appear focus blur disappear") == true, log ?? "nil")
     }
 
+    func testTheLanguageChangesEveryScreen() async throws {
+        defer { UserDefaults.standard.removeObject(forKey: "AppleLanguages") }
+        try await start()
+        XCTAssertEqual(shell.language?.locale, "ja")
+        shell.store["cart"] = 3
+        shell.open(URL(string: "app:///items/5")!)
+        try await waitVisible("/items/5")
+        _ = try await js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true }))")
+        shell.open(URL(string: "app:///language")!)
+        try await waitVisible("/language")
+
+        try await tap("العربية")
+        try await wait("Arabic page") { try await text("#locale") == "ar rtl ar" }
+        try await waitVisible("/language")
+        let page = try await js("return document.documentElement.dir + ' ' + document.documentElement.lang") as? String
+        XCTAssertEqual(page, "rtl ar")
+        XCTAssertEqual(shell.visibleScreen?.navigationItem.title, "اللغة")
+        XCTAssertEqual(stack.tabBarItem.title, "الرئيسية")
+        XCTAssertEqual(shell.strings.retry, "إعادة المحاولة")
+        XCTAssertEqual(stack.traitCollection.layoutDirection, .rightToLeft)
+        XCTAssertEqual(stack.view.effectiveUserInterfaceLayoutDirection, .rightToLeft)
+        XCTAssertEqual(stack.navigationBar.effectiveUserInterfaceLayoutDirection, .rightToLeft)
+        screenshot("arabic")
+
+        let offsets = try await entryOffsets { try await self.tap("アイテム 1") }
+        try await waitVisible("/items/1")
+        XCTAssertTrue(offsets.contains { $0 < 0 } && !offsets.contains { $0 > 0 }, "comes from the left: \(offsets)")
+        screenshot("arabic-item")
+        stack.popViewController(animated: true)
+        try await waitVisible("/language")
+        stack.popViewController(animated: true)
+        try await waitVisible("/items/5")
+        let memo = try await js("return document.querySelector('[name=memo]').value + ' ' + document.documentElement.dir") as? String
+        XCTAssertEqual(memo, "kept rtl")
+        XCTAssertEqual(shell.store["cart"] as? Int, 3)
+
+        // The next launch starts in it.
+        try await start()
+        XCTAssertEqual(shell.language?.chosen, "ar")
+        screenshot("arabic-home")
+        XCTAssertThrowsError(try shell.setLocale("xx"))
+        try shell.setLocale(nil)
+        try await wait("Japanese page") { try await js("return document.documentElement.dir") as? String == "ltr" }
+        XCTAssertNil(shell.language?.chosen)
+        XCTAssertEqual(stack.view.effectiveUserInterfaceLayoutDirection, .leftToRight)
+    }
+
+    /// Where the next screen is while it comes in, seen from the window.
+    private func entryOffsets(_ open: () async throws -> Void) async throws -> [CGFloat] {
+        let depth = stack.viewControllers.count
+        let stack = stack
+        let window = SceneDelegate.shared.window!
+        try await open()
+        try await wait("push") { stack.viewControllers.count > depth && stack.transitionCoordinator != nil }
+        var offsets: [CGFloat] = []
+        while stack.transitionCoordinator != nil {
+            if let layer = stack.topViewController?.viewIfLoaded?.layer.presentation(), let root = window.layer.presentation(), stack.topViewController?.view.window != nil {
+                offsets.append(layer.convert(CGPoint.zero, to: root).x.rounded())
+            }
+            try await Task.sleep(for: .milliseconds(8))
+        }
+        return offsets
+    }
+
     /// The page fits the screen without the bars, so off screen there is nothing to scroll.
     func testShortPageKeepsItsPosition() async throws {
         try await start()

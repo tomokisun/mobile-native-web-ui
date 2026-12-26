@@ -15,6 +15,7 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
         viewControllers = screens
         delegate = self
         navigationBar.prefersLargeTitles = true
+        applyDirection()
     }
 
     @available(*, unavailable)
@@ -22,8 +23,15 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        applyDirection()
         // Keeps swipe-back working on screens without a bar, and lets the back guard answer it.
         interactivePopGestureRecognizer?.delegate = self
+    }
+
+    /// Decides where bar items sit, where pushes come from and which edge swipes back.
+    func applyDirection() {
+        viewIfLoaded?.semanticContentAttribute = shell.semanticContentAttribute
+        navigationBar.semanticContentAttribute = shell.semanticContentAttribute
     }
 
     var isModal: Bool { presentingViewController != nil && tabBarController == nil }

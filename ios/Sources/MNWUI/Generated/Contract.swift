@@ -1190,6 +1190,25 @@ public struct OpenUrlParams: JSONModel {
     }
 }
 
+public struct SetLocaleParams: JSONModel {
+    /// One of the manifest's `locales`. Absent to follow the device again.
+    public var locale: String?
+
+    public init(locale: String? = nil) {
+        self.locale = locale
+    }
+
+    public init(json: [String: Any]) throws {
+        locale = try JSONField.valueIfPresent(json, "locale")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        if let locale { json["locale"] = locale }
+        return json
+    }
+}
+
 public enum PushService: String, CaseIterable, Sendable, JSONEnum {
     case apns
     case fcm
@@ -1481,6 +1500,50 @@ public enum PlatformName: String, CaseIterable, Sendable, JSONEnum {
     case browser
 }
 
+public enum TextDirection: String, CaseIterable, Sendable, JSONEnum {
+    case ltr
+    case rtl
+}
+
+/// The language the shell picked for the app. It stays the same as long as the page lives.
+public struct ShellLanguage: JSONModel {
+    /// One of `locales`.
+    public var locale: String
+    public var direction: TextDirection
+    /// `locale` with the region and the clock of the device, for `Intl`.
+    public var formatLocale: String
+    /// What the bundle is translated into.
+    public var locales: [String]
+    /// The language chosen for this app. Absent while it follows the device.
+    public var chosen: String?
+
+    public init(locale: String, direction: TextDirection, formatLocale: String, locales: [String], chosen: String? = nil) {
+        self.locale = locale
+        self.direction = direction
+        self.formatLocale = formatLocale
+        self.locales = locales
+        self.chosen = chosen
+    }
+
+    public init(json: [String: Any]) throws {
+        locale = try JSONField.value(json, "locale")
+        direction = try JSONField.model(json, "direction", TextDirection.self)
+        formatLocale = try JSONField.value(json, "formatLocale")
+        locales = try JSONField.value(json, "locales")
+        chosen = try JSONField.valueIfPresent(json, "chosen")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["locale"] = locale
+        json["direction"] = direction.jsonValue
+        json["formatLocale"] = formatLocale
+        json["locales"] = locales
+        if let chosen { json["chosen"] = chosen }
+        return json
+    }
+}
+
 /// Injected as `window.__MNWUI_SHELL__` before any page script runs.
 public struct ShellInfo: JSONModel {
     public var platform: PlatformName
@@ -1489,13 +1552,16 @@ public struct ShellInfo: JSONModel {
     public var osVersion: String
     /// Capability versions, for example `ui.datePicker: 1`.
     public var capabilities: [String: Any]
+    /// Absent when the manifest has no `locales`.
+    public var language: ShellLanguage?
 
-    public init(platform: PlatformName, sdkVersion: String, appVersion: String, osVersion: String, capabilities: [String: Any]) {
+    public init(platform: PlatformName, sdkVersion: String, appVersion: String, osVersion: String, capabilities: [String: Any], language: ShellLanguage? = nil) {
         self.platform = platform
         self.sdkVersion = sdkVersion
         self.appVersion = appVersion
         self.osVersion = osVersion
         self.capabilities = capabilities
+        self.language = language
     }
 
     public init(json: [String: Any]) throws {
@@ -1504,6 +1570,7 @@ public struct ShellInfo: JSONModel {
         appVersion = try JSONField.value(json, "appVersion")
         osVersion = try JSONField.value(json, "osVersion")
         capabilities = try JSONField.value(json, "capabilities")
+        language = try JSONField.modelIfPresent(json, "language", ShellLanguage.self)
     }
 
     public var json: [String: Any] {
@@ -1513,6 +1580,7 @@ public struct ShellInfo: JSONModel {
         json["appVersion"] = appVersion
         json["osVersion"] = osVersion
         json["capabilities"] = capabilities
+        if let language { json["language"] = language.jsonValue }
         return json
     }
 }
@@ -1592,6 +1660,30 @@ public struct ManifestTab: JSONModel {
     }
 }
 
+public struct ManifestLocale: JSONModel {
+    /// BCP 47, for example `en` or `zh-Hant`.
+    public var tag: String
+    /// Translations of the titles in the manifest, by the title as it is written there.
+    public var strings: [String: Any]
+
+    public init(tag: String, strings: [String: Any]) {
+        self.tag = tag
+        self.strings = strings
+    }
+
+    public init(json: [String: Any]) throws {
+        tag = try JSONField.value(json, "tag")
+        strings = try JSONField.value(json, "strings")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["tag"] = tag
+        json["strings"] = strings
+        return json
+    }
+}
+
 public struct Manifest: JSONModel {
     public var version: Int
     public var bundleVersion: String
@@ -1601,14 +1693,17 @@ public struct Manifest: JSONModel {
     public var builtAt: Double?
     public var tabs: [ManifestTab]
     public var routes: [ManifestRoute]
+    /// Languages of the bundle. The first one is used when the device has none of them.
+    public var locales: [ManifestLocale]?
 
-    public init(version: Int, bundleVersion: String, minShellVersion: String, builtAt: Double? = nil, tabs: [ManifestTab], routes: [ManifestRoute]) {
+    public init(version: Int, bundleVersion: String, minShellVersion: String, builtAt: Double? = nil, tabs: [ManifestTab], routes: [ManifestRoute], locales: [ManifestLocale]? = nil) {
         self.version = version
         self.bundleVersion = bundleVersion
         self.minShellVersion = minShellVersion
         self.builtAt = builtAt
         self.tabs = tabs
         self.routes = routes
+        self.locales = locales
     }
 
     public init(json: [String: Any]) throws {
@@ -1618,6 +1713,7 @@ public struct Manifest: JSONModel {
         builtAt = try JSONField.valueIfPresent(json, "builtAt")
         tabs = try JSONField.array(json, "tabs", ManifestTab.self)
         routes = try JSONField.array(json, "routes", ManifestRoute.self)
+        locales = try JSONField.arrayIfPresent(json, "locales", ManifestLocale.self)
     }
 
     public var json: [String: Any] {
@@ -1628,6 +1724,7 @@ public struct Manifest: JSONModel {
         if let builtAt { json["builtAt"] = builtAt }
         json["tabs"] = tabs.map(\.jsonValue)
         json["routes"] = routes.map(\.jsonValue)
+        if let locales { json["locales"] = locales.map(\.jsonValue) }
         return json
     }
 }
@@ -1857,6 +1954,8 @@ public protocol AppModule: AnyObject {
     /// In-app browser: SFSafariViewController or Custom Tabs.
     func openExternal(_ params: OpenUrlParams, from screen: ScreenHandle) async throws
     func openSettings(from screen: ScreenHandle) async throws
+    /// Keeps the language for the next launches and draws every screen again in it.
+    func setLocale(_ params: SetLocaleParams, from screen: ScreenHandle) async throws
 }
 
 @MainActor
@@ -1990,6 +2089,9 @@ public struct NativeModuleSet {
             return nil
         case "app.openSettings":
             try await self.app.openSettings(from: screen)
+            return nil
+        case "app.setLocale":
+            try await self.app.setLocale(SetLocaleParams(json: params), from: screen)
             return nil
         case "notifications.register":
             return try await self.notifications.register(from: screen).json
@@ -2165,6 +2267,7 @@ public enum ContractCapabilities {
         "device.requestPermission": 1,
         "app.openExternal": 1,
         "app.openSettings": 1,
+        "app.setLocale": 1,
         "notifications.register": 1,
         "notifications.setBadge": 1,
         "notifications.clear": 1,

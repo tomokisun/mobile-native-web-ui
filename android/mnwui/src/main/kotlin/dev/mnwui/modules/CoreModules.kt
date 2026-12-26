@@ -31,6 +31,7 @@ import dev.mnwui.contract.ScreenModule
 import dev.mnwui.contract.ScreenOptions
 import dev.mnwui.contract.SessionModule
 import dev.mnwui.contract.SessionResult
+import dev.mnwui.contract.SetLocaleParams
 import dev.mnwui.contract.StoreKeyParams
 import dev.mnwui.contract.StoreModule
 import dev.mnwui.contract.StoreSetParams
@@ -159,6 +160,8 @@ internal class ShellApp(private val shell: Shell) : AppModule {
         if (url.scheme == null) throw BridgeException("bad_params", "not an absolute URL: ${params.url}")
         shell.openExternal(url)
     }
+
+    override suspend fun setLocale(params: SetLocaleParams, screen: ScreenHandle) = shell.setLocale(params.locale)
 
     override suspend fun openSettings(screen: ScreenHandle) {
         val app = Uri.fromParts("package", shell.activity.packageName, null)

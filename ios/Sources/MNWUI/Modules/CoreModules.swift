@@ -124,6 +124,8 @@ final class ShellApp: AppModule {
         try await shell.openExternal(url)
     }
 
+    func setLocale(_ params: SetLocaleParams, from screen: ScreenHandle) throws { try shell.setLocale(params.locale) }
+
     func openSettings(from screen: ScreenHandle) {
         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
     }

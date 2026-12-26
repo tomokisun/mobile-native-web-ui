@@ -8,7 +8,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     let handle: ScreenHandle
     private let shell: Shell
-    private let staticOptions: ScreenOptions
+    private var staticOptions: ScreenOptions
     private var dynamicOptions: ScreenOptions?
     private(set) var phase = Phase.idle
     /// The web started, but its loader failed. That is the server or the network, not the bundle.
@@ -404,6 +404,36 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         if wantsLive { load() }
     }
 
+    /// Draws the screen again, in the new language and where it was.
+    func languageChanged(options: ScreenOptions) {
+        staticOptions = options
+        applyOptions()
+        // What it looked like is in the old language too.
+        coverSnapshot = nil
+        switch phase {
+        case .ready: Task { await redraw() }
+        case .loading, .failed: restart()
+        case .idle, .hibernated: snapshotView.image = nil
+        }
+    }
+
+    private func redraw() async {
+        guard let current = webView else { return }
+        if let captured = try? await current.calls.captureState() { state = captured }
+        // The page stays in view until the next one is drawn.
+        let look = viewIfLoaded?.window == nil ? nil : await current.snapshot()
+        guard phase == .ready, webView === current else { return }
+        snapshotView.image = look
+        restart()
+    }
+
+    private func restart() {
+        generation += 1
+        detach()
+        phase = state == nil ? .idle : .hibernated
+        if wantsLive { load() }
+    }
+
     /// The screen left the stack for good.
     func close() {
         isOpen = false
@@ -552,10 +582,10 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         hideError()
         var content = UIContentUnavailableConfiguration.empty()
         content.image = UIImage(systemName: "wifi.exclamationmark")
-        content.text = shell.configuration.strings.errorTitle
-        content.secondaryText = shell.configuration.devServer == nil ? shell.configuration.strings.errorMessage : message
+        content.text = shell.strings.errorTitle
+        content.secondaryText = shell.configuration.devServer == nil ? shell.strings.errorMessage : message
         content.button = .borderless()
-        content.button.title = shell.configuration.strings.retry
+        content.button.title = shell.strings.retry
         content.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.crashes = []; self?.load() }
         let error = UIContentUnavailableView(configuration: content)
         error.frame = view.bounds

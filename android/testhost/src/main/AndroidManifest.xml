@@ -3,6 +3,7 @@
     <application
         android:enableOnBackInvokedCallback="true"
         android:label="MNWUI Test Host"
+        android:supportsRtl="true"
         android:theme="@style/Theme.TestHost">
         <activity
             android:name=".MainActivity"
