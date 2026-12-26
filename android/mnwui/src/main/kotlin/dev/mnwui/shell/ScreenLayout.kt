@@ -75,6 +75,9 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
     /** True when a tab bar below the screen already covers the system bar. */
     var bottomIsCovered = false
 
+    /** True when a navigation rail beside the screen already covers the system bar and the cutout there. */
+    var startIsCovered = false
+
     init {
         orientation = VERTICAL
         // Screens overlap during transitions; taps must not reach the one below.
@@ -92,10 +95,13 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
     private fun applyInsets(insets: WindowInsetsCompat): WindowInsetsCompat {
         val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
         val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
-        appBar.setPadding(bars.left, bars.top, bars.right, 0)
+        val isRtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val left = if (startIsCovered && !isRtl) 0 else bars.left
+        val right = if (startIsCovered && isRtl) 0 else bars.right
+        appBar.setPadding(left, bars.top, right, 0)
         val covered = if (bottomIsCovered) bars.bottom else 0
         body.setPadding(0, 0, 0, maxOf(0, keyboard.bottom - covered))
-        val rest = Insets.of(bars.left, if (appBar.isVisible) 0 else bars.top, bars.right, if (bottomIsCovered || keyboard.bottom > 0) 0 else bars.bottom)
+        val rest = Insets.of(left, if (appBar.isVisible) 0 else bars.top, right, if (bottomIsCovered || keyboard.bottom > 0) 0 else bars.bottom)
         return WindowInsetsCompat.Builder(insets)
             .setInsets(WindowInsetsCompat.Type.systemBars(), rest)
             .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.NONE)
