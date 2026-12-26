@@ -135,8 +135,15 @@ abstract class DemoTest {
         fail(message)
     }
 
+    private fun countNodes(node: AccessibilityNodeInfo?): Int =
+        if (node == null) 0 else 1 + (0 until node.childCount).sumOf { countNodes(node.getChild(it)) }
+
     private fun describeScreen(): String = buildString {
-        InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        // An accessibility client that missed an event keeps an old tree, although the app has the right one.
+        val known = runCatching { countNodes(automation.rootInActiveWindow) }.getOrNull()
+        automation.clearCache()
+        appendLine("nodes: $known known to the client, ${runCatching { countNodes(automation.rootInActiveWindow) }.getOrNull()} in the app")
         appendLine("state: " + runCatching { debug("state") }.getOrElse { it.toString() })
         appendLine("ink: " + runCatching { Pixels().inkRatio(0.0, 0.2, 1.0, 0.6) }.getOrNull())
         var left = 70
