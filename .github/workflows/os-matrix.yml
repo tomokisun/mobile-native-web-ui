@@ -100,6 +100,8 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disk-size: 6G
+          # With the 2 GB of a Pixel 6 profile, Android 13 warns of low memory by itself and screens hibernate.
+          ram-size: 4096M
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash tools/os-matrix/android.sh ${{ matrix.webview }}
