@@ -545,6 +545,8 @@ export interface WebEvents {
   /** Sent when scrolling or input settles, so a killed process can be restored. */
   'screen.state': ScreenState;
   'app.mark': MarkPayload;
+  /** The routes as they are now. Only pages of a dev server send it, and only shells that load one listen. */
+  'dev.manifest': Manifest;
 }
 
 // ---------------------------------------------------------------------------

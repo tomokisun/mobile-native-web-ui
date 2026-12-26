@@ -13,6 +13,7 @@ export class NativeShell {
   /** Every URL that was opened, oldest first. */
   readonly urls: string[] = [];
   readonly calls: { method: string; params: any }[] = [];
+  readonly events: { topic: string; payload: any }[] = [];
   readonly errors: string[] = [];
   private readonly store: Record<string, unknown> = {};
   private readonly context: BrowserContext;
@@ -30,14 +31,30 @@ export class NativeShell {
   async open(url: string, replaced?: Page): Promise<Page> {
     const page = await this.context.newPage();
     const ready = Promise.withResolvers<void>();
-    const drawn = Promise.withResolvers<Envelope>();
+    let drawn = Promise.withResolvers<Envelope>();
+    let isDrawn = false;
+    const draw = async () => {
+      drawn = Promise.withResolvers<Envelope>();
+      const screenId = `s${++this.nextId}`;
+      await this.post(page, { v: 1, kind: 'call', id: screenId, module: 'screen', method: 'render', params: { screenId, url, presentation: 'push', store: this.store } });
+      const result = await drawn.promise;
+      if (!result.ok) throw new Error(`${url}: ${result.error!.code} ${result.error!.message}`);
+    };
     page.on('pageerror', (error) => this.errors.push(error.message));
-    page.on('console', (message) => { if (message.type() === 'error') this.errors.push(message.text()); });
+    page.on('console', (message) => {
+      // WebKit does not know this key of the viewport, which is for Android.
+      if (message.type() === 'error' && !message.text().includes('"interactive-widget" not recognized')) this.errors.push(message.text());
+    });
     await page.exposeFunction('__toShell', async (text: string) => {
       const envelope = JSON.parse(text) as Envelope;
       if (envelope.kind === 'result') return drawn.resolve(envelope);
       if (envelope.kind === 'event') {
-        if (envelope.topic === 'runtime.ready') ready.resolve();
+        this.events.push({ topic: envelope.topic!, payload: envelope.payload });
+        if (envelope.topic === 'runtime.ready') {
+          // A page that reloads itself gets its screen again.
+          if (isDrawn) void draw();
+          else ready.resolve();
+        }
         if (envelope.topic === 'runtime.error' || envelope.topic === 'screen.failed') this.errors.push(envelope.payload.message);
         return;
       }
@@ -57,10 +74,8 @@ export class NativeShell {
     await page.route('**/favicon.ico', (route) => route.fulfill({ status: 204 }));
     await page.goto(this.origin);
     await ready.promise;
-    const screenId = `s${++this.nextId}`;
-    await this.post(page, { v: 1, kind: 'call', id: screenId, module: 'screen', method: 'render', params: { screenId, url, presentation: 'push', store: this.store } });
-    const result = await drawn.promise;
-    if (!result.ok) throw new Error(`${url}: ${result.error!.code} ${result.error!.message}`);
+    await draw();
+    isDrawn = true;
     // Like the native shells, the screen joins the stack once it is drawn.
     if (replaced) this.close(replaced);
     this.stack.push(page);
@@ -100,6 +115,8 @@ export class NativeShell {
         await Promise.all(this.stack.filter((other) => other !== page)
           .map((other) => this.post(other, { v: 1, kind: 'event', topic: 'store.changed', payload: params })));
         return {};
+      case 'session.getAccessToken':
+        return { token: 'token-5678' };
       default:
         return {};
     }

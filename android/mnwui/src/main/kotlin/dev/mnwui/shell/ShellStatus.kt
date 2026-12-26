@@ -1,5 +1,7 @@
 package dev.mnwui.shell
 
+import dev.mnwui.contract.Presentation
+
 enum class ScreenPhase { Idle, Loading, Ready, Hibernated, Failed, Native }
 
 /** A read-only view of what the shell is holding, for tests and debug screens. */
@@ -14,7 +16,7 @@ data class ShellStatus(
     val hibernatedScreens: Int,
     val bundleVersion: String,
 ) {
-    data class Screen(val id: String, val url: String, val phase: ScreenPhase, val isVisible: Boolean)
+    data class Screen(val id: String, val url: String, val presentation: Presentation, val phase: ScreenPhase, val isVisible: Boolean)
 
     val visibleUrl: String? get() = screens.lastOrNull { it.isVisible }?.url
 }
