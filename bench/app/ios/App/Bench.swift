@@ -9,6 +9,7 @@ import WebKit
 final class Bench {
     private let window: UIWindow
     private var shell: Shell!
+    private var onPush: (() -> Void)?
     private var events: [ShellMetric] = []
     private var samples: [String: [Double]] = [:]
     private let sections = Set((UserDefaults.standard.string(forKey: "mnwuiBench") ?? "all").split(separator: ",").map(String.init))
@@ -20,7 +21,10 @@ final class Bench {
     func start() {
         let sceneAt = Self.now()
         var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: sections == ["demo"] ? "demo" : "dist", withExtension: nil)!)
-        configuration.onMetric = { [weak self] in self?.events.append($0) }
+        configuration.onMetric = { [weak self] in
+            self?.events.append($0)
+            if $0.name == "push" { self?.onPush?() }
+        }
         shell = Shell(configuration: configuration)
         window.rootViewController = shell.rootViewController
         window.makeKeyAndVisible()
@@ -42,6 +46,8 @@ final class Bench {
         await checkpoint("idle")
         // Runs alone, with the demo's web bundle in place of the bench's own screens.
         if sections.contains("demo") { await demo() }
+        // Runs alone too: looking at the pages costs time on the main thread.
+        if sections.contains("probe") { for i in 0..<10 * scale { await probe(i) } }
         if runs("tab") { await tab() }
         if runs("push") { for i in 0..<10 * scale { await push(i) } }
         if runs("list") { for _ in 0..<8 * scale { await list() } }
@@ -104,6 +110,31 @@ final class Bench {
         let warm = events[before...].first { $0.name == "webview.warm" }
         add("pool.refill", warm.map { $0.at - tapped } ?? 0)
         if let warm, warm.fields["reused"] as? Bool != true { add("warm.total", warm.fields["ms"] as? Double ?? -1) }
+        stack.popToRootViewController(animated: false)
+    }
+
+    /// Whether the page is painted while it is still parked at the push, and when it is during the animation.
+    private func probe(_ i: Int) async {
+        await waitForSpare()
+        await settle(300)
+        var pushedAt = 0.0
+        onPush = { [weak self] in
+            guard let self else { return }
+            onPush = nil
+            let parked = webViews(in: window.subviews[0])
+            add("probe.parkedCount", Double(parked.count))
+            let from = Self.now()
+            add("probe.parkedRate", parked.contains(where: painted) ? 1 : 0)
+            pushedAt = Self.now()
+            add("probe.lookMs", pushedAt - from)
+        }
+        await open("/items/\(i)")
+        for step in 0..<12 {
+            await settle(max(0, Int(pushedAt + Double(step) * 25 - Self.now())))
+            let page = stack.topViewController.flatMap { webViews(in: $0.view).first }
+            add("probe.at\(step * 25)Rate", page.map(painted) == true ? 1 : 0)
+        }
+        await settle(500)
         stack.popToRootViewController(animated: false)
     }
 

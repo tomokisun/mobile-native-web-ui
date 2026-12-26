@@ -7,11 +7,13 @@
 1. `bench/experiment.json` に比べたい版を書く。先頭が基準。`ref` はコミット、`patch` は `bench/` からの相対パスで、`ref` に当ててからビルドする。
 2. pushすると Bench ワークフローが動き、最後の `compare` ジョブに表が出る。
 
-`sections`(配列。`launch`(起動だけ) `tab` `push` `list` `scroll` `burst` `restore` `store` `bridge` `soak` `demo`)と `scale` を書くと、その区間だけを何倍も繰り返す。
+`sections`(配列。`launch`(起動だけ) `tab` `push` `list` `scroll` `burst` `restore` `store` `bridge` `soak` `demo` `probe`)と `scale` を書くと、その区間だけを何倍も繰り返す。
 
 `rounds` は1台のランナーで各版を起動する回数、`shards` は並行して使うランナーの台数で、`{ "ios": 2, "android": 3 }` のように書きます。macOSのランナーは同時に使える数が少ないので、両方で確かめる必要がないときは片方だけにします。
 
 `demo` はデモアプリの実際の画面を測ります。Webのバンドルが入れ替わるので、必ず単独で指定します。
+
+`probe`(iOSだけ)は、pushした瞬間に待機中のページへ画素があるか(`probe.parkedRate`)と、その後25msごとに画素があるか(`probe.at…Rate`)を調べます。見る処理自体が時間を使うので、これも単独で指定し、速さの比較には使いません。
 
 測るのは `bench/app` のアプリです。SDKの公開APIだけを使うので、`ref` が違っても同じ手順で測れます。
 
