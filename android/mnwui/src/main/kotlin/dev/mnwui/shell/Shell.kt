@@ -144,6 +144,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     /** The activity with resources in [language]. Native screens take their texts and dialogs from it. */
     val context: Context = appLanguage.context
     internal val manifest: Manifest = bundleManifest.translated(language?.locale)
+    internal val colors = ShellColors.of(activity, manifest.theme.takeIf { configuration.followsWebTheme })
     internal val environment =
         WebEnvironment(activity.applicationContext, configuration.webAssets, updates?.directory, devServer, language, metrics)
     internal val pool = SparePool(activity, scope, environment, configuration.spareCount, ::openExternal, PageUi(this))
@@ -524,7 +525,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         val route = match?.route?.pattern ?: UNMATCHED
         val native = match?.route?.native?.let(configuration.nativeScreens::get)
         val screen = if (native != null) {
-            NativeScreen(context, id, url, route, presentation, openerId, options).also {
+            NativeScreen(context, colors, id, url, route, presentation, openerId, options).also {
                 it.setContent(native(NativeScreenContext(it, match.params, this)))
             }
         } else {
@@ -741,6 +742,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         manifest.tabs.forEachIndexed { index, tab ->
             bar.menu.add(0, index + 1, index, tab.title).icon = Icons.find(context, tab.androidIcon, tab.systemIcon)
         }
+        colors?.applyTo(bar)
         bar.labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
         bar.selectedItemId = selected + 1
         bar.setOnItemSelectedListener { item ->

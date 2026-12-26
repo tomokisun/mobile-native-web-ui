@@ -1023,6 +1023,31 @@ final class ShellTests: XCTestCase {
         XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
     }
 
+    func testNativePartsHaveTheColourOfTheWebTheme() async throws {
+        let window = try XCTUnwrap(SceneDelegate.shared.window)
+        defer { window.tintColor = nil }
+        func tints() -> [UIColor] {
+            [.light, .dark].map { window.tintColor.resolvedColor(with: UITraitCollection(userInterfaceStyle: $0)) }
+        }
+        let web = Bundle.main.url(forResource: "dist", withExtension: nil)!
+        var manifest = Shell.readManifest(web)
+        let android = ThemeAndroidColors(
+            primary: "#000000", onPrimary: "#000000", background: "#000000", surface: "#000000", surfaceContainer: "#000000",
+            onSurface: "#000000", onSurfaceVariant: "#000000", secondaryContainer: "#000000", onSecondaryContainer: "#000000"
+        )
+        manifest.theme = ManifestTheme(
+            ios: ThemeIos(light: ThemeIosColors(accent: "#ff0000"), dark: ThemeIosColors(accent: "#00ff00")),
+            android: ThemeAndroid(light: android, dark: android)
+        )
+        try await start { $0.manifest = manifest }
+        XCTAssertEqual(tints(), ["#ff0000", "#00ff00"].map { UIColor(hex: $0)! })
+        try await start { $0.manifest = manifest; $0.tintColor = UIColor(hex: "#0000ff") }
+        XCTAssertEqual(tints(), ["#0000ff", "#0000ff"].map { UIColor(hex: $0)! })
+        window.tintColor = UIColor(hex: "#ffff00")
+        try await start { $0.manifest = manifest; $0.followsWebTheme = false }
+        XCTAssertEqual(tints(), ["#ffff00", "#ffff00"].map { UIColor(hex: $0)! })
+    }
+
     func testBrowserDialogsAreNative() async throws {
         try await start()
         let answers: [(script: String, button: Int, expected: String)] = [
