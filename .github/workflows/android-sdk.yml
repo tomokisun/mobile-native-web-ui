@@ -46,6 +46,18 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash android/testhost/run-tests.sh
+      - name: TEMP show screenshots
+        if: always()
+        run: |
+          pip install -q pillow
+          python3 - <<'PY'
+          import base64, glob, io
+          from PIL import Image
+          for f in glob.glob('android/testhost/results/screenshots/*.png'):
+              if any(n in f for n in ('unfolded', 'landscape')):
+                  i = Image.open(f).convert('RGB'); i.thumbnail((760, 760)); o = io.BytesIO(); i.save(o, 'JPEG', quality=45)
+                  print('IMG', f.split('/')[-1], base64.b64encode(o.getvalue()).decode())
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

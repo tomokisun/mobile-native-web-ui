@@ -61,6 +61,15 @@ jobs:
           grep -E "error:|Test Case.*(passed|failed)|Executed|\*\* TEST" ipad.log | sort -u | head -150 || true
           [ "${STATUS:-0}" = 0 ] || grep -A16 "timed out:" ipad.log | head -120 || true
           exit "${STATUS:-0}"
+      - name: TEMP show screenshots
+        if: always()
+        working-directory: ios/TestHost/screenshots
+        run: |
+          for f in ipad/home ipad/sheet ipad/narrow ipad/wide ipad/item; do
+            [ -f $f.png ] || continue
+            sips -s format jpeg -s formatOptions 45 -Z 760 $f.png --out /tmp/s.jpg > /dev/null
+            echo "IMG $f $(base64 -i /tmp/s.jpg | tr -d '\n')"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
