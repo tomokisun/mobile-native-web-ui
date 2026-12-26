@@ -56,6 +56,8 @@ export default defineScreen({
 
 `invalidateQueries(['news'])` は、`['news']` で始まるキーをすべて取り直します。見本で「いいね」を押して戻ると、一覧の数も変わっています。
 
+通信がなくても書き込めるようにする方法は[圏外でも使えるようにする](offline.md)にあります。
+
 ## 引っ張って更新
 
 `options` に `pullToRefresh: true` を付けると、`loader` のクエリを取り直します。ほかの処理をするときは `useScreenOptions()` の `onRefresh` に書きます。

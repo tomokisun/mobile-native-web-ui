@@ -153,6 +153,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         let restoring = phase == .hibernated
         phase = .loading
         didLoaderFail = false
+        handle.missedSessionChange = false
         generation += 1
         let current = generation
         hideError()
@@ -167,7 +168,8 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             guard isOpen, generation == current else { return shell.pool.release(taken) }
             adopt(taken)
             let result = try await taken.calls.render(RenderParams(
-                screenId: handle.id, url: handle.url, presentation: handle.presentation, state: state, store: shell.store.values
+                screenId: handle.id, url: handle.url, presentation: handle.presentation, state: state, store: shell.store.values,
+                online: shell.connectivity.isOnline
             ))
             guard generation == current else { return }
             finish(phase: .ready, restoring: restoring)
@@ -204,6 +206,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             keepAtTop()
             let events = handle.pendingEvents
             handle.pendingEvents = []
+            handle.missedSessionChange = false
             events.forEach { webView?.bridge.send($0) }
         }
         resumeWaiters()
@@ -356,6 +359,11 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         }
     }
 
+    /// Its data may be within reach now.
+    func reconnected() {
+        if phase == .failed, didLoaderFail, wantsLive { load() }
+    }
+
     /// Taken while still on screen, because an off-screen WebView can come out blank.
     func prepareToBeCovered() {
         guard phase == .ready, let webView else { return }
@@ -387,6 +395,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         removeLastLook()
         guard let current = webView else { return }
         webView = nil
+        shell.offline.release(handle.id)
         current.webView.scrollView.delegate = nil
         shell.pool.release(current)
     }
@@ -445,7 +454,9 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     /// Sends an event now, or as soon as the screen is drawn.
     func deliver(_ event: NativeEvent) {
-        if phase == .ready, let webView { webView.bridge.send(event) } else { handle.pendingEvents.append(event) }
+        if phase == .ready, let webView { return webView.bridge.send(event) }
+        if case .sessionChanged = event { handle.missedSessionChange = true }
+        handle.pendingEvents.append(event)
     }
 
     /// Asks the web whether the screen may close.

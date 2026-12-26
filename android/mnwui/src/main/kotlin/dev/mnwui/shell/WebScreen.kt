@@ -71,6 +71,10 @@ internal class WebScreen(
     private var generation = 0
     private val crashes = ArrayDeque<Long>()
     private val pendingEvents = mutableListOf<NativeEvent>()
+
+    /** The page began to load before the last login or logout, so its data may be another user's. */
+    var missedSessionChange = false
+        private set
     private var settled = CompletableDeferred<Unit>()
     private var spinnerJob: Job? = null
 
@@ -108,6 +112,7 @@ internal class WebScreen(
         val restoring = phase == ScreenPhase.Hibernated
         phase = ScreenPhase.Loading
         didLoaderFail = false
+        missedSessionChange = false
         settled = CompletableDeferred()
         val current = ++generation
         hideError()
@@ -123,7 +128,7 @@ internal class WebScreen(
             adopt(taken)
             if (layout.topInset > 0) applyTopInset()
             if (generation != current) return
-            val result = taken.calls.render(RenderParams(id, url, presentation, state, shell.store.snapshot()))
+            val result = taken.calls.render(RenderParams(id, url, presentation, state, shell.store.snapshot(), shell.connectivity.isOnline))
             if (generation != current) return
             finish(ScreenPhase.Ready)
             shell.metrics.mark(
@@ -160,6 +165,7 @@ internal class WebScreen(
             webView?.drawn()
             val events = pendingEvents.toList()
             pendingEvents.clear()
+            missedSessionChange = false
             events.forEach { webView?.bridge?.send(it) }
         }
         settled.complete(Unit)
@@ -202,6 +208,11 @@ internal class WebScreen(
         if (live) { if (phase != ScreenPhase.Failed || !wasLive) load() } else if (phase == ScreenPhase.Ready) shell.scope.launch { hibernate() }
     }
 
+    /** Its data may be within reach now. */
+    fun reconnected() {
+        if (phase == ScreenPhase.Failed && didLoaderFail && wantsLive) load()
+    }
+
     /** Draws the screen before it is in view, unless its page would not survive the way into the screen. */
     fun drawEarly() {
         if (!webViewHost.leavesWindow) setWantsLive(true)
@@ -228,6 +239,7 @@ internal class WebScreen(
     private fun detach() {
         val current = webView ?: return
         webView = null
+        shell.offline.release(id)
         shell.pool.release(current)
     }
 
@@ -286,7 +298,9 @@ internal class WebScreen(
 
     override fun deliver(event: NativeEvent) {
         val current = webView
-        if (phase == ScreenPhase.Ready && current != null) current.bridge.send(event) else pendingEvents += event
+        if (phase == ScreenPhase.Ready && current != null) return current.bridge.send(event)
+        if (event is NativeEvent.SessionChanged) missedSessionChange = true
+        pendingEvents += event
     }
 
     override suspend fun confirmBack(): Boolean {
