@@ -14,4 +14,5 @@ test('a page of the Pages Router without the part that runs on the server', asyn
   await home.getByText('settings').click();
   await expect.poll(() => shell.urls.at(-1)).toBe('/settings');
   await expect(shell.top.getByLabel('layout').getByText('settings page')).toBeVisible();
+  await expect(shell.top.getByText('settings page')).toHaveCSS('font-family', 'Bentham');
 });

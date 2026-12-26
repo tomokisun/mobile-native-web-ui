@@ -17,4 +17,10 @@ test('React Router 5 on React 18.2, a history used outside React, and what index
   await home.getByText('old').click();
   await expect.poll(() => shell.urls.at(-1)).toBe('/items/9');
   await expect(shell.top.getByText('item 9')).toBeVisible();
+  await shell.top.getByText('back').click();
+  await expect.poll(() => shell.stack.length).toBe(1);
+
+  await home.getByText('window').click();
+  await expect.poll(() => shell.urls.at(-1)).toBe('/items/5');
+  await expect(shell.top.getByText('item 5')).toBeVisible();
 });

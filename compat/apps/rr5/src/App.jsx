@@ -19,6 +19,7 @@ function Home() {
       <Link to="/items/3">item</Link>
       <Link to="?tab=two">tab</Link>
       {/* As a saga or an API client does, outside React. */}
+      <button onClick={() => window.open(`${window.location.href.split('#')[0]}#/items/5`)}>window</button>
       <button onClick={() => history.push('/old')}>old</button>
     </div>
   );
