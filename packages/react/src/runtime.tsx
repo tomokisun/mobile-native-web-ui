@@ -25,8 +25,10 @@ export interface AppConfig {
 
 /** How long a loader may run before the screen's skeleton is drawn. */
 const FALLBACK_DELAY = 32;
-/** Off-screen WebViews may throttle rAF, so a timer races it. */
-const FRAME_TIMEOUT = 50;
+/** A WebView outside the window may get no frames, so a timer races rAF. */
+const HIDDEN_FRAME_TIMEOUT = 50;
+/** Inside the window a frame always comes, late on a busy device. Ready before it, a page is pushed empty. */
+const FRAME_TIMEOUT = 500;
 const STATE_SETTLE = 250;
 
 /**
@@ -196,7 +198,7 @@ function presentedFrame(): Promise<FrameSource> {
   return new Promise((resolve) => {
     const painted = new MessageChannel();
     const done = (via: FrameSource) => { clearTimeout(timer); painted.port1.close(); resolve(via); };
-    const timer = setTimeout(done, FRAME_TIMEOUT, 'timeout');
+    const timer = setTimeout(done, document.hidden ? HIDDEN_FRAME_TIMEOUT : FRAME_TIMEOUT, 'timeout');
     painted.port1.onmessage = () => done('raf');
     requestAnimationFrame(() => painted.port2.postMessage(null));
   });
