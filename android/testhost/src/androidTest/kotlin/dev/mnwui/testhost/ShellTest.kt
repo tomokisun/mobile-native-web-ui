@@ -12,6 +12,7 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -299,6 +300,43 @@ class ShellTest {
         waitFor("result") { text("#picked") == "b" }
         assertEquals("b", text("#awaited"))
         assertEquals(2, status().screens.size)
+    }
+
+    /** Covered screens stay in the window, where they would still get the keys. */
+    @Test
+    fun aKeyboardStaysOnTheScreenInView() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.setInTouchMode(false)
+        fun focus(label: String) {
+            onMain { webView(it).requestFocus() }
+            js("[...document.querySelectorAll('button')].find((b) => b.textContent.includes('$label')).focus()")
+        }
+        fun focused() = js("return document.activeElement.textContent") as String?
+        fun assertFocusIsOnThePage(where: String) = waitFor("focus on $where") { onMain { it.currentFocus === webView(it) } }
+
+        focus("アイテム 3")
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        waitVisible("/items/3")
+        assertFocusIsOnThePage("the pushed screen")
+        assertTrue(onMain { toolbar(it).children.any { view -> ViewCompat.isAccessibilityHeading(view) } })
+        Espresso.pressBack()
+        waitVisible("/")
+        assertFocusIsOnThePage("the screen below")
+        assertEquals("アイテム 3", focused())
+
+        focus("選ぶ")
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        waitVisible("/pick")
+        assertFocusIsOnThePage("the sheet")
+        val main = onMain { it.shell.view.getChildAt(1) }
+        repeat(8) {
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+            assertTrue("tab $it went behind the sheet", !onMain { main.hasFocus() })
+        }
+        Espresso.pressBack()
+        waitVisible("/")
+        assertFocusIsOnThePage("the screen behind the sheet")
+        assertTrue("${focused()}", focused()!!.startsWith("選ぶ"))
     }
 
     /** Drags a finger, in fractions of the screen. */

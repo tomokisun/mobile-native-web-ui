@@ -3,6 +3,7 @@ package dev.mnwui.shell
 import android.content.Context
 import android.graphics.Outline
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewOutlineProvider
 import android.view.animation.PathInterpolator
@@ -136,6 +137,7 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
             closed.complete(Unit)
         }
         screens.removeAll(leaving)
+        passFocus(last.layout, next)
         leaving.forEach { removeView(it.layout) }
         settle()
         if (isActive) next.deliver(NativeEvent.ScreenFocus())
@@ -145,6 +147,7 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
     fun replaceTop(next: Screen) {
         val old = screens.removeAt(screens.lastIndex)
         attach(next)
+        passFocus(old.layout, next)
         removeView(old.layout)
         old.close()
         settle()
@@ -165,8 +168,10 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
                 resetPreview(this)
                 importantForAccessibility =
                     if (covered) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                takesFocus = !covered
             }
         }
+        top?.let { shown -> screens.dropLast(1).forEach { passFocus(it.layout, shown) } }
         screens.takeLast(2).forEach { (it as? WebScreen)?.installWebView() }
         // TalkBack announces the new screen and moves its focus to the top.
         top?.let { ViewCompat.setAccessibilityPaneTitle(it.layout, it.options.title) }
@@ -231,6 +236,18 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
         const val CLOSE_MS = 250L
         val EMPHASIZED = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
     }
+}
+
+/** A covered view stays in the window, where the keys of a keyboard would still reach it. */
+internal var ViewGroup.takesFocus: Boolean
+    get() = descendantFocusability != ViewGroup.FOCUS_BLOCK_DESCENDANTS
+    set(value) { descendantFocusability = if (value) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS }
+
+/** The keyboard goes on in [to] when it was in [from], which is covered or about to go away. */
+internal fun passFocus(from: View, to: Screen) {
+    if (!from.hasFocus()) return
+    to.layout.takesFocus = true
+    if (!to.layout.body.requestFocus()) from.clearFocus()
 }
 
 internal suspend fun View.awaitAnimation(duration: Long, configure: (android.view.ViewPropertyAnimator) -> android.view.ViewPropertyAnimator) =

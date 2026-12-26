@@ -470,6 +470,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     internal fun onModalGone(modal: ModalView) {
         if (!modals.remove(modal)) return
         modal.stack.isActive = false
+        coverLayers()
+        topStack.top?.let { passFocus(modal, it) }
         overlay.removeView(modal)
         onClosed(modal.stack.entries.reversed())
         topStack.isCovered = false
@@ -608,14 +610,20 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
                 if (active) screen.setWantsLive(depth < configuration.liveWindow) else if (depth > 0) screen.setWantsLive(false)
             }
         }
-        // TalkBack must not wander behind a modal.
-        val layers = listOf(main) + modals
-        layers.forEach {
-            it.importantForAccessibility =
-                if (it === layers.last()) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        }
+        coverLayers()
         backStateChanged()
         metrics.mark("stack", "depth" to topStack.entries.size, "live" to status.liveWebViews, "spares" to pool.warmCount)
+    }
+
+    /** Neither TalkBack nor a keyboard may wander behind a modal. */
+    private fun coverLayers() {
+        val layers = listOf(main) + modals
+        layers.forEach {
+            val isTop = it === layers.last()
+            it.importantForAccessibility = if (isTop) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            it.takesFocus = isTop
+        }
+        topStack.top?.let { top -> layers.dropLast(1).forEach { passFocus(it, top) } }
     }
 
     /** Draws the top screens of [stack] that hibernated, before the stack has settled. */
