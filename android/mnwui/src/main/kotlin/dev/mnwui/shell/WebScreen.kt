@@ -144,7 +144,8 @@ internal class WebScreen(
     private fun adopt(taken: ScreenWebView) {
         webView = taken
         taken.owner = this
-        if (layout.parent != null) installWebView() else shell.pool.park(taken)
+        // A page in a layout that is gone has no size and gets no frames, so it cannot scroll to where it was.
+        if (layout.parent != null && layout.isVisible) installWebView() else shell.pool.park(taken)
     }
 
     private fun finish(next: ScreenPhase) {
@@ -195,6 +196,11 @@ internal class WebScreen(
         wantsLive = live
         // A failed screen in view keeps its retry button. It loads again when the user comes back to it.
         if (live) { if (phase != ScreenPhase.Failed || !wasLive) load() } else if (phase == ScreenPhase.Ready) shell.scope.launch { hibernate() }
+    }
+
+    /** Draws the screen before it is in view, unless its page would not survive the way into the screen. */
+    fun drawEarly() {
+        if (!webViewHost.leavesWindow) setWantsLive(true)
     }
 
     /** For when it hibernates. By then it is too deep in the stack to draw. */
