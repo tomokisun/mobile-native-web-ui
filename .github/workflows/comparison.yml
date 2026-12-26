@@ -48,6 +48,7 @@ jobs:
         with:
           name: apk-${{ matrix.app }}
           path: out/*.apk
+          if-no-files-found: error
           retention-days: 3
 
   measure:

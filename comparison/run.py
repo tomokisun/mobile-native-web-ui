@@ -27,15 +27,6 @@ def adb(*args, check=True):
     return done.stdout
 
 
-def install(apk):
-    # The package manager may refuse for a while after the emulator has booted.
-    for _ in range(10):
-        if 'Success' in adb('install', '-r', apk, check=False):
-            return
-        time.sleep(5)
-    adb('install', '-r', apk)
-
-
 def drive(name, mode):
     out = adb('shell', 'am', 'instrument', '-r', '-w', '-e', 'component', APPS[name], '-e', 'mode', mode, f'{DRIVER}/.Driver', check=False)
     if answer := re.search(r'INSTRUMENTATION_RESULT: answer=(.*)', out):
@@ -51,13 +42,13 @@ def order(names, i):
 
 
 def main(apks, rounds, out, shots=None):
-    install(f'{apks}/driver.apk')
+    adb('install', '-r', f'{apks}/driver.apk')
     # The same width in dp as a Pixel 6 with fewer pixels, because the emulator paints with the CPU.
     adb('shell', 'wm', 'size', '720x1600')
     adb('shell', 'wm', 'density', '280')
     adb('shell', 'cmd', 'uimode', 'night', 'no')
     for name in APPS:
-        install(f'{apks}/{name}.apk')
+        adb('install', '-r', f'{apks}/{name}.apk')
         # Play installs compile the hot code of an app; compiling all of it treats every app alike.
         print(name, adb('shell', 'cmd', 'package', 'compile', '-m', 'speed', '-f', APPS[name].split('/')[0]).strip(), flush=True)
     time.sleep(10)

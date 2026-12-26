@@ -2,9 +2,9 @@
 # Builds the release APK of one app the way its own tools do: build.sh <gradle|ionic|react-native> <out dir>
 # `gradle` is the SDK app, the Compose app and the driver.
 set -euo pipefail
-cd "$(dirname "$0")"
 mkdir -p "$2"
 out=$(cd "$2" && pwd)
+cd "$(dirname "$0")"
 case $1 in
 gradle)
   (cd .. && npm ci --prefer-offline --no-audit --no-fund >/dev/null && npx vite build comparison/sdk --config comparison/sdk/vite.config.ts --logLevel warn)
