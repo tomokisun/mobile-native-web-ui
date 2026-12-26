@@ -60,6 +60,7 @@ internal class ShellNavigation(private val shell: Shell) : NavigationModule {
 
     override suspend fun push(params: OpenParams, screen: ScreenHandle): OpenResult = shell.open(params, placed(screen), forcePresent = false)
     override suspend fun present(params: OpenParams, screen: ScreenHandle): OpenResult = shell.open(params, placed(screen), forcePresent = true)
+    override suspend fun prepare(params: OpenParams, screen: ScreenHandle) = shell.prepare(params, screen as Screen)
     override suspend fun replace(params: ReplaceParams, screen: ScreenHandle): OpenResult = shell.replace(placed(screen), params.url)
     override suspend fun pop(params: CloseParams, screen: ScreenHandle) = shell.close(placed(screen), params.result)
     override suspend fun popToRoot(screen: ScreenHandle) {

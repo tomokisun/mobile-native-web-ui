@@ -24,6 +24,10 @@ final class ShellNavigation: NavigationModule {
         return try await shell.open(params, from: screen, forcePresent: true)
     }
 
+    func prepare(_ params: OpenParams, from screen: ScreenHandle) async {
+        shell.prepare(params, from: screen)
+    }
+
     func replace(_ params: ReplaceParams, from screen: ScreenHandle) async throws -> OpenResult {
         await shell.waitUntilPlaced(screen)
         return try await shell.replace(screen, url: params.url)

@@ -17,7 +17,7 @@ export function Link({ to, presentation, onClick, onPointerDown, ...rest }: Link
       href={to}
       onPointerDown={(event) => {
         onPointerDown?.(event);
-        prefetch(to);
+        prefetch(to, presentation);
       }}
       onClick={(event) => {
         onClick?.(event);

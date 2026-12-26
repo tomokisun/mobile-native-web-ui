@@ -155,13 +155,14 @@ class Runtime {
   }
 
   /** Queries land in the shared cache. The screen that opens next reports a failure, if it fails there too. */
-  prefetch(url: string): void {
+  prefetch(url: string): boolean {
     const { origin, pathname, searchParams } = new URL(url, 'https://mnwui.invalid');
     const match = origin === 'https://mnwui.invalid' ? matchRoute(this.screens, pathname) : undefined;
-    if (!match?.route.preload) return;
+    if (!match?.route.preload) return false;
     void match.route.load()
       .then(async ({ default: screen }) => load(await screen.loader?.({ url, params: match.params, query: searchParams })))
       .catch(() => {});
+    return true;
   }
 
   captureState(): ScreenState {

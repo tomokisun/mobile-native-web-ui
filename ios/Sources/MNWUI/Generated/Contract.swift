@@ -1665,6 +1665,9 @@ public protocol NavigationModule: AnyObject {
     func push(_ params: OpenParams, from screen: ScreenHandle) async throws -> OpenResult
     /// Opens a URL modally; `presentation` defaults to `modal` unless the manifest says `sheet`.
     func present(_ params: OpenParams, from screen: ScreenHandle) async throws -> OpenResult
+    /// A finger is on a link to this URL. The shell may draw the screen ahead of `push`, for routes with
+    /// `preload` only, and throws it away when `push` does not follow within a second.
+    func prepare(_ params: OpenParams, from screen: ScreenHandle) async throws
     /// Swaps the current screen without animation.
     func replace(_ params: ReplaceParams, from screen: ScreenHandle) async throws -> OpenResult
     /// Goes back one screen. Closes the modal when called on its first screen.
@@ -1776,6 +1779,9 @@ public struct NativeModuleSet {
             return try await self.navigation.push(OpenParams(json: params), from: screen).json
         case "navigation.present":
             return try await self.navigation.present(OpenParams(json: params), from: screen).json
+        case "navigation.prepare":
+            try await self.navigation.prepare(OpenParams(json: params), from: screen)
+            return nil
         case "navigation.replace":
             return try await self.navigation.replace(ReplaceParams(json: params), from: screen).json
         case "navigation.pop":
@@ -1985,6 +1991,7 @@ public enum ContractCapabilities {
     public static let versions: [String: Int] = [
         "navigation.push": 1,
         "navigation.present": 1,
+        "navigation.prepare": 1,
         "navigation.replace": 1,
         "navigation.pop": 1,
         "navigation.popToRoot": 1,

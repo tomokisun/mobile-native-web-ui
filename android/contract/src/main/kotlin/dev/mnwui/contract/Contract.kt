@@ -1701,6 +1701,11 @@ interface NavigationModule {
     suspend fun push(params: OpenParams, screen: ScreenHandle): OpenResult
     /** Opens a URL modally; `presentation` defaults to `modal` unless the manifest says `sheet`. */
     suspend fun present(params: OpenParams, screen: ScreenHandle): OpenResult
+    /**
+     * A finger is on a link to this URL. The shell may draw the screen ahead of `push`, for routes with
+     * `preload` only, and throws it away when `push` does not follow within a second.
+     */
+    suspend fun prepare(params: OpenParams, screen: ScreenHandle)
     /** Swaps the current screen without animation. */
     suspend fun replace(params: ReplaceParams, screen: ScreenHandle): OpenResult
     /** Goes back one screen. Closes the modal when called on its first screen. */
@@ -1789,6 +1794,7 @@ class NativeModuleSet(
         when (method) {
             "navigation.push" -> return this.navigation.push(OpenParams.fromJson(params), screen).toJson()
             "navigation.present" -> return this.navigation.present(OpenParams.fromJson(params), screen).toJson()
+            "navigation.prepare" -> this.navigation.prepare(OpenParams.fromJson(params), screen)
             "navigation.replace" -> return this.navigation.replace(ReplaceParams.fromJson(params), screen).toJson()
             "navigation.pop" -> this.navigation.pop(CloseParams.fromJson(params), screen)
             "navigation.popToRoot" -> this.navigation.popToRoot(screen)
@@ -1899,6 +1905,7 @@ object ContractCapabilities {
     val versions: Map<String, Int> = mapOf(
         "navigation.push" to 1,
         "navigation.present" to 1,
+        "navigation.prepare" to 1,
         "navigation.replace" to 1,
         "navigation.pop" to 1,
         "navigation.popToRoot" to 1,

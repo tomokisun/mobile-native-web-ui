@@ -115,6 +115,27 @@ final class ShellTests: XCTestCase {
         XCTAssertTrue(log?.hasPrefix("appear focus blur disappear") == true, log ?? "nil")
     }
 
+    func testAFingerOnALinkDrawsItsScreen() async throws {
+        try await start()
+        try await wait("a spare") { shell.status.warmSpareWebViews > 0 }
+        func rendered(_ url: String) -> Bool {
+            SceneDelegate.shared.metrics.contains { $0.name == "screen.render" && $0.fields["url"] as? String == url }
+        }
+        let press = "[...document.querySelectorAll('button')].find((b) => b.textContent.includes('%@')).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))"
+        _ = try await js(press.replacingOccurrences(of: "%@", with: "アイテム 27"))
+        try await wait("a screen drawn ahead") { rendered("/items/27") }
+        XCTAssertEqual(shell.status.screens.count, 1)
+        // Nothing opens it, so another link gets its own screen later.
+        try await Task.sleep(for: .milliseconds(1_500))
+        try await wait("a spare") { shell.status.warmSpareWebViews > 0 }
+        _ = try await js(press.replacingOccurrences(of: "%@", with: "アイテム 28"))
+        try await wait("a screen drawn ahead") { rendered("/items/28") }
+        try await tap("アイテム 28")
+        try await waitVisible("/items/28")
+        XCTAssertEqual(SceneDelegate.shared.metrics.filter { $0.name == "screen.render" && $0.fields["url"] as? String == "/items/28" }.count, 1)
+        XCTAssertEqual(shell.status.screens.map(\.url), ["/", "/items/28"])
+    }
+
     /// The page fits the screen without the bars, so off screen there is nothing to scroll.
     func testShortPageKeepsItsPosition() async throws {
         try await start()

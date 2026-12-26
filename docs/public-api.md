@@ -55,7 +55,7 @@ export default defineScreen({
   route: '/items/:id',
   presentation: 'push',          // push | modal | sheet | tab-root | external
   options: { title: '商品詳細' },
-  preload: true,                 // 予備のWebViewでチャンクを先に評価し、リンクに指が触れた時点でloaderを始める
+  preload: true,                 // 予備のWebViewでチャンクを先に評価し、リンクに指が触れた時点でloaderと描画を始める。開かれないこともあるので、描いただけで何かを変える画面には付けない
   native: 'itemDetail',          // この名前のネイティブ画面があるシェルでは、そちらで開く
   loader,
   component: ItemDetail,

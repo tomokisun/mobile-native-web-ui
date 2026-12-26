@@ -22,6 +22,9 @@ public final class Shell: NSObject {
     private var stacks: [StackController] = []
     private var savedModals: [[SavedStacks.Screen]] = []
     private var screens: [String: ScreenHandle] = [:]
+    /// Drawn for the link under the finger, and not opened yet.
+    private var prepared: WebScreenController?
+    private var preparedExpiry: Task<Void, Never>?
     private var rewarm: Task<Void, Never>?
     /// The tab that is being drawn before it is shown.
     private var nextTab: Int?
@@ -240,9 +243,7 @@ public final class Shell: NSObject {
             try await openExternal(url)
             return OpenResult()
         }
-        // A URL without a route opens too, and shows the error screen the user can go back from.
-        var presentation = params.presentation ?? routes.match(params.url)?.route.presentation ?? .push
-        if forcePresent, presentation == .push || presentation == .tabRoot { presentation = .modal }
+        let presentation = presentation(of: params, forcePresent: forcePresent)
 
         if presentation == .external {
             guard let url = URL(string: params.url, relativeTo: configuration.externalBaseURL), url.scheme != nil else {
@@ -265,9 +266,10 @@ public final class Shell: NSObject {
         defer { stack.isOpening = false }
 
         let covered = topStack.topViewController as? WebScreenController
-        let controller = makeScreen(url: params.url, presentation: presentation, openerID: opener?.id)
+        let ahead = takePrepared(url: params.url, presentation: presentation, openerID: opener?.id)
+        let controller = ahead ?? makeScreen(url: params.url, presentation: presentation, openerID: opener?.id)
         let screen = controller as? WebScreenController
-        let hit = pool.warmCount > 0
+        let hit = ahead != nil || pool.warmCount > 0
         screen?.load()
         covered?.prepareToBeCovered()
         let inTime = await screen?.waitUntilSettled(timeout: configuration.readyTimeout) ?? true
@@ -290,6 +292,47 @@ public final class Shell: NSObject {
             "tapToPush": params.tappedAt.map { startedAt - $0 } ?? -1, "nativeToPush": startedAt - received,
         ])
         return OpenResult(screenId: controller.screenHandle?.id)
+    }
+
+    private func presentation(of params: OpenParams, forcePresent: Bool) -> Presentation {
+        // A URL without a route opens too, and shows the error screen the user can go back from.
+        let presentation = params.presentation ?? routes.match(params.url)?.route.presentation ?? .push
+        return forcePresent && (presentation == .push || presentation == .tabRoot) ? .modal : presentation
+    }
+
+    /// A finger is on a link. Draws the screen behind it, so that it can slide in as soon as the finger is up.
+    func prepare(_ params: OpenParams, from opener: ScreenHandle) {
+        let presentation = presentation(of: params, forcePresent: false)
+        guard let route = routes.match(params.url)?.route, route.preload == true, route.native == nil,
+              presentation != .external, presentation != .tabRoot, pool.warmCount > 0,
+              let stack = opener.viewController?.navigationController as? StackController,
+              !stack.isOpening, stack.transitionCoordinator == nil, stack.topViewController === opener.viewController else { return }
+        dropPrepared()
+        prepared = makeScreen(url: params.url, presentation: presentation, openerID: opener.id) as? WebScreenController
+        prepared?.load()
+        preparedExpiry = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { self?.dropPrepared() }
+        }
+    }
+
+    private func takePrepared(url: String, presentation: Presentation, openerID: String?) -> WebScreenController? {
+        guard let screen = prepared else { return nil }
+        guard screen.handle.url == url, screen.handle.presentation == presentation, screen.handle.openerID == openerID, screen.phase != .failed else {
+            dropPrepared()
+            return nil
+        }
+        preparedExpiry?.cancel()
+        prepared = nil
+        return screen
+    }
+
+    private func dropPrepared() {
+        preparedExpiry?.cancel()
+        guard let screen = prepared else { return }
+        prepared = nil
+        screens[screen.handle.id] = nil
+        screen.close()
     }
 
     private func makeScreen(url: String, presentation: Presentation, openerID: String?, id: String = UUID().uuidString, state: ScreenState? = nil) -> UIViewController {

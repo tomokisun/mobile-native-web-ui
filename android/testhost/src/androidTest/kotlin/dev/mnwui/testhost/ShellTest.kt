@@ -206,6 +206,27 @@ class ShellTest {
         assertTrue("$log", log?.startsWith("appear focus blur disappear") == true)
     }
 
+    @Test
+    fun aFingerOnALinkDrawsItsScreen() {
+        fun renders(url: String) = onMain { activity -> activity.metrics.count { it.name == "screen.render" && it.fields["url"] == url } }
+        fun press(label: String) = js(
+            "[...document.querySelectorAll('button')].find((b) => b.textContent.includes('$label')).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))",
+        )
+        waitFor("a spare") { status().warmSpareWebViews > 0 }
+        press("アイテム 27")
+        waitFor("a screen drawn ahead") { renders("/items/27") == 1 }
+        assertEquals(1, status().screens.size)
+        // Nothing opens it, so another link gets its own screen later.
+        SystemClock.sleep(1_500)
+        waitFor("a spare") { status().warmSpareWebViews > 0 }
+        press("アイテム 28")
+        waitFor("a screen drawn ahead") { renders("/items/28") == 1 }
+        tap("アイテム 28")
+        waitVisible("/items/28")
+        assertEquals(1, renders("/items/28"))
+        assertEquals(listOf("/", "/items/28"), status().screens.map { it.url })
+    }
+
     /** The first screen is drawn again while the second is still sliding in. */
     @Test
     fun goingBackTwiceKeepsTheScrollPosition() = goBackTwice(withAccessibility = false)

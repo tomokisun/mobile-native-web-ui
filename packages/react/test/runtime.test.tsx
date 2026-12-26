@@ -261,6 +261,25 @@ it('starts the loader of a preloaded route when a link to it is touched', async 
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
+it('asks the shell to draw the screen while a finger stays on its link', async () => {
+  const detail = defineScreen({ route: '/items/:id', component: () => null });
+  const home = defineScreen({ route: '/', component: () => <Link to="/items/3" presentation="sheet">3</Link> });
+  document.body.innerHTML = '<div id="root"></div>';
+  const shell = installTestShell({}, { platform: 'ios' });
+  await startApp({ screens: [entry(home), { ...entry(detail), preload: true }] });
+  await render(shell, { url: '/' });
+  const link = document.querySelector('a')!;
+  const prepared = () => shell.calls.filter((c) => c.method === 'navigation.prepare').map((c) => c.params);
+
+  link.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  dispatchEvent(new PointerEvent('pointercancel'));
+  await new Promise((resolve) => { setTimeout(resolve, 80); });
+  expect(prepared()).toEqual([]);
+
+  link.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  await vi.waitFor(() => expect(prepared()).toEqual([{ url: '/items/3', presentation: 'sheet' }]));
+});
+
 it('takes data that another screen fetched meanwhile', async () => {
   let entry: QueryEntry | undefined;
   const shell = await start(defineScreen({
