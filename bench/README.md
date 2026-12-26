@@ -48,6 +48,7 @@
 | `warm.total` | 予備のWebViewの準備 | 変更前後の比較に使う |
 | `warm.paintedRate` | 待機中の予備に画素がある割合。0でないと `push.paintedRate` が白い画面を見分けられない | 検査の検査 |
 | `render.list` | 200行の一覧を描くまで | 変更前後の比較に使う |
+| `render.long` / `render.rows` | 1,000行の一覧を描くまで。全行を描く `List` / 見える行だけを描く `VirtualRows` | 変更前後の比較に使う |
 | `push.tapToPush` | 予備があるときのタップからpush開始まで | 変更前後の比較に使う |
 | `push.readyRate` | pushまでにreadyが間に合った割合 | 変更前後の比較に使う |
 | `push.tapToPainted` | タップから、次の画面の画素が見えるまで | 変更前後の比較に使う。readyを早める変更はこれで判定する |

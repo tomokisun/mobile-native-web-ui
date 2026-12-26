@@ -53,7 +53,11 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         if (runs("push")) repeat(10 * scale) { push(it) }
         if (runs("push")) repeat(10 * scale) { paint(it) }
         if (runs("touch")) touch()
-        if (runs("list")) repeat(8 * scale) { list() }
+        if (runs("list")) repeat(8 * scale) {
+            list("list")
+            list("long")
+            list("rows")
+        }
         if (runs("scroll")) repeat(2 * scale) { scroll() }
         if (runs("fling")) repeat(3 * scale) { fling() }
         if (runs("burst")) repeat(scale) { for (interval in listOf(100L, 300L, 500L)) burst(6, interval) }
@@ -197,12 +201,13 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         back()
     }
 
-    private suspend fun list() {
+    /** 200 rows, 1,000 rows, and 1,000 of which only those in view are drawn. */
+    private suspend fun list(name: String) {
         waitForSpare()
         delay(200)
         val before = events.size
-        shell.open("/list", null)
-        add("render.list", event("screen.render", before).fields["ms"] as Double)
+        shell.open("/$name", null)
+        add("render.$name", event("screen.render", before).fields["ms"] as Double)
         delay(300)
         back()
     }

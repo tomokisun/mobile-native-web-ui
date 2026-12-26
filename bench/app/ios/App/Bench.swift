@@ -51,7 +51,7 @@ final class Bench {
         if runs("tab") { await tab() }
         if runs("push") { for i in 0..<10 * scale { await push(i) } }
         if runs("touch") { await touch() }
-        if runs("list") { for _ in 0..<8 * scale { await list() } }
+        if runs("list") { for _ in 0..<8 * scale { for name in ["list", "long", "rows"] { await list(name) } } }
         if runs("scroll") { for _ in 0..<2 * scale { await scroll() } }
         if runs("burst") { for _ in 0..<scale { for interval in [100, 300, 500] { await burst(6, interval: interval) } } }
         if runs("restore") { for _ in 0..<scale { await restore() } }
@@ -175,12 +175,13 @@ final class Bench {
         stack.popToRootViewController(animated: false)
     }
 
-    private func list() async {
+    /// 200 rows, 1,000 rows, and 1,000 of which only those in view are drawn.
+    private func list(_ name: String) async {
         await waitForSpare()
         let before = events.count
-        await open("/list")
+        await open("/\(name)")
         let render = await event("screen.render", after: before)
-        add("render.list", render.fields["ms"] as? Double ?? -1)
+        add("render.\(name)", render.fields["ms"] as? Double ?? -1)
         await settle(500)
         stack.popToRootViewController(animated: false)
     }
