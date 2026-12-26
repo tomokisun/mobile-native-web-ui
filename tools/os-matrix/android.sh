@@ -29,7 +29,7 @@ fi
 timeout 1500 bash android/testhost/run-tests.sh >> run.log 2>&1 || result=NG
 tail -150 run.log
 [ $result = OK ] || adb shell dumpsys window | grep mCurrentFocus
-failed=$(grep -oE '^[0-9]+\) [A-Za-z0-9_]+\(' run.log | sed -E 's/^[0-9]+\) (.*)\(/\1/' | sort -u | paste -sd, -)
+failed=$(grep -aoE '^[0-9]+\) [A-Za-z0-9_]+\(' run.log | sed -E 's/^[0-9]+\) (.*)\(/\1/' | sort -u | paste -sd, -)
 echo "RESULT Android $release (API $api), WebView $webview: $result $failed"
 echo "| $release (API $api) | $webview | $result | $failed |" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 [ $result = OK ]
