@@ -61,6 +61,8 @@ jobs:
             xcodebuild "$@" -project TestHost.xcodeproj -scheme TestHost -destination "id=$UDID" \
               -derivedDataPath DerivedData -parallel-testing-enabled NO >> test.log 2>&1
           }
+          python3 push-server.py "$UDID" dev.mnwui.TestHost &
+          trap "kill $!" EXIT
           # Shows how far the tests came when the job runs out of time.
           touch test.log; tail -f test.log | grep --line-buffered -E "Test Case.*(started|passed|failed)|exceeded execution time" &
           # A simulator that is still booting stalls WebKit's processes for seconds.
@@ -70,6 +72,9 @@ jobs:
           grep -E "error:|warning: .*MNWUI|Test Case.*(passed|failed)|Executed|\*\* TEST" test.log | sort -u | head -150 || true
           if [ "${STATUS:-0}" != 0 ]; then
             grep -A16 "timed out:" test.log | head -120 || true
+            # What a UI test did and saw on the screen when it failed.
+            grep -E "^ +t = " test.log | cut -c1-200 | tail -80 || true
+            grep -A150 "UITests/.*error:" test.log | cut -c1-240 | head -300 || true
             echo "::group::log tail"; tail -80 test.log; tail -40 dev-server.log; echo "::endgroup::"
           fi
           exit "${STATUS:-0}"

@@ -245,6 +245,7 @@ type Envelope =
 | store | 共有状態のget・set・subscribe、クエリキャッシュの同期 |
 | storage | Keychain／Keystoreを使った安全な保存 |
 | device | 共有シート、カメラと写真、位置情報、生体認証、通知の許可 |
+| notifications | APNsとFCMへの登録、受信とタップのイベント、バッジ |
 | app | ライフサイクル、ディープリンク、外部ブラウザで開く、計測マーク |
 
 ### 性能と安全性
