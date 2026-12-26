@@ -21,6 +21,7 @@ const SCENARIOS = {
     await device.shot('filter');
     device.back(); // Closes the keyboard.
     device.back();
+    await device.gone('h2', 'Tasks');
     await device.find('h1', 'Dashboard');
     await device.shot('back');
   },
@@ -28,11 +29,12 @@ const SCENARIOS = {
     await device.find('*', 'Atomic CRM');
     await device.shot('dashboard');
     await device.tap('nav a, nav button, a', 'Contacts');
-    await device.tap('a[href*="/contacts/"]', '');
-    await device.find('*', 'Notes');
+    await device.tap('a[href*="/contacts/"]', '', 'Contacts');
+    await device.find('[role=tab]', 'Notes');
     await device.shot('contact');
     device.back();
-    await device.find('h1, h2, header *, *', 'Contacts');
+    await device.gone('[role=tab]', 'Notes');
+    await device.find('a[href*="/contacts/"]', '', 'Contacts');
     await device.shot('back');
   },
 };

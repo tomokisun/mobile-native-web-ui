@@ -42,10 +42,12 @@ export class Device {
 
   /**
    * Waits for an element that a touch would reach, on any WebView of the display. `text` has to be part of its
-   * text or label. Returns the middle of it in display pixels.
+   * text or label. Returns the middle of it in display pixels. A covered screen is still attached and visible to
+   * Android, so when it could match too, `on` says how the text of the right page begins.
    */
-  async find(selector, text = '', timeout = 20000) {
+  async find(selector, text = '', on = '', timeout = 20000) {
     const expression = `(() => {
+      if (!document.body.innerText.trim().startsWith(${JSON.stringify(on)})) return;
       const label = (e) => (e.getAttribute('aria-label') ?? '') + ' ' + (e.getAttribute('placeholder') ?? '') + ' ' + e.textContent;
       for (const e of document.querySelectorAll(${JSON.stringify(selector)})) {
         if (!label(e).includes(${JSON.stringify(text)})) continue;
@@ -67,11 +69,23 @@ export class Device {
     throw new Error(`Nothing on the display matches ${selector} "${text}"`);
   }
 
-  async tap(selector, text) {
-    const { x, y } = await this.find(selector, text);
+  /** Waits until no page on the display has the element. */
+  async gone(selector, text, timeout = 10000) {
+    const expression = `[...document.querySelectorAll(${JSON.stringify(selector)})].some((e) => e.textContent.includes(${JSON.stringify(text)}))`;
+    for (const end = Date.now() + timeout; Date.now() < end; await sleep(300)) {
+      const pages = (await this.pages()).filter(({ view }) => view.attached && view.visible && view.width);
+      const found = await Promise.all(pages.map((page) => this.evaluate(page, expression).catch(() => undefined)));
+      if (pages.length > 0 && found.every((has) => has === false)) return;
+    }
+    await this.shot('still-there');
+    throw new Error(`${selector} "${text}" is still on the display`);
+  }
+
+  async tap(selector, text, on) {
+    const { x, y } = await this.find(selector, text, on);
     // Let a transition end, then look again, because the element may have moved.
     await sleep(500);
-    const now = await this.find(selector, text).catch(() => ({ x, y }));
+    const now = await this.find(selector, text, on).catch(() => ({ x, y }));
     shell('input', 'tap', String(now.x), String(now.y));
   }
 
