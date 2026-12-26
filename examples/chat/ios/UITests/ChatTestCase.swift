@@ -44,6 +44,18 @@ class ChatTestCase: XCTestCase {
         return texts(snapshot)
     }
 
+    /// The share of the messages' area that is not background. Reading hundreds of messages through
+    /// accessibility takes longer than XCTest waits.
+    func inkOnScreen() -> Double {
+        let image = XCUIScreen.main.screenshot().image.cgImage!
+        let area = CGRect(x: 0, y: image.height / 5, width: image.width, height: image.height * 3 / 5)
+        let side = 100
+        var pixels = [UInt8](repeating: 0, count: side * side)
+        let context = CGContext(data: &pixels, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+        context.draw(image.cropping(to: area)!, in: CGRect(x: 0, y: 0, width: side, height: side))
+        return Double(pixels.filter { $0 < 245 }.count) / Double(pixels.count)
+    }
+
     // MARK: Acting
 
     func openRoom(_ name: String) {

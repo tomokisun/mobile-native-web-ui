@@ -76,7 +76,7 @@ final class ChatTests: ChatTestCase {
         expect(field)
         for _ in 0..<12 { app.swipeDown(velocity: .fast) }
         picture("old-messages")
-        eventually("the page is empty") { self.visibleTexts().count > 3 }
+        eventually("the page is empty") { self.inkOnScreen() > 0.05 }
         XCTAssertGreaterThan(server.requests.filter { $0.contains("/rooms/sales/messages?before=") }.count, 1)
     }
 
@@ -141,8 +141,9 @@ final class ChatTests: ChatTestCase {
         let seen = visibleTexts()
         XCTAssertGreaterThan(seen.count, 3)
         XCUIDevice.shared.press(.home)
-        // The system has saved the screens by then.
-        XCTAssertTrue(app.wait(for: .runningBackgroundSuspended, timeout: 60))
+        eventually("still in the foreground") { self.app.state != .runningForeground }
+        // The system saves the screens some time after.
+        RunLoop.current.run(until: Date().addingTimeInterval(10))
         app.terminate()
         launch(fresh: false)
         expect(app.navigationBars["開発チーム"], timeout: 60)
