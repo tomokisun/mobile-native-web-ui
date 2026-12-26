@@ -1,1 +1,1 @@
-iOS 26 look of ui.css, page background behind the bars, filled tab icons
+the page's background behind the bars, row heights, details under titles at very large text
