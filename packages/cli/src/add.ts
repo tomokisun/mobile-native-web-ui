@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
 import { convertEntry } from './entry.ts';
+import { layoutProviders } from './layout.ts';
 import { checkId, copyStarter, defaultNames, replace, type AppNames } from './native.ts';
 import { ENTRIES, dependenciesOf, majorOf, readPackage, sourceFiles } from './project.ts';
 
@@ -148,10 +149,19 @@ export default defineScreen({
   }
   notes.unshift(`クライアントで描画するページ${count}個を画面にしました`);
   if (onServer.length > 0) notes.push(`サーバーで描画する次のページは画面にしていません。データをAPIから取る画面として書きます\n${onServer.map((f) => `    ${f}`).join('\n')}`);
-  const css = sourceFiles(root).filter((f) => /(^|\/)(app\/layout|pages\/_app)\.[jt]sx?$/.test(f))
-    .flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/import ['"](\.[^'"]+\.s?css)['"]/g)].map(([, css]) => posix.join(UP, '..', posix.dirname(f), css).replace(/^\.\.\/\.\.\/\.\.\/\.\.\//, `${UP}/`)));
+  const layouts = sourceFiles(root).filter((f) => /^(src\/)?(app\/layout|pages\/_app)\.[jt]sx?$/.test(f));
+  const fromLayout = (file: string) => (source: string) => posix.join(UP, posix.dirname(file), source);
+  const css = layouts
+    .flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/import ['"](\.[^'"]+\.s?css)['"]/g)].map(([, css]) => fromLayout(f)(css)));
   files['src/main.tsx'] = css.map((file) => `import '${file}';\n`).join('') + MAIN;
-  notes.push('app/layout や _app のProviderは引き継いでいません。必要なものを mobile/web/src/main.tsx の `wrapper` に渡してください');
+  // With both directories, `app` is the newer one.
+  const [layout] = layouts;
+  const { code: providers, skipped } = layout ? layoutProviders(readFileSync(join(root, layout), 'utf8'), layout, fromLayout(layout)) : { skipped: [] };
+  if (providers) {
+    files['src/providers.tsx'] = providers;
+    files['src/main.tsx'] = files['src/main.tsx'].replace("from 'virtual:mnwui/screens';\n", "from 'virtual:mnwui/screens';\nimport { LayoutProviders } from './providers';\n").replace('bundleVersion });', 'bundleVersion, wrapper: LayoutProviders });');
+  }
+  if (skipped.length > 0) notes.push(`${layout} の ${skipped.join('、')} は、layoutの中の値を受け取るので引き継いでいません。必要なら mobile/web/src/main.tsx の \`wrapper\` に渡してください`);
   return { files, notes };
 }
 

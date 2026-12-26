@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { convertEntry } from '../src/entry.ts';
+import { layoutProviders } from '../src/layout.ts';
 import { addMobile, checkProject, newApp } from '../src/index.ts';
 
 let root: string;
@@ -67,6 +68,40 @@ export function MobileApp() {
 
   it('gives up on a file that draws nothing', () => {
     expect(convert('export const a = 1;')).toBeUndefined();
+  });
+});
+
+describe('layoutProviders', () => {
+  const layout = (body: string) => layoutProviders(`import { Suspense } from 'react';
+import Script from 'next/script';
+import { ThemeProvider } from 'next-themes';
+import Providers, { Session as S } from './providers';
+import { Header } from '@/header';
+export default async function Layout({ children }) { const session = await auth(); return ${body}; }`, 'app/layout.tsx', (source) => `../web/${source.slice(2)}`);
+
+  it('takes what is around the page, and nothing beside it', () => {
+    expect(layout('<html><body><Header /><ThemeProvider attribute="class" themes={["a"]} enableSystem><Providers><main>{children}</main></Providers></ThemeProvider></body></html>')).toEqual({
+      skipped: [],
+      code: `import type { ReactNode } from 'react';
+import { ThemeProvider } from 'next-themes';
+import Providers from '../web/providers';
+
+export function LayoutProviders({ children }: { children: ReactNode }) {
+  return (
+    <ThemeProvider attribute="class" themes={["a"]} enableSystem><Providers>{children}</Providers></ThemeProvider>
+  );
+}
+`,
+    });
+  });
+
+  it('leaves out what needs a value of the layout', () => {
+    expect(layout('<S session={session}>{children}</S>')).toEqual({ skipped: ['S'] });
+    expect(layout('<html><body>{children}</body></html>')).toEqual({ skipped: [] });
+  });
+
+  it('reads _app', () => {
+    expect(layoutProviders("import { Store } from '../store';\nexport default ({ Component, pageProps }) => <Store><Component {...pageProps} /></Store>;", 'pages/_app.js', (s) => s).code).toContain('<Store>{children}</Store>');
   });
 });
 
