@@ -225,6 +225,8 @@ shareStore('cart', useCart, ['items']);
 
 `check` と同じ検査はViteプラグインにも入っていて、開発サーバーとビルドで警告します。`mnwui({ check: false })` で止まります。1か所だけ止めるときは、その行か1つ上の行に `// mnwui-ignore` と書きます。`mnwui({ jsxInJs: true })` は `.js` ファイルの中のJSXを通します。
 
+対応する言語とタイトルの翻訳は `mnwui({ locales })` に書きます。[多言語と右から左の表示](guides/languages.md)を参照してください。
+
 ### 復元
 
 `name` か `id` を持つ入力欄の値(パスワードを除く)とスクロール位置は、何も書かなくても復元されます。
