@@ -612,9 +612,9 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         metrics.mark("stack", "depth" to topStack.entries.size, "live" to status.liveWebViews, "spares" to pool.warmCount)
     }
 
-    /** Draws the top screens of [stack] that hibernated. */
-    internal fun keepLive(stack: List<Screen>) =
-        stack.takeLast(configuration.liveWindow).asReversed().forEach { (it as? WebScreen)?.setWantsLive(true) }
+    /** Draws the top screens of [stack] that hibernated, before the stack has settled. */
+    internal fun drawEarly(stack: List<Screen>) =
+        stack.takeLast(configuration.liveWindow).asReversed().forEach { (it as? WebScreen)?.drawEarly() }
 
     internal fun backStateChanged() {
         if (view.childCount == 0) return
