@@ -5,6 +5,7 @@
 - [ガイドの目次](docs/guides/README.md)
 - [導入ガイド](docs/getting-started.md)
 - [対応表](docs/compatibility.md)
+- [テストの書き方](docs/testing.md)
 - [公開API](docs/public-api.md)
 - [公開の手順](docs/releasing.md)
 - [アーキテクチャ設計](docs/architecture.md)

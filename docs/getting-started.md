@@ -40,7 +40,7 @@ my-app/
 mkdir web && cd web
 npm init -y
 npm install @mnwui/react react react-dom
-npm install -D @mnwui/bridge @mnwui/vite @vitejs/plugin-react vite vitest happy-dom typescript @types/react @types/react-dom
+npm install -D @mnwui/testing @mnwui/vite @vitejs/plugin-react vite vitest happy-dom typescript @types/react @types/react-dom
 ```
 
 `package.json` に `"type": "module"` を足し、次のファイルを置きます。
@@ -386,18 +386,18 @@ FCMの `token` はFirebaseのインストールIDです。サーバーは送信�
 
 ## 画面をテストする
 
-`installTestShell()` がネイティブの代わりをするので、画面はNode.jsだけでテストできます。
+`openScreen()` がネイティブの代わりをするので、画面はNode.jsだけでテストできます。
 
 <!-- examples/starter/web/test/home.test.ts -->
 ```ts
 test('商品の一覧を描く', async () => {
-  document.body.innerHTML = '<div id="root"></div>';
-  const shell = installTestShell();
-  await startApp({ screens, bundleVersion });
-  await shell.request('screen', 'render', { screenId: 's1', url: '/', presentation: 'tab-root', store: {} });
+  const home = await openScreen('/');
+  expect(home.title).toBe('商品');
   expect(document.body.textContent).toContain('マグカップ');
 });
 ```
+
+ログイン、通信エラー、画面をまたぐ流れのテストは[テストの書き方](testing.md)にあります。
 
 ## うまく動かないとき
 
@@ -430,6 +430,7 @@ iOSは、版のタグが付くまで、Xcodeのパッケージ追加画面でブ
 ## 次に読むもの
 
 - [対応表](compatibility.md): 使えるライブラリと、動かない機能の代わり
+- [テストの書き方](testing.md): 画面を1つずつ、または続けて試す
 - [公開API](public-api.md): フック、部品、`Shell` と `ShellConfiguration` の一覧
 - [Webバンドルの更新](public-api.md#webバンドルの更新): 審査を待たずに画面を直す
 - [公開の手順](releasing.md): SDK自体の版を出す人向け

@@ -86,7 +86,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           VERSION: ${{ needs.ready.outputs.version }}
         run: |
-          for name in bridge react vite adapters release cli; do
+          for name in bridge react vite adapters testing release cli; do
             package=$(node -p "require('./.release/stage/$name/package.json').name")
             if npm view "$package@$VERSION" version 2> /dev/null | grep -q .; then
               echo "$package@$VERSION is already published"

@@ -258,3 +258,35 @@ it('replaces a screen that redirects before it is on the stack', async () => {
   shell.send('screen.appear', {});
   await vi.waitFor(() => expect(replace).toHaveBeenCalledTimes(2));
 });
+
+it('keeps drawing the data on screen after a logout, and fetches it again', async () => {
+  let name = 'first';
+  const loader = () => query(['me'], async () => ({ name }));
+  const shell = await start(defineScreen({
+    route: '/items/:id', loader,
+    component: function Me() {
+      const me = useLoaderData<typeof loader>();
+      const [count, setCount] = useScreenState('count', 0);
+      return <button onClick={() => setCount(count + 1)}>{me.name} {count}</button>;
+    },
+  }));
+  await render(shell);
+  queryClient.setQueryData(['elsewhere'], 'secret');
+  name = 'second';
+  await act(async () => {
+    shell.send('session.changed', { loggedIn: false });
+    document.querySelector('button')!.click();
+  });
+  await vi.waitFor(() => expect(text()).toBe('second 1'));
+  expect(queryClient.getQueryData(['elsewhere'])).toBeUndefined();
+  expect(shell.events.some((e) => e.topic === 'screen.failed')).toBe(false);
+});
+
+it('takes the screen down when stopped', async () => {
+  document.body.innerHTML = '<div id="root"></div>';
+  const shell = installTestShell({}, { platform: 'ios' });
+  const stop = await startApp({ screens: [entry(defineScreen({ route: '/items/:id', component: () => <p>up</p> }))] });
+  await render(shell);
+  stop();
+  expect(text()).toBe('');
+});

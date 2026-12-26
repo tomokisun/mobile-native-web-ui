@@ -1,0 +1,26 @@
+# Runs the example of the testing tools in Vitest, Playwright and Storybook.
+name: Testing tools
+
+on:
+  push:
+    branches: [main]
+    paths: &paths ['packages/bridge/**', 'packages/react/**', 'packages/testing/**', 'packages/vite/**', 'examples/testing/**', 'tools/pack-npm.mjs', 'tools/try-testing.sh', '.github/workflows/testing.yml']
+  pull_request:
+    paths: *paths
+
+concurrency:
+  group: testing-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: bash tools/try-testing.sh "$RUNNER_TEMP/app"
