@@ -167,10 +167,9 @@ internal class WebScreen(
 
     /** Moves the WebView from the parking layer into the screen, once the screen is on a stack. */
     fun installWebView() {
-        val page = webView ?: return
-        val content = page.webView
+        val content = webView?.webView ?: return
         if (content.parent === webViewHost) return
-        webViewHost.host(page)
+        webViewHost.host(content)
         content.setOnScrollChangeListener { _, _, y, _, _ -> layout.onScroll(y) }
         layout.onScroll(content.scrollY)
         applyScrollOptions()

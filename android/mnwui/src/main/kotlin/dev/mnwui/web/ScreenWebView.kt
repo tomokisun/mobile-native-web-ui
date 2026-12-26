@@ -58,9 +58,7 @@ internal class ScreenWebView(
     private val warm = CompletableDeferred<Unit>()
 
     val webView = environment.makeWebView(activity, bridge)
-    /** An accessibility client has read the page. */
-    var isRead = false
-        private set
+    private var isRead = false
     private var isDrawn = false
 
     init {

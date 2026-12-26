@@ -54,7 +54,7 @@ internal class SparePool(
     fun release(webView: ScreenWebView) = webView.dispose()
 
     /** Hosts a WebView while it draws a screen that is not on the stack yet. */
-    fun park(webView: ScreenWebView) = parking.host(webView)
+    fun park(webView: ScreenWebView) = parking.host(webView.webView)
 
     /** Frees the spares under memory pressure. The next [take] or [replenish] brings them back. */
     fun drain() {
