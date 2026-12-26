@@ -22,14 +22,14 @@
 .mnwui-chip-selected { background: var(--mnwui-tint); color: #fff; }
 .mnwui-chip:has(button:active) { opacity: .6; }
 .mnwui-chip-disabled { opacity: .4; }
-.mnwui-chip-remove { width: 34px; margin-left: -10px; padding: 0; background: none; }
+.mnwui-chip-remove { width: 34px; margin-inline-start: -10px; padding: 0; background: none; }
 .mnwui-chip-remove::before { content: ''; display: block; width: 12px; height: 12px; margin: auto; background: linear-gradient(currentColor, currentColor) center / 100% 1.5px no-repeat, linear-gradient(currentColor, currentColor) center / 1.5px 100% no-repeat; transform: rotate(45deg); }
 [data-platform='android'] .mnwui-chip { border-radius: 8px; background: none; box-shadow: inset 0 0 0 1px var(--mnwui-secondary); }
 [data-platform='android'] .mnwui-chip-body { min-height: 32px; padding-inline: 16px; }
 [data-platform='android'] .mnwui-chip button::after { inset-block: -8px; }
 [data-platform='android'] .mnwui-chip-selected { background: var(--mnwui-segment); color: var(--mnwui-label); box-shadow: none; }
-[data-platform='android'] .mnwui-chip-selected .mnwui-chip-body { padding-left: 12px; }
-[data-platform='android'] .mnwui-chip-selected .mnwui-chip-body::before { content: ''; flex: none; width: 5px; height: 10px; margin: -3px 11px 0 3px; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+[data-platform='android'] .mnwui-chip-selected .mnwui-chip-body { padding-inline-start: 12px; }
+[data-platform='android'] .mnwui-chip-selected .mnwui-chip-body::before { content: ''; flex: none; width: 5px; height: 10px; margin-block: -3px 0; margin-inline: 3px 11px; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 
 .mnwui-badge { flex: none; display: inline-grid; place-items: center; min-width: 20px; min-height: 20px; padding: 0 6px; border-radius: 999px; background: var(--mnwui-destructive); color: #fff; font-size: .8em; font-weight: 500; line-height: 1; }
 .mnwui-badge-dot { min-width: 10px; min-height: 10px; padding: 0; }

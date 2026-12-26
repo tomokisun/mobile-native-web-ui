@@ -23,6 +23,7 @@
 [data-platform='android'] .mnwui-field-value { flex: none; }
 [data-platform='android'] .mnwui-field:focus-within .mnwui-field-label { color: var(--mnwui-tint); }
 [data-platform='android'] .mnwui-field-invalid.mnwui-field .mnwui-field-label { color: var(--mnwui-destructive); }
+[dir='rtl'][data-platform='android'] .mnwui-field-label { transform-origin: right center; }
 /* At rest the label is the size of the text and in the middle. Its own height is the measure, so it stays there at any text size. */
 [data-platform='android'] .mnwui-field:has(:placeholder-shown:not(:focus)) .mnwui-field-label { transform: translateY(67%) scale(1.333); }
 [data-platform='android'] .mnwui-field :not(:focus)::placeholder { color: transparent; }
