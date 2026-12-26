@@ -174,6 +174,15 @@ class ShellTest {
         return shown(title)!!
     }
 
+    /** With a finger: since Android 14 an app in the background, like this test, cannot send the intent itself. */
+    private fun tapNotification(title: String) {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        device.openNotification()
+        val row = device.wait(Until.findObject(By.pkg("com.android.systemui").text(title)), 20_000)
+        assertNotNull("notification $title in the shade", row)
+        row.click()
+    }
+
     private fun shown(title: String) = manager.activeNotifications.firstOrNull { it.notification.extras.getString("android.title") == title }
 
     private fun waitText(vararg parts: String) {
@@ -891,7 +900,8 @@ class ShellTest {
         shell("input keyevent KEYCODE_HOME")
         waitFor("background") { onMain { it.lifecycle.currentState } == Lifecycle.State.CREATED }
         // Firebase shows this one itself, and its tap carries the data only.
-        sendPush("back", "https://example.com/notifications?from=back").notification.contentIntent.send()
+        sendPush("back", "https://example.com/notifications?from=back")
+        tapNotification("back")
         waitVisible("/notifications?from=back")
         waitText("opened", "from=back")
         assertTrue(status().screens.any { it.url == "/items/3" })
@@ -901,8 +911,8 @@ class ShellTest {
     fun notificationStartsTheApp() {
         allowNotifications()
         scenario.close()
-        val tap = sendPush("cold", "/notifications?from=cold")
-        tap.notification.contentIntent.send()
+        sendPush("cold", "/notifications?from=cold")
+        tapNotification("cold")
         val deadline = SystemClock.uptimeMillis() + 30_000
         while (startedByTap == null && SystemClock.uptimeMillis() < deadline) {
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
