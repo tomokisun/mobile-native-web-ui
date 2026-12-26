@@ -145,8 +145,8 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 |---|---|
 | `Link` | `to` `presentation` |
 | `List` | `plain`(画面の端まで伸ばす) |
-| `List.Section` | `header` `footer` |
-| `List.Row` | `to` `onPress` `subtitle` `detail` `leading` `accessory` `destructive` `disabled` |
+| `List.Section` | `header` `footer` `onMove(from, to)`(行につまみを付けて並べ替える) |
+| `List.Row` | `to` `onPress` `subtitle` `detail` `leading` `accessory` `destructive` `disabled` `actions`(左へのスワイプで出る操作) |
 | `Button` | `variant`(`filled` `tinted` `plain`) `destructive` |
 | `Switch` | `checked` `onChange` `label` `name` `disabled` |
 | `SegmentedControl` | `value` `options` `onChange` `label` |
@@ -166,6 +166,10 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `Chip` `ChipGroup` | `selected` `onPress` `onRemove` `disabled` / `label` |
 | `Badge` | `label`(読み上げる言葉) `count`(省くと点) |
 | `Avatar` | `name` `src` `size` |
+
+`actions` は `{ title, onPress, icon, destructive, color }` の配列で、先頭が画面の端に来ます。長くスワイプすると先頭の操作をそのまま実行します。`onPress` がPromiseを返すと、確認のアラートなどが終わるまで行は開いたまま待ちます。
+
+`onMove` を渡している間は、スワイプの操作は出ません。`onMove` の中で並び順をすぐに変えてください(サーバーへの保存は後からにします)。つまみをタップすると、ドラッグできない人のために「上へ移動」などのメニューが出ます。
 
 使わない部品のコードとCSSは、ビルドした資産に入りません。
 
