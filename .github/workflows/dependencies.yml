@@ -39,9 +39,15 @@ jobs:
             :mnwui:dependencies --configuration releaseRuntimeClasspath \
             :mnwui-fcm:dependencies --configuration releaseRuntimeClasspath
           wc -l contract/gradle.lockfile mnwui/gradle.lockfile mnwui-fcm/gradle.lockfile
-      - name: Look them up
+      - run: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.8.1
+      # Without this, a lookup that finds nothing at all would pass as well.
+      - name: Find a well-known problem
         run: |
-          go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.8.1
+          echo 'org.apache.logging.log4j:log4j-core:2.14.1=runtimeClasspath' > "$RUNNER_TEMP/gradle.lockfile"
+          "$(go env GOPATH)/bin/osv-scanner" scan source -L "$RUNNER_TEMP/gradle.lockfile" | tee "$RUNNER_TEMP/found.txt" || true
+          grep -q GHSA-jfh8-c2jp-5v3q "$RUNNER_TEMP/found.txt"
+      - name: Look up the libraries
+        run: |
           "$(go env GOPATH)/bin/osv-scanner" scan source \
             -L package-lock.json -L site/package-lock.json \
             -L android/contract/gradle.lockfile -L android/mnwui/gradle.lockfile -L android/mnwui-fcm/gradle.lockfile
