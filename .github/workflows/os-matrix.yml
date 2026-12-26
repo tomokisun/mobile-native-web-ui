@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  web:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -38,7 +38,7 @@ jobs:
             android/testhost/build/outputs/apk
 
   ios:
-    needs: web
+    needs: build
     strategy:
       fail-fast: false
       matrix:
@@ -61,7 +61,7 @@ jobs:
           path: ios/TestHost/results
 
   android:
-    needs: web
+    needs: build
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -100,7 +100,7 @@ jobs:
           profile: pixel_6
           disk-size: 6G
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim ${{ matrix.webview != 'factory' && '-writable-system' || '' }}
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash tools/os-matrix/android.sh ${{ matrix.webview }}
       - uses: actions/upload-artifact@v4
         if: always()
