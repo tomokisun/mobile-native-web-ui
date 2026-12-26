@@ -499,6 +499,7 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/")
         try await Task.sleep(for: .milliseconds(1_000))
         XCTAssertGreaterThan(textPixels(), 100)
+        let native = try await nativeTabInk()
         let home = try XCTUnwrap(shell.visibleScreen?.webView?.webView)
         try await shell.selectTab(id: shell.manifest.tabs[1].id)
         try await waitVisible("/settings")
@@ -507,7 +508,57 @@ final class ShellTests: XCTestCase {
         keepBusy(home)
         try await shell.selectTab(id: shell.manifest.tabs[0].id)
         XCTAssertEqual(shell.status.visibleURL, "/")
-        try await expectText()
+        let ours = try await ink(in: SceneDelegate.shared.window!, seconds: 3)
+        // iPadOS animates the change of tabs, so a native screen says how soon there can be text.
+        let nativeStart = try XCTUnwrap(native.first { $0.pixels > 100 }?.time, "\(native)")
+        let late = ours.filter { $0.time > nativeStart + 0.1 }
+        XCTAssertGreaterThan(late.count, 10)
+        XCTAssertGreaterThan(late.map(\.pixels).min() ?? 0, 100, "ours \(ours), native \(native)")
+    }
+
+    private struct Ink: CustomStringConvertible {
+        /// Seconds since the tab was selected.
+        let time: Double
+        let pixels: Int
+        let darkest: UInt8
+        var description: String { "\(Int(time * 1000)) ms: \(pixels) (\(darkest))" }
+    }
+
+    private func ink(in window: UIWindow, seconds: Double) async throws -> [Ink] {
+        let start = CACurrentMediaTime()
+        var seen: [Ink] = []
+        while CACurrentMediaTime() - start < seconds {
+            let time = CACurrentMediaTime() - start
+            let pixels = middlePixels(of: window)
+            seen.append(Ink(time: time, pixels: pixels.count { $0 < 100 }, darkest: pixels.min() ?? 255))
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        return seen
+    }
+
+    /// What a tab of plain labels shows while it comes back.
+    private func nativeTabInk() async throws -> [Ink] {
+        let window = UIWindow(windowScene: SceneDelegate.shared.window!.windowScene!)
+        let tabs = UITabBarController()
+        tabs.viewControllers = (0..<2).map { index in
+            let screen = UIViewController()
+            screen.view.backgroundColor = .systemBackground
+            let label = UILabel(frame: screen.view.bounds)
+            label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            label.numberOfLines = 0
+            label.text = String(repeating: "Tab \(index) ", count: 500)
+            screen.view.addSubview(label)
+            screen.tabBarItem = UITabBarItem(title: "\(index)", image: nil, tag: index)
+            return UINavigationController(rootViewController: screen)
+        }
+        window.rootViewController = tabs
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .seconds(1))
+        tabs.selectedIndex = 1
+        try await Task.sleep(for: .seconds(1))
+        tabs.selectedIndex = 0
+        return try await ink(in: window, seconds: 1)
     }
 
     func testAScreenIsNeverEmptyWhenItIsUncovered() async throws {
@@ -533,23 +584,18 @@ final class ShellTests: XCTestCase {
     /// For longer than `keepBusy` lasts.
     private func expectText(line: UInt = #line) async throws {
         var seen: [Int] = []
-        // Tells an empty screen from one that is still fading in: only the second has some ink.
-        var darkest: [UInt8] = []
         for _ in 0..<30 {
             try await Task.sleep(for: .milliseconds(100))
-            let pixels = middlePixels()
-            seen.append(pixels.count { $0 < 100 })
-            darkest.append(pixels.min() ?? 255)
+            seen.append(textPixels())
         }
-        XCTAssertGreaterThan(seen.min() ?? 0, 100, "\(seen), darkest \(darkest)", line: line)
+        XCTAssertGreaterThan(seen.min() ?? 0, 100, "\(seen)", line: line)
     }
 
     /// Dark pixels in the middle of the screen.
-    private func textPixels() -> Int { middlePixels().count { $0 < 100 } }
+    private func textPixels() -> Int { middlePixels(of: SceneDelegate.shared.window!).count { $0 < 100 } }
 
     /// The brightness of the middle of the screen, away from the bars.
-    private func middlePixels() -> [UInt8] {
-        let window = SceneDelegate.shared.window!
+    private func middlePixels(of window: UIWindow) -> [UInt8] {
         let area = window.bounds.insetBy(dx: 0, dy: window.bounds.height * 0.3)
         let width = Int(area.width), height = Int(area.height)
         var pixels = [UInt8](repeating: 255, count: width * height)
