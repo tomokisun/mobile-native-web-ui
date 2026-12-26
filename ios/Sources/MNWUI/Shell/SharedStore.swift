@@ -29,20 +29,25 @@ public final class SharedStore {
         return entry
     }
 
-    func setQuery(_ entry: QueryEntry, from screen: ScreenHandle?) {
-        if let known = queries[entry.hash], known.updatedAt > entry.updatedAt { return }
+    /// False when it already has newer data.
+    @discardableResult
+    func setQuery(_ entry: QueryEntry, from screen: ScreenHandle?) -> Bool {
+        if let known = queries[entry.hash], known.updatedAt > entry.updatedAt { return false }
         queries[entry.hash] = entry
         touch(entry.hash)
         if queryOrder.count > Self.maxQueries { queries[queryOrder.removeFirst()] = nil }
         broadcast(.storeQueryChanged(QueryChangedPayload(hash: entry.hash, updatedAt: entry.updatedAt)), screen)
+        return true
     }
 
     /// `keyPrefix` is a JSON array; it matches every key that starts with the same elements.
-    func invalidateQueries(keyPrefix: String, from screen: ScreenHandle?) {
+    nonisolated static func matches(_ hash: String, keyPrefix: String) -> Bool {
         let open = keyPrefix.dropLast()
-        for hash in queryOrder where open == "[" || hash == keyPrefix || hash.hasPrefix(open + ",") {
-            queries[hash] = nil
-        }
+        return open == "[" || hash == keyPrefix || hash.hasPrefix(open + ",")
+    }
+
+    func invalidateQueries(keyPrefix: String, from screen: ScreenHandle?) {
+        for hash in queryOrder where Self.matches(hash, keyPrefix: keyPrefix) { queries[hash] = nil }
         queryOrder.removeAll { queries[$0] == nil }
         broadcast(.storeQueriesInvalidated(QueryInvalidateParams(keyPrefix: keyPrefix)), screen)
     }

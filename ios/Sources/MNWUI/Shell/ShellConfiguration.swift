@@ -3,11 +3,18 @@ import UIKit
 /// Issues access tokens and runs the app's login flow.
 @MainActor
 public protocol SessionProvider: AnyObject {
+    /// Who is logged in, by an id that never changes. Nil when logged out. With it, writes that wait for a connection
+    /// survive when the same user logs in again; without it every login and logout drops them.
+    var userID: String? { get }
     /// `AccessToken()` when logged out.
     func accessToken(forceRefresh: Bool) async throws -> AccessToken
     /// Returns whether the user is logged in afterwards.
     func login(from viewController: UIViewController) async throws -> Bool
     func logout() async throws
+}
+
+extension SessionProvider {
+    public var userID: String? { nil }
 }
 
 /// Text the shell shows itself. Defaults follow the device language (Japanese or English).

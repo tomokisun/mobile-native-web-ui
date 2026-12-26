@@ -88,11 +88,14 @@ interface Outcome extends Omit<WriteOutcomeParams, 'id'> {
 const isRefusal = (status: unknown) =>
   typeof status === 'number' && status >= 400 && status < 500 && ![401, 408, 425, 429].includes(status);
 
+/** The attempt under way. */
+let abort = new AbortController();
+
 async function attempt(definition: WriteDefinition<any, any>, params: unknown, id: string): Promise<Outcome> {
-  const abort = new AbortController();
+  const { signal } = abort = new AbortController();
   let result: unknown;
   try {
-    result = await within(SEND_TIMEOUT, definition.send(params, { id, signal: abort.signal }));
+    result = await within(SEND_TIMEOUT, definition.send(params, { id, signal }));
   } catch (cause) {
     abort.abort();
     const { status, response } = (cause ?? {}) as { status?: unknown; response?: { status?: unknown } };
@@ -184,7 +187,11 @@ export function startWrites(writes: Write[]): void {
   on('screen.appear', () => setVisible(true));
   on('screen.disappear', () => setVisible(false));
   on('app.state', ({ state }) => { if (state === 'active') pumpNow(); });
-  on('session.changed', ({ loggedIn }) => { if (loggedIn) pumpNow(); });
+  on('session.changed', ({ loggedIn }) => {
+    // A second attempt inside it would go out with the token of the next user.
+    abort.abort();
+    if (loggedIn) pumpNow();
+  });
   on('outbox.changed', () => {
     if (listeners.size > 0) void refresh();
     // While it waits to try again, news from another page is no reason to hurry.

@@ -31,23 +31,29 @@ class SharedStore {
 
     fun query(hash: String): QueryEntry? = queries[hash]
 
-    fun setQuery(entry: QueryEntry, origin: ScreenHandle?) {
+    /** False when it already has newer data. */
+    fun setQuery(entry: QueryEntry, origin: ScreenHandle?): Boolean {
         val known = queries[entry.hash]
-        if (known != null && known.updatedAt > entry.updatedAt) return
+        if (known != null && known.updatedAt > entry.updatedAt) return false
         queries[entry.hash] = entry
         broadcast(NativeEvent.StoreQueryChanged(QueryChangedPayload(entry.hash, entry.updatedAt)), origin)
+        return true
     }
 
-    /** [keyPrefix] is a JSON array; it matches every key that starts with the same elements. */
     fun invalidateQueries(keyPrefix: String, origin: ScreenHandle?) {
-        val open = keyPrefix.dropLast(1)
-        queries.keys.removeAll { open == "[" || it == keyPrefix || it.startsWith("$open,") }
+        queries.keys.removeAll { matches(it, keyPrefix) }
         broadcast(NativeEvent.StoreQueriesInvalidated(QueryInvalidateParams(keyPrefix)), origin)
     }
 
     fun clearQueries() = queries.clear()
 
-    private companion object {
-        const val MAX_QUERIES = 256
+    internal companion object {
+        private const val MAX_QUERIES = 256
+
+        /** [keyPrefix] is a JSON array; it matches every key that starts with the same elements. */
+        fun matches(hash: String, keyPrefix: String): Boolean {
+            val open = keyPrefix.dropLast(1)
+            return open == "[" || hash == keyPrefix || hash.startsWith("$open,")
+        }
     }
 }

@@ -10,6 +10,12 @@ import dev.mnwui.push.PushProvider
 
 /** Issues access tokens and runs the app's login flow. */
 interface SessionProvider {
+    /**
+     * Who is logged in, by an id that never changes. Null when logged out. With it, writes that wait for a connection
+     * survive when the same user logs in again; without it every login and logout drops them.
+     */
+    val userId: String? get() = null
+
     /** `AccessToken()` when logged out. */
     suspend fun accessToken(forceRefresh: Boolean): AccessToken
 

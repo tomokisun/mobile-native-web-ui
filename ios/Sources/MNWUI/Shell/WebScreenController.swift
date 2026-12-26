@@ -167,7 +167,8 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             guard isOpen, generation == current else { return shell.pool.release(taken) }
             adopt(taken)
             let result = try await taken.calls.render(RenderParams(
-                screenId: handle.id, url: handle.url, presentation: handle.presentation, state: state, store: shell.store.values
+                screenId: handle.id, url: handle.url, presentation: handle.presentation, state: state, store: shell.store.values,
+                online: shell.connectivity.isOnline
             ))
             guard generation == current else { return }
             finish(phase: .ready, restoring: restoring)
@@ -356,6 +357,11 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         }
     }
 
+    /// Its data may be within reach now.
+    func reconnected() {
+        if phase == .failed, didLoaderFail, wantsLive { load() }
+    }
+
     /// Taken while still on screen, because an off-screen WebView can come out blank.
     func prepareToBeCovered() {
         guard phase == .ready, let webView else { return }
@@ -387,6 +393,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         removeLastLook()
         guard let current = webView else { return }
         webView = nil
+        shell.offline.release(handle.id)
         current.webView.scrollView.delegate = nil
         shell.pool.release(current)
     }
