@@ -45,7 +45,7 @@ final class SparePool {
         replenish()
         guard spare.state == .warm else {
             spare.dispose()
-            throw BridgeError(code: "webview_unavailable", message: "the web runtime did not start")
+            throw BridgeError(code: "webview_unavailable", message: spare.failure ?? "the web runtime did not start")
         }
         spare.claim()
         return (spare, false)

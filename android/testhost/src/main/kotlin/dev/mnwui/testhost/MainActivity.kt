@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
         shell = Shell(
             this,
             ShellConfiguration(
+                devServer = intent.getStringExtra("devServer"),
                 push = FcmPush(),
                 nativeScreens = mapOf("about" to { context ->
                     about = context

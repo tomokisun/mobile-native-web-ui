@@ -2216,6 +2216,8 @@ public enum WebEvent {
     /// Sent when scrolling or input settles, so a killed process can be restored.
     case screenState(ScreenState)
     case appMark(MarkPayload)
+    /// The routes as they are now. Only pages of a dev server send it, and only shells that load one listen.
+    case devManifest(Manifest)
 
     /// `nil` for topics this shell does not know.
     public init?(topic: String, payload: [String: Any]) throws {
@@ -2227,6 +2229,7 @@ public enum WebEvent {
         case "screen.failed": self = .screenFailed(try RuntimeErrorPayload(json: payload))
         case "screen.state": self = .screenState(try ScreenState(json: payload))
         case "app.mark": self = .appMark(try MarkPayload(json: payload))
+        case "dev.manifest": self = .devManifest(try Manifest(json: payload))
         default: return nil
         }
     }

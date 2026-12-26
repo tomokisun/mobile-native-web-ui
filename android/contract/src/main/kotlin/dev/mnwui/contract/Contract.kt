@@ -2115,6 +2115,8 @@ sealed class WebEvent {
     /** Sent when scrolling or input settles, so a killed process can be restored. */
     class ScreenState(val value: dev.mnwui.contract.ScreenState) : WebEvent()
     class AppMark(val value: dev.mnwui.contract.MarkPayload) : WebEvent()
+    /** The routes as they are now. Only pages of a dev server send it, and only shells that load one listen. */
+    class DevManifest(val value: dev.mnwui.contract.Manifest) : WebEvent()
 
     companion object {
         /** Null for topics this shell does not know. */
@@ -2126,6 +2128,7 @@ sealed class WebEvent {
             "screen.failed" -> ScreenFailed(dev.mnwui.contract.RuntimeErrorPayload.fromJson(payload))
             "screen.state" -> ScreenState(dev.mnwui.contract.ScreenState.fromJson(payload))
             "app.mark" -> AppMark(dev.mnwui.contract.MarkPayload.fromJson(payload))
+            "dev.manifest" -> DevManifest(dev.mnwui.contract.Manifest.fromJson(payload))
             else -> null
         }
     }
