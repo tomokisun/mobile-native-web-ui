@@ -1,3 +1,4 @@
+import type { ManifestTheme, ThemeAndroidColors } from '@mnwui/bridge/contract';
 import { Hct, SchemeTonalSpot, argbFromHex, hexFromArgb, lstarFromArgb } from '@material/material-color-utilities';
 
 export interface Theme {
@@ -31,9 +32,10 @@ function readableOnBlack(hex: string): string {
   return hexFromArgb(color.toInt());
 }
 
-function android(seed: string, dark: boolean): Variables {
-  const scheme = new SchemeTonalSpot(Hct.fromInt(argbFromHex(seed)), dark, 0);
-  const hex = (argb: number) => hexFromArgb(argb);
+const material = (seed: string, dark: boolean) => new SchemeTonalSpot(Hct.fromInt(argbFromHex(seed)), dark, 0);
+const hex = hexFromArgb;
+
+function kitColors(scheme: SchemeTonalSpot): Variables {
   return {
     tint: hex(scheme.primary),
     on: hex(scheme.primary),
@@ -50,21 +52,51 @@ function android(seed: string, dark: boolean): Variables {
   };
 }
 
+function shellColors(scheme: SchemeTonalSpot): ThemeAndroidColors {
+  return {
+    primary: hex(scheme.primary),
+    onPrimary: hex(scheme.onPrimary),
+    background: hex(scheme.background),
+    surface: hex(scheme.surface),
+    surfaceContainer: hex(scheme.surfaceContainer),
+    onSurface: hex(scheme.onSurface),
+    onSurfaceVariant: hex(scheme.onSurfaceVariant),
+    secondaryContainer: hex(scheme.secondaryContainer),
+    onSecondaryContainer: hex(scheme.onSecondaryContainer),
+  };
+}
+
 const rule = (selector: string, variables: Variables) =>
   `${selector} { ${Object.entries(variables).map(([name, value]) => `--mnwui-${name}: ${value};`).join(' ')} }`;
 
-/** The variables of the UI kit for a theme. */
-export function themeCss({ color, darkColor, radius }: Theme): string {
+function check({ color, darkColor }: Theme): void {
   for (const value of [color, darkColor]) {
     if (value !== undefined && !/^#[0-9a-f]{6}$/i.test(value)) throw new Error(`mnwui: \`${value}\` in \`theme\` has to be a colour such as #0a7d4f`);
   }
+}
+
+const nightTint = ({ color, darkColor }: Theme) => darkColor ?? readableOnBlack(color);
+
+/** The variables of the UI kit for a theme. */
+export function themeCss(theme: Theme): string {
+  check(theme);
+  const { color, radius } = theme;
   // Repeated, so that they win over the kit's own values, which name a platform or an iOS version.
-  const [ios, material] = [':root:root:root', ":root:root:root[data-platform='android']"];
-  const night = darkColor ?? readableOnBlack(color);
+  const [ios, android] = [':root:root:root', ":root:root:root[data-platform='android']"];
+  const night = nightTint(theme);
   return [
     rule(ios, { tint: color, 'on-tint': textOn(color), ...(radius !== undefined && { 'group-radius': `${radius}px`, 'card-radius': `${radius}px` }) }),
     // Groups of rows have no corners on Android.
-    rule(material, { ...android(color, false), 'group-radius': '0px' }),
-    `@media (prefers-color-scheme: dark) { ${rule(ios, { tint: night, 'on-tint': textOn(night) })} ${rule(material, android(color, true))} }`,
+    rule(android, { ...kitColors(material(color, false)), 'group-radius': '0px' }),
+    `@media (prefers-color-scheme: dark) { ${rule(ios, { tint: night, 'on-tint': textOn(night) })} ${rule(android, kitColors(material(color, true)))} }`,
   ].join('\n');
+}
+
+/** The same colours for the native bars. */
+export function manifestTheme(theme: Theme): ManifestTheme {
+  check(theme);
+  return {
+    ios: { light: { accent: theme.color }, dark: { accent: nightTint(theme) } },
+    android: { light: shellColors(material(theme.color, false)), dark: shellColors(material(theme.color, true)) },
+  };
 }

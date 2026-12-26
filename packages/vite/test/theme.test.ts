@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { themeCss } from '../src/theme.ts';
+import { manifestTheme, themeCss } from '../src/theme.ts';
 
 /** The variables a rule sets, by selector. The dark ones follow the light ones. */
 function rules(css: string) {
@@ -28,4 +28,15 @@ it('uses the given dark colour, and keeps one that already reads well', () => {
 
 it('rejects what is not a colour', () => {
   expect(() => themeCss({ color: 'green' })).toThrow('`green`');
+});
+
+it('gives the native bars the colours of the kit', () => {
+  const theme = { color: '#6750a4' };
+  const [, android, iosDark, androidDark] = rules(themeCss(theme));
+  const bars = manifestTheme(theme);
+  expect(bars.ios).toEqual({ light: { accent: '#6750a4' }, dark: { accent: iosDark.tint } });
+  for (const [bar, kit] of [[bars.android.light, android], [bars.android.dark, androidDark]] as const) {
+    expect(bar).toMatchObject({ primary: kit.tint, background: kit.background, onSurface: kit.label, secondaryContainer: kit.tonal });
+  }
+  expect(bars.android.light.surfaceContainer).toBe('#f2ecf4');
 });

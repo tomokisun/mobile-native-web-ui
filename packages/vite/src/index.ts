@@ -4,7 +4,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { transformWithOxc, type Plugin, type ResolvedConfig, type UserConfig } from 'vite';
 import { checkModule } from './check.ts';
 import { readScreenMeta } from './screenMeta.ts';
-import { themeCss, type Theme } from './theme.ts';
+import { manifestTheme, themeCss, type Theme } from './theme.ts';
 
 export type { Theme };
 
@@ -14,7 +14,7 @@ export interface MnwuiOptions {
   tabs?: ManifestTab[];
   /** Routes without a React screen: drawn natively or opened in the in-app browser. */
   routes?: ManifestRoute[];
-  /** Colours and roundness of the UI kit on both platforms, light and dark. */
+  /** Colours and roundness of the UI kit on both platforms, light and dark. The colours also go into the manifest for the native bars. */
   theme?: Theme;
   bundleVersion?: string;
   /** Oldest shell that can run this bundle. */
@@ -48,7 +48,8 @@ type Screen = { file: string; meta: ManifestRoute };
 
 export function mnwui(options: MnwuiOptions = {}): Plugin {
   const { tabs = [], routes = [], bundleVersion = '0.0.0', minShellVersion = '0.1.0' } = options;
-  const theme = options.theme && themeCss(options.theme);
+  const themeStyle = options.theme && themeCss(options.theme);
+  const theme = options.theme && manifestTheme(options.theme);
   let config: ResolvedConfig;
   const dir = () => resolve(config.root, options.screensDir ?? 'src/screens');
   const isScreenFile = (file: string) => resolve(file).startsWith(dir() + sep) && /\.[jt]sx?$/.test(file);
@@ -70,7 +71,7 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
   }
 
   const manifest = (): Manifest => ({
-    version: 1, bundleVersion, minShellVersion, tabs, routes: [...scan().map((s) => s.meta), ...routes],
+    version: 1, bundleVersion, minShellVersion, tabs, routes: [...scan().map((s) => s.meta), ...routes], ...(theme && { theme }),
   });
   const manifestText = () => JSON.stringify(manifest(), null, 2);
 
@@ -123,7 +124,7 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
           { tag: 'meta', attrs: { name: 'viewport', content: VIEWPORT }, injectTo: 'head-prepend' },
           // Makes the layer of the SDK's defaults the first one, so the styles of the app win.
           { tag: 'style', children: '@layer mnwui;', injectTo: 'head-prepend' },
-          ...(theme ? [{ tag: 'style', children: theme, injectTo: 'head' as const }] : []),
+          ...(themeStyle ? [{ tag: 'style', children: themeStyle, injectTo: 'head' as const }] : []),
         ],
       };
     },
