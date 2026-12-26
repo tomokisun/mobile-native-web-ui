@@ -16,6 +16,7 @@ import dev.mnwui.contract.ImpactParams
 import dev.mnwui.contract.ImpactStyle
 import dev.mnwui.contract.NativeModuleSet
 import dev.mnwui.contract.NavigationModule
+import dev.mnwui.contract.NextWrite
 import dev.mnwui.contract.NotificationFeedback
 import dev.mnwui.contract.NotificationFeedbackParams
 import dev.mnwui.contract.OpenParams
@@ -46,6 +47,7 @@ import dev.mnwui.shell.Offline
 import dev.mnwui.shell.Screen
 import dev.mnwui.shell.SessionProvider
 import dev.mnwui.shell.Shell
+import dev.mnwui.shell.WebScreen
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 
@@ -162,6 +164,7 @@ internal class ShellStore(shell: Shell) : StoreModule {
     )
 
     override suspend fun setQuery(params: QueryEntry, screen: ScreenHandle) {
+        if (screen.missedSessionChange) return
         if (store.setQuery(params, screen) && params.offline == true) offline.post { queries.write(params) }
     }
 
@@ -171,15 +174,24 @@ internal class ShellStore(shell: Shell) : StoreModule {
     }
 }
 
+/** The page may still hold data of the last user. */
+private val ScreenHandle.missedSessionChange get() = (this as? WebScreen)?.missedSessionChange == true
+
 internal class ShellOutbox(private val offline: Offline) : OutboxModule {
     private suspend fun change(block: Outbox.() -> Unit) {
         offline.use { outbox.block() }
         offline.writesChanged()
     }
 
-    override suspend fun add(params: PendingWrite, screen: ScreenHandle) = change { add(params) }
+    override suspend fun add(params: PendingWrite, screen: ScreenHandle) {
+        if (screen.missedSessionChange) throw BridgeException("session_changed", "another user may have logged in")
+        change { add(params) }
+    }
+
     override suspend fun list(screen: ScreenHandle) = PendingWrites(offline.use { outbox.writes })
-    override suspend fun take(screen: ScreenHandle) = offline.use { outbox.take(screen.id) }
+    override suspend fun take(screen: ScreenHandle) =
+        if (screen.missedSessionChange) NextWrite(busy = true) else offline.use { outbox.take(screen.id) }
+
     override suspend fun finish(params: WriteOutcomeParams, screen: ScreenHandle) = change { finish(params, screen.id) }
     override suspend fun retry(params: WriteParams, screen: ScreenHandle) = change { retry(params.id) }
     override suspend fun remove(params: WriteParams, screen: ScreenHandle) = change { remove(params.id) }

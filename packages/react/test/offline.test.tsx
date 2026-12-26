@@ -207,3 +207,15 @@ it('sends at once in a shell without an outbox, and reports a failure', async ()
   await expect(write.send(null)).rejects.toThrow('Failed to fetch');
   await expect(defineWrite<null>({ name: 'other', send }).send(null)).rejects.toMatchObject({ code: 'unknown_write' });
 });
+
+it('stops sending when the user changes', async () => {
+  const box = outbox();
+  let signal: AbortSignal | undefined;
+  const write = defineWrite<null>({ name: 'write', send: (_, context) => { signal ??= context.signal; return new Promise(() => {}); } });
+  const shell = await start({}, { outbox: box.handlers }, [write]);
+  shell.send('screen.appear', {});
+  await write.send(null);
+  await vi.waitFor(() => expect(signal).toBeDefined());
+  shell.send('session.changed', { loggedIn: true });
+  expect(signal?.aborted).toBe(true);
+});

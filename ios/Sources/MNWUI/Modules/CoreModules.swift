@@ -118,6 +118,7 @@ final class ShellStore: StoreModule {
     }
 
     func setQuery(_ params: QueryEntry, from screen: ScreenHandle) {
+        if screen.missedSessionChange { return }
         if store.setQuery(params, from: screen), params.offline == true { offline.post { try $0.queries.write(params) } }
     }
 
@@ -136,10 +137,16 @@ final class ShellOutbox: OutboxModule {
         offline.writesChanged()
     }
 
-    func add(_ params: PendingWrite, from screen: ScreenHandle) async throws { try await change { try $0.add(params) } }
+    func add(_ params: PendingWrite, from screen: ScreenHandle) async throws {
+        // The page may still be the last user's.
+        if screen.missedSessionChange { throw BridgeError(code: "session_changed", message: "another user may have logged in") }
+        try await change { try $0.add(params) }
+    }
+
     func list(from screen: ScreenHandle) async throws -> PendingWrites { PendingWrites(writes: try await offline.use { $0.outbox.writes }) }
 
     func take(from screen: ScreenHandle) async throws -> NextWrite {
+        if screen.missedSessionChange { return NextWrite(busy: true) }
         let id = screen.id
         return try await offline.use { $0.outbox.take(by: id) }
     }
