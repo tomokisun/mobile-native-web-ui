@@ -34,7 +34,7 @@ npx @mnwui/cli store
 - [ ] Xcode 26以降でビルドした([必須要件](https://developer.apple.com/news/upcoming-requirements/))
 - [ ] 用途の説明文に、何のために使うかを具体的に書いた
 - [ ] 他社のログインを使うなら、Appleでサインインなど、[4.8](https://developer.apple.com/app-store/review/guidelines/#login-services)の条件を満たす方法も並べた
-- [ ] App Store Connectの「アプリのプライバシー」に、自分のサーバーと、入れているほかのSDKが集めるデータを書いた
+- [ ] App Store Connectの「アプリのプライバシー」に、自分のサーバー、`telemetry`、入れているほかのSDKが集めるデータを書いた
 - [ ] 年齢制限の質問に答えた
 - [ ] EUで配るなら、トレーダーの情報を登録した
 - [ ] iPhoneとiPadの両方で動かした。iPhone専用のアプリも、iPadの互換モードで動く必要がある
@@ -52,7 +52,19 @@ SDKにはプッシュ通知の登録のコードがあります。使わない�
 
 ### プライバシーマニフェスト
 
-SDKには `PrivacyInfo.xcprivacy` が入っています。SDKは利用者のデータを集めず、追跡もせず、理由の申告が要るAPIも使いません。アプリ自身のコードで `UserDefaults` などを使うときは、アプリ側にも[マニフェスト](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files)を置きます。
+SDKには `PrivacyInfo.xcprivacy` が入っています。SDKは追跡をせず、理由の申告が要るAPIも使いません。データを送るのは、アプリが[`telemetry`](#telemetry-を使うとき)を設定したときだけです。アプリ自身のコードで `UserDefaults` などを使うときは、アプリ側にも[マニフェスト](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files)を置きます。
+
+### telemetry を使うとき
+
+[`telemetry`](monitoring.md) を設定すると、速さとエラーの集計がアプリの決めたサーバーに届きます。サーバーに残すなら、次の種類を申告します。
+
+| 届くもの | App Storeの「アプリのプライバシー」 | Google Playのデータセーフティ |
+|---|---|---|
+| 起動、遷移、描画の時間 | パフォーマンスデータ | 診断 |
+| JavaScriptのエラー、WebViewの終了 | クラッシュデータ | クラッシュログ |
+| メモリ警告、更新の結果、`marks` | その他の診断データ | 診断 |
+
+SDKは利用者や端末を見分けるIDを付けません。`attributes` にIDを足したり、サーバーでIPアドレスを残したりするなら、その分も申告し、App Storeでは「ユーザに関連付けられる」と答えます。iOSでは、同じ種類をアプリ側のマニフェストの `NSPrivacyCollectedDataTypes` にも書きます。
 
 ### 暗号の申告
 
@@ -74,12 +86,12 @@ SDKが使う暗号は、HTTPS、キーチェーン、更新の署名の検証だ
 
 - [ ] `./gradlew bundleRelease` で作ったAABを、自分のアップロード鍵で署名した
 - [ ] `targetSdk` が36以上([要件](https://support.google.com/googleplay/android-developer/answer/11926878))
-- [ ] データセーフティに、自分のサーバーと、入れているほかのSDKが集めるデータを書いた。自社の画面を描くWebViewが集めるデータも[対象](https://support.google.com/googleplay/android-developer/answer/10787469)
+- [ ] データセーフティに、自分のサーバー、`telemetry`、入れているほかのSDKが集めるデータを書いた。自社の画面を描くWebViewが集めるデータも[対象](https://support.google.com/googleplay/android-developer/answer/10787469)
 - [ ] アカウントを作れるアプリでは、アプリを入れずに削除を頼めるWebページも用意した([要件](https://support.google.com/googleplay/android-developer/answer/13327111))
 - [ ] 2023-11-13より後に作った個人の開発者アカウントでは、12人以上が14日続けて参加するクローズドテストを終えた([要件](https://support.google.com/googleplay/android-developer/answer/14151465))
 - [ ] ネイティブのライブラリ(`.so`)を足したなら、16KBのページサイズに対応している。2027-02-01からは、対応していない更新を出せない([要件](https://developer.android.com/guide/practices/page-sizes))
 
-SDKは利用者のデータを集めず、`.so` も含みません。SDKが足す権限は `INTERNET` と `USE_BIOMETRIC` で、どちらも利用者に許可を求めません。
+SDKは `.so` を含みません。データを送るのは、[`telemetry`](#telemetry-を使うとき)を設定したときだけです。SDKが足す権限は `INTERNET` と `USE_BIOMETRIC` で、どちらも利用者に許可を求めません。
 
 ## Webバンドルの更新で配れるもの
 

@@ -125,4 +125,4 @@ node examples/monitoring/symbolicate.mjs maps/1.5.0 < stack.txt
 - エラーの文面。利用者が入力した文字や画面の内容が混ざることがあるため、`includeErrorMessages` を有効にしたときだけ送る
 - スタックのうち、関数名、ファイル名、行、桁以外の文字
 
-どのサーバーに送っても、相手には端末のIPアドレスが見えます。中継サーバーで記録しないようにしてください。`attributes` と `includeErrorMessages` で足した内容は、アプリの責任で扱います。App StoreのプライバシーラベルとGoogle Playのデータセーフティでは、クラッシュデータとパフォーマンスデータの収集にあたるかを確かめて申告してください。利用者が拒否できるようにするなら、拒否した人のアプリでは `telemetry` を設定しません。
+どのサーバーに送っても、相手には端末のIPアドレスが見えます。中継サーバーで記録しないようにしてください。`attributes` と `includeErrorMessages` で足した内容は、アプリの責任で扱います。ストアへの申告は[提出前チェックリスト](store-review.md#telemetry-を使うとき)にあります。利用者が拒否できるようにするなら、拒否した人のアプリでは `telemetry` を設定しません。
