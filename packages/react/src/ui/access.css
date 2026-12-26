@@ -22,25 +22,24 @@
 
 /*
  * The colours of iOS are lighter than WCAG AA asks for, as in native apps. "Increase Contrast" brings
- * the darker set of the system. Android's colours pass as they are.
+ * the darker set of the system: contrast.ts sets the attribute, or the app does for good. Android's
+ * colours pass as they are.
  */
-@media (prefers-contrast: more) {
-  :root:not([data-platform='android']) {
-    --mnwui-tint: #0040dd;
-    --mnwui-on-tint: #fff;
-    --mnwui-destructive: #d70015;
-    --mnwui-on: #248a3d;
-    --mnwui-secondary: rgb(60 60 67 / 80%);
-    --mnwui-subtitle: var(--mnwui-secondary);
-    --mnwui-separator: rgb(60 60 67 / 50%);
-  }
-  :root:not([data-platform='android']) .mnwui-action:not(.mnwui-action-destructive) { --action: #636366; }
-  :root:not([data-platform='android']) :is(.mnwui-switch:not(:checked), .mnwui-segmented, .mnwui-search input, .mnwui-step, .mnwui-chip:not(.mnwui-chip-selected), .mnwui-progress) { box-shadow: inset 0 0 0 1px var(--mnwui-secondary); }
-  :root:not([data-platform='android']) .mnwui-button-tinted { background: var(--mnwui-surface); box-shadow: inset 0 0 0 1px currentColor; }
-  .mnwui-chevron { opacity: 1; }
+:root[data-contrast='more']:not([data-platform='android']) {
+  --mnwui-tint: #0040dd;
+  --mnwui-on-tint: #fff;
+  --mnwui-destructive: #d70015;
+  --mnwui-on: #248a3d;
+  --mnwui-secondary: rgb(60 60 67 / 80%);
+  --mnwui-subtitle: var(--mnwui-secondary);
+  --mnwui-separator: rgb(60 60 67 / 50%);
 }
-@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
-  :root:not([data-platform='android']) {
+:root[data-contrast='more']:not([data-platform='android']) .mnwui-action:not(.mnwui-action-destructive) { --action: #636366; }
+:root[data-contrast='more']:not([data-platform='android']) :is(.mnwui-switch:not(:checked), .mnwui-segmented, .mnwui-search input, .mnwui-step, .mnwui-chip:not(.mnwui-chip-selected), .mnwui-progress) { box-shadow: inset 0 0 0 1px var(--mnwui-secondary); }
+:root[data-contrast='more']:not([data-platform='android']) .mnwui-button-tinted { background: var(--mnwui-surface); box-shadow: inset 0 0 0 1px currentColor; }
+:root[data-contrast='more']:not([data-platform='android']) .mnwui-chevron { opacity: 1; }
+@media (prefers-color-scheme: dark) {
+  :root[data-contrast='more']:not([data-platform='android']) {
     --mnwui-tint: #409cff;
     --mnwui-on-tint: #000;
     --mnwui-destructive: #ff6961;
@@ -49,7 +48,7 @@
     --mnwui-separator: rgb(235 235 245 / 45%);
   }
   /* White is hard to read on the lighter colours. */
-  :root:not([data-platform='android']) :is(.mnwui-button-filled, .mnwui-chip-selected, .mnwui-badge, .mnwui-action-destructive) { color: var(--mnwui-on-tint); }
+  :root[data-contrast='more']:not([data-platform='android']) :is(.mnwui-button-filled, .mnwui-chip-selected, .mnwui-badge, .mnwui-action-destructive) { color: var(--mnwui-on-tint); }
 }
 
 @media (prefers-reduced-motion: reduce) {
