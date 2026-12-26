@@ -13,6 +13,8 @@ export interface Finding {
 export interface CheckOptions {
   /** `@mnwui/adapters/next` is in the Vite config. */
   next?: boolean;
+  /** Is `process.env.<name>` given a value at build time? */
+  isEnvDefined?: (name: string) => boolean;
 }
 
 type Rule = Pick<Finding, 'severity' | 'message'>;
@@ -117,7 +119,7 @@ export function checkModule(code: string, file: string, options: CheckOptions = 
       // Going somewhere by assignment opens a screen, like a link.
       if (isWritten && name === 'location.href') return;
       const env = /^process\.env\.(\w+)/.exec(name)?.[1];
-      if (env && env !== 'NODE_ENV' && !(options.next && env.startsWith('NEXT_PUBLIC_'))) {
+      if (env && env !== 'NODE_ENV' && !options.isEnvDefined?.(env)) {
         report(node, 'env', error('Viteには `process.env` がなく、実行時に止まります。`import.meta.env.VITE_…` に替えます'));
       }
       const known = GLOBALS.find(([pattern]) => pattern.test(name));

@@ -39,7 +39,7 @@ describe('checkModule', () => {
   it('knows what the Next.js adapter covers', () => {
     const code = "import Link from 'next/link';\nimport { cookies } from 'next/headers';\nconst a = process.env.NEXT_PUBLIC_A;";
     expect(rules(code)).toEqual(['1 next', '2 server', '3 env']);
-    expect(rules(code, { next: true })).toEqual(['2 server']);
+    expect(rules(code, { next: true, isEnvDefined: (name) => name.startsWith('NEXT_PUBLIC_') })).toEqual(['2 server']);
   });
 
   it('finds what the app does not have', () => {
