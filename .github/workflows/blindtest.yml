@@ -1,0 +1,60 @@
+# Captures the same screens drawn natively and by the SDK (blindtest/README.md).
+name: Blind test
+
+on:
+  pull_request:
+    paths: ['blindtest/**', '.github/workflows/blindtest.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: blindtest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npx vite build blindtest/web --config blindtest/web/vite.config.ts
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: android/gradlew -p blindtest/android :app:assembleRelease
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 blindtest/android/capture.py out blindtest/android/app/build/outputs/apk/release/app-release.apk
+      - if: ${{ !cancelled() }}
+        run: pip install --break-system-packages pillow > /dev/null && python3 blindtest/to-log.py out
+
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npx vite build blindtest/web --config blindtest/web/vite.config.ts
+      - run: (which xcodegen || brew install xcodegen) > /dev/null
+      - run: blindtest/ios/capture.sh out
+      - if: ${{ !cancelled() }}
+        run: pip3 install --break-system-packages pillow > /dev/null && python3 blindtest/to-log.py out
