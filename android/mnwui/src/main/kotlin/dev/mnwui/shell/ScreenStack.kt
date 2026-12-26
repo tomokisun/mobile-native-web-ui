@@ -116,6 +116,8 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
             last.deliver(NativeEvent.ScreenBlur())
             next.deliver(NativeEvent.ScreenAppear())
         }
+        // The screens the user can go back to next are drawn while this one slides away.
+        shell.keepLive(screens.subList(0, index + 1))
         next.layout.animate().translationX(0f).setDuration(CLOSE_MS).setInterpolator(EMPHASIZED).start()
         animate(last.layout, CLOSE_MS) { it.translationX(last.layout.translationX + shift).alpha(0f) }
         screens.removeAll(leaving)

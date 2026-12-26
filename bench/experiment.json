@@ -1,22 +1,22 @@
 {
-  "question": "デモの実際の画面はどれだけかかるか。AndroidのWebViewをウィンドウから外さない変更は、デモでも効くか(iOSは同じ中身)",
-  "primary": "demo.restore",
-  "rounds": 14,
+  "question": "iOSでも、戻る動きの間にその次に戻る画面の復元を始めると、続けて戻れるまでが縮むか",
+  "primary": "restore.backToReady",
+  "rounds": 12,
   "shards": {
-    "ios": 1,
-    "android": 2
+    "ios": 1
   },
   "sections": [
-    "demo"
+    "restore"
   ],
   "variants": [
     {
-      "name": "main",
-      "ref": "11145a8"
+      "name": "now",
+      "ref": "290ee74"
     },
     {
-      "name": "inside",
-      "ref": "3b2c461"
+      "name": "early",
+      "ref": "290ee74",
+      "patch": "patches/ios-restore-early.patch"
     }
   ]
 }
