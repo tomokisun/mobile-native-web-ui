@@ -120,6 +120,7 @@ test('the developer page shows screens, calls and errors, but no secrets', async
   await page.evaluate(async () => {
     const { native } = await import(/* @vite-ignore */ performance.getEntriesByType('resource').map((r) => r.name).find((n) => /bridge\/src\/index\.ts/.test(n))!);
     await native.storage.set({ key: 'pin', value: 'secret-1234' });
+    await native.session.getAccessToken({}).catch(() => {});
   });
   await inspector.getByRole('button', { name: 'Pixel 9 (Android 15)' }).click();
   await expect(inspector.locator('aside li')).toHaveText(['/items/3', '/休眠']);
@@ -129,4 +130,7 @@ test('the developer page shows screens, calls and errors, but no secrets', async
   await row.locator('summary').click();
   await expect(row.locator('pre')).toContainText('pin');
   await expect(row.locator('pre')).not.toContainText('secret-1234');
+  const token = inspector.locator('details', { hasText: 'session.getAccessToken' });
+  await token.locator('summary').click();
+  await expect(token.locator('pre')).toContainText('"token": "(hidden)"');
 });

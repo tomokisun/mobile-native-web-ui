@@ -112,6 +112,8 @@ export class NativeShell {
         await Promise.all(this.stack.filter((other) => other !== page)
           .map((other) => this.post(other, { v: 1, kind: 'event', topic: 'store.changed', payload: params })));
         return {};
+      case 'session.getAccessToken':
+        return { token: 'token-5678' };
       default:
         return {};
     }

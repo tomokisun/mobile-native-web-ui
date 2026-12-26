@@ -55,14 +55,12 @@ jobs:
           mkdir -p screenshots
           export TEST_RUNNER_SCREENSHOT_DIR="$PWD/screenshots"
           node ../../tools/dev-server.mjs 5199 > dev-server.log 2>&1 &
-          DEV_SERVER=$!
-          trap 'kill "$DEV_SERVER"' EXIT
           run() {
             xcodebuild "$@" -project TestHost.xcodeproj -scheme TestHost -destination "id=$UDID" \
               -derivedDataPath DerivedData -parallel-testing-enabled NO >> test.log 2>&1
           }
           python3 push-server.py "$UDID" dev.mnwui.TestHost &
-          trap "kill $!" EXIT
+          trap 'kill $(jobs -p) || true' EXIT
           # Shows how far the tests came when the job runs out of time.
           touch test.log; tail -f test.log | grep --line-buffered -E "Test Case.*(started|passed|failed)|exceeded execution time" &
           # A simulator that is still booting stalls WebKit's processes for seconds.
@@ -85,6 +83,7 @@ jobs:
           path: |
             ios/TestHost/screenshots
             ios/TestHost/test.log
+            ios/TestHost/dev-server.log
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ needs.changes.outputs.key }}

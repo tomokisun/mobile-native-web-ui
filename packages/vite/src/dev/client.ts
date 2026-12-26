@@ -214,14 +214,15 @@ function trace(from: 'web' | 'native', envelope: Envelope): void {
       message.name = name;
       message.ok = envelope.ok;
       if (!envelope.ok) message.data = envelope.error;
-      else message.data = name === 'session.getAccessToken' || name === 'storage.get' ? HIDDEN : shorten(envelope.value);
+      else message.data = name === 'storage.get' ? HIDDEN : shorten(envelope.value);
     }
   }
   if (messages.push(message) === 1) setTimeout(flush, 100);
 }
 
 function shorten(value: unknown): Json {
-  const text = JSON.stringify(value) ?? 'null';
+  // Access tokens and the address of the device for notifications.
+  const text = JSON.stringify(value, (key, v) => (key === 'token' && typeof v === 'string' ? HIDDEN : v)) ?? 'null';
   return text.length > MAX_DATA ? `${text.slice(0, MAX_DATA)}…` : JSON.parse(text) as Json;
 }
 
