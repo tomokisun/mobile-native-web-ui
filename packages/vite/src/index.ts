@@ -32,7 +32,7 @@ export interface MnwuiOptions {
   jsxInJs?: boolean;
 }
 
-export const MANIFEST_FILE = 'mnwui.json';
+const MANIFEST_FILE = 'mnwui.json';
 const VIRTUAL = 'virtual:mnwui/screens';
 const RESOLVED = `\0${VIRTUAL}`;
 const DEV_CLIENT = 'virtual:mnwui/dev-client';
@@ -213,5 +213,3 @@ import.meta.hot?.accept(${files}, (modules) => modules.forEach((module, i) => { 
   };
   return [plugin, refresh];
 }
-
-export default mnwui;
