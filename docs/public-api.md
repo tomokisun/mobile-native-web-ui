@@ -293,6 +293,7 @@ class MainActivity : ComponentActivity() {
 | `nativeScreens` | 空 | `native` の名前からネイティブ画面を作る関数 |
 | `configureModules` | なし | ブリッジのモジュールの差し替え |
 | `onMetric` | なし | 計測イベントの受け取り |
+| `telemetry` | なし | 本番の性能とエラーの集計と送信。[運用ガイド](monitoring.md)に設定と届く項目がある |
 
 シェルが出す文言(エラー画面、再試行、キャンセル)は端末の言語に合わせて日本語か英語になります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。
 
@@ -329,23 +330,28 @@ Androidの通知のアイコンは `mnwui_push` というdrawable、チャンネ
 
 ## 計測イベント
 
-`onMetric` に届く名前と値は両OSで同じです。
+`onMetric` に届く名前と値は両OSで同じです。画面に関わるイベントには、`url` と、その型の `route`(`/items/:id`。どのルートにも合わなければ `unmatched`)が付きます。予備のWebViewで起きたものには付きません。
+
+`url`、`message`、`stack` には利用者の情報が入ることがあります。外へ送るなら、それらを除いて集計する[`telemetry`](monitoring.md)を使ってください。
 
 | 名前 | 値 | 起きたこと |
 |---|---|---|
-| `launch.firstReady` | `ms`, `url` | 起動から最初の画面が描けた |
-| `push` | `url`, `presentation`, `via`(`ready` か `timeout`), `spareHit` と各時刻 | 画面を開いた |
+| `launch.firstReady` | `ms`, `ok` | 起動から最初の画面が描けた。`ok` が偽なら、エラー画面か60秒の時間切れ |
+| `push` | `presentation`, `via`(`ready` か `timeout`), `spareHit` と各時刻 | 画面を開いた |
 | `stack` | `depth`, `live`, `spares` | 積んだ画面と生きているWebViewの数が変わった |
 | `webview.warm` | `wv`, `ms`, `reused` | 予備のWebViewが使えるようになった。`reused` は、閉じた画面のWebViewを使い回したもの(iOSのみ) |
 | `webview.terminated` | `wv` | WebViewのプロセスが終了した |
 | `webview.loadFailed` | `wv`, `message` | ページを読めなかった |
-| `runtime.error` | `wv`, `message`, `stack` | JavaScriptで捕まえられなかったエラー |
-| `screen.render`, `screen.restore` | `url`, `wv`, `hit`, `ms`, `frameVia`, `receivedAt`, `committedAt`, `readyAt` | 画面を描いた、または休眠や終了から描き直した。最後の3つはWebが描画を受け取り、反映し、表示した時刻 |
-| `screen.hibernate` | `url`, `wv` | 画面を休眠させた |
-| `screen.recover` | `url`, `crashes` | 終了したWebViewを作り直した |
-| `screen.failed` | `url`, `message` | エラー画面を出した |
+| `runtime.error` | `wv`, `error`, `message`, `stack` | JavaScriptで捕まえられなかったエラー。`error` は `TypeError` などのクラス名 |
+| `screen.render`, `screen.restore` | `wv`, `hit`, `ms`, `frameVia`, `receivedAt`, `committedAt`, `readyAt` | 画面を描いた、または休眠や終了から描き直した。最後の3つはWebが描画を受け取り、反映し、表示した時刻 |
+| `screen.hibernate` | `wv` | 画面を休眠させた |
+| `screen.recover` | `crashes`, `visible` | 終了したWebViewを作り直した。`visible` は、いちばん手前の画面だったか |
+| `screen.failed` | `reason`, `message`, `error`, `stack` | エラー画面を出した。`reason` は `loader_failed`、`render_failed`、`route_not_found`、`component_error`(描いたあとの例外)、`crashed` など。`error` と `stack` は `component_error` のときだけ |
 | `app.memoryWarning` | なし | メモリ警告で予備と裏の画面を手放した |
-| `update` | `result` か `error` | Webバンドルの更新を確かめた |
+| `update` | `result` か、`error` と `reason` | Webバンドルの更新を確かめた。`reason` は `network`、`http_404` など、`untrusted`(署名が違う)、`corrupt`(中身が壊れている)、`other` |
+| `update.reverted` | なし | 最初の画面を描けない版を捨て、前の版に戻って起動した |
+
+`mark()` で送ったイベントには `wv` と `data` が付きます。
 
 ## Webバンドルの更新
 

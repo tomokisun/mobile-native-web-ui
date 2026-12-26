@@ -7,6 +7,7 @@ import dev.mnwui.contract.Manifest
 import dev.mnwui.contract.NativeModuleSet
 import dev.mnwui.contract.ScreenHandle
 import dev.mnwui.push.PushProvider
+import dev.mnwui.telemetry.TelemetryConfiguration
 
 /** Issues access tokens and runs the app's login flow. */
 interface SessionProvider {
@@ -62,4 +63,6 @@ class ShellConfiguration(
     /** Replaces or wraps bridge modules. */
     val configureModules: (NativeModuleSet) -> Unit = {},
     val onMetric: ((ShellMetric) -> Unit)? = null,
+    /** Sends speed and errors in production. Nothing is sent without it, or from a dev server. */
+    val telemetry: TelemetryConfiguration? = null,
 )
