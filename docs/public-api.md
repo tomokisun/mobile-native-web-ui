@@ -157,6 +157,7 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `getAccessToken({ forceRefresh })` | アクセストークン。ログアウト中は `undefined` |
 | `appState.get` `appState.set` `appState.subscribe` | Reactの外から使う `useAppState`。`null` を入れると消える |
 | `mark(name, data)` | 計測イベントを送る |
+| `announce(message)` | 画面の一部が変わったことを、フォーカスを動かさずに読み上げる |
 | `shell()` `isNative()` | シェルの版やOSの情報、ネイティブの中で動いているか |
 
 ### 部品
