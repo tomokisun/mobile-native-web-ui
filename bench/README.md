@@ -5,7 +5,7 @@
 ## 実験の回し方
 
 1. `bench/experiment.json` に比べたい版を書く。先頭が基準。`ref` はコミット、`patch` は `bench/` からの相対パスで、`ref` に当ててからビルドする。
-2. pushすると Bench ワークフローが動き、最後の `compare` ジョブに表が出る。
+2. pushすると Bench ワークフローが動き、最後の `compare-ios` と `compare-android` ジョブに表が出る。
 
 `sections`(配列。`launch`(起動だけ) `tab` `push` `touch` `list` `scroll` `burst` `restore` `store` `bridge` `soak` `demo` `probe`)と `scale` を書くと、その区間だけを何倍も繰り返す。
 
