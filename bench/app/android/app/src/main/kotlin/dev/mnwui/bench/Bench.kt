@@ -55,6 +55,7 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         val ends = listOf(
             "open" to page.getDouble("opened"),
             "html" to page.optDouble("html").takeIf { it > 0 },
+            "parse" to page.optDouble("parse").takeIf { it > 0 },
             "script" to page.optDouble("script").takeIf { it > 0 },
             "evaluate" to page.getDouble("evaluated"),
             "warm" to events.first { it.name == "webview.warm" }.at,

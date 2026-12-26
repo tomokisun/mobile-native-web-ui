@@ -63,7 +63,7 @@ final class Bench {
         var from = start
         for (step, end) in [
             ("open", page?["opened"] as? Double),
-            ("html", page?["html"] as? Double), ("script", page?["script"] as? Double),
+            ("html", page?["html"] as? Double), ("parse", page?["parse"] as? Double), ("script", page?["script"] as? Double),
             ("evaluate", page?["evaluated"] as? Double), ("warm", first("webview.warm")?.at),
             ("request", render?["receivedAt"] as? Double), ("commit", render?["committedAt"] as? Double),
             ("paint", render?["readyAt"] as? Double), ("settle", readyAt),
