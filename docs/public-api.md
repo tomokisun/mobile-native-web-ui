@@ -59,6 +59,8 @@ export default defineScreen({
 });
 ```
 
+React 18.3以降と19で動きます。SDKの既定のCSS(文字を選択できなくする、リンクの色を消すなど)はカスケードレイヤー `mnwui` に入れてあり、アプリのCSSが必ず勝ちます。Tailwind CSSのようにレイヤーを使うものも同じです。
+
 TypeScriptの設定では `allowImportingTsExtensions` と `noEmit` を有効にし、`types` に `@mnwui/vite/client` を足します。
 
 ### フック
