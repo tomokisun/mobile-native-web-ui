@@ -165,13 +165,33 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 |---|---|
 | `Link` | `to` `presentation` |
 | `List` | `plain`(画面の端まで伸ばす) |
-| `List.Section` | `header` `footer` |
-| `List.Row` | `to` `onPress` `subtitle` `detail` `leading` `accessory` `destructive` `disabled` |
+| `List.Section` | `header` `footer` `onMove(from, to)`(行につまみを付けて並べ替える) |
+| `List.Row` | `to` `onPress` `subtitle` `detail` `leading` `accessory` `destructive` `disabled` `actions`(左へのスワイプで出る操作) |
 | `Button` | `variant`(`filled` `tinted` `plain`) `destructive` |
 | `Switch` | `checked` `onChange` `label` `name` `disabled` |
 | `SegmentedControl` | `value` `options` `onChange` `label` |
 | `SearchField` | `value` `onChange` `placeholder` `onSubmit` |
 | `EmptyState` | `title` `message` `icon` `action` |
+| `TextField` | `label` `value` `onChange` `error` `help` `multiline`(文字に合わせて伸びる) `inputRef` と、`input` の属性。`List` の行としても単独でも使う |
+| `Checkbox` | `label` `checked` `onChange` `indeterminate` `name` `disabled` |
+| `CheckboxRow` | 行全体がチェックボックスになる `List` の行。`subtitle` と `Checkbox` のprops(`label` の代わりに中身) |
+| `RadioGroup` | `label` `value` `options` `onChange` `name`。`List.Section` の中に置く |
+| `Slider` | `label` `value` `onChange` `onCommit`(指を離したとき) `min` `max` `step` `valueText` |
+| `Stepper` | `label` `value` `onChange` `min` `max` `step`。値は行の `detail` などに出す |
+| `ProgressBar` | `label` `value`(0〜1。省くと終わりの分からない進捗) |
+| `Spinner` | `label` `size`(`small` `large`) |
+| `Skeleton` `SkeletonRows` | `width` `height` `circle` / `count` `leading` `subtitle`。`SkeletonRows` は `List` の中に置く |
+| `Card` | `to` `onPress`(どちらかがあると全体が1つのボタン) |
+| `Tag` | `tone`(`neutral` `tint` `success` `warning` `destructive`) |
+| `Chip` `ChipGroup` | `selected` `onPress` `onRemove` `disabled` / `label` |
+| `Badge` | `label`(読み上げる言葉) `count`(省くと点) |
+| `Avatar` | `name` `src` `size` |
+
+`actions` は `{ title, onPress, icon, destructive, color }` の配列で、先頭が画面の端に来ます。長くスワイプすると先頭の操作をそのまま実行します。`onPress` がPromiseを返すと、確認のアラートなどが終わるまで行は開いたまま待ちます。
+
+`onMove` を渡している間は、スワイプの操作は出ません。`onMove` の中で並び順をすぐに変えてください(サーバーへの保存は後からにします)。つまみをタップすると、ドラッグできない人のために「上へ移動」などのメニューが出ます。
+
+使わない部品のコードとCSSは、ビルドした資産に入りません。
 
 ### ルーターとストアの橋渡し
 
@@ -261,7 +281,7 @@ class MainActivity : ComponentActivity() {
 | `ShellConfiguration` | 既定値 | 役割 |
 |---|---|---|
 | `manifest` | `mnwui.json` | ルートとタブの差し替え |
-| `devServer` | なし | 開発ビルドで読み込むVite開発サーバーのURL |
+| `devServer` | なし | Vite開発サーバーのURL。配布用のビルドでは無視する |
 | `externalBaseURL`(Androidは `externalBaseUrl`) | なし | `external` のルートを開くときの前半のURL。`/help` なら `https://example.com` を補う |
 | `readyTimeout`(Androidは `readyTimeoutMs`) | 150ms | readyを待つ上限 |
 | `liveWindow` | 2 | 各スタックで生かしておく画面数 |
@@ -283,7 +303,7 @@ class MainActivity : ComponentActivity() {
 | `open(url)` | ディープリンクを開く |
 | `open(url, from)` | ネイティブの画面から別の画面を開く |
 | `close(screen, result)` | ネイティブの画面を閉じ、開いた画面に結果を渡す |
-| `status` | 画面のURL、生存中・予備・休眠の数 |
+| `status` | 画面のURLと開き方と状態、生存中・予備・休眠の数 |
 | `store` | 共有状態の読み書き |
 | `sessionChanged(loggedIn)` | ネイティブ側で起きたログイン・ログアウトを全画面に知らせる |
 | `checkForUpdates()` | Webバンドルの更新をいま確かめる |
@@ -339,22 +359,21 @@ configuration.updates = UpdateConfiguration(url: URL(string: "https://cdn.exampl
 ShellConfiguration(updates = UpdateConfiguration(url = "https://cdn.example.com/app-1/release.json", publicKey = "MFkw…"))
 ```
 
-配信はCLIが作るディレクトリを静的ファイルとして置くだけです。変わったファイルだけが端末に落ちます。
+配信はCLIが作るディレクトリを静的ファイルとして置くだけです。変わったファイルだけを、前の版との差分で端末に落とします。鍵の準備から、段階配信、ロールバック、鍵の交換までの手順は[Webバンドルの更新を配る](updates.md)にあります。
 
 ```sh
 npx mnwui-release keygen --key release-key.pem             # 公開鍵を表示する。秘密鍵はCIのシークレットへ
 npx mnwui-release publish dist --out cdn --rollout 0.1     # 10%の端末へ
 npx mnwui-release rollout 1 --out cdn                      # 全端末へ
 npx mnwui-release rollback 1.0.0 --out cdn                 # 前の版へ戻す
+npx mnwui-release resign --out cdn --key old.pem --key new.pem  # 新しい鍵の署名も付ける
+npx mnwui-release status --out cdn                         # いま配っている版
 ```
 
-`cdn` を反映するときは `files/` を先に、`release.json` を最後に送ります。
-
 - `minShellVersion` を満たさない端末と段階配信の対象外の端末は、一覧の中で次に新しい版を受け取ります。
-- 最初の画面を描けないまま2回起動に失敗した版は端末が自分で捨て、直前の版に戻ります。同じ中身は二度と入れません。データの取得に失敗したときと、スケルトンを出してデータを待つ間に閉じられたときは、失敗に数えません。
+- 最初の画面を描けないまま2回起動に失敗した版は端末が自分で捨て、直前の版に戻ります。
+- 一度入れた版より前に署名された版は入れません。`rollback` は新しい時刻で署名し直すので届きます。
 - アプリ本体に同梱したバンドルのほうが新しければ、同梱版を使います。
-
-本体の機能に合わせて配信を分けるときは、`app-1` のように本体の版ごとにURLを分けます。
 
 ## ルートの照合
 
