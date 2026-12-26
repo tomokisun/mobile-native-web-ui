@@ -9,6 +9,7 @@ import android.app.NotificationManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
+import android.os.Debug
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
@@ -60,6 +61,11 @@ import java.util.UUID
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import shark.AndroidObjectInspectors
+import shark.AndroidReferenceMatchers
+import shark.FilteringLeakingObjectFinder
+import shark.HeapAnalyzer
+import shark.OnAnalysisProgressListener
 
 /** Drives the real shell and WebViews with the bundle in integration/web. */
 @RunWith(AndroidJUnit4::class)
@@ -714,11 +720,29 @@ class ShellTest {
         assertEquals("", js("return document.querySelector('[name=memo]').value"))
     }
 
-    private fun waitFreed(what: String, reference: WeakReference<*>) = waitFor("$what is freed", 20_000) {
-        Runtime.getRuntime().gc()
-        System.runFinalization()
-        SystemClock.sleep(200)
-        reference.get() == null
+    private fun waitFreed(what: String, reference: WeakReference<*>) {
+        try {
+            waitFor("$what is freed", 20_000) {
+                Runtime.getRuntime().gc()
+                System.runFinalization()
+                SystemClock.sleep(200)
+                reference.get() == null
+            }
+        } catch (error: AssertionError) {
+            throw AssertionError("${error.message}\n${leaks()}")
+        }
+    }
+
+    /** What keeps activities and views that are gone. */
+    private fun leaks(): String {
+        val dump = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "leaks.hprof")
+        Debug.dumpHprofData(dump.path)
+        return HeapAnalyzer(OnAnalysisProgressListener.NO_OP).analyze(
+            heapDumpFile = dump,
+            leakingObjectFinder = FilteringLeakingObjectFinder(AndroidObjectInspectors.appLeakingObjectFilters),
+            referenceMatchers = AndroidReferenceMatchers.appDefaults,
+            objectInspectors = AndroidObjectInspectors.appDefaults,
+        ).toString().also { dump.delete() }
     }
 
     @Test
