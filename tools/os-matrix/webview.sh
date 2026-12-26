@@ -17,7 +17,7 @@ adb root; adb wait-for-device
 path=$(adb shell pm path com.android.webview | head -1 | tr -d '\r' | sed 's/^package://')
 adb shell setenforce 0
 adb shell stop
-adb shell nsenter -t 1 -m -- mount -t tmpfs tmpfs "$(dirname "$path")"
+adb shell nsenter --mount=/proc/1/ns/mnt mount -t tmpfs tmpfs "$(dirname "$path")"
 adb shell setprop sys.boot_completed 0
 adb shell start
 until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && adb shell pm path android > /dev/null; do sleep 2; done
