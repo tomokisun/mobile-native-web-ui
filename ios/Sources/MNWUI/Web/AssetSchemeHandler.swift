@@ -28,7 +28,7 @@ final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
     func publish(copying file: URL) throws -> String {
         let name = file.pathExtension.isEmpty ? UUID().uuidString : "\(UUID().uuidString).\(file.pathExtension)"
         try FileManager.default.copyItem(at: file, to: filesDirectory.appending(path: name))
-        return Self.filesPath + name
+        return filesOrigin + Self.filesPath + name
     }
 
     /// The file behind a URL `publish` returned, as the page sees it: with or without the origin.

@@ -86,5 +86,6 @@ export const sdk: SdkNames = {
     SignedRelease: 'object',
     Release: 'object',
     ReleaseFile: 'object',
+    ReleaseDelta: 'object',
   },
 };
