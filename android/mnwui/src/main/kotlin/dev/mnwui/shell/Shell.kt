@@ -284,6 +284,9 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         if (to == null) broadcast(event, null) else screens[to.id]?.deliver(event)
     }
 
+    /** What a screen is drawn in, bar included. Null once the screen is closed. */
+    fun viewOf(screen: ScreenHandle): View? = screens[screen.id]?.layout
+
     /** Starts another activity, or asks for a permission, and waits for its result. */
     suspend fun <I, O> launch(contract: ActivityResultContract<I, O>, input: I): O {
         val result = CompletableDeferred<O>()

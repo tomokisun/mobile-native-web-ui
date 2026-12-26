@@ -1,4 +1,7 @@
 import MNWUI
+import MNWUIDevice
+import MNWUIOrganizer
+import MNWUIScanner
 import UIKit
 
 @main
@@ -20,7 +23,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func startShell(restoring activity: NSUserActivity? = nil, _ customize: (inout ShellConfiguration) -> Void = { _ in }) -> Shell {
         var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: "dist", withExtension: nil)!)
         metrics = []
-        configuration.extensions = { [Probe(shell: $0)] }
+        configuration.extensions = { [Probe(shell: $0)] + deviceExtensions($0) + scannerExtensions($0) + organizerExtensions($0) }
         configuration.onMetric = { [weak self] in self?.metrics.append($0) }
         customize(&configuration)
         window?.subviews.forEach { $0.removeFromSuperview() }

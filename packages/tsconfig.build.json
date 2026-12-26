@@ -8,5 +8,5 @@
     "rootDir": ".",
     "outDir": "../.release/build"
   },
-  "include": ["bridge/src", "react/src", "vite/src", "release/src", "adapters/src", "cli/src", "codegen/src", "vite/client.d.ts"]
+  "include": ["bridge/src", "react/src", "vite/src", "release/src", "adapters/src", "cli/src", "codegen/src", "extras/src", "vite/client.d.ts"]
 }

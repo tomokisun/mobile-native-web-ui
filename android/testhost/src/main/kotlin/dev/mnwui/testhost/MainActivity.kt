@@ -9,6 +9,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import dev.mnwui.contract.AccessToken
 import dev.mnwui.contract.BridgeException
 import dev.mnwui.contract.ScreenHandle
+import dev.mnwui.device.deviceExtensions
+import dev.mnwui.organizer.organizerExtensions
+import dev.mnwui.scanner.scannerExtensions
 import dev.mnwui.shell.NativeScreenContext
 import dev.mnwui.shell.SessionProvider
 import dev.mnwui.shell.Shell
@@ -37,7 +40,7 @@ class MainActivity : ComponentActivity() {
                     override suspend fun login(activity: Activity) = true
                     override suspend fun logout() = Unit
                 },
-                extensions = { listOf(Probe(it)) },
+                extensions = { listOf(Probe(it)) + deviceExtensions(it) + scannerExtensions(it) + organizerExtensions(it) },
                 onMetric = { metrics += it },
             ),
         )

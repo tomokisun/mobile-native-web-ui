@@ -36,6 +36,9 @@ tasks.named("preBuild") { dependsOn(copyWebBundle) }
 
 dependencies {
     implementation(project(":mnwui"))
+    implementation(project(":device"))
+    implementation(project(":scanner"))
+    implementation(project(":organizer"))
     implementation("com.google.android.material:material:1.12.0")
     androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     androidTestImplementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")

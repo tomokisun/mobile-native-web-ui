@@ -751,6 +751,63 @@ final class ShellTests: XCTestCase {
         }
     }
 
+    /// Calls a module as the web does. The reply lands in `window.reply` as JSON text.
+    private func call(_ module: String, _ method: String, _ params: String = "{}") async throws {
+        _ = try await js("""
+            window.reply = undefined;
+            window.webkit.messageHandlers.mnwuiBridge.postMessage({ v: 1, kind: 'call', id: 'test', module: '\(module)', method: '\(method)', params: \(params) })
+                .then(({ ok, value, error }) => { window.reply = JSON.stringify(ok ? value : error.code); });
+            """)
+    }
+
+    private func waitForReply(_ expected: String, line: UInt = #line) async throws {
+        try await wait("reply \(expected)", seconds: 20, line: line) { try await js("return window.reply") as? String == expected }
+    }
+
+    func testPickersThatGoAwayAnswerTheWeb() async throws {
+        try await start()
+        let pickers = [
+            ("files", "pick", "{ types: ['image/*', 'application/pdf'] }", "UIDocumentPickerViewController", #"{"files":[]}"#),
+            ("files", "save", "{ name: 'a.txt', type: 'text/plain', data: btoa('a') }", "UIDocumentPickerViewController", #"{"completed":false}"#),
+            ("files", "share", "{ name: 'a.txt', type: 'text/plain', data: btoa('a') }", "UIActivityViewController", #"{"completed":false}"#),
+            ("contacts", "pick", "{ field: 'phone' }", "CNContactPickerViewController", "{}"),
+            ("calendar", "addEvent", "{ title: 'a', start: Date.now() }", "EKEventEditViewController", #"{"saved":false}"#),
+        ]
+        for (module, method, params, controller, expected) in pickers {
+            try await call(module, method, params)
+            try await wait("\(controller) of \(module).\(method)", seconds: 20) {
+                shell.topViewController.isKind(of: NSClassFromString(controller)!) && !shell.topViewController.isBeingPresented
+            }
+            shell.rootViewController.dismiss(animated: false)
+            try await waitForReply(expected)
+            try await wait("\(module) is gone", seconds: 10) { shell.rootViewController.presentedViewController == nil }
+        }
+        try await call("files", "save", "{ name: 'a.txt', type: 'text/plain', url: '/index.html' }")
+        try await waitForReply(#""bad_params""#)
+        try await call("scanner", "scan")
+        try await waitForReply(#""unavailable""#)
+    }
+
+    func testClipboardAndDisplay() async throws {
+        try await start()
+        try await call("clipboard", "write", "{ text: 'copied' }")
+        try await waitForReply("null")
+        XCTAssertTrue(UIPasteboard.general.hasStrings)
+
+        try await call("display", "keepAwake", "{ enabled: true }")
+        try await waitForReply("null")
+        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
+        try await tap("アイテム 3")
+        try await waitVisible("/items/3")
+        try await wait("a covered screen lets the display sleep", seconds: 10) { !UIApplication.shared.isIdleTimerDisabled }
+        stack.popViewController(animated: true)
+        try await waitVisible("/")
+        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
+        try await call("display", "keepAwake", "{ enabled: false }")
+        try await waitForReply("null")
+        XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+    }
+
     func testBrowserDialogsAreNative() async throws {
         try await start()
         let answers: [(script: String, button: Int, expected: String)] = [

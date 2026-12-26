@@ -30,6 +30,18 @@ const EXTENSIONS = [
     contract: 'packages/codegen/test/fixture/everything.ts', swift: 'ios/TestHost/Tests/Everything.swift',
     kotlin: 'android/contract/src/test/kotlin/dev/mnwui/everything/Everything.kt', kotlinPackage: 'dev.mnwui.everything',
   },
+  {
+    contract: 'packages/extras/src/device.contract.ts', swift: 'ios/Sources/MNWUIDevice/Contract.swift',
+    kotlin: 'android/device/src/main/kotlin/dev/mnwui/device/Contract.kt', kotlinPackage: 'dev.mnwui.device',
+  },
+  {
+    contract: 'packages/extras/src/scanner.contract.ts', swift: 'ios/Sources/MNWUIScanner/Contract.swift',
+    kotlin: 'android/scanner/src/main/kotlin/dev/mnwui/scanner/Contract.kt', kotlinPackage: 'dev.mnwui.scanner',
+  },
+  {
+    contract: 'packages/extras/src/organizer.contract.ts', swift: 'ios/Sources/MNWUIOrganizer/Contract.swift',
+    kotlin: 'android/organizer/src/main/kotlin/dev/mnwui/organizer/Contract.kt', kotlinPackage: 'dev.mnwui.organizer',
+  },
 ];
 const extensions = EXTENSIONS.map(({ contract: path, swift, kotlin, kotlinPackage }) => {
   const out = generateExtension({ fileName: path, source: readFileSync(join(root, path), 'utf8'), kotlinPackage });
