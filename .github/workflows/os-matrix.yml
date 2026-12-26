@@ -76,6 +76,7 @@ jobs:
           - { api: 31, target: google_apis, webview: factory }
           - { api: 33, target: google_apis, webview: factory }
           - { api: 34, target: google_apis, webview: factory }
+          - { api: 34, target: default, webview: latest }
           - { api: 35, target: google_apis, webview: factory }
           - { api: '37.0', target: google_apis, webview: factory }
     name: Android ${{ matrix.api }} (${{ matrix.webview }})
