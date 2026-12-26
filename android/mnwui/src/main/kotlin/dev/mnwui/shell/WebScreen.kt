@@ -27,6 +27,7 @@ import dev.mnwui.contract.ScreenState
 import dev.mnwui.contract.WebEvent
 import dev.mnwui.web.ScreenWebView
 import dev.mnwui.web.ScreenWebViewOwner
+import dev.mnwui.web.WebViewHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -71,7 +72,7 @@ internal class WebScreen(
     private var errorView: View? = null
 
     /** SwipeRefreshLayout only ever lays out its first child, so WebViews come and go in here. */
-    private val webViewHost = FrameLayout(context)
+    private val webViewHost = WebViewHost(context)
     private val refresher = SwipeRefreshLayout(context).apply {
         isEnabled = false
         // A sheet would take this for its scrolling child and leave every drag on the page to it.
@@ -168,8 +169,7 @@ internal class WebScreen(
     fun installWebView() {
         val content = webView?.webView ?: return
         if (content.parent === webViewHost) return
-        (content.parent as? ViewGroup)?.removeView(content)
-        webViewHost.addView(content, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        webViewHost.host(content)
         content.setOnScrollChangeListener { _, _, y, _, _ -> layout.onScroll(y) }
         layout.onScroll(content.scrollY)
         applyScrollOptions()

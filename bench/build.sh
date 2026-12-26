@@ -12,6 +12,9 @@ rm -rf "$src/bench/app" && mkdir -p "$src/bench" && cp -R "$repo/bench/app" "$sr
 cd "$src"
 npm ci --prefer-offline --no-audit --no-fund >/dev/null
 npx vite build bench/app/web --config bench/app/web/vite.config.ts --logLevel warn
+# The demo's screens, for the `demo` section. They come from this checkout too, only the SDK differs.
+rm -rf demo/web/src && cp -R "$repo/demo/web/src" "$repo/demo/web/index.html" "$repo/demo/web/vite.config.ts" demo/web/
+npx vite build demo/web --config demo/web/vite.config.ts --outDir "$src/bench/app/web/demo" --emptyOutDir --logLevel warn
 if [ "$platform" = ios ]; then
   cd bench/app/ios
   xcodegen --quiet

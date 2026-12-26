@@ -3,9 +3,6 @@ package dev.mnwui.web
 import android.content.Context
 import android.net.Uri
 import android.view.View
-import android.view.ViewGroup
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.widget.FrameLayout
 import dev.mnwui.contract.BridgeException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -22,7 +19,7 @@ internal class SparePool(
     private val capacity: Int,
     private val openExternal: (Uri) -> Unit,
 ) {
-    val parking = FrameLayout(activity).apply {
+    val parking = WebViewHost(activity).apply {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
     private val spares = mutableListOf<ScreenWebView>()
@@ -57,10 +54,7 @@ internal class SparePool(
     fun release(webView: ScreenWebView) = webView.dispose()
 
     /** Hosts a WebView while it draws a screen that is not on the stack yet. */
-    fun park(webView: ScreenWebView) {
-        (webView.webView.parent as? ViewGroup)?.removeView(webView.webView)
-        parking.addView(webView.webView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-    }
+    fun park(webView: ScreenWebView) = parking.host(webView.webView)
 
     /** Frees the spares under memory pressure. The next [take] or [replenish] brings them back. */
     fun drain() {
