@@ -24,7 +24,7 @@ function ItemDetail() {
       <List.Section header="説明">
         <List.Row>毎日の暮らしで長く使えるように、素材と形を見直しました。手になじむ大きさで、しまう場所も選びません。</List.Row>
       </List.Section>
-      <div style={{ display: 'grid', gap: 12, margin: '0 16px' }}>
+      <div style={{ display: 'grid', gap: 12, margin: 16 }}>
         <Button>カートに入れる</Button>
         <Button variant="tinted" onClick={() => setLiked(!liked)}>{liked ? 'お気に入り済み' : 'お気に入り'}</Button>
         <Button variant="plain">お店に質問する</Button>

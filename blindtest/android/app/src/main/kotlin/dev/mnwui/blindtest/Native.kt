@@ -118,7 +118,7 @@ private fun LargeTitleScreen(title: String, content: LazyListScope.() -> Unit) {
 
 @Composable
 private fun Header(text: String) = Text(
-    text, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    text, Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp),
     color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall,
 )
 

@@ -105,10 +105,14 @@ def motion(variant: str) -> None:
     adb("pull", "/sdcard/motion.mp4", str(OUT / f"motion-{variant}.mp4"))
 
 
+def clean_status_bar() -> None:
+    for command in ("enter", "clock -e hhmm 0941", "battery -e level 100 -e plugged false", "network -e wifi show -e level 4 -e fully true", "notifications -e visible false"):
+        shell(f"am broadcast -a com.android.systemui.demo -e command {command}")
+
+
 subprocess.run(["adb", "install", "-r", sys.argv[2]], check=True)
 shell("settings put global sysui_demo_allowed 1")
-for command in ("enter", "clock -e hhmm 0941", "battery -e level 100 -e plugged false", "network -e wifi show -e level 4 -e fully true", "notifications -e visible false"):
-    shell(f"am broadcast -a com.android.systemui.demo -e command {command}")
+clean_status_bar()
 (OUT / "device.txt").write_text(shell("getprop ro.build.version.sdk; wm size; wm density; dumpsys webviewupdate | head -5"))
 
 VARIANTS = ("native", "sdk")
@@ -121,8 +125,12 @@ for variant in VARIANTS:
 shell("cmd uimode night no")
 shell("settings put system font_scale 1.5")
 time.sleep(2)
+# The new text size starts the status bar over.
+clean_status_bar()
 for variant in VARIANTS:
     stills(variant, "large", presses=False)
 shell("settings put system font_scale 1.0")
+time.sleep(2)
+clean_status_bar()
 for variant in VARIANTS:
     motion(variant)
