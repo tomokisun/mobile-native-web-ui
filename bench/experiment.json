@@ -1,23 +1,23 @@
 {
-  "question": "画面を待たせているページではpreloadをやめると、最初の画面は早く出るか。連続タップは遅くならないか",
-  "primary": "launch.sdk",
-  "rounds": 40,
+  "question": "一覧の見えていない行のレイアウトと描画を省くと、200行の画面は早く出るか",
+  "primary": "render.list",
+  "rounds": 24,
   "shards": {
-    "ios": 2,
-    "android": 2
+    "ios": 1,
+    "android": 1
   },
   "sections": [
-    "burst"
+    "list"
   ],
   "variants": [
     {
       "name": "now",
-      "ref": "2aeb140"
+      "ref": "99f3141"
     },
     {
-      "name": "spares",
-      "ref": "2aeb140",
-      "patch": "patches/preload-only-spares.patch"
+      "name": "skip",
+      "ref": "99f3141",
+      "patch": "patches/skip-hidden-rows.patch"
     }
   ]
 }
