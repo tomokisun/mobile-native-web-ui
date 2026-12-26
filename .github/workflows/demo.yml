@@ -6,16 +6,27 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: demo-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   tools:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      ios-key: ${{ steps.ios.outputs.key }}
+      ios: ${{ steps.ios.outputs.run }}
     steps:
       - uses: actions/checkout@v4
+      - id: ios
+        uses: ./.github/actions/tested
+        with:
+          name: demo-ios-build
+          paths: demo/ios .github/workflows/demo.yml
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -40,6 +51,8 @@ jobs:
         run: node demo/tools/coverage.mjs web demo/web/test-results/junit.xml
 
   ios:
+    needs: tools
+    if: needs.tools.outputs.ios == 'true'
     runs-on: macos-26
     timeout-minutes: 90
     steps:
@@ -55,6 +68,13 @@ jobs:
             -project MNWUIDemo.xcodeproj -scheme MNWUIDemo \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning:|BUILD"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.tools.outputs.ios-key }}
+          path: .github/actions/tested/action.yml
+          include-hidden-files: true
+          retention-days: 3
+          overwrite: true
 
   android:
     runs-on: ubuntu-latest
