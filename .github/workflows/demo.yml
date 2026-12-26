@@ -15,6 +15,9 @@ on:
     paths: *paths
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   tools:
     runs-on: ubuntu-latest

@@ -24,6 +24,9 @@ on:
       - '.github/workflows/demo-ios.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   changes:
     runs-on: ubuntu-latest
