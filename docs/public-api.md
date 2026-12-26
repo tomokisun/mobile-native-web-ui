@@ -126,6 +126,8 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `openExternal(url)` `openSettings()` | アプリ内ブラウザか、OSの設定画面を開く |
 | `supports(name, version)` | このシェルに機能があるか。例: `supports('ui.datePicker', 2)` |
 
+メニューやダイアログの答えを待った後は、ブラウザから見るとタップの続きではなくなります。iOSでは `navigator.clipboard.writeText()` のような、タップの中でしか使えないWebのAPIが失敗します。
+
 失敗したときは `BridgeError` を投げます。`code` で理由を見分けます。
 
 ### データ
