@@ -19,6 +19,7 @@ export class NativeShell {
   private readonly context: BrowserContext;
   private readonly origin: string;
   private nextId = 0;
+  private isOpening = false;
 
   constructor(context: BrowserContext, origin: string) {
     this.context = context;
@@ -63,14 +64,21 @@ export class NativeShell {
     const result = await drawn.promise;
     if (!result.ok) throw new Error(`${url}: ${result.error!.code} ${result.error!.message}`);
     // Like the native shells, the screen joins the stack once it is drawn.
-    if (replaced) this.close(replaced);
+    const covered = this.top as Page | undefined;
+    // What is on top by now, like the native shells.
+    if (replaced) this.remove(this.top);
     this.stack.push(page);
     this.urls.push(url);
-    for (const topic of ['screen.appear', 'screen.focus']) await this.post(page, { v: 1, kind: 'event', topic, payload: {} });
+    if (covered && !replaced) await this.tell(covered, 'screen.blur', 'screen.disappear');
+    await this.tell(page, 'screen.appear', 'screen.focus');
     return page;
   }
 
-  private close(page: Page): void {
+  private async tell(page: Page, ...topics: string[]): Promise<void> {
+    for (const topic of topics) await this.post(page, { v: 1, kind: 'event', topic, payload: {} });
+  }
+
+  private remove(page: Page): void {
     this.stack.splice(this.stack.indexOf(page), 1);
     // After the answer, which the page still waits for.
     setTimeout(() => void page.close());
@@ -91,10 +99,15 @@ export class NativeShell {
     switch (method) {
       case 'navigation.push':
       case 'navigation.present':
-        await this.open(params.url);
+        // One at a time: the native shells drop what comes while a screen is being drawn.
+        if (this.isOpening) return {};
+        this.isOpening = true;
+        try { await this.open(params.url); } finally { this.isOpening = false; }
         return { screenId: `s${this.nextId}` };
       case 'navigation.pop':
-        this.close(page);
+        if (!this.stack.includes(page)) return {};
+        this.remove(page);
+        await this.tell(this.top, 'screen.appear', 'screen.focus');
         return {};
       case 'navigation.replace':
         if (this.top !== page) throw new Error('not_visible');
