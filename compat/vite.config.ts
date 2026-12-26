@@ -1,12 +1,23 @@
-import react from '@vitejs/plugin-react';
+import { nextAdapter } from '@mnwui/adapters/next';
+import { mnwui } from '@mnwui/vite';
 import tailwind from '@tailwindcss/vite';
 import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
-import { mnwui } from '@mnwui/vite';
-import { defineConfig } from 'vite';
-const r18 = process.env.REACT === '18';
-const at = (name: string) => `${import.meta.dirname}/node_modules/${name}`;
+import react from '@vitejs/plugin-react';
+import { defineConfig, type Alias } from 'vite';
+
+/** The oldest supported versions, next to the current ones. React Router 8 itself needs React 19. */
+const OLD = { react: 'react18', 'react-dom': 'react-dom18', 'react-router': 'react-router6', 'react-router-dom': 'react-router-dom6' };
+const isOld = process.env.REACT === '18';
+
+const oldest: Alias[] = Object.entries(OLD)
+  .map(([name, installed]) => ({ find: new RegExp(`^${name}(?=$|/)`), replacement: `${import.meta.dirname}/node_modules/${installed}` }));
+
 export default defineConfig({
-  plugins: [react(), tailwind(), vanillaExtractPlugin(), mnwui({ tabs: [{ id: 'h', title: 'h', url: '/', systemIcon: 'house' }] })],
-  resolve: { dedupe: ['react', 'react-dom'], alias: r18 ? [{ find: /^react$/, replacement: at('react18') }, { find: /^react\/(.*)/, replacement: at('react18/$1') }, { find: /^react-dom$/, replacement: at('react-dom18') }, { find: /^react-dom\/(.*)/, replacement: at('react-dom18/$1') }] : [] },
-  build: { outDir: r18 ? 'dist18' : 'dist', minify: false },
+  plugins: [react(), tailwind(), vanillaExtractPlugin(), nextAdapter(), mnwui({ tabs: [{ id: 'home', title: 'Home', url: '/', systemIcon: 'house' }] })],
+  resolve: {
+    // The SDK is linked from packages/, which has its own node_modules.
+    dedupe: ['react', 'react-dom', 'react-router', '@tanstack/react-router', 'wouter'],
+    alias: isOld ? oldest : [{ find: 'react-router-dom', replacement: 'react-router' }],
+  },
+  build: { outDir: isOld ? 'dist18' : 'dist', minify: false },
 });

@@ -10,6 +10,8 @@ type Envelope = { v: 1; kind: string; id?: string; module?: string; method?: str
 export class NativeShell {
   /** The open screens, the visible one last. */
   readonly stack: Page[] = [];
+  /** Every URL that was opened, oldest first. */
+  readonly urls: string[] = [];
   readonly calls: { method: string; params: any }[] = [];
   readonly errors: string[] = [];
   private readonly store: Record<string, unknown> = {};
@@ -25,7 +27,7 @@ export class NativeShell {
   get top(): Page { return this.stack.at(-1)!; }
 
   /** Opens a screen over the current one, as `push` does. */
-  async open(url: string): Promise<Page> {
+  async open(url: string, replaced?: Page): Promise<Page> {
     const page = await this.context.newPage();
     const ready = Promise.withResolvers<void>();
     const drawn = Promise.withResolvers<Envelope>();
@@ -39,8 +41,12 @@ export class NativeShell {
         if (envelope.topic === 'runtime.error' || envelope.topic === 'screen.failed') this.errors.push(envelope.payload.message);
         return;
       }
-      const value = await this.answer(page, `${envelope.module}.${envelope.method}`, envelope.params);
-      await this.post(page, { v: 1, kind: 'result', id: envelope.id, ok: true, value: value ?? null });
+      const { id } = envelope;
+      const reply = await this.answer(page, `${envelope.module}.${envelope.method}`, envelope.params).then(
+        (value): Envelope => ({ v: 1, kind: 'result', id, ok: true, value }),
+        (error: Error): Envelope => ({ v: 1, kind: 'result', id, ok: false, error: { code: error.message, message: error.message } }),
+      );
+      if (!page.isClosed()) await this.post(page, reply);
     });
     await page.addInitScript(() => {
       const shell = { platform: 'android', sdkVersion: '0.1.0', appVersion: '1.0.0', osVersion: '15', capabilities: {} };
@@ -49,16 +55,28 @@ export class NativeShell {
     });
     await page.goto(this.origin);
     await ready.promise;
-    this.stack.push(page);
     const screenId = `s${++this.nextId}`;
     await this.post(page, { v: 1, kind: 'call', id: screenId, module: 'screen', method: 'render', params: { screenId, url, presentation: 'push', store: this.store } });
     const result = await drawn.promise;
     if (!result.ok) throw new Error(`${url}: ${result.error!.code} ${result.error!.message}`);
+    // Like the native shells, the screen joins the stack once it is drawn.
+    if (replaced) this.close(replaced);
+    this.stack.push(page);
+    this.urls.push(url);
+    for (const topic of ['screen.appear', 'screen.focus']) await this.post(page, { v: 1, kind: 'event', topic, payload: {} });
     return page;
   }
 
+  private close(page: Page): void {
+    this.stack.splice(this.stack.indexOf(page), 1);
+    // After the answer, which the page still waits for.
+    setTimeout(() => void page.close());
+  }
+
   private post(page: Page, envelope: Envelope): Promise<void> {
-    return page.evaluate((data) => (window as any).mnwuiBridge.onmessage({ data }), JSON.stringify(envelope));
+    // A page may close while an answer is on its way.
+    return page.evaluate((data) => (window as any).mnwuiBridge.onmessage({ data }), JSON.stringify(envelope))
+      .catch((error) => { if (!page.isClosed()) throw error; });
   }
 
   private async answer(page: Page, method: string, params: any): Promise<unknown> {
@@ -69,10 +87,12 @@ export class NativeShell {
         await this.open(params.url);
         return { screenId: `s${this.nextId}` };
       case 'navigation.pop':
-        this.stack.splice(this.stack.indexOf(page), 1);
-        // After the answer, which the page still waits for.
-        setTimeout(() => void page.close());
+        this.close(page);
         return {};
+      case 'navigation.replace':
+        if (this.top !== page) throw new Error('not_visible');
+        await this.open(params.url, page);
+        return { screenId: `s${this.nextId}` };
       case 'store.set':
         this.store[params.key] = params.value;
         await Promise.all(this.stack.filter((other) => other !== page)

@@ -19,8 +19,8 @@ export default defineConfig({
     use: { baseURL: `http://127.0.0.1:${port}` },
   })),
   webServer: REACTS.map(({ version, port }) => ({
-    command: `npx vite build && npx vite preview --host 127.0.0.1 --port ${port} --strictPort --bypass-lock`,
-    env: { REACT: version },
+    command: `npx vite build --logLevel error && npx vite preview --host 127.0.0.1 --port ${port} --strictPort --bypass-lock`,
+    env: { REACT: version, NEXT_PUBLIC_GREETING: 'env ok' },
     url: `http://127.0.0.1:${port}`,
     reuseExistingServer: false,
   })),
