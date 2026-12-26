@@ -37,6 +37,7 @@ class ShellDebug
 
 // android/mnwui/src/main/kotlin/dev/mnwui/shell/ShellConfiguration.kt
 interface SessionProvider
+  val userId: String?
   suspend fun accessToken(forceRefresh: Boolean): AccessToken
   suspend fun login(activity: Activity): Boolean
   suspend fun logout()

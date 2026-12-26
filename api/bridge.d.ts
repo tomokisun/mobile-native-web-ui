@@ -210,6 +210,7 @@ export interface NativeEvents {
   'navigation.result': NavigationResultPayload;
   'app.state': AppStatePayload;
   'app.memoryWarning': EmptyPayload;
+  'app.network': NetworkPayload;
   'app.deepLink': DeepLinkPayload;
   'notifications.received': NotificationPayload;
   'notifications.opened': NotificationPayload;
@@ -217,6 +218,7 @@ export interface NativeEvents {
   'store.changed': StoreSetParams;
   'store.queryChanged': QueryChangedPayload;
   'store.queriesInvalidated': QueryInvalidateParams;
+  'outbox.changed': EmptyPayload;
 }
 export interface NativeModules {
   navigation: NavigationModule;
@@ -225,6 +227,7 @@ export interface NativeModules {
   haptics: HapticsModule;
   session: SessionModule;
   store: StoreModule;
+  outbox: OutboxModule;
   storage: StorageModule;
   device: DeviceModule;
   app: AppModule;
@@ -246,6 +249,13 @@ export interface NavigationResultPayload {
   screenId: string;
   url: string;
   result?: Json;
+}
+export interface NetworkPayload {
+  online: boolean;
+}
+export interface NextWrite {
+  write?: PendingWrite;
+  busy?: boolean;
 }
 export type NotificationFeedback = 'success' | 'warning' | 'error';
 export interface NotificationFeedbackParams {
@@ -273,6 +283,24 @@ export interface OpenResult {
 }
 export interface OpenUrlParams {
   url: string;
+}
+export interface OutboxModule {
+  add(params: PendingWrite): void;
+  list(): PendingWrites;
+  take(): NextWrite;
+  finish(params: WriteOutcomeParams): void;
+  retry(params: WriteParams): void;
+  remove(params: WriteParams): void;
+}
+export interface PendingWrite {
+  id: string;
+  name: string;
+  data: string;
+  createdAt: number;
+  error?: string;
+}
+export interface PendingWrites {
+  writes: PendingWrite[];
 }
 export type PermissionName = 'camera' | 'location' | 'notifications';
 export interface PermissionParams {
@@ -316,9 +344,11 @@ export interface QueryEntry {
   hash: string;
   data: string;
   updatedAt: number;
+  offline?: boolean;
 }
 export interface QueryHashParams {
   hash: string;
+  offline?: boolean;
 }
 export interface QueryInvalidateParams {
   keyPrefix: string;
@@ -359,6 +389,7 @@ export interface RenderParams {
   presentation: Presentation;
   state?: ScreenState;
   store: Record<string, Json>;
+  online?: boolean;
 }
 export interface RenderResult {
   url: string;
@@ -532,6 +563,15 @@ export interface WebScreenModule {
   refresh(): void;
 }
 export type WebTopic = keyof WebEvents;
+export type WriteOutcome = 'sent' | 'retry' | 'refused';
+export interface WriteOutcomeParams {
+  id: string;
+  outcome: WriteOutcome;
+  error?: string;
+}
+export interface WriteParams {
+  id: string;
+}
 export function call(module: string, method: string, params?: unknown): Promise<unknown>;
 export const contractCapabilities: {
   readonly 'navigation.push': 1;
@@ -560,6 +600,12 @@ export const contractCapabilities: {
   readonly 'store.getQuery': 1;
   readonly 'store.setQuery': 1;
   readonly 'store.invalidateQueries': 1;
+  readonly 'outbox.add': 1;
+  readonly 'outbox.list': 1;
+  readonly 'outbox.take': 1;
+  readonly 'outbox.finish': 1;
+  readonly 'outbox.retry': 1;
+  readonly 'outbox.remove': 1;
   readonly 'storage.get': 1;
   readonly 'storage.set': 1;
   readonly 'storage.remove': 1;

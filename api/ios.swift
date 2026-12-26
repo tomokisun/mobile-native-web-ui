@@ -70,9 +70,12 @@ extension Shell
 
 // ios/Sources/MNWUI/Shell/ShellConfiguration.swift
 @MainActor public protocol SessionProvider: AnyObject
+  var userID: String? { get }
   func accessToken(forceRefresh: Bool) async throws -> AccessToken
   func login(from viewController: UIViewController) async throws -> Bool
   func logout() async throws
+extension SessionProvider
+  public var userID: String? { get }
 public struct ShellStrings
   public var errorTitle: String
   public var errorMessage: String

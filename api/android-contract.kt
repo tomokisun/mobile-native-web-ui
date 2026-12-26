@@ -37,6 +37,27 @@ class BundleUpdater(
 // android/contract/src/main/kotlin/dev/mnwui/core/ByteRange.kt
 fun partOf(range: String, length: Long): LongRange?
 
+// android/contract/src/main/kotlin/dev/mnwui/core/OfflineStore.kt
+class OfflineStore(directory: File)
+  val queries = SavedQueries(File(directory, "queries"))
+  val outbox = Outbox(File(directory, "outbox"))
+  fun open(user: String?, bundleVersion: String)
+  fun sessionChanged(user: String?)
+class SavedQueries(directory: File)
+  fun read(hash: String): QueryEntry?
+  fun write(entry: QueryEntry)
+  fun invalidate(keyPrefix: String)
+  fun clear()
+class Outbox(directory: File, now: () -> Long = { System.nanoTime() / 1_000_000 })
+  val writes: List<PendingWrite>
+  fun add(write: PendingWrite)
+  fun take(by: Any): NextWrite
+  fun finish(result: WriteOutcomeParams, by: Any)
+  fun retry(id: String): Unit
+  fun remove(id: String)
+  fun release(by: Any): Boolean
+  fun clear()
+
 // android/contract/src/main/kotlin/dev/mnwui/core/RouteTable.kt
 class RouteMatch(val route: ManifestRoute, val params: Map<String, String>)
 class RouteTable(routes: List<ManifestRoute>)
@@ -52,7 +73,7 @@ class SharedStore
   fun set(key: String, value: Any?, origin: ScreenHandle?)
   fun snapshot(): JSONObject
   fun query(hash: String): QueryEntry?
-  fun setQuery(entry: QueryEntry, origin: ScreenHandle?)
+  fun setQuery(entry: QueryEntry, origin: ScreenHandle?): Boolean
   fun invalidateQueries(keyPrefix: String, origin: ScreenHandle?)
   fun clearQueries(): Unit
 

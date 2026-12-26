@@ -11,6 +11,7 @@ export interface AppConfig {
   wrapper?: (props: {
     children: ReactNode;
   }) => ReactNode;
+  writes?: Write[];
 }
 export { type AppState } from '@mnwui/bridge';
 export function Avatar({ name, src, size }: AvatarProps): import("react").JSX.Element;
@@ -159,10 +160,17 @@ export interface ProgressBarProps {
 }
 export { type PushRegistration } from '@mnwui/bridge';
 export { type PushService } from '@mnwui/bridge';
+export interface QueryOptions {
+  staleTime?: number;
+  offline?: boolean;
+}
 export interface QuerySpec<T = unknown> {
   queryKey: QueryKey;
   queryFn: () => Promise<T>;
   staleTime?: number;
+  meta?: {
+    offline?: boolean;
+  };
 }
 export function RadioGroup<T extends string>({ value, options, onChange, label, name }: RadioGroupProps<T>): import("react").JSX.Element;
 export interface RadioGroupProps<T extends string> {
@@ -297,6 +305,31 @@ export interface VirtualRowsProps<T> {
   onEndReached?: () => void;
   name?: string;
 }
+export interface WaitingWrite<P = any> {
+  id: string;
+  name: string;
+  params: P;
+  createdAt: number;
+  error?: string;
+  retry(): Promise<void>;
+  discard(): Promise<void>;
+}
+export interface Write<P = any> {
+  readonly name: string;
+  send(params: P): Promise<string>;
+}
+export interface WriteContext {
+  id: string;
+  signal: AbortSignal;
+}
+export interface WriteDefinition<P, R> {
+  name: string;
+  send: (params: P, context: WriteContext) => Promise<R>;
+  onSent?: (result: R, params: P) => unknown;
+}
+export class WriteRefused extends Error {
+  name: string;
+}
 export const appState: {
   get: <T = Json>(key: string) => T | undefined;
   set(key: string, value: Json): Promise<void>;
@@ -304,18 +337,17 @@ export const appState: {
 };
 export function authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
 export function defineScreen<L extends Loader>(definition: ScreenDefinition<L>): ScreenDefinition<L>;
+export function defineWrite<P, R = unknown>(definition: WriteDefinition<P, R>): Write<P>;
 export function getAccessToken(options?: {
   forceRefresh?: boolean;
 }): Promise<string | undefined>;
 export function invalidateQueries(keyPrefix: QueryKey): Promise<void>;
 export { isNative } from '@mnwui/bridge';
 export const mark: (name: string, data?: Json) => void;
-export function query<T>(key: QueryKey, fn: () => Promise<T>, options?: {
-  staleTime?: number;
-}): QuerySpec<T>;
+export function query<T>(key: QueryKey, fn: () => Promise<T>, { offline, ...options }?: QueryOptions): QuerySpec<T>;
 export const queryClient: QueryClient;
 export { shell } from '@mnwui/bridge';
-export function startApp({ screens, bundleVersion, wrapper }: AppConfig): Promise<void>;
+export function startApp({ screens, bundleVersion, wrapper, writes }: AppConfig): Promise<void>;
 export { supports } from '@mnwui/bridge';
 export function useAppState<T>(key: string, initial: T): [
   T,
@@ -326,6 +358,7 @@ export function useLoaderData<T = any>(): DataOf<T>;
 export { useMutation } from '@tanstack/react-query';
 export const useNative: () => NativeApi;
 export const useNavigation: () => Navigation;
+export const useOnline: () => boolean;
 export { useQuery } from '@tanstack/react-query';
 export function useRoute<P extends Record<string, string> = Record<string, string>>(): Route & {
   params: P;
@@ -337,6 +370,8 @@ export function useScreenState<T>(key: string, initial: T): [
   T,
   (next: T | ((previous: T) => T)) => void
 ];
+export function useWaitingWrites(): WaitingWrite[];
+export function useWaitingWrites<P>(write: Write<P>): WaitingWrite<P>[];
 
 // Not exported, but part of the above
 type DataOf<T> = T extends (...args: any[]) => infer R ? Resolved<Awaited<R>> : T;

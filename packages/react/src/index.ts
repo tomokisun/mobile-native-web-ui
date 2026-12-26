@@ -7,7 +7,9 @@ export {
   useLoaderData, useNavigation, useRoute, useScreenLifecycle, useScreenOptions, useScreenResult, useScreenState,
   type BarButtonOptions, type DynamicScreenOptions, type Navigation, type OpenOptions, type ScreenLifecycle,
 } from './hooks.ts';
-export { invalidateQueries, query, queryClient, type QuerySpec } from './query.ts';
+export { invalidateQueries, query, queryClient, type QueryOptions, type QuerySpec } from './query.ts';
+export { useOnline } from './online.ts';
+export { WriteRefused, defineWrite, useWaitingWrites, type WaitingWrite, type Write, type WriteContext, type WriteDefinition } from './writes.ts';
 export { appState, useAppState } from './appState.ts';
 export { authFetch, getAccessToken } from './auth.ts';
 export { mark } from './mark.ts';
