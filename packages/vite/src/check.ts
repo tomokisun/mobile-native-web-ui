@@ -64,7 +64,7 @@ const GLOBALS: [RegExp, string, Rule][] = [
   [/^document\.cookie(\.|$)/, 'cookie', error('アプリの中の画面にはCookieがありません。ログインは `authFetch()`、保存は `useNative().storage` を使います')],
   [/^navigator\.serviceWorker(\.|$)/, 'service-worker', error('アプリの中ではService Workerは動きません。画面の資産は最初から同梱されています')],
   [/^(Notification|PushManager)(\.|$)/, 'notification', error('Webの通知はアプリの中では動きません。許可は `useNative().requestPermission()`、通知の受信はネイティブ側で実装します')],
-  [/^navigator\.(geolocation|share|mediaDevices)(\.|$)/, 'device', warning('OSによって動きが違います。`useNative()` の `getPosition`、`share`、`pickImage` を使うと、両OSで同じように動きます')],
+  [/^navigator\.(geolocation|share)(\.|$)/, 'device', warning('OSによって動きが違います。`useNative()` の `getPosition` と `share` を使うと、両OSで同じように動きます')],
   [/^sessionStorage(\.|$)/, 'session-storage', warning('画面をまたぐ値の受け渡しには使えません。`useAppState()` か `@mnwui/adapters/stores` を使います')],
   [/^require(\.|$)/, 'require', error('Viteは `require()` を変換しません。`import` に替えます')],
 ];
@@ -76,7 +76,7 @@ const EVENTS: Record<string, [string, Rule]> = {
 };
 
 /** Cheap test before parsing. Most modules use nothing of this. */
-const SUSPECT = /\blocation\b|\bhistory\b|cookie|serviceWorker|Notification|PushManager|geolocation|\.share\b|mediaDevices|sessionStorage|\brequire\b|popstate|hashchange|beforeunload|process\.env|use server|['"](server-only|next|next\/|@remix-run|@react-router\/|gatsby|astro|react-native|expo|react-router|@tanstack\/react-router|zustand|redux|@reduxjs)|\bQueryClient\b|\bopen\s*\(|\bfetch\s*\(|\baxios\b|\bbaseURL\b/;
+const SUSPECT = /\blocation\b|\bhistory\b|cookie|serviceWorker|Notification|PushManager|geolocation|\.share\b|sessionStorage|\brequire\b|popstate|hashchange|beforeunload|process\.env|use server|['"](server-only|next|next\/|@remix-run|@react-router\/|gatsby|astro|react-native|expo|react-router|@tanstack\/react-router|zustand|redux|@reduxjs)|\bQueryClient\b|\bopen\s*\(|\bfetch\s*\(|\baxios\b|\bbaseURL\b/;
 
 /**
  * Finds what works on the web but not in a screen of the app. A name the module declares itself
