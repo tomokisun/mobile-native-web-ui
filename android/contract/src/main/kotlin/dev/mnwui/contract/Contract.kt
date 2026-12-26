@@ -1640,6 +1640,136 @@ data class ManifestTab(
     }
 }
 
+/** Colours of the native parts, as `#rrggbb`. */
+data class ManifestTheme(
+    val ios: ThemeIos,
+    val android: ThemeAndroid,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("ios", ios.toJson())
+        json.put("android", android.toJson())
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): ManifestTheme {
+            val json = JsonField.record(value)
+            return ManifestTheme(
+                ios = JsonField.read(json, "ios", ThemeIos::fromJson),
+                android = JsonField.read(json, "android", ThemeAndroid::fromJson),
+            )
+        }
+    }
+}
+
+data class ThemeIos(
+    val light: ThemeIosColors,
+    val dark: ThemeIosColors,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("light", light.toJson())
+        json.put("dark", dark.toJson())
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): ThemeIos {
+            val json = JsonField.record(value)
+            return ThemeIos(
+                light = JsonField.read(json, "light", ThemeIosColors::fromJson),
+                dark = JsonField.read(json, "dark", ThemeIosColors::fromJson),
+            )
+        }
+    }
+}
+
+data class ThemeIosColors(
+    val accent: String,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("accent", accent)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): ThemeIosColors {
+            val json = JsonField.record(value)
+            return ThemeIosColors(
+                accent = JsonField.read(json, "accent", JsonField::string),
+            )
+        }
+    }
+}
+
+data class ThemeAndroid(
+    val light: ThemeAndroidColors,
+    val dark: ThemeAndroidColors,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("light", light.toJson())
+        json.put("dark", dark.toJson())
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): ThemeAndroid {
+            val json = JsonField.record(value)
+            return ThemeAndroid(
+                light = JsonField.read(json, "light", ThemeAndroidColors::fromJson),
+                dark = JsonField.read(json, "dark", ThemeAndroidColors::fromJson),
+            )
+        }
+    }
+}
+
+/** Roles of Material 3. */
+data class ThemeAndroidColors(
+    val primary: String,
+    val onPrimary: String,
+    val background: String,
+    val surface: String,
+    val surfaceContainer: String,
+    val onSurface: String,
+    val onSurfaceVariant: String,
+    val secondaryContainer: String,
+    val onSecondaryContainer: String,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("primary", primary)
+        json.put("onPrimary", onPrimary)
+        json.put("background", background)
+        json.put("surface", surface)
+        json.put("surfaceContainer", surfaceContainer)
+        json.put("onSurface", onSurface)
+        json.put("onSurfaceVariant", onSurfaceVariant)
+        json.put("secondaryContainer", secondaryContainer)
+        json.put("onSecondaryContainer", onSecondaryContainer)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): ThemeAndroidColors {
+            val json = JsonField.record(value)
+            return ThemeAndroidColors(
+                primary = JsonField.read(json, "primary", JsonField::string),
+                onPrimary = JsonField.read(json, "onPrimary", JsonField::string),
+                background = JsonField.read(json, "background", JsonField::string),
+                surface = JsonField.read(json, "surface", JsonField::string),
+                surfaceContainer = JsonField.read(json, "surfaceContainer", JsonField::string),
+                onSurface = JsonField.read(json, "onSurface", JsonField::string),
+                onSurfaceVariant = JsonField.read(json, "onSurfaceVariant", JsonField::string),
+                secondaryContainer = JsonField.read(json, "secondaryContainer", JsonField::string),
+                onSecondaryContainer = JsonField.read(json, "onSecondaryContainer", JsonField::string),
+            )
+        }
+    }
+}
+
 data class Manifest(
     val version: Int,
     val bundleVersion: String,
@@ -1649,6 +1779,8 @@ data class Manifest(
     val builtAt: Double? = null,
     val tabs: List<ManifestTab>,
     val routes: List<ManifestRoute>,
+    /** Without it the bars keep the colours of the app. */
+    val theme: ManifestTheme? = null,
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
@@ -1658,6 +1790,7 @@ data class Manifest(
         builtAt?.let { json.put("builtAt", it) }
         json.put("tabs", JSONArray(tabs.map { it.toJson() }))
         json.put("routes", JSONArray(routes.map { it.toJson() }))
+        theme?.let { json.put("theme", it.toJson()) }
         return json
     }
 
@@ -1671,6 +1804,7 @@ data class Manifest(
                 builtAt = JsonField.readOrNull(json, "builtAt", JsonField::double),
                 tabs = JsonField.list(json, "tabs", ManifestTab::fromJson),
                 routes = JsonField.list(json, "routes", ManifestRoute::fromJson),
+                theme = JsonField.readOrNull(json, "theme", ManifestTheme::fromJson),
             )
         }
     }

@@ -1,5 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import { themeCss } from '../../packages/vite/src/theme.ts';
 import { expect, test } from './fixtures.ts';
 
 const PLATFORMS = ['ios', 'android'] as const;
@@ -115,4 +116,43 @@ test('each platform gets its own look', async ({ shell }) => {
   await expect(check).toHaveCSS('border-radius', '50%');
   await setPlatform(page, 'android');
   await expect(check).toHaveCSS('border-radius', '2px');
+});
+
+test('a theme colours the parts of both platforms, in light and dark', async ({ shell }) => {
+  const page = await shell.open('/kit');
+  await page.addStyleTag({ content: themeCss({ color: '#0a7d4f', radius: 24 }) });
+  // The kit has values of its own for iOS 26, and its stylesheet may come last.
+  await page.addStyleTag({ content: ':root[data-ios26] { --mnwui-tint: #08f; }' });
+  const button = page.getByRole('button', { name: '保存' });
+  const card = page.locator('.mnwui-card').first();
+  const seen: Record<string, string> = {};
+  for (const platform of PLATFORMS) {
+    await setPlatform(page, platform);
+    await page.evaluate((on) => document.documentElement.toggleAttribute('data-ios26', on), platform === 'ios');
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      seen[`${platform} ${colorScheme}`] = await button.evaluate((el) => getComputedStyle(el).backgroundColor);
+    }
+    await expect(card).toHaveCSS('border-radius', '24px');
+  }
+  expect(seen['ios light']).toBe('rgb(10, 125, 79)');
+  expect(new Set(Object.values(seen)).size).toBe(4);
+});
+
+test('with more contrast a light theme colour is darkened on iOS only', async ({ shell }) => {
+  const page = await shell.open('/kit');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.addStyleTag({ content: themeCss({ color: '#ffd60a' }) });
+  const tint = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--mnwui-tint'));
+  const seen: Record<string, string[]> = {};
+  for (const platform of PLATFORMS) {
+    await setPlatform(page, platform);
+    const before = await tint();
+    await page.evaluate(() => { document.documentElement.dataset.contrast = 'more'; });
+    seen[platform] = [before, await tint()];
+    await page.evaluate(() => { delete document.documentElement.dataset.contrast; });
+  }
+  expect(seen.ios[0]).toBe('#ffd60a');
+  expect(seen.ios[1]).not.toBe(seen.ios[0]);
+  expect(seen.android[1]).toBe(seen.android[0]);
 });

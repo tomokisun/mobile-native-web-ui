@@ -37,6 +37,7 @@ describe('build', () => {
       bundleVersion: '1.2.3',
       tabs: [{ id: 'home', title: 'ホーム', url: '/', systemIcon: 'house' }],
       routes: [{ pattern: '/help/*', presentation: 'external' }],
+      theme: { color: '#0a7d4f' },
     })],
     build: { outDir, emptyOutDir: true },
   }));
@@ -51,6 +52,13 @@ describe('build', () => {
       { pattern: '/items/:id', presentation: 'push', options: { rightButtons: [{ id: 'share', systemIcon: 'square.and.arrow.up' }] }, preload: true },
       { pattern: '/help/*', presentation: 'external' },
     ]);
+  });
+
+  it('puts the theme in the page and in the manifest', () => {
+    expect(readFileSync(join(outDir, 'index.html'), 'utf8')).toContain('--mnwui-tint: #0a7d4f');
+    const { theme } = JSON.parse(readFileSync(join(outDir, 'mnwui.json'), 'utf8'));
+    expect(theme.ios.light.accent).toBe('#0a7d4f');
+    expect(theme.android.dark.surfaceContainer).toMatch(/^#[0-9a-f]{6}$/);
   });
 
   it('puts the native-feel viewport in the page once', () => {

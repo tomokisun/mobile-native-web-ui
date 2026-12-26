@@ -43,12 +43,16 @@ internal class ScreenWebView(
 
     companion object {
         private var nextId = 0
-        /** The new child goes before the last one, so that `:first-child` and `:last-child` styles stay. */
+        /**
+         * The new child goes before the last one, so that `:first-child` and `:last-child` styles stay.
+         * `VirtualRows` knows it by the attribute, and does not take it for a row.
+         */
         private const val TOUCH_PARENTS = """(() => {
             const root = document.getElementById('root');
             const parents = [root, ...root.querySelectorAll('*:not(svg, svg *, select, select *):has(> *)')].slice(0, 1000);
             const children = parents.map((parent) => {
                 const child = document.createElement('span');
+                child.dataset.mnwuiPassing = '';
                 child.textContent = '.';
                 child.style.cssText = 'position:absolute;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
                 parent.insertBefore(child, parent.lastElementChild);

@@ -5,6 +5,9 @@ import { transformWithOxc, type Plugin, type ResolvedConfig, type UserConfig } f
 import { checkModule } from './check.ts';
 import { browserCode, serveDevTools } from './dev/server.ts';
 import { readScreenMeta } from './screenMeta.ts';
+import { manifestTheme, themeCss, type Theme } from './theme.ts';
+
+export type { Theme };
 
 export interface MnwuiOptions {
   /** Every module here that default-exports `defineScreen(...)` becomes a route. */
@@ -12,6 +15,8 @@ export interface MnwuiOptions {
   tabs?: ManifestTab[];
   /** Routes without a React screen: drawn natively or opened in the in-app browser. */
   routes?: ManifestRoute[];
+  /** Colours and roundness of the UI kit on both platforms, light and dark. The colours also go into the manifest for the native bars. */
+  theme?: Theme;
   bundleVersion?: string;
   /** Oldest shell that can run this bundle. */
   minShellVersion?: string;
@@ -49,6 +54,8 @@ const ACCEPT_SELF = 'import.meta.hot.accept((nextExports)';
 
 export function mnwui(options: MnwuiOptions = {}): Plugin[] {
   const { tabs = [], routes = [], bundleVersion = '0.0.0', minShellVersion = '0.1.0' } = options;
+  const themeStyle = options.theme && themeCss(options.theme);
+  const theme = options.theme && manifestTheme(options.theme);
   let config: ResolvedConfig;
   /** What the pages of the dev server know about the screens. Undefined while a screen cannot be read. */
   let served: ManifestRoute[] | undefined;
@@ -72,7 +79,7 @@ export function mnwui(options: MnwuiOptions = {}): Plugin[] {
   }
 
   const manifest = (): Manifest => ({
-    version: 1, bundleVersion, minShellVersion, tabs, routes: [...scan().map((s) => s.meta), ...routes],
+    version: 1, bundleVersion, minShellVersion, tabs, routes: [...scan().map((s) => s.meta), ...routes], ...(theme && { theme }),
   });
   const manifestText = () => JSON.stringify(manifest(), null, 2);
 
@@ -141,6 +148,7 @@ import.meta.hot?.accept(${files}, (modules) => modules.forEach((module, i) => { 
           { tag: 'meta', attrs: { name: 'viewport', content: VIEWPORT }, injectTo: 'head-prepend' },
           // Makes the layer of the SDK's defaults the first one, so the styles of the app win.
           { tag: 'style', children: '@layer mnwui;', injectTo: 'head-prepend' },
+          ...(themeStyle ? [{ tag: 'style', children: themeStyle, injectTo: 'head' as const }] : []),
           // First, so that it is there when the app does not even start.
           ...(server ? [{ tag: 'script', attrs: { type: 'module', src: `/@id/__x00__${DEV_CLIENT}` }, injectTo: 'head-prepend' as const }] : []),
         ],

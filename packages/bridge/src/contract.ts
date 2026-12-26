@@ -589,6 +589,39 @@ export interface ManifestTab {
   androidIcon?: string;
 }
 
+/** Colours of the native parts, as `#rrggbb`. */
+export interface ManifestTheme {
+  ios: ThemeIos;
+  android: ThemeAndroid;
+}
+
+export interface ThemeIos {
+  light: ThemeIosColors;
+  dark: ThemeIosColors;
+}
+
+export interface ThemeIosColors {
+  accent: string;
+}
+
+export interface ThemeAndroid {
+  light: ThemeAndroidColors;
+  dark: ThemeAndroidColors;
+}
+
+/** Roles of Material 3. */
+export interface ThemeAndroidColors {
+  primary: string;
+  onPrimary: string;
+  background: string;
+  surface: string;
+  surfaceContainer: string;
+  onSurface: string;
+  onSurfaceVariant: string;
+  secondaryContainer: string;
+  onSecondaryContainer: string;
+}
+
 export interface Manifest {
   /** @int */
   version: number;
@@ -599,6 +632,8 @@ export interface Manifest {
   builtAt?: number;
   tabs: ManifestTab[];
   routes: ManifestRoute[];
+  /** Without it the bars keep the colours of the app. */
+  theme?: ManifestTheme;
 }
 
 // ---- Updates ----
