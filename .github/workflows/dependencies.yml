@@ -1,0 +1,47 @@
+# Looks up the libraries an app gets with the SDK, and those of the packages and the docs site,
+# in the OSV database. The Swift package has none. compat/, comparison/ and poc/ use old versions on purpose.
+name: Dependencies
+
+on:
+  push:
+    branches: [main]
+    paths: &paths ['package-lock.json', 'site/package-lock.json', 'android/**/build.gradle.kts', 'android/settings.gradle.kts', 'android/build.gradle.kts', 'tools/lock-shipped.init.gradle.kts', 'osv-scanner.toml', '.github/workflows/dependencies.yml']
+  pull_request:
+    paths: *paths
+  # New problems are found in old versions too.
+  schedule:
+    - cron: '23 21 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependencies-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  known-vulnerabilities:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: List the Android libraries
+        working-directory: android
+        run: |
+          ./gradlew -q -I ../tools/lock-shipped.init.gradle.kts --write-locks \
+            :contract:dependencies --configuration runtimeClasspath \
+            :mnwui:dependencies --configuration releaseRuntimeClasspath \
+            :mnwui-fcm:dependencies --configuration releaseRuntimeClasspath
+          wc -l contract/gradle.lockfile mnwui/gradle.lockfile mnwui-fcm/gradle.lockfile
+      - name: Look them up
+        run: |
+          go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.8.1
+          "$(go env GOPATH)/bin/osv-scanner" scan source \
+            -L package-lock.json -L site/package-lock.json \
+            -L android/contract/gradle.lockfile -L android/mnwui/gradle.lockfile -L android/mnwui-fcm/gradle.lockfile
