@@ -344,16 +344,16 @@ final class Bench {
         (view as? WKWebView).map { [$0] } ?? view.subviews.flatMap(webViews)
     }
 
-    /// More colours than a blank page has.
+    /// More colours than a blank page has. Small, because the look itself holds up what it measures.
     private func painted(_ view: UIView) -> Bool {
-        let width = Int(view.bounds.width / 2), height = Int(view.bounds.height / 2)
+        let width = Int(view.bounds.width / 8), height = Int(view.bounds.height / 8)
         var pixels = [UInt32](repeating: 0, count: width * height)
         pixels.withUnsafeMutableBytes { bytes in
             guard let context = CGContext(
                 data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
             ) else { return }
-            context.scaleBy(x: 0.5, y: 0.5)
+            context.scaleBy(x: 0.125, y: 0.125)
             UIGraphicsPushContext(context)
             view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
             UIGraphicsPopContext()

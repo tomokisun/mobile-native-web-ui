@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlin.concurrent.thread
 
 /**
  * One pass for bench/run.py, the Android twin of bench/app/ios. Uses only the SDK's public API,
@@ -43,6 +44,7 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         checkpoint("idle")
         // Runs alone, with the demo's web bundle in place of the bench's own screens.
         if ("demo" in sections) demo()
+        if ("probe" in sections) probe()
         if (runs("tab")) tab()
         if (runs("push")) repeat(10 * scale) { push(it) }
         if (runs("push")) repeat(10 * scale) { paint(it) }
@@ -140,12 +142,31 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
             val tapped = now()
             val before = events.size
             shell.open(if (i % 2 == 0) "/more" else "/", null)
-            if (i == 0) renderSteps("tab.first", before, mapOf("/more" to tapped))
             add(if (i == 0) "tab.first.tapToShown" else "tab.switch.tapToShown", now() - tapped)
+            // The tab may show before its page is ready.
+            if (i == 0) {
+                event("screen.render", before)
+                renderSteps("tab.first", before, mapOf("/more" to tapped))
+            }
         }
         delay(500)
         checkpoint("tabs")
         shell.open("/", null)
+    }
+
+    /** What the main thread does until a tab shows for the first time. Goes to the job log, not into the table. */
+    private suspend fun probe() {
+        waitForSpare()
+        delay(300)
+        val before = events.size
+        val tapped = now()
+        val sampler = MainThreadSampler()
+        shell.open("/more", null)
+        val shown = now() - tapped
+        val stacks = sampler.stop()
+        delay(500)
+        val lines = listOf("shown ${shown.toInt()}") + events.drop(before).map { "${(it.at - tapped).toInt()} ${it.name}" } + stacks
+        File(files, "bench-profile.txt").writeText(lines.joinToString("\n"))
     }
 
     private suspend fun list() {
@@ -359,5 +380,27 @@ private class FrameMonitor : Choreographer.FrameCallback {
     fun stop(): Double {
         Choreographer.getInstance().removeFrameCallback(this)
         return late
+    }
+}
+
+/** Counts, about every 4 ms, which methods the main thread is in. */
+private class MainThreadSampler {
+    private val counts = HashMap<String, Int>()
+    private var total = 0
+    @Volatile private var isRunning = true
+    private val main = Looper.getMainLooper().thread
+    private val worker = thread {
+        while (isRunning) {
+            total++
+            main.stackTrace.map { "${it.className}.${it.methodName}" }.distinct().forEach { counts.merge(it, 1, Int::plus) }
+            Thread.sleep(4)
+        }
+    }
+
+    /** The share of samples each method was somewhere on the stack, most first. */
+    fun stop(): List<String> {
+        isRunning = false
+        worker.join()
+        return listOf("samples $total") + counts.entries.sortedByDescending { it.value }.take(120).map { "${it.value * 100 / total}% ${it.key}" }
     }
 }
