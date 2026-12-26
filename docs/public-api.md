@@ -167,7 +167,7 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `@mnwui/adapters/wouter` | ルートを `<ScreenRouter>` で囲む |
 | `@mnwui/adapters/next` | Viteの `plugins` に `nextAdapter()` を足す。`next/link` などのimportはそのままで動く |
 | `@mnwui/adapters/next/page` | `nextPage(Page)`。`params` と `searchParams` を受け取るページを画面の `component` にする |
-| `@mnwui/adapters/api` | `connectApi({ '/api': 'https://shop.example.com' })` を `startApp` の前に呼ぶ。`fetch('/api/…')` やaxiosの通信をそのサーバーへ送る。`{ auth: true }` でトークンも付ける。サーバーには[CORSの設定](#apiサーバーの設定)が要る |
+| `@mnwui/adapters/api` | `connectApi({ '/api': 'https://shop.example.com' })` を `startApp` の前に呼ぶ。`fetch('/api/…')` やaxiosの通信をそのサーバーへ送る。`{ auth: true }` でトークンも付ける。`/shop.v1.` のように点で終わる接頭辞は、gRPC-Webの `/shop.v1.Cart/Get` にも当たる。サーバーには[CORSの設定](#apiサーバーの設定)が要る |
 | `@mnwui/adapters/queries` | `shareQueries(new QueryClient())`。TanStack Queryのキャッシュを全画面でそろえ、`invalidateQueries` をほかの画面にも届ける |
 | `@mnwui/adapters/stores` | `shareStore(name, store, keys)` で、ZustandやReduxの指定した値を全画面でそろえる。値はJSONにできるものに限る。Reduxは `shared(rootReducer)` も使う。Jotaiは `atomWithStorage(key, 初期値, sharedStorage())` |
 

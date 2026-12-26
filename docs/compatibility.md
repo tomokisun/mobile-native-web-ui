@@ -19,7 +19,7 @@ Reactのコードのうち、画面の中で動くものと動かないものの
 | Vite | React 18、TanStack Query、Zustand、React Router 6、Tailwind CSS 4、`@/` の別名、`.env` |
 | Create React App | React Routerのデータルーター、Tailwind CSS 3、`.js` の中のJSX、`REACT_APP_` の環境変数 |
 | 古い構成 | React 18.2、React Router 5、部品の外で使う `history`、`index.html` の `<script>` と `<style>` |
-| Next.js | `'use client'` のページ、`params` と `searchParams`、layoutのProvider、`NEXT_PUBLIC_` の環境変数。Pages Routerは、`getServerSideProps` の値を受け取らないページと `getLayout` |
+| Next.js | `'use client'` のページ、`params` と `searchParams`、layoutのProvider、`NEXT_PUBLIC_` の環境変数。`next/font`。Pages Routerは、`getServerSideProps` の値を受け取らないページと `getLayout` |
 
 ## ルーター
 
@@ -70,6 +70,7 @@ Reactのコードのうち、画面の中で動くものと動かないものの
 | `<input type="file">` | OSの選択画面 |
 | `navigator.mediaDevices.getUserMedia()` | OSの許可を求めてから使う。`Info.plist` の説明と `AndroidManifest.xml` の権限が要る |
 | 普通の `<a href="/items/1">` | ルートに当たればネイティブの画面として開く |
+| `window.open('/items/1')` `window.open('#/items/1')` | ルーターの橋渡しを使っていれば、ネイティブの画面として開く |
 
 ## 動かないものと代わり
 
@@ -80,7 +81,7 @@ Reactのコードのうち、画面の中で動くものと動かないものの
 | React Server Components、Server Actions、`getServerSideProps`、`next/headers` など | データをAPIから受け取る | ○ |
 | React Nativeの部品 | `react-dom` の部品 | ○ |
 | `location` で現在地を読む | `useRoute()` | ○ |
-| `history` の操作、`window.open` で開くアプリの中のURL | `useNavigation()` | ○ |
+| `history` の操作 | `useNavigation()` | ○ |
 | Cookie | ログインは `authFetch()`、保存は `useNative().storage` | ○ |
 | Service Worker、Webの通知 | 資産は同梱済み。通知の受信はネイティブ側で実装する | ○ |
 | `sessionStorage` での画面間の受け渡し | `useAppState()` | ○ |
