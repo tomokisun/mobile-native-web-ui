@@ -538,6 +538,24 @@ class ShellTest {
         memoryWarningKeepsOnlyTheVisibleScreen()
     }
 
+    /** Players read media in parts, and seek only when the server can answer for a part. */
+    @Test
+    fun mediaInTheBundleCanSeek() {
+        js(
+            """
+                const audio = window.audio = new Audio('/tone.wav');
+                audio.onloadedmetadata = () => { audio.currentTime = 1.5; };
+                audio.onseeked = () => { window.heard = audio.currentTime + '/' + audio.duration; };
+                audio.onerror = () => { window.heard = 'error ' + audio.error.message; };
+                audio.preload = 'auto'; audio.load();
+                fetch('/tone.wav', { headers: { Range: 'bytes=0-3' } }).then(async (r) => { window.part = r.status + ' ' + r.headers.get('content-range') + ' ' + await r.text(); });
+            """,
+        )
+        waitFor("seeked", 20_000) { js("return window.heard && window.part") != null }
+        assertEquals("1.5/2", js("return window.heard"))
+        assertEquals("206 bytes 0-3/16044 RIFF", js("return window.part"))
+    }
+
     @Test
     fun hugeStateIsDroppedInsteadOfCrashing() {
         open("/items/5")

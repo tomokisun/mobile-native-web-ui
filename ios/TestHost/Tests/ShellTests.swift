@@ -711,6 +711,24 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/")
     }
 
+    /// Players read media in parts, and seek only when the server can answer for a part.
+    func testMediaInTheBundleCanSeek() async throws {
+        try await start()
+        _ = try await js("""
+                const audio = window.audio = new Audio('/tone.wav');
+                audio.onloadedmetadata = () => { audio.currentTime = 1.5; };
+                audio.onseeked = () => { window.heard = audio.currentTime + '/' + audio.duration; };
+                audio.onerror = () => { window.heard = 'error ' + audio.error.message; };
+                audio.preload = 'auto'; audio.load();
+                fetch('/tone.wav', { headers: { Range: 'bytes=0-3' } }).then(async (r) => { window.part = r.status + ' ' + r.headers.get('content-range') + ' ' + await r.text(); });
+            """)
+        try await wait("seeked", seconds: 20) { try await js("return window.heard && window.part") != nil }
+        let heard = try await js("return window.heard") as? String
+        XCTAssertEqual(heard, "1.5/2")
+        let part = try await js("return window.part") as? String
+        XCTAssertEqual(part, "206 bytes 0-3/16044 RIFF")
+    }
+
     func testKeyboardHasNoFormBar() async throws {
         try await start()
         let contentView = shell.visibleScreen?.webView?.webView.scrollView.subviews.first { "\(type(of: $0))" == "WKContentView" }
