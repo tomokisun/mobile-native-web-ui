@@ -822,9 +822,12 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(shell.status.screens.last?.presentation, .modal)
 
         try await wait("report") {
-            let (bytes, _) = try await URLSession.shared.bytes(from: Self.devServer.appending(path: "__mnwui/dev/events"))
-            for try await line in bytes.lines where line.contains(#""type":"status""#) && line.contains("iOS") {
-                return line.contains(#""url":"/short""#)
+            // The stream never ends, so without a report the read runs into its timeout.
+            let request = URLRequest(url: Self.devServer.appending(path: "__mnwui/dev/events"), timeoutInterval: 2)
+            guard let (bytes, _) = try? await URLSession.shared.bytes(for: request) else { return false }
+            var lines = bytes.lines.makeAsyncIterator()
+            while let line = try? await lines.next() {
+                if line.contains(#""type":"status""#), line.contains("iOS") { return line.contains(#""url":"/short""#) }
             }
             return false
         }
