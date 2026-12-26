@@ -258,6 +258,13 @@ public final class Shell: NSObject {
 
         let openerStack = opener?.viewController?.navigationController as? StackController
         let stack = openerStack ?? topStack
+        if stack.isReplacing {
+            while stack.isReplacing { try await Task.sleep(for: .milliseconds(16)) }
+            // The new screen has the id of the one that asked. Neither is left when the user went back.
+            let current = opener.flatMap { screens[$0.id] }
+            guard opener == nil || current != nil else { return OpenResult() }
+            return try await open(params, opener: current, forcePresent: forcePresent)
+        }
         guard !stack.isOpening else { return OpenResult() }
         // The second tap of two fast ones: the first screen is already sliding in.
         if let opener, stack.transitionCoordinator != nil, stack.topViewController !== opener.viewController { return OpenResult() }
@@ -392,7 +399,11 @@ public final class Shell: NSObject {
         }
         guard !stack.isOpening else { return OpenResult() }
         stack.isOpening = true
-        defer { stack.isOpening = false }
+        stack.isReplacing = true
+        defer {
+            stack.isOpening = false
+            stack.isReplacing = false
+        }
         // Keeping the id means the opener still gets the result of whatever ends up closing.
         let next = makeScreen(url: url, presentation: screen.presentation, openerID: screen.openerID, id: screen.id)
         screens[screen.id] = screen

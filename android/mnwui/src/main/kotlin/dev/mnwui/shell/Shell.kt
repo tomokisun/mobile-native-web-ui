@@ -297,6 +297,12 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         }
 
         val stack = (opener as? Screen)?.stack ?: topStack
+        if (stack.isReplacing) {
+            while (stack.isReplacing) delay(16)
+            // The new screen has the id of the one that asked. Neither is left when the user went back.
+            val current = opener?.let { screens[it.id] ?: return OpenResult() }
+            return open(params, current, forcePresent)
+        }
         if (stack.isOpening) return OpenResult()
         stack.isOpening = true
         val screen: Screen
@@ -459,6 +465,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         if (stack == null || stack.top !== screen) throw BridgeException("not_visible", "only the top screen can be replaced")
         if (stack.isOpening) return OpenResult()
         stack.isOpening = true
+        stack.isReplacing = true
         try {
             // Keeping the id means the opener still gets the result of whatever ends up closing.
             val next = makeScreen(url, screen.presentation, screen.openerId, screen.id)
@@ -476,6 +483,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             stack.replaceTop(next)
         } finally {
             stack.isOpening = false
+            stack.isReplacing = false
             replenishSpares()
         }
         return OpenResult(screen.id)

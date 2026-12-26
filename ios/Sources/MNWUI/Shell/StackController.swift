@@ -7,6 +7,8 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
     private var known: [UIViewController]
     /// True while the next screen is being prepared; more taps are ignored until it is pushed.
     var isOpening = false
+    /// True while the top screen is being replaced; screens opened meanwhile wait for the new one.
+    var isReplacing = false
 
     init(screens: [UIViewController], shell: Shell) {
         self.shell = shell

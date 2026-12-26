@@ -715,6 +715,13 @@ class ShellTest {
     }
 
     @Test
+    fun screenOpenedWhileTheReplacementLoadsComesOnTop() {
+        open("/redirect?then=/items/2")
+        waitVisible("/items/2")
+        assertEquals(listOf("/", "/items/7", "/items/2"), status().screens.map { it.url }.filter { it != "/settings" })
+    }
+
+    @Test
     fun screenCanRedirectAsSoonAsItIsDrawn() {
         open("/redirect")
         waitVisible("/items/7")

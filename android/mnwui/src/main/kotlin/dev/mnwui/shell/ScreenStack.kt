@@ -23,6 +23,8 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
 
     /** True while the next screen is being prepared; more taps are ignored until it is pushed. */
     var isOpening = false
+    /** True while the top screen is being replaced; screens opened meanwhile wait for the new one. */
+    var isReplacing = false
     private var isAnimating = false
     /** The push under way. Going back waits for it. */
     private var opening: CompletableDeferred<Unit>? = null
