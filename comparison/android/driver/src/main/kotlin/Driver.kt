@@ -59,6 +59,7 @@ class Driver : Instrumentation() {
             result.putString("answer", answer.toString())
         } catch (e: Throwable) {
             result.putString("error", e.stackTraceToString().replace('\n', '|'))
+            result.putString("picture", runCatching { picture() }.getOrDefault(""))
         }
         shell("am force-stop ${app.packageName}")
         finish(Activity.RESULT_OK, result)
@@ -120,12 +121,10 @@ class Driver : Instrumentation() {
         screen.clear()
         val from = System.nanoTime()
         context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        val shown = screen.first(from, 30_000) { it[Colour.Home].count >= ENOUGH } ?: error("the first screen never appeared")
+        // The launcher may have some red of its own, but not next to magenta.
+        val shown = screen.first(from, 30_000) { it[Colour.Home].count >= ENOUGH && it[Colour.ToDetail].count > 0 } ?: error("the first screen never appeared")
         add("launch.shown", from, shown.at)
-        if (measured) {
-            screen.settle(from, quietMs = 800, same = ::identical)
-            check(screen.latest[Colour.ToDetail].count > 0) { "no row to tap" }
-        }
+        if (measured) screen.settle(from, quietMs = 800, same = ::identical)
     }
 
     /** A tap on the first screen as soon as it can be seen. */
@@ -218,10 +217,7 @@ class Driver : Instrumentation() {
         fun shot(name: String) {
             quiet()
             Thread.sleep(1000)
-            val full = automation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
-            val bytes = ByteArrayOutputStream()
-            Bitmap.createScaledBitmap(full, full.width / 2, full.height / 2, true).compress(Bitmap.CompressFormat.WEBP_LOSSY, 70, bytes)
-            shots.put(name, Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP))
+            shots.put(name, picture())
         }
         launch()
         val toDetail = tapPoint(Colour.ToDetail)
@@ -234,6 +230,14 @@ class Driver : Instrumentation() {
         open("long", toLong)
         shot("long")
         return shots
+    }
+
+    /** The screen at half its size, as WebP in Base64. */
+    private fun picture(): String {
+        val full = automation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        val bytes = ByteArrayOutputStream()
+        Bitmap.createScaledBitmap(full, full.width / 2, full.height / 2, true).compress(Bitmap.CompressFormat.WEBP_LOSSY, 70, bytes)
+        return Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
     }
 
     // endregion
@@ -274,9 +278,11 @@ class Driver : Instrumentation() {
     }
 
     private fun key(code: Int): Long {
-        automation.injectInputEvent(KeyEvent(KeyEvent.ACTION_DOWN, code), true)
+        // Android drops key events that look old, so the times have to be real.
+        val down = SystemClock.uptimeMillis()
+        automation.injectInputEvent(KeyEvent(down, down, KeyEvent.ACTION_DOWN, code, 0), true)
         val up = System.nanoTime()
-        automation.injectInputEvent(KeyEvent(KeyEvent.ACTION_UP, code), false)
+        automation.injectInputEvent(KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0), false)
         return up
     }
 

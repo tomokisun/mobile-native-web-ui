@@ -31,7 +31,10 @@ def drive(name, mode):
     out = adb('shell', 'am', 'instrument', '-r', '-w', '-e', 'component', APPS[name], '-e', 'mode', mode, f'{DRIVER}/.Driver', check=False)
     if answer := re.search(r'INSTRUMENTATION_RESULT: answer=(.*)', out):
         return json.loads(answer[1])
-    print(f'{name}: {out.strip()[-3000:]}', flush=True)
+    print(f'{name}: {out.strip()}', flush=True)
+    log = adb('logcat', '-d', '-v', 'brief', '-b', 'main,system,crash', '*:E', check=False).splitlines()
+    print('\n'.join(log[-60:]), flush=True)
+    adb('logcat', '-c', check=False)
     return None
 
 
