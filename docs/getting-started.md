@@ -162,6 +162,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 `Info.plist` には `UIApplicationSceneManifest` が必要です。Xcodeのテンプレートでは最初から入っています。カメラ、位置情報、Face IDを使うときは、それぞれの用途の説明も書きます。
 
+iPadにも対応するなら、`UISupportedInterfaceOrientations~ipad` に4方向すべてを並べます。画面分割やウインドウのサイズ変更に必要です。
+
 ## 3. Androidに組み込む
 
 `app/build.gradle.kts` に依存を足します。
@@ -245,6 +247,15 @@ class MainActivity : ComponentActivity() {
 ```
 
 マニフェストでは、`<application>` に `android:enableOnBackInvokedCallback="true"`、Activityに `android:windowSoftInputMode="adjustResize"` を付けます。前者で「戻る」の予告アニメーションが、後者でキーボードを避ける動きが有効になります。
+
+Activityには次の `configChanges` も付けます。付けないと、回転や折りたたみ端末の開閉、画面分割のたびにActivityが作り直され、画面はすべて読み込み直しになります。
+
+<!-- examples/starter/android/app/src/main/AndroidManifest.xml -->
+```xml
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
+```
+
+文字サイズとダークモード(`fontScale`、`uiMode`)は入れません。この2つは作り直しで反映されます。
 
 R8の縮小はそのまま使えます。ProGuardのルールを足す必要はありません。
 
