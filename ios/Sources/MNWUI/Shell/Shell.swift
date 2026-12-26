@@ -52,6 +52,10 @@ public final class Shell: NSObject {
         let (updater, webDirectory) = Self.launchBundle(configuration)
         self.updater = updater
         manifest = configuration.manifest ?? Self.readManifest(webDirectory)
+        if let telemetry = configuration.telemetry, configuration.devServer == nil {
+            metrics.telemetry = Telemetry(configuration: telemetry, bundleVersion: manifest.bundleVersion)
+        }
+        if updater?.takeReverted() == true { metrics.mark("update.reverted") }
         routes = RouteTable(routes: manifest.routes)
         environment = WebEnvironment(webDirectory: webDirectory, devServer: configuration.devServer, metrics: metrics)
         pool = SparePool(environment: environment, capacity: configuration.spareCount)
@@ -114,7 +118,7 @@ public final class Shell: NSObject {
         Task {
             _ = await first.waitUntilSettled(timeout: .seconds(60))
             first.onFallback = nil
-            metrics.mark("launch.firstReady", ["ms": Metrics.now() - launchedAt, "url": first.handle.url])
+            metrics.mark("launch.firstReady", ["ms": Metrics.now() - launchedAt, "ok": first.phase == .ready], screen: first.handle)
             if first.phase == .ready || first.didLoaderFail {
                 updater?.confirm()
             } else if first.phase == .failed {
@@ -162,7 +166,7 @@ public final class Shell: NSObject {
             metrics.mark("update", ["result": result.rawValue])
             return result
         } catch {
-            metrics.mark("update", ["error": "\(error)"])
+            metrics.mark("update", ["error": "\(error)", "reason": UpdateError.reason(for: error)])
             throw error
         }
     }
@@ -316,9 +320,9 @@ public final class Shell: NSObject {
         default: (openerStack ?? topStack).pushViewController(controller, animated: true)
         }
         metrics.mark("push", [
-            "url": params.url, "presentation": presentation.rawValue, "via": inTime ? "ready" : "timeout", "spareHit": hit, "ahead": ahead != nil,
+            "presentation": presentation.rawValue, "via": inTime ? "ready" : "timeout", "spareHit": hit, "ahead": ahead != nil,
             "tapToPush": params.tappedAt.map { startedAt - $0 } ?? -1, "nativeToPush": startedAt - received,
-        ])
+        ], screen: controller.screenHandle)
         return OpenResult(screenId: controller.screenHandle?.id)
     }
 
@@ -365,7 +369,7 @@ public final class Shell: NSObject {
 
     private func makeScreen(url: String, presentation: Presentation, openerID: String?, id: String = UUID().uuidString, state: ScreenState? = nil) -> UIViewController {
         let match = routes.match(url)
-        let handle = ScreenHandle(id: id, url: url, presentation: presentation, openerID: openerID)
+        let handle = ScreenHandle(id: id, url: url, route: match?.route.pattern ?? "unmatched", presentation: presentation, openerID: openerID)
         screens[id] = handle
         if let name = match?.route.native, let make = configuration.nativeScreens[name] {
             let controller = make(NativeScreenContext(screen: handle, params: match?.params ?? [:], shell: self))
@@ -600,6 +604,8 @@ public final class Shell: NSObject {
         }
         // The first check waits for the first screen.
         observe(UIApplication.didBecomeActiveNotification) { if $0.lastUpdateCheck != nil { $0.checkForUpdatesIfDue() } }
+        // The process can end at any time from then on.
+        observe(UIApplication.didEnterBackgroundNotification) { $0.metrics.telemetry?.flushInBackground() }
         observe(UIApplication.didReceiveMemoryWarningNotification) { $0.handleMemoryWarning() }
     }
 

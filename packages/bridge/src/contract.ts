@@ -528,6 +528,8 @@ export interface RuntimeReadyPayload {
 }
 
 export interface RuntimeErrorPayload {
+  /** The class of the error, such as `TypeError`. */
+  name?: string;
   message: string;
   stack?: string;
 }
