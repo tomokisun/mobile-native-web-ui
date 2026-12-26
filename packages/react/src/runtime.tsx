@@ -10,6 +10,7 @@ import { hydrateStore, startStoreSync } from './appState.ts';
 import { startAuth } from './auth.ts';
 import { ScreenContext, type LoaderData, type ScreenContextValue } from './context.ts';
 import { captureFields, restoreFields } from './fields.ts';
+import { reportPans } from './pan.ts';
 import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec } from './query.ts';
 import { startResults } from './results.ts';
 import type { ScreenEntry } from './screen.ts';
@@ -61,7 +62,7 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
     ({ store } = installBrowserShell({ optionsFor: (path) => matchRoute(screens, path)?.route.options }));
   }
   document.documentElement.dataset.platform = shell().platform;
-  if (shell().platform === 'ios') startBelowTheBars();
+  if (shell().platform === 'ios') { startBelowTheBars(); reportPans(); }
   emit('runtime.ready', { at: now(), bundleVersion });
 
   if (shell().platform === 'browser') {

@@ -503,6 +503,10 @@ export interface MarkPayload {
   data?: Json;
 }
 
+export interface PanPayload {
+  active: boolean;
+}
+
 export interface WebEvents {
   /** React, the SDK and the app's shared chunks are evaluated; the WebView can take a screen. */
   'runtime.ready': RuntimeReadyPayload;
@@ -514,6 +518,8 @@ export interface WebEvents {
   'screen.failed': RuntimeErrorPayload;
   /** Sent when scrolling or input settles, so a killed process can be restored. */
   'screen.state': ScreenState;
+  /** A finger is on something that moves sideways, so swiping there must not go back. iOS only. */
+  'screen.pan': PanPayload;
   'app.mark': MarkPayload;
 }
 

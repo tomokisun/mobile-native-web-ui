@@ -1465,6 +1465,25 @@ data class MarkPayload(
     }
 }
 
+data class PanPayload(
+    val active: Boolean,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("active", active)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): PanPayload {
+            val json = JsonField.record(value)
+            return PanPayload(
+                active = JsonField.read(json, "active", JsonField::boolean),
+            )
+        }
+    }
+}
+
 enum class PlatformName(val wire: String) {
     Ios("ios"),
     Android("android"),
@@ -1903,6 +1922,8 @@ sealed class WebEvent {
     class ScreenFailed(val value: dev.mnwui.contract.RuntimeErrorPayload) : WebEvent()
     /** Sent when scrolling or input settles, so a killed process can be restored. */
     class ScreenState(val value: dev.mnwui.contract.ScreenState) : WebEvent()
+    /** A finger is on something that moves sideways, so swiping there must not go back. iOS only. */
+    class ScreenPan(val value: dev.mnwui.contract.PanPayload) : WebEvent()
     class AppMark(val value: dev.mnwui.contract.MarkPayload) : WebEvent()
 
     companion object {
@@ -1914,6 +1935,7 @@ sealed class WebEvent {
             "screen.ready" -> ScreenReady(dev.mnwui.contract.RenderResult.fromJson(payload))
             "screen.failed" -> ScreenFailed(dev.mnwui.contract.RuntimeErrorPayload.fromJson(payload))
             "screen.state" -> ScreenState(dev.mnwui.contract.ScreenState.fromJson(payload))
+            "screen.pan" -> ScreenPan(dev.mnwui.contract.PanPayload.fromJson(payload))
             "app.mark" -> AppMark(dev.mnwui.contract.MarkPayload.fromJson(payload))
             else -> null
         }

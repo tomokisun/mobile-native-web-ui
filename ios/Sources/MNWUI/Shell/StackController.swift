@@ -89,7 +89,7 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
         screen.navigationItem.backAction = guarded
             ? UIAction { [weak self, weak screen] _ in self?.leaveIfAllowed(screen) }
             : nil
-        if #available(iOS 26, *) { interactiveContentPopGestureRecognizer?.isEnabled = !guarded }
+        if #available(iOS 26, *) { interactiveContentPopGestureRecognizer?.isEnabled = !guarded && (screen as? WebScreenController)?.isPanning != true }
         isModalInPresentation = viewControllers.contains { $0.screenHandle?.guarded == true }
     }
 

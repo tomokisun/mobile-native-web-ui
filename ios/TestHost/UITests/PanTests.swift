@@ -8,7 +8,11 @@ final class PanTests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        app.launchArguments = ["-open", "/pan"]
+        launch("/pan")
+    }
+
+    private func launch(_ path: String) {
+        app.launchArguments = ["-open", path]
         app.launch()
         XCTAssertTrue(bar.waitForExistence(timeout: 120))
         XCTAssertTrue(app.sliders.firstMatch.waitForExistence(timeout: 30))
@@ -34,6 +38,21 @@ final class PanTests: XCTestCase {
         drag(app.staticTexts["横の一覧"].firstMatch, from: 0.55, to: 0.7)
         XCTAssertTrue(bar.isHittable, "the list closed the screen")
         XCTAssertNotEqual(values, left)
+    }
+
+    /// Not a check: shows in the log which controls iOS itself goes back from.
+    func testWithoutTheSDK() {
+        let controls: [(String, () -> XCUIElement, CGFloat, CGFloat)] = [
+            ("slider", { self.app.sliders.firstMatch }, 0.12, 0.85),
+            ("handle", { self.app.buttons["つまみ"] }, 0.2, 0.9),
+            ("list", { self.app.staticTexts["横の一覧"].firstMatch }, 0.55, 0.7),
+        ]
+        for (name, element, start, end) in controls {
+            launch("/pan?raw=1")
+            let before = values
+            drag(element(), from: start, to: end)
+            print("warning: MNWUI raw \(name): \(bar.exists && bar.isHittable ? "stayed, \(before) -> \(values)" : "went back")")
+        }
     }
 
     func testTheRestOfThePageGoesBack() throws {

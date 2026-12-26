@@ -1,5 +1,5 @@
-import { defineScreen } from '@mnwui/react';
-import { useState } from 'react';
+import { defineScreen, useRoute } from '@mnwui/react';
+import { useEffect, useState } from 'react';
 
 const wide = { width: 1200, height: 80, background: 'linear-gradient(90deg, #8cf, #fc8)' };
 
@@ -8,6 +8,11 @@ export default defineScreen({
   route: '/pan',
   options: { title: '横の操作' },
   component: () => {
+    // `?raw` hides the touches from the SDK, to see what iOS does on its own.
+    const isRaw = useRoute().query.has('raw');
+    useEffect(() => {
+      if (isRaw) addEventListener('touchstart', (event) => event.stopPropagation(), true);
+    }, [isRaw]);
     const [value, setValue] = useState('10');
     const [moved, setMoved] = useState(0);
     const [left, setLeft] = useState(0);

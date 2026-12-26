@@ -1415,6 +1415,24 @@ public struct MarkPayload: JSONModel {
     }
 }
 
+public struct PanPayload: JSONModel {
+    public var active: Bool
+
+    public init(active: Bool) {
+        self.active = active
+    }
+
+    public init(json: [String: Any]) throws {
+        active = try JSONField.value(json, "active")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["active"] = active
+        return json
+    }
+}
+
 public enum PlatformName: String, CaseIterable, Sendable, JSONEnum {
     case ios
     case android
@@ -1991,6 +2009,8 @@ public enum WebEvent {
     case screenFailed(RuntimeErrorPayload)
     /// Sent when scrolling or input settles, so a killed process can be restored.
     case screenState(ScreenState)
+    /// A finger is on something that moves sideways, so swiping there must not go back. iOS only.
+    case screenPan(PanPayload)
     case appMark(MarkPayload)
 
     /// `nil` for topics this shell does not know.
@@ -2002,6 +2022,7 @@ public enum WebEvent {
         case "screen.ready": self = .screenReady(try RenderResult(json: payload))
         case "screen.failed": self = .screenFailed(try RuntimeErrorPayload(json: payload))
         case "screen.state": self = .screenState(try ScreenState(json: payload))
+        case "screen.pan": self = .screenPan(try PanPayload(json: payload))
         case "app.mark": self = .appMark(try MarkPayload(json: payload))
         default: return nil
         }

@@ -235,6 +235,27 @@ it('lets WebKit count the bars on iOS', async () => {
   expect(document.querySelector<HTMLMetaElement>('meta[name=viewport]')!.content).toBe('width=device-width, interactive-widget=resizes-content');
 });
 
+it('tells iOS while a finger is on something that moves sideways', async () => {
+  const shell = await start(defineScreen({
+    route: '/items/:id',
+    component: () => <><input type="range" /><div data-mnwui-pan-x=""><b>handle</b></div><p>text</p></>,
+  }));
+  await render(shell);
+  // Every app started by the tests above listens on the same document.
+  const pans = () => shell.events.filter((event) => event.topic === 'screen.pan').map((event) => event.payload.active)
+    .filter((active, i, all) => active !== all[i - 1]);
+  const touch = (type: string, selector: string) =>
+    document.querySelector(selector)!.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { touches: [] }));
+  touch('touchstart', 'p');
+  touch('touchend', 'p');
+  expect(pans()).toEqual([]);
+  for (const selector of ['input', 'b']) {
+    touch('touchstart', selector);
+    touch('touchend', selector);
+  }
+  expect(pans()).toEqual([true, false, true, false]);
+});
+
 it('replaces a screen that redirects before it is on the stack', async () => {
   let isOnStack = false;
   const replace = vi.fn(() => { if (!isOnStack) throw new BridgeError('not_visible', ''); return {}; });
