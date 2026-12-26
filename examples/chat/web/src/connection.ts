@@ -6,7 +6,7 @@ import { sendWaiting } from './sending.ts';
 import { SOCKET, type Message, type ServerEvent } from './server.ts';
 
 const RETRY_DELAYS = [300, 1000, 2000, 5000, 10_000];
-const OPEN_TIMEOUT = 5000;
+const OPEN_TIMEOUT = 15_000;
 
 /**
  * Each screen has a WebView and with it a page of its own, and only the one in view is sure to

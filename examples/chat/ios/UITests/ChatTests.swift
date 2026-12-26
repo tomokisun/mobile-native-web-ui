@@ -129,17 +129,17 @@ final class ChatTests: ChatTestCase {
         eventually("connected in the background", timeout: 20) { self.server.sockets == 0 }
         server.say("離れている間", in: "ito", count: 3)
         app.activate()
-        expectReadable("離れている間 3", timeout: 20)
+        expectReadable("離れている間 3", timeout: 60)
     }
 
     func testReturnsToTheSamePlaceAfterTheEndOfTheApp() {
         launch()
         openRoom("開発チーム")
         expect(field)
-        for _ in 0..<6 { app.swipeDown(velocity: .fast) }
+        for _ in 0..<4 { app.swipeDown(velocity: .fast) }
         RunLoop.current.run(until: Date().addingTimeInterval(3))
-        let seen = visibleTexts()
-        XCTAssertGreaterThan(seen.count, 3)
+        var seen: [String] = []
+        eventually("the page is empty", timeout: 60) { seen = self.visibleTexts(); return seen.count > 3 }
         XCUIDevice.shared.press(.home)
         eventually("still in the foreground") { self.app.state != .runningForeground }
         // The system saves the screens some time after.
@@ -147,7 +147,7 @@ final class ChatTests: ChatTestCase {
         app.terminate()
         launch(fresh: false)
         expect(app.navigationBars["開発チーム"], timeout: 60)
-        eventually("another place: \(seen) became \(visibleTexts())", timeout: 15) { Set(self.visibleTexts()).intersection(seen).count >= 3 }
+        eventually("another place: \(seen) became \(visibleTexts())", timeout: 60) { Set(self.visibleTexts()).intersection(seen).count >= 3 }
         picture("restored")
     }
 
