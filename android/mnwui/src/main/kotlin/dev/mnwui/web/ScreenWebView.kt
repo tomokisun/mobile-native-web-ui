@@ -43,8 +43,15 @@ internal class ScreenWebView(
             const child = document.createElement('span');
             child.textContent = '.';
             child.style.cssText = 'position:absolute;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
-            document.getElementById('root').append(child);
-            setTimeout(() => child.remove(), 150);
+            const root = document.getElementById('root');
+            // The WebView Android 14 was released with only looks again at a node that changes its role.
+            const isOld = parseInt(navigator.userAgent.split('Chrome/')[1]) < 124;
+            if (isOld) root.setAttribute('role', 'main');
+            root.append(child);
+            setTimeout(() => {
+              child.remove();
+              if (isOld) root.removeAttribute('role');
+            }, 150);
         })()"""
     }
 
