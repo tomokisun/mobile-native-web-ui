@@ -501,7 +501,7 @@ final class ShellTests: XCTestCase {
         XCTAssertGreaterThan(textPixels(), 100)
         let home = try XCTUnwrap(shell.visibleScreen?.webView?.webView)
         defer { UIView.setAnimationsEnabled(true) }
-        // iPadOS fades from one tab to the other.
+        // The system fades from one tab to the other, and text is grey while it does.
         for isAnimated in [true, false] {
             try await shell.selectTab(id: shell.manifest.tabs[1].id)
             try await waitVisible("/settings")
@@ -519,7 +519,7 @@ final class ShellTests: XCTestCase {
             UIView.setAnimationsEnabled(isAnimated)
             try await shell.selectTab(id: shell.manifest.tabs[0].id)
             XCTAssertEqual(shell.status.visibleURL, "/")
-            try await expectText()
+            try await expectText(darkerThan: isAnimated ? 180 : 100)
             UIView.setAnimationsEnabled(true)
         }
     }
@@ -545,17 +545,17 @@ final class ShellTests: XCTestCase {
     }
 
     /// For longer than `keepBusy` lasts.
-    private func expectText(line: UInt = #line) async throws {
+    private func expectText(darkerThan limit: UInt8 = 100, line: UInt = #line) async throws {
         var seen: [Int] = []
         for _ in 0..<30 {
             try await Task.sleep(for: .milliseconds(100))
-            seen.append(textPixels())
+            seen.append(textPixels(darkerThan: limit))
         }
-        XCTAssertGreaterThan(seen.min() ?? 0, 100, "\(seen)", line: line)
+        XCTAssertGreaterThan(seen.min() ?? 0, 100, "darker than \(limit): \(seen)", line: line)
     }
 
     /// Dark pixels in the middle of the screen, away from the bars.
-    private func textPixels() -> Int {
+    private func textPixels(darkerThan limit: UInt8 = 100) -> Int {
         let window = SceneDelegate.shared.window!
         let area = window.bounds.insetBy(dx: 0, dy: window.bounds.height * 0.3)
         let width = Int(area.width), height = Int(area.height)
@@ -572,7 +572,7 @@ final class ShellTests: XCTestCase {
             )
             context?.draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: width, height: height))
         }
-        return pixels.count { $0 < 100 }
+        return pixels.count { $0 < limit }
     }
 
     func testClosedScreenGivesItsWebViewToTheNextOne() async throws {
