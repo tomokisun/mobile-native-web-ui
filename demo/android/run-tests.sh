@@ -38,6 +38,12 @@ for case in ET.parse(sys.argv[1]).iter('testcase'):
 PY
 }
 
+# ONLY="package.Class#test" runs just that, REPEAT times.
+if [ -n "${ONLY:-}" ]; then
+  for round in $(seq "${REPEAT:-1}"); do run "only-$round" "class=$ONLY"; done
+  exit $STATUS
+fi
+
 run main "notClass=$RECORDED"
 
 for theme in light dark; do
