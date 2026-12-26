@@ -3,7 +3,7 @@ import { installTestShell, type ShellHandlers, type TestShell } from '@mnwui/bri
 import { act, useEffect } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
-  Link, List, defineScreen, query, queryClient, startApp, useAppState, useLoaderData, useNavigation, useRoute, useScreenOptions,
+  Link, List, defineScreen, query, queryClient, startApp, useAppState, useLoaderData, useNavigation, useRoute, useScreenLifecycle, useScreenOptions,
   useScreenState, type ScreenDefinition,
 } from '../src/index.ts';
 
@@ -213,6 +213,21 @@ it('resolves push with the result of the opened screen', async () => {
   document.querySelector('a')!.click();
   document.querySelector<HTMLButtonElement>('.mnwui-row')!.click();
   expect(shell.calls.filter((c) => c.method === 'navigation.push').map((c) => c.params.url)).toEqual(['/pick', '/a', '/b']);
+});
+
+it('hears of notifications that arrive and that were tapped', async () => {
+  const heard: unknown[] = [];
+  const shell = await start(defineScreen({
+    route: '/items/:id',
+    component: function Listener() {
+      useScreenLifecycle({ onNotification: (n) => heard.push(['received', n.title]), onNotificationOpen: (n) => heard.push(['opened', n.data]) });
+      return null;
+    },
+  }));
+  await render(shell);
+  shell.send('notifications.received', { id: 'n1', title: 't', data: {} });
+  shell.send('notifications.opened', { id: 'n1', url: '/items/7', data: { url: '/items/7' } });
+  expect(heard).toEqual([['received', 't'], ['opened', { url: '/items/7' }]]);
 });
 
 it('starts from the shared state and follows it', async () => {
