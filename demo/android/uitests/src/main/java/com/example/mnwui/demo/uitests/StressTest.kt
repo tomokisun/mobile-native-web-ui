@@ -102,7 +102,7 @@ class StressTest : DemoTest() {
         expectTitle("レビュー")
         tapUp()
         expectTitle("ラボ")
-        Thread.sleep(6_000)
+        Thread.sleep(11_000)
         assertEquals(1, state().depth)
         tap("ナビバー")
         eventually("the next screen did not open") { state().url == "/lab/bar" }
@@ -115,7 +115,7 @@ class StressTest : DemoTest() {
         expectTitle("レビュー")
         openTab("アカウント")
         expectTitle("アカウント")
-        Thread.sleep(6_000)
+        Thread.sleep(11_000)
         openTab("ラボ")
         expectContaining("届いてすぐ使い始めました")
     }

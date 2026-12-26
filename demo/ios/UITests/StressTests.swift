@@ -84,7 +84,7 @@ final class StressTests: DemoTestCase {
         expect(bar("レビュー"))
         goBack()
         expect(bar("ラボ"))
-        RunLoop.current.run(until: Date().addingTimeInterval(6))
+        RunLoop.current.run(until: Date().addingTimeInterval(11))
         XCTAssertEqual(try shellState().depth, 1)
         tap("ナビバー")
         eventually("the next screen did not open") { (try? self.shellState())?.url == "/lab/bar" }
@@ -96,7 +96,7 @@ final class StressTests: DemoTestCase {
         expect(bar("レビュー"))
         openTab("アカウント")
         expect(bar("アカウント"))
-        RunLoop.current.run(until: Date().addingTimeInterval(6))
+        RunLoop.current.run(until: Date().addingTimeInterval(11))
         openTab("ラボ")
         expect(text(containing: "届いてすぐ使い始めました"))
     }
