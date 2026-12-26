@@ -84,6 +84,9 @@
   }
 }
 
+/* The leading of Dynamic Type grows more slowly than the text. */
+[data-ios26] :is(.mnwui-section-header, .mnwui-section-footer, .mnwui-row, .mnwui-row-subtitle, .mnwui-button) { --mnwui-leading: calc(1.091em + 3.45px); }
+
 /* The page takes the list's background, so the list itself is only as tall as its rows. */
 body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-background); }
 .mnwui-list { padding: 8px 0 32px; background: var(--mnwui-background); color: var(--mnwui-label); }
@@ -102,10 +105,10 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 [data-ios26] .mnwui-list:not(.mnwui-list-plain) { padding-top: 35px; }
 [data-ios26][data-large-title] .mnwui-list:not(.mnwui-list-plain) { padding-top: 0; }
 [data-ios26] .mnwui-section { margin-bottom: 35px; }
-[data-ios26] .mnwui-section-header { margin-top: -8px; padding-block: 0 9px; font-size: 1em; font-weight: 600; line-height: calc(22 / 17); }
+[data-ios26] .mnwui-section-header { margin-top: -8px; padding-block: 0 9.33px; font-size: 1em; font-weight: 600; line-height: var(--mnwui-leading); }
 [data-ios26][data-large-title] .mnwui-section:first-child .mnwui-section-header { margin-top: 0; padding-top: 9px; }
 [data-ios26] .mnwui-section:has(> .mnwui-section-footer) + .mnwui-section > .mnwui-section-header { margin-top: -21px; }
-[data-ios26] .mnwui-section-footer { margin-bottom: -13px; padding-block: 6.5px 0; font-size: calc(13em / 17); line-height: calc(18 / 13); }
+[data-ios26] .mnwui-section-footer { margin-bottom: -13px; padding-block: 7px 0; font-size: calc(13em / 17); line-height: var(--mnwui-leading); }
 
 /*
  * Chromium neither lays out nor paints rows out of view. A restored page needs their real heights
@@ -124,13 +127,13 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 [data-platform='android'] .mnwui-row:has(.mnwui-row-subtitle) { min-height: 72px; }
 [data-platform='android'] .mnwui-row-subtitle { margin: 0; font-size: .875em; line-height: calc(20 / 14); letter-spacing: .25px; }
 [data-platform='android'] .mnwui-row-detail { font-size: .6875em; font-weight: 500; line-height: calc(16 / 11); }
-[data-ios26] .mnwui-list { text-autospace: normal; }
-[data-ios26] .mnwui-row { padding-block: 14px; line-height: calc(22 / 17); }
+[data-ios26] .mnwui-list { text-autospace: normal; text-wrap: pretty; }
+[data-ios26] .mnwui-row { padding-block: 14px; line-height: var(--mnwui-leading); }
 [data-ios26] .mnwui-row-item + .mnwui-row-item .mnwui-row::before { inset-inline-end: var(--mnwui-gutter); transform: none; }
 /* The line is the last point of the row above. A swipable row clips it there. */
 [data-ios26] .mnwui-row-item + .mnwui-row-item:not(.mnwui-swipable) .mnwui-row::before { top: -1px; }
 [data-ios26] .mnwui-row:has(.mnwui-row-subtitle) { min-height: 72.33px; }
-[data-ios26] .mnwui-row-subtitle { font-size: calc(15em / 17); line-height: calc(20 / 15); color: var(--mnwui-subtitle); }
+[data-ios26] .mnwui-row-subtitle { font-size: calc(15em / 17); line-height: var(--mnwui-leading); color: var(--mnwui-subtitle); }
 /* As in native rows, the detail goes under the title when the user asks for very large text. */
 [data-ios26] .mnwui-group { container: mnwui-group / inline-size; }
 @container mnwui-group (width < 14em) {
@@ -200,11 +203,11 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 .mnwui-button-tinted.mnwui-destructive, .mnwui-button-plain.mnwui-destructive { color: var(--mnwui-destructive); }
 :root:not([data-platform='android']) .mnwui-button:active { opacity: .6; }
 .mnwui-button:disabled { opacity: .4; }
-[data-ios26] .mnwui-button { border-radius: 100px; font-weight: 400; line-height: calc(22 / 17); }
+[data-ios26] .mnwui-button { border-radius: 100px; padding-block: 14px; font-weight: 400; line-height: var(--mnwui-leading); }
 [data-ios26] .mnwui-button-tinted { background: var(--mnwui-tonal); }
 [data-ios26] .mnwui-button:active { opacity: .75; }
 /* A plain button is as tall as its text; ::before makes the 44px that a finger needs. */
-[data-ios26] .mnwui-button-plain { min-height: 0; }
+[data-ios26] .mnwui-button-plain { min-height: 0; padding-block: 0; }
 [data-ios26] .mnwui-button-plain::before { content: ''; position: absolute; inset: -11px 0; }
 /* The margin and ::before make the 48px that a finger needs. */
 [data-platform='android'] .mnwui-button { min-height: 40px; margin-block: 4px; padding-block: 8px; border-radius: 100px; font-size: .875em; font-weight: 500; line-height: calc(20 / 14); letter-spacing: .1px; }
