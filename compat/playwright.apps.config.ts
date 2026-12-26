@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test';
 import base from './playwright.config.ts';
 
 /** Apps that `build-apps.sh` made in $APPS. */
-const APPS = [{ name: 'new', web: 'new/web' }, { name: 'vite', web: 'vite/mobile/web' }, { name: 'cra', web: 'cra/mobile/web' }, { name: 'next', web: 'next/mobile/web' }];
+const APPS = [{ name: 'new', web: 'new/web' }, { name: 'vite', web: 'vite/mobile/web' }, { name: 'cra', web: 'cra/mobile/web' }, { name: 'next', web: 'next/mobile/web' }, { name: 'rr5', web: 'rr5/mobile/web' }];
 
 export default defineConfig({
   ...base,
