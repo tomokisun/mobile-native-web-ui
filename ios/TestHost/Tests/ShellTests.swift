@@ -124,8 +124,9 @@ final class ShellTests: XCTestCase {
             let scrollView = self.shell.visibleScreen!.webView!.webView.scrollView
             return scrollView.contentOffset.y + scrollView.adjustedContentInset.top
         }
-        // The shell keeps a new page at its top until the bars have settled.
-        try await Task.sleep(for: .milliseconds(1_000))
+        // An untouched page is kept at its top, so this stands in for a finger that scrolls it.
+        let page = shell.visibleScreen!.webView!.webView.scrollView
+        page.delegate?.scrollViewWillBeginDragging?(page)
         _ = try await js("window.scrollTo(0, 60)")
         try await wait("scrolled") { abs(position() - 60) < 2 }
         try await tap("次へ")

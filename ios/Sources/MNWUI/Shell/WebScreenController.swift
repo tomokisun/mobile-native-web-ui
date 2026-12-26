@@ -25,9 +25,6 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     /// The position a restored page keeps until it has settled on screen or a finger takes over.
     private var heldScroll: CGFloat?
     private var isHolding = false
-    /// Runs while the screen or its bars have just changed. WebKit answers with scrolls of its
-    /// own for some frames, and only those are undone.
-    private var settling: Task<Void, Never>?
     /// The page starts at its top and the user has not touched it yet.
     private var startsAtTop = true
     private var isMovingToTop = false
@@ -93,13 +90,20 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             view.layoutIfNeeded()
         }
         restoredScroll = nil
-        settle()
+        keepPosition()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         coveredScroll = nil
-        settle()
+        if heldScroll != nil {
+            Task {
+                // WebKit answers the new bars some frames later.
+                try? await Task.sleep(for: .milliseconds(500))
+                keepPosition()
+                heldScroll = nil
+            }
+        }
         shell.focusVisibleScreen()
         // VoiceOver starts at the top of the new screen, as after any native push.
         UIAccessibility.post(notification: .screenChanged, argument: nil)
@@ -169,7 +173,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             snapshotView.image = nil
             if restoring, viewIfLoaded?.window == nil { restoredScroll = state.map { CGFloat($0.scrollY) } }
             applyScrollOptions()
-            settle()
+            keepAtTop()
             let events = handle.pendingEvents
             handle.pendingEvents = []
             events.forEach { webView?.bridge.send($0) }
@@ -238,29 +242,8 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         keepAtTop()
     }
 
-    private func settle() {
-        keepPosition()
-        settling?.cancel()
-        settling = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(500))
-            guard !Task.isCancelled, let self else { return }
-            keepPosition()
-            settling = nil
-            if viewIfLoaded?.window != nil, phase == .ready { heldScroll = nil }
-        }
-    }
-
-    func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) { settle() }
-
-    func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        if settling != nil {
-            keepPosition()
-        } else if viewIfLoaded?.window != nil, scrollView.contentOffset.y > -scrollView.adjustedContentInset.top + 0.5 {
-            // The page scrolled itself.
-            startsAtTop = false
-        }
-    }
-
+    func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) { keepPosition() }
+    func scrollViewDidScroll(_ scrollView: UIScrollView) { keepPosition() }
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         startsAtTop = false
         heldScroll = nil
