@@ -17,9 +17,9 @@ def nodes() -> list[ET.Element]:
     return list(ET.fromstring(dump[dump.index("<hierarchy"):dump.rindex(">") + 1]).iter("node"))
 
 
-def find(label: str) -> tuple[int, int] | None:
+def find(label: str, among: list[ET.Element]) -> tuple[int, int] | None:
     # A WebView may join the texts of a row into one node.
-    for node in nodes():
+    for node in among:
         if label in node.get("text", "") or label in node.get("content-desc", ""):
             left, top, right, bottom = map(int, re.findall(r"-?\d+", node.get("bounds", "")))
             if right > left and bottom > top:
@@ -30,9 +30,14 @@ def find(label: str) -> tuple[int, int] | None:
 def wait(label: str, timeout: float = 90) -> tuple[int, int]:
     end = time.monotonic() + timeout
     while time.monotonic() < end:
-        if spot := find(label):
+        screen = nodes()
+        if spot := find(label, screen):
             print(f"found {label}")
             return spot
+        # On a slow emulator that has just booted, this dialog of the system can cover the app.
+        if any(re.search("System UI .*responding", node.get("text", "")) for node in screen) and (button := find("Wait", screen)):
+            print("told Android to wait for System UI")
+            adb("shell", "input", "tap", str(button[0]), str(button[1]))
         time.sleep(1)
     for node in nodes():
         print(node.get("class"), node.get("bounds"), repr(node.get("text")), repr(node.get("content-desc")))
