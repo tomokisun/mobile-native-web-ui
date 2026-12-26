@@ -49,7 +49,9 @@ object Languages {
         val tags = preferred.map(::parse)
         val region = tags.firstOrNull { it.language == own.language && it.region != null }?.region ?: tags.firstNotNullOfOrNull { it.region }
         val base = if (own.region != null || region == null) locale else "$locale-$region"
-        return ShellLanguage(locale, directionOf(locale), if (clock == null) base else "$base-u-hc-$clock", locales, kept)
+        // Noon is 0 on a Japanese 12 hour clock.
+        val cycle = if (clock == "h12" && own.language == "ja") "h11" else clock
+        return ShellLanguage(locale, directionOf(locale), if (cycle == null) base else "$base-u-hc-$cycle", locales, kept)
     }
 
     /** The one of [locales] that stands for [tag], for example `zh-Hant` for `zh-TW`. */

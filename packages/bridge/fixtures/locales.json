@@ -19,6 +19,7 @@
     { "name": "Arabic language in Latin script", "locales": ["ar-Latn"], "preferred": ["ar"], "locale": "ar-Latn", "direction": "ltr", "formatLocale": "ar-Latn" },
     { "name": "chosen in the app", "locales": ["en", "ja", "ar"], "preferred": ["ja-JP"], "chosen": "ar", "locale": "ar", "direction": "rtl", "formatLocale": "ar-JP" },
     { "name": "chosen language is gone", "locales": ["en", "ja"], "preferred": ["ja-JP"], "chosen": "ar", "locale": "ja", "direction": "ltr", "formatLocale": "ja-JP" },
+    { "name": "Japanese 12 hour clock", "locales": ["ja"], "preferred": ["ja-JP"], "clock": "h12", "locale": "ja", "direction": "ltr", "formatLocale": "ja-JP-u-hc-h11" },
     { "name": "extensions are not a script or region", "locales": ["en", "ja"], "preferred": ["en-US-u-hc-h23-mu-celsius"], "clock": "h23", "locale": "en", "direction": "ltr", "formatLocale": "en-US-u-hc-h23" }
   ]
 }

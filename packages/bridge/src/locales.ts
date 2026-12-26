@@ -41,10 +41,12 @@ export function pickLanguage(locales: string[], preferred: string[], chosen?: st
   const same = preferred.map(parse).find((tag) => tag.language === language && tag.region);
   const region = parse(locale).region ?? same?.region ?? preferred.map((tag) => parse(tag).region).find(Boolean);
   const base = parse(locale).region || !region ? locale : `${locale}-${region}`;
+  // Noon is 0 on a Japanese 12 hour clock.
+  const cycle = clock === 'h12' && language === 'ja' ? 'h11' : clock;
   return {
     locale,
     direction: directionOf(locale),
-    formatLocale: clock ? `${base}-u-hc-${clock}` : base,
+    formatLocale: cycle ? `${base}-u-hc-${cycle}` : base,
     locales,
     ...(kept && { chosen: kept }),
   };
