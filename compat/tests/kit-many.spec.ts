@@ -118,3 +118,21 @@ test('a screen opened again shows the same rows at the same place', async ({ she
   await settled(again);
   expectSame(await inWindow(again), await inWindow(page));
 });
+
+/** What `ScreenWebView` does on Android while TalkBack reads the page. */
+test('an element the shell adds for screen readers is not taken for a row', async ({ shell }) => {
+  const page = await shell.open('/kit-many');
+  await settled(page);
+  await page.evaluate(() => {
+    const group = document.querySelector('.mnwui-virtual')!.parentElement!;
+    const child = document.createElement('span');
+    child.dataset.mnwuiPassing = '';
+    child.style.cssText = 'position:absolute;top:0;width:1px;height:1px';
+    group.insertBefore(child, group.lastElementChild);
+  });
+  expect((await scrollBy(page, 5000))[0].id).toBeGreaterThan(30);
+  await page.evaluate(() => document.querySelector('[data-mnwui-passing]')!.remove());
+  await settled(page);
+  expect(await rows(page).evaluateAll((all) => all.map((el) => Number(el.getAttribute('aria-posinset')))))
+    .toEqual(await rows(page).evaluateAll((all) => all.map((el) => Number(el.querySelector('.mnwui-row-title')!.textContent!.slice(3)) + 1)));
+});
