@@ -17,6 +17,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import dev.mnwui.contract.BridgeException
 import dev.mnwui.contract.ContractCapabilities
+import dev.mnwui.contract.Manifest
 import dev.mnwui.contract.PlatformName
 import dev.mnwui.contract.ShellInfo
 import dev.mnwui.core.partOf
@@ -55,6 +56,9 @@ internal class WebEnvironment(
             Uri.parse("market://details?id=${WebViewCompat.getCurrentWebViewPackage(context)?.packageName ?: "com.google.android.webview"}")
     }
 
+    val isDevServer = devServer != null
+    /** The routes changed on the dev server. */
+    var onManifest: ((Manifest) -> Unit)? = null
     val origin: String = devServer?.trimEnd('/') ?: "https://$HOST"
     val entry = "$origin/"
     val filesDirectory = File(context.cacheDir, "mnwui-files").apply {
@@ -69,9 +73,10 @@ internal class WebEnvironment(
         ({ path -> assets.handle("$webAssets/$path") })
     }
     private val loader = WebViewAssetLoader.Builder()
-        .setDomain(HOST)
+        .setDomain(Uri.parse(origin).authority!!)
+        .setHttpAllowed(isDevServer)
         .addPathHandler(FILES_PATH, WebViewAssetLoader.InternalStoragePathHandler(context, filesDirectory))
-        .addPathHandler("/") { path -> bundle(path.ifEmpty { "index.html" }) }
+        .apply { if (!isDevServer) addPathHandler("/") { path -> bundle(path.ifEmpty { "index.html" }) } }
         .build()
 
     private val handshake: String = run {

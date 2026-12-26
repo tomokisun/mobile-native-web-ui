@@ -235,7 +235,8 @@ internal class WebScreen(
         detach()
         val now = System.currentTimeMillis()
         crashes.removeAll { now - it > 30_000 }
-        crashes += now
+        // Every change of the code may reload the page of a dev server.
+        if (shell.devServer == null) crashes += now
         shell.metrics.mark("screen.recover", "url" to url, "crashes" to crashes.size)
         if (crashes.size > 3) return fail("the renderer keeps crashing")
         phase = ScreenPhase.Hibernated
@@ -331,7 +332,7 @@ internal class WebScreen(
         finish(ScreenPhase.Failed)
         snapshotView.setImageBitmap(null)
         hideError()
-        errorView = (if (isTooOld) makeUpdateView() else makeErrorView()).also { layout.body.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+        errorView = (if (isTooOld) makeUpdateView() else makeErrorView(message)).also { layout.body.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
     }
 
     private fun hideError() {
@@ -339,22 +340,25 @@ internal class WebScreen(
         errorView = null
     }
 
-    private fun makeErrorView(): View = makeMessageView(R.string.mnwui_error_title, R.string.mnwui_error_message, R.string.mnwui_retry) {
-        crashes.clear()
-        load()
+    private fun makeErrorView(message: String): View {
+        val explanation = if (shell.devServer == null) context.getText(R.string.mnwui_error_message) else message
+        return makeMessageView(R.string.mnwui_error_title, explanation, R.string.mnwui_retry) {
+            crashes.clear()
+            load()
+        }
     }
 
     private fun makeUpdateView(): View =
-        makeMessageView(R.string.mnwui_webview_title, R.string.mnwui_webview_message, R.string.mnwui_webview_update) {
+        makeMessageView(R.string.mnwui_webview_title, context.getText(R.string.mnwui_webview_message), R.string.mnwui_webview_update) {
             // Without a store there is nothing to open.
             runCatching { shell.openExternal(WebEnvironment.updatePage(context)) }
         }
 
-    private fun makeMessageView(title: Int, message: Int, button: Int, onClick: () -> Unit): View {
+    private fun makeMessageView(title: Int, message: CharSequence, button: Int, onClick: () -> Unit): View {
         val pad = (24 * context.resources.displayMetrics.density).toInt()
-        val text = { id: Int, appearance: Int ->
+        val text = { text: CharSequence, appearance: Int ->
             TextView(context).apply {
-                setText(id)
+                setText(text)
                 setTextAppearance(appearance)
                 gravity = Gravity.CENTER
             }
@@ -363,7 +367,7 @@ internal class WebScreen(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(pad, pad, pad, pad)
-            addView(text(title, MaterialR.style.TextAppearance_Material3_TitleLarge))
+            addView(text(context.getText(title), MaterialR.style.TextAppearance_Material3_TitleLarge))
             addView(text(message, MaterialR.style.TextAppearance_Material3_BodyMedium))
             addView(
                 MaterialButton(context).apply {

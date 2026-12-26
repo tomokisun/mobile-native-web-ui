@@ -46,7 +46,7 @@ internal class SparePool(
         spare.awaitWarm()
         if (spare.state != ScreenWebView.State.Warm) {
             spare.dispose()
-            throw BridgeException("webview_unavailable", "the web runtime did not start")
+            throw BridgeException("webview_unavailable", spare.failure ?: "the web runtime did not start")
         }
         spare.claim()
         return spare to false
