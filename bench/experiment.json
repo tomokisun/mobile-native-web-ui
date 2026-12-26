@@ -1,12 +1,12 @@
 {
-  "question": "Androidで初めて開くタブを待機用の層で描き、フレームを待たずに切り替えると、画素が早く見えるか",
-  "primary": "tab.first.tapToPainted",
-  "rounds": 18,
+  "question": "iOSで戻ってすぐ次を開くと、閉じた画面のWebViewの再読み込みと重なって遅くなっている。再読み込みを少し待たせると速くなるか",
+  "primary": "burst300.tapToPush",
+  "rounds": 14,
   "shards": {
-    "android": 2
+    "ios": 1
   },
   "sections": [
-    "tab"
+    "burst"
   ],
   "variants": [
     {
@@ -14,9 +14,14 @@
       "ref": "290ee74"
     },
     {
-      "name": "parked",
+      "name": "reload60",
       "ref": "290ee74",
-      "patch": "patches/android-tab-parked.patch"
+      "patch": "patches/ios-reload-60.patch"
+    },
+    {
+      "name": "reload150",
+      "ref": "290ee74",
+      "patch": "patches/ios-reload-150.patch"
     }
   ]
 }
