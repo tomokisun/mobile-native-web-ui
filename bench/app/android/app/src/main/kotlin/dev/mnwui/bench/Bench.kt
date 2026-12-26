@@ -41,6 +41,8 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         waitForSpare()
         delay(500)
         checkpoint("idle")
+        // Runs alone, with the demo's web bundle in place of the bench's own screens.
+        if ("demo" in sections) demo()
         if (runs("tab")) tab()
         if (runs("push")) repeat(10 * scale) { push(it) }
         if (runs("push")) repeat(10 * scale) { paint(it) }
@@ -61,7 +63,8 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
 
     /** Where `launch.sdk` goes. Each step starts where the one before it ends. */
     private fun launchSteps(readyAt: Double) {
-        val page = events.first { it.name == "bench.page" }.fields["data"] as JSONObject
+        // The demo's pages do not report these.
+        val page = (events.firstOrNull { it.name == "bench.page" } ?: return).fields["data"] as JSONObject
         val render = events.first { it.name == "screen.render" }.fields
         val ends = listOf(
             "open" to page.getDouble("opened"),
@@ -182,6 +185,46 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
             add("$name.step.commit", committed - received)
             add("$name.step.paint", ready - committed)
             add("$name.step.settle", render.at - ready)
+        }
+    }
+
+    /** The demo's real screens: each one pushed twice, two tabs for the first time, then four deep and back. */
+    private suspend fun demo() {
+        val screens = listOf("detail" to "/items/3", "reviews" to "/items/3/reviews", "kit" to "/lab/kit", "form" to "/lab/form", "text" to "/lab/text")
+        repeat(2 * scale) {
+            for ((name, url) in screens) {
+                waitForSpare()
+                delay(300)
+                val tapped = now()
+                val before = events.size
+                shell.open(url, null)
+                record("demo.$name", tapped, before)
+                delay(500)
+                renderSteps("demo", before, mapOf(url to tapped))
+                back()
+            }
+        }
+        for (url in listOf("/lab", "/account")) {
+            waitForSpare()
+            delay(300)
+            val tapped = now()
+            shell.open(url, null)
+            add("demo.tab.tapToShown", now() - tapped)
+        }
+        shell.open("/", null)
+        for (id in 1..2) for (url in listOf("/items/$id", "/items/$id/reviews")) {
+            waitForSpare()
+            shell.open(url, null)
+            delay(500)
+        }
+        waitForSpare()
+        delay(500)
+        checkpoint("demo")
+        repeat(4) {
+            val before = events.size
+            back()
+            delay(900)
+            events.drop(before).filter { it.name == "screen.restore" }.forEach { add("demo.restore", it.fields["ms"] as Double) }
         }
     }
 

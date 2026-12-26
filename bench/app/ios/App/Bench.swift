@@ -19,7 +19,7 @@ final class Bench {
 
     func start() {
         let sceneAt = Self.now()
-        var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: "dist", withExtension: nil)!)
+        var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: sections == ["demo"] ? "demo" : "dist", withExtension: nil)!)
         configuration.onMetric = { [weak self] in self?.events.append($0) }
         shell = Shell(configuration: configuration)
         window.rootViewController = shell.rootViewController
@@ -40,6 +40,8 @@ final class Bench {
         await waitForSpare()
         await settle(500)
         await checkpoint("idle")
+        // Runs alone, with the demo's web bundle in place of the bench's own screens.
+        if sections.contains("demo") { await demo() }
         if runs("tab") { await tab() }
         if runs("push") { for i in 0..<10 * scale { await push(i) } }
         if runs("list") { for _ in 0..<8 * scale { await list() } }
@@ -161,6 +163,50 @@ final class Bench {
             add("\(name).step.commit", committed - received)
             add("\(name).step.paint", ready - committed)
             add("\(name).step.settle", render.at - ready)
+        }
+    }
+
+    /// The demo's real screens: each one pushed twice, two tabs for the first time, then four deep and back.
+    private func demo() async {
+        let screens = [("detail", "/items/3"), ("reviews", "/items/3/reviews"), ("kit", "/lab/kit"), ("form", "/lab/form"), ("text", "/lab/text")]
+        for _ in 0..<2 * scale {
+            for (name, url) in screens {
+                await waitForSpare()
+                await settle(300)
+                let tapped = Self.now(), before = events.count
+                await open(url)
+                record(push: "demo.\(name)", since: tapped, after: before)
+                func isPainted() -> Bool { stack.topViewController.flatMap { webViews(in: $0.view).first }.map(painted) ?? false }
+                while !isPainted(), Self.now() - tapped < 1000 { await settle(2) }
+                add("demo.\(name).tapToPainted", Self.now() - tapped)
+                await settle(600)
+                renderSteps("demo", after: before, taps: [url: tapped])
+                stack.popToRootViewController(animated: false)
+            }
+        }
+        for url in ["/lab", "/account"] {
+            await waitForSpare()
+            await settle(300)
+            let tapped = Self.now()
+            await open(url)
+            add("demo.tab.tapToShown", Self.now() - tapped)
+        }
+        await open("/")
+        for id in 1...2 {
+            for url in ["/items/\(id)", "/items/\(id)/reviews"] {
+                await waitForSpare()
+                await open(url)
+                await settle(700)
+            }
+        }
+        await waitForSpare()
+        await settle(500)
+        await checkpoint("demo")
+        for _ in 1...4 {
+            let before = events.count
+            stack.popViewController(animated: true)
+            await settle(900)
+            for mark in events[before...] where mark.name == "screen.restore" { add("demo.restore", mark.fields["ms"] as? Double ?? -1) }
         }
     }
 
