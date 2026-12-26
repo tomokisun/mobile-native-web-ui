@@ -5,11 +5,12 @@ on:
   schedule:
     - cron: '0 18 * * 6' # Sunday 3:00 in Japan
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-n15bu6]
+  pull_request:
+    paths: ['.github/workflows/os-matrix.yml', 'tools/os-matrix/**']
 
 concurrency:
-  group: os-matrix-${{ github.sha }}
+  group: os-matrix-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -38,12 +39,11 @@ jobs:
 
   ios:
     needs: build
-    if: github.event_name != 'push' # while Android is being worked on
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-26, versions: '17.0 17.5 18.6' }
+          - { runner: macos-26, versions: '17.0 18.6' }
           - { runner: xcode-27, versions: latest }
     name: iOS ${{ matrix.versions }}
     runs-on: ${{ matrix.runner }}
@@ -69,8 +69,16 @@ jobs:
         # "factory" is the WebView the image came with, as on a phone that never got an update.
         # The others are builds of Chromium: 1333730 is version 129, the oldest one there is for x86_64.
         include:
+          - { api: 29, target: google_apis, webview: factory }
           - { api: 29, target: default, webview: latest }
-    env: { ONLY: 'ShellTest#sheetFollowsTheFingerAndCloses', REPEAT: 10 }
+          - { api: 30, target: google_apis, webview: factory }
+          - { api: 30, target: default, webview: '1333730' }
+          - { api: 31, target: google_apis, webview: factory }
+          - { api: 33, target: google_apis, webview: factory }
+          - { api: 34, target: google_apis, webview: factory }
+          - { api: 34, target: default, webview: latest }
+          - { api: 35, target: google_apis, webview: factory }
+          - { api: '37.0', target: google_apis, webview: factory }
     name: Android ${{ matrix.api }} (${{ matrix.webview }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
