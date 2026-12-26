@@ -3,12 +3,15 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+/** `sdk`, or `sdk-list` for the bundle that has all rows of the long list in the page. */
+val variant = providers.gradleProperty("variant").getOrElse("sdk")
+
 android {
     namespace = "dev.mnwui.compare.sdk"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "dev.mnwui.compare.sdk"
+        applicationId = "dev.mnwui.compare.${variant.replace("-", "")}"
         minSdk = 29
         targetSdk = 36
         versionCode = 1
@@ -34,7 +37,7 @@ kotlin {
 }
 
 val copyWebBundle by tasks.registering(Copy::class) {
-    from(rootProject.file("../sdk/dist")) { into("web") }
+    from(rootProject.file("../sdk/dist/$variant")) { into("web") }
     into(layout.buildDirectory.dir("generated/webAssets"))
 }
 tasks.named("preBuild") { dependsOn(copyWebBundle) }

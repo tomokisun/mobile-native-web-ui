@@ -5,6 +5,7 @@
 | 名前 | 作り方 |
 |---|---|
 | `sdk` | このSDK(このリポジトリのソースからビルド) |
+| `sdk-list` | `sdk` と同じアプリで、長い一覧だけ `VirtualRows` を使わず全行を描く版 |
 | `compose` | Kotlin + Jetpack Compose。ネイティブで書いたときの目安 |
 | `react-native` | React Native + React Navigation(native-stack) |
 | `ionic` | Capacitor + Ionic React |

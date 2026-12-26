@@ -7,9 +7,13 @@ out=$(cd "$2" && pwd)
 cd "$(dirname "$0")"
 case $1 in
 gradle)
-  (cd .. && npm ci --prefer-offline --no-audit --no-fund >/dev/null && npx vite build comparison/sdk --config comparison/sdk/vite.config.ts --logLevel warn)
+  (cd .. && npm ci --prefer-offline --no-audit --no-fund >/dev/null &&
+    npx vite build comparison/sdk --config comparison/sdk/vite.config.ts --outDir dist/sdk --logLevel warn &&
+    VITE_ALL_ROWS=1 npx vite build comparison/sdk --config comparison/sdk/vite.config.ts --outDir dist/sdk-list --logLevel warn)
   ../android/gradlew -p android --quiet :sdk:assembleRelease :compose:assembleRelease :driver:assembleRelease
   for app in sdk compose driver; do cp android/$app/build/outputs/apk/release/$app-release.apk "$out/$app.apk"; done
+  ../android/gradlew -p android --quiet :sdk:assembleRelease -Pvariant=sdk-list
+  cp android/sdk/build/outputs/apk/release/sdk-release.apk "$out/sdk-list.apk"
   ;;
 ionic)
   cd ionic

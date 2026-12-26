@@ -13,6 +13,7 @@ from pathlib import Path
 
 APPS = {
     'sdk': 'dev.mnwui.compare.sdk/.MainActivity',
+    'sdk-list': 'dev.mnwui.compare.sdklist/dev.mnwui.compare.sdk.MainActivity',
     'compose': 'dev.mnwui.compare.compose/.MainActivity',
     'react-native': 'com.helloworld/.MainActivity',
     'ionic': 'dev.mnwui.compare.ionic/.MainActivity',

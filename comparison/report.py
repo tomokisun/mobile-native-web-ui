@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / 'bench'))
 from compare import hodges_lehmann  # noqa: E402
 
 BASE = 'sdk'
-APPS = ['sdk', 'compose', 'react-native', 'ionic']
+APPS = ['sdk', 'sdk-list', 'compose', 'react-native', 'ionic']
 
 
 def main(sizes, *shards):
