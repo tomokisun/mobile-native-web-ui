@@ -153,6 +153,35 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(scroll ?? 0, 60, accuracy: 2)
     }
 
+    /// On a slow device the restored page can still be growing when it is back on screen.
+    func testLatePageKeepsItsPosition() async throws {
+        try await start()
+        shell.open(URL(string: "app:///short")!)
+        try await waitVisible("/short")
+        let page = shell.visibleScreen!.webView!.webView.scrollView
+        page.delegate?.scrollViewWillBeginDragging?(page)
+        _ = try await js("window.scrollTo(0, 60)")
+        try await wait("scrolled") { abs(page.contentOffset.y + page.adjustedContentInset.top - 60) < 2 }
+        try await tap("次へ")
+        try await waitVisible("/items/1")
+        try await tap("次へ")
+        try await waitVisible("/items/11")
+        try await wait("hibernation") { shell.status.hibernatedScreens == 2 }
+        stack.popViewController(animated: true)
+        try await waitVisible("/items/1")
+        try await wait("restored below") { shell.status.screens.first { $0.url == "/short" }?.phase == .ready }
+        let below = try XCTUnwrap(stack.viewControllers.dropLast().last as? WebScreenController)
+        _ = try await below.webView!.webView.callAsyncJavaScript("document.querySelector('#root').style.cssText = 'height: 200px; overflow: hidden'", contentWorld: .page)
+        stack.popViewController(animated: true)
+        try await waitVisible("/short")
+        try await Task.sleep(for: .milliseconds(1_000))
+        _ = try await js("document.querySelector('#root').style.cssText = ''")
+        let restored = shell.visibleScreen!.webView!.webView.scrollView
+        try await wait("scrolled again", seconds: 10) { abs(restored.contentOffset.y + restored.adjustedContentInset.top - 60) < 2 }
+        try await Task.sleep(for: .milliseconds(1_000))
+        XCTAssertEqual(restored.contentOffset.y + restored.adjustedContentInset.top, 60, accuracy: 2)
+    }
+
     func testPagesStartBelowTheBar() async throws {
         try await start()
         try await waitAtTop("/", minimumBar: 90)
