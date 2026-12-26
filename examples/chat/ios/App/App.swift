@@ -25,7 +25,6 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         #endif
 
         let startsFresh = UserDefaults.standard.bool(forKey: "startsFresh")
-        NSLog("chat: %@", "PROBE connect fresh=\(startsFresh) activity=\(session.stateRestorationActivity?.userInfo.map { "\($0.count) keys" } ?? "none")")
         let shell = Shell(configuration: configuration, restoring: startsFresh ? nil : session.stateRestorationActivity)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = shell.rootViewController
@@ -36,7 +35,6 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? {
-        NSLog("chat: PROBE state asked for")
-        return shell?.stateRestorationActivity
+        shell?.stateRestorationActivity
     }
 }
