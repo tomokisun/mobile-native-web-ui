@@ -1,10 +1,20 @@
 import type { Json } from '@mnwui/bridge';
 
 type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-const SKIPPED = new Set(['password', 'file', 'hidden', 'submit', 'button', 'reset', 'image']);
+const SKIPPED = new Set(['file', 'hidden', 'submit', 'button', 'reset', 'image']);
+
+/** Fields that showed dots once. "Show password" turns them into plain text. */
+const secrets = new WeakSet<Element>();
+const isSecret = (el: Control) => {
+  if (el.type === 'password') secrets.add(el);
+  return secrets.has(el) || /\b(current-password|new-password|one-time-code|cc-(number|csc|exp|exp-month|exp-year))\b/.test(el.autocomplete);
+};
+
+/** For fields that are switched to plain text before anything is typed. */
+export const rememberSecrets = (): void => document.querySelectorAll('input[type=password]').forEach((el) => secrets.add(el));
 
 const controls = () => [...document.querySelectorAll<Control>('input, textarea, select')]
-  .filter((el) => (el.name || el.id) && !SKIPPED.has(el.type));
+  .filter((el) => (el.name || el.id) && !isSecret(el) && !SKIPPED.has(el.type));
 const keyOf = (el: Control) => (el.type === 'radio' ? `${el.name}=${el.value}` : el.name || el.id);
 const isToggle = (el: Control): el is HTMLInputElement => el.type === 'checkbox' || el.type === 'radio';
 
