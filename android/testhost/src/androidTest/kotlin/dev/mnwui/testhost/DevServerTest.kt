@@ -22,6 +22,8 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -40,8 +42,12 @@ class DevServerTest {
 
     private lateinit var scenario: ActivityScenario<MainActivity>
 
+    @Before
+    fun needsAPage() = assumeTrue("the WebView is new enough", canRunPages())
+
     @After
     fun stop() {
+        if (!::scenario.isInitialized) return
         scenario.close()
         post("/__test/reset")
     }

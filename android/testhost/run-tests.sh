@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Runs the instrumented tests on the connected device and prints their result.
+# ONLY=ShellTest#name runs one of them, and REPEAT=10 does so ten times.
 set -uo pipefail
 cd "$(dirname "$0")"
 apk=build/outputs/apk
@@ -9,7 +10,10 @@ adb install -r "$apk/androidTest/debug/testhost-debug-androidTest.apk"
 node ../../tools/dev-server.mjs 5199 > results/dev-server.log 2>&1 &
 trap "kill $!" EXIT
 adb logcat -c
-adb shell am instrument -w dev.mnwui.testhost.test/androidx.test.runner.AndroidJUnitRunner | tee results/tests.txt
+for _ in $(seq "${REPEAT:-1}"); do
+  adb shell am instrument -w ${ONLY:+-e class "dev.mnwui.testhost.$ONLY"} dev.mnwui.testhost.test/androidx.test.runner.AndroidJUnitRunner | tee results/tests.txt
+  grep -q '^OK (' results/tests.txt || break
+done
 adb pull /sdcard/Android/data/dev.mnwui.testhost/files/screenshots results/ || true
 adb logcat -d > results/logcat.txt
 if ! grep -q '^OK (' results/tests.txt; then

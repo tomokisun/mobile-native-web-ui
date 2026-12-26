@@ -2,6 +2,9 @@
 <resources>
     <string name="mnwui_error_title">表示できません</string>
     <string name="mnwui_error_message">通信状況を確認して、もう一度お試しください。</string>
+    <string name="mnwui_webview_title">アップデートが必要です</string>
+    <string name="mnwui_webview_message">Android System WebViewを更新してから、もう一度アプリを開いてください。</string>
+    <string name="mnwui_webview_update">更新</string>
     <string name="mnwui_retry">再試行</string>
     <string name="mnwui_cancel">キャンセル</string>
     <string name="mnwui_close">閉じる</string>

@@ -294,7 +294,7 @@ class MainActivity : ComponentActivity() {
 | `configureModules` | なし | ブリッジのモジュールの差し替え |
 | `onMetric` | なし | 計測イベントの受け取り |
 
-シェルが出す文言(エラー画面、再試行、キャンセル)は端末の言語に合わせて日本語か英語になります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。
+シェルが出す文言(エラー画面、WebViewの更新の案内、再試行、キャンセル)は端末の言語に合わせて日本語か英語になります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。
 
 強調色は、ネイティブの部品はiOSの `tintColor` とAndroidのテーマ、Webの部品はCSSの `--mnwui-tint` で変えます。
 

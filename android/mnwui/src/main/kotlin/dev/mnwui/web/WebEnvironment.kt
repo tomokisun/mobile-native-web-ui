@@ -45,6 +45,15 @@ internal class WebEnvironment(
     companion object {
         const val FILES_PATH = "/__mnwui/files/"
         private const val HOST = "app.mnwui.invalid"
+        const val TOO_OLD = "webview_too_old"
+        /** The one Android 13 was released with, and the oldest the tests run on. packages/vite builds for it. */
+        private const val MIN_CHROMIUM = 109
+        private val CHROMIUM = Regex("Chrome/(\\d+)")
+        private var isNewEnough = false
+
+        /** Where Google Play has the update. Android has no WebView at all while the user has it disabled. */
+        fun updatePage(context: Context): Uri =
+            Uri.parse("market://details?id=${WebViewCompat.getCurrentWebViewPackage(context)?.packageName ?: "com.google.android.webview"}")
     }
 
     val isDevServer = devServer != null
@@ -98,12 +107,28 @@ internal class WebEnvironment(
 
     fun urlOf(file: File): String = FILES_PATH + file.name
 
+    /**
+     * What is missing for a page to run, or null. The WebView is an app of its own: on a phone that never
+     * got updates it is as old as the phone. Android ends this app when the WebView is updated.
+     */
+    fun webViewProblem(): String? {
+        if (isNewEnough) return null
+        val current = WebViewCompat.getCurrentWebViewPackage(context) ?: return "there is no WebView"
+        val name = "${current.packageName} ${current.versionName}"
+        // Makers number their WebViews in their own way, but all of them tell pages the version of Chromium.
+        val chromium = CHROMIUM.find(WebSettings.getDefaultUserAgent(context))?.groupValues?.get(1)?.toInt()
+        if (chromium != null && chromium < MIN_CHROMIUM) return "$name is Chromium $chromium, and $MIN_CHROMIUM is needed"
+        val missing = listOf(WebViewFeature.WEB_MESSAGE_LISTENER, WebViewFeature.DOCUMENT_START_SCRIPT)
+            .firstOrNull { !WebViewFeature.isFeatureSupported(it) }
+        if (missing != null) return "$name has no $missing"
+        isNewEnough = true
+        return null
+    }
+
     /** The defaults from docs/architecture.md (AndroidのWebView設定). */
     @SuppressLint("SetJavaScriptEnabled")
     fun makeWebView(activity: Context, bridge: Bridge): PageWebView {
-        for (feature in listOf(WebViewFeature.WEB_MESSAGE_LISTENER, WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            if (!WebViewFeature.isFeatureSupported(feature)) throw BridgeException("webview_too_old", feature)
-        }
+        webViewProblem()?.let { throw BridgeException(TOO_OLD, it) }
         WebView.setWebContentsDebuggingEnabled(activity.isDebuggable)
         val webView = PageWebView(activity)
         webView.settings.apply {

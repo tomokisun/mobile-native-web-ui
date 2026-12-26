@@ -1,0 +1,130 @@
+# The SDK's tests on the oldest to the newest systems. Too heavy for every pull request.
+name: OS matrix
+
+on:
+  schedule:
+    - cron: '0 18 * * 6' # Sunday 3:00 in Japan
+  workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/os-matrix.yml', 'tools/os-matrix/**']
+
+concurrency:
+  group: os-matrix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build -w @mnwui/integration-web
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - working-directory: android
+        # Maven Central now and then answers 429 for a minute.
+        run: |
+          for wait in 60 120 0; do
+            ./gradlew :testhost:assembleDebug :testhost:assembleDebugAndroidTest && exit
+            sleep $wait
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: builds
+          path: |
+            integration/web/dist
+            android/testhost/build/outputs/apk
+
+  ios:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-26, versions: '17.0 18.6' }
+          - { runner: xcode-27, versions: latest }
+    name: iOS ${{ matrix.versions }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: builds
+      - run: bash tools/os-matrix/ios.sh ${{ matrix.versions }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-${{ matrix.runner }}
+          path: ios/TestHost/results
+
+  android:
+    needs: build
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        # "factory" is the WebView the image came with, as on a phone that never got an update.
+        # The others are builds of Chromium: 1333730 is version 129, the oldest one there is for x86_64.
+        include:
+          - { api: 29, target: google_apis, webview: factory }
+          - { api: 29, target: default, webview: latest }
+          - { api: 30, target: google_apis, webview: factory }
+          - { api: 30, target: default, webview: '1333730' }
+          - { api: 31, target: google_apis, webview: factory }
+          - { api: 33, target: google_apis, webview: factory }
+          - { api: 34, target: google_apis, webview: factory }
+          - { api: 34, target: default, webview: latest }
+          - { api: 35, target: google_apis, webview: factory }
+          - { api: '37.0', target: google_apis, webview: factory }
+    name: Android ${{ matrix.api }} (${{ matrix.webview }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: builds
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --list 2>/dev/null | grep -E 'system-images;android-(29|3[0-9])[^ ]*;(default|google_apis)[^ ]*;x86_64' || true
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: pixel_6
+          disk-size: 6G
+          # With the 2 GB of a Pixel 6 profile, Android 13 warns of low memory by itself and screens hibernate.
+          ram-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash tools/os-matrix/android.sh ${{ matrix.webview }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-${{ matrix.api }}-${{ matrix.webview }}
+          path: |
+            run.log
+            android/testhost/results

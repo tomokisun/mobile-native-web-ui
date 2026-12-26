@@ -8,6 +8,8 @@ import android.content.IntentFilter
 import android.app.NotificationManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
+import android.os.Debug
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
@@ -50,6 +52,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,6 +61,13 @@ import java.util.UUID
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import shark.AndroidObjectInspectors
+import shark.AndroidReferenceMatchers
+import shark.FilteringLeakingObjectFinder
+import shark.HeapAnalysis
+import shark.HeapAnalysisSuccess
+import shark.HeapAnalyzer
+import shark.OnAnalysisProgressListener
 
 /** Drives the real shell and WebViews with the bundle in integration/web. */
 @RunWith(AndroidJUnit4::class)
@@ -68,6 +78,7 @@ class ShellTest {
 
     @Before
     fun start() {
+        assumeTrue("the WebView is new enough", canRunPages())
         scenario = ActivityScenario.launch(MainActivity::class.java)
         waitFor("first screen") { status().screens.first().phase == ScreenPhase.Ready }
     }
@@ -75,7 +86,7 @@ class ShellTest {
     @After
     fun stop() {
         startedByTap?.let { activity -> InstrumentationRegistry.getInstrumentation().runOnMainSync(activity::finish) }
-        scenario.close()
+        if (::scenario.isInitialized) scenario.close()
     }
 
     // region Helpers
@@ -141,8 +152,11 @@ class ShellTest {
     private val manager get() = InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(NotificationManager::class.java)
 
     private fun allowNotifications() {
-        InstrumentationRegistry.getInstrumentation().uiAutomation
-            .grantRuntimePermission("dev.mnwui.testhost", "android.permission.POST_NOTIFICATIONS")
+        // Before Android 13 nobody has to allow them.
+        if (Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation
+                .grantRuntimePermission("dev.mnwui.testhost", "android.permission.POST_NOTIFICATIONS")
+        }
         manager.cancelAll()
     }
 
@@ -259,6 +273,11 @@ class ShellTest {
         // Tests that use the default automation turn accessibility on for the whole process.
         InstrumentationRegistry.getInstrumentation().getUiAutomation(if (withAccessibility) 0 else UiAutomation.FLAG_DONT_USE_ACCESSIBILITY)
         val accessibility = onMain { it.getSystemService(AccessibilityManager::class.java) }
+        // Before Android 15 it stays on once a test had it on. tools/os-matrix runs this test in a process of its own.
+        if (Build.VERSION.SDK_INT < 35 && !withAccessibility) {
+            SystemClock.sleep(3_000)
+            assumeTrue("accessibility is off", !onMain { accessibility.isEnabled })
+        }
         waitFor("accessibility $withAccessibility") { accessibility.isEnabled == withAccessibility }
         for (waits in listOf(true, false, true, false)) {
             scenario.close()
@@ -312,7 +331,7 @@ class ShellTest {
             val y = height * (from + (to - from) * afterMs / durationMs)
             val event = MotionEvent.obtain(start, start + afterMs, action, width / 2f, y, 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
-            automation.injectInputEvent(event, true)
+            assertTrue("Android took the touch at $afterMs ms", automation.injectInputEvent(event, true))
             event.recycle()
         }
         send(MotionEvent.ACTION_DOWN, 0)
@@ -703,11 +722,32 @@ class ShellTest {
         assertEquals("", js("return document.querySelector('[name=memo]').value"))
     }
 
-    private fun waitFreed(what: String, reference: WeakReference<*>) = waitFor("$what is freed", 20_000) {
-        Runtime.getRuntime().gc()
-        System.runFinalization()
-        SystemClock.sleep(200)
-        reference.get() == null
+    private fun waitFreed(what: String, reference: WeakReference<*>) {
+        try {
+            waitFor("$what is freed", 20_000) {
+                Runtime.getRuntime().gc()
+                System.runFinalization()
+                SystemClock.sleep(200)
+                reference.get() == null
+            }
+        } catch (error: AssertionError) {
+            val leaks = leaks()
+            // The first releases of Android 14 keep every activity themselves (UiModeManager).
+            if (leaks is HeapAnalysisSuccess && leaks.applicationLeaks.isEmpty() && leaks.libraryLeaks.isNotEmpty()) return
+            throw AssertionError("${error.message}\n$leaks")
+        }
+    }
+
+    /** What keeps activities and views that are gone. */
+    private fun leaks(): HeapAnalysis {
+        val dump = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "leaks.hprof")
+        Debug.dumpHprofData(dump.path)
+        return HeapAnalyzer(OnAnalysisProgressListener.NO_OP).analyze(
+            heapDumpFile = dump,
+            leakingObjectFinder = FilteringLeakingObjectFinder(AndroidObjectInspectors.appLeakingObjectFilters),
+            referenceMatchers = AndroidReferenceMatchers.appDefaults,
+            objectInspectors = AndroidObjectInspectors.appDefaults,
+        ).also { dump.delete() }
     }
 
     @Test

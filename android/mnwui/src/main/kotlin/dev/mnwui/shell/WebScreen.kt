@@ -28,6 +28,7 @@ import dev.mnwui.contract.ScreenState
 import dev.mnwui.contract.WebEvent
 import dev.mnwui.web.ScreenWebView
 import dev.mnwui.web.ScreenWebViewOwner
+import dev.mnwui.web.WebEnvironment
 import dev.mnwui.web.WebViewHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -133,8 +134,9 @@ internal class WebScreen(
             throw error
         } catch (error: Exception) {
             if (generation == current) {
-                didLoaderFail = (error as? BridgeException)?.code == "loader_failed"
-                fail((error as? BridgeException)?.let { "${it.code}: ${it.message}" } ?: error.toString())
+                val bridged = error as? BridgeException
+                didLoaderFail = bridged?.code == "loader_failed"
+                fail(bridged?.let { "${it.code}: ${it.message}" } ?: error.toString(), isTooOld = bridged?.code == WebEnvironment.TOO_OLD)
             }
         } finally {
             shell.replenishSpares()
@@ -324,13 +326,13 @@ internal class WebScreen(
         }
     }
 
-    private fun fail(message: String) {
+    private fun fail(message: String, isTooOld: Boolean = false) {
         shell.metrics.mark("screen.failed", "url" to url, "message" to message)
         detach()
         finish(ScreenPhase.Failed)
         snapshotView.setImageBitmap(null)
         hideError()
-        errorView = makeErrorView(message).also { layout.body.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+        errorView = (if (isTooOld) makeUpdateView() else makeErrorView(message)).also { layout.body.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
     }
 
     private fun hideError() {
@@ -339,6 +341,20 @@ internal class WebScreen(
     }
 
     private fun makeErrorView(message: String): View {
+        val explanation = if (shell.devServer == null) context.getText(R.string.mnwui_error_message) else message
+        return makeMessageView(R.string.mnwui_error_title, explanation, R.string.mnwui_retry) {
+            crashes.clear()
+            load()
+        }
+    }
+
+    private fun makeUpdateView(): View =
+        makeMessageView(R.string.mnwui_webview_title, context.getText(R.string.mnwui_webview_message), R.string.mnwui_webview_update) {
+            // Without a store there is nothing to open.
+            runCatching { shell.openExternal(WebEnvironment.updatePage(context)) }
+        }
+
+    private fun makeMessageView(title: Int, message: CharSequence, button: Int, onClick: () -> Unit): View {
         val pad = (24 * context.resources.displayMetrics.density).toInt()
         val text = { text: CharSequence, appearance: Int ->
             TextView(context).apply {
@@ -351,15 +367,12 @@ internal class WebScreen(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(pad, pad, pad, pad)
-            addView(text(context.getText(R.string.mnwui_error_title), MaterialR.style.TextAppearance_Material3_TitleLarge))
-            addView(text(if (shell.devServer == null) context.getText(R.string.mnwui_error_message) else message, MaterialR.style.TextAppearance_Material3_BodyMedium))
+            addView(text(context.getText(title), MaterialR.style.TextAppearance_Material3_TitleLarge))
+            addView(text(message, MaterialR.style.TextAppearance_Material3_BodyMedium))
             addView(
                 MaterialButton(context).apply {
-                    setText(R.string.mnwui_retry)
-                    setOnClickListener {
-                        crashes.clear()
-                        load()
-                    }
+                    setText(button)
+                    setOnClickListener { onClick() }
                 },
                 LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = pad },
             )

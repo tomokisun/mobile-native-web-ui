@@ -47,8 +47,17 @@ internal class ScreenWebView(
             const child = document.createElement('span');
             child.textContent = '.';
             child.style.cssText = 'position:absolute;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
-            document.getElementById('root').append(child);
-            setTimeout(() => child.remove(), 150);
+            const root = document.getElementById('root');
+            // A new role makes Chromium look again at everything below, and not only at the children: a section
+            // deeper down was empty in 129, and 113 did not even look at the children.
+            const role = root.getAttribute('role');
+            root.setAttribute('role', role === 'main' ? 'region' : 'main');
+            root.append(child);
+            setTimeout(() => {
+              child.remove();
+              if (role === null) root.removeAttribute('role');
+              else root.setAttribute('role', role);
+            }, 150);
         })()"""
     }
 
@@ -60,6 +69,8 @@ internal class ScreenWebView(
     val calls = WebScreenModuleCalls(bridge)
     private val createdAt = Metrics.now()
     private var warm = CompletableDeferred<Unit>()
+    private var startedPages = 0
+    private var readyPages = 0
     /** Why the page did not load. */
     var failure: String? = null
         private set
@@ -97,7 +108,9 @@ internal class ScreenWebView(
     }
 
     /** Returns once the runtime is evaluated, or once the renderer has died. */
-    suspend fun awaitWarm() = warm.await()
+    suspend fun awaitWarm() {
+        while (state == State.Loading) warm.await()
+    }
 
     fun snapshot(): Bitmap? {
         if (webView.width == 0 || webView.height == 0) return null
@@ -164,6 +177,7 @@ internal class ScreenWebView(
                     webView.post(::terminated)
                     return
                 }
+                readyPages = maxOf(readyPages + 1, startedPages)
                 state = State.Warm
                 environment.metrics.mark("webview.warm", "wv" to id, "ms" to Metrics.now() - createdAt)
                 warm.complete(Unit)
@@ -197,7 +211,9 @@ internal class ScreenWebView(
 
         /** A spare that reloads itself cannot take a screen until it is through. */
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-            if (state != State.Warm) return
+            startedPages++
+            // On a busy phone a page is ready before Android gets to say that it started.
+            if (state != State.Warm || startedPages <= readyPages) return
             state = State.Loading
             warm = CompletableDeferred()
         }
