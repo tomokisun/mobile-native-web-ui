@@ -64,6 +64,8 @@ def main(apks, rounds, out, shots=None):
             started = time.time()
             samples = drive(name, 'measure')
             print(f'round {i} {name}: {time.time() - started:.0f}s {"ok" if samples else "FAILED"}', flush=True)
+            if samples and (frame := samples.pop('blankFrame', None)) and i == 0:
+                print('BLANK', name, frame, flush=True)
             if i and samples:
                 results.append({'round': i, 'app': name, 'samples': samples})
                 Path(out).write_text(json.dumps(results))

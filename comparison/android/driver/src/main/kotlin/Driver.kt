@@ -35,6 +35,9 @@ class Driver : Instrumentation() {
     private lateinit var automation: UiAutomation
     private lateinit var screen: Screen
     private val app by lazy { ComponentName.unflattenFromString(arguments.getString("component")!!)!! }
+    /** Renderers of other apps' WebViews, running before this one started. */
+    private var foreign = emptySet<String>()
+    private var blankFrame: String? = null
     private val samples = sortedMapOf<String, MutableList<Double>>()
 
     override fun onCreate(arguments: Bundle) {
@@ -78,14 +81,16 @@ class Driver : Instrumentation() {
             back("back")
             Thread.sleep(1500)
         }
-        // Straight into the next screen again, before the app has recovered.
-        repeat(4) {
-            open("again", toDetail, settles = false)
-            Thread.sleep(500)
-            back("again.back", settles = false)
-            Thread.sleep(100)
+        // Straight into the next screen again: while the last one is still leaving, and just after it left.
+        for ((name, pause) in listOf("again" to 100L, "soon" to 400L)) {
+            repeat(6) {
+                open(name, toDetail, settles = false)
+                Thread.sleep(600)
+                back("$name.back", settles = false)
+                Thread.sleep(pause)
+            }
+            quiet()
         }
-        quiet()
         Thread.sleep(2000)
         memory("used")
 
@@ -108,7 +113,7 @@ class Driver : Instrumentation() {
         launch(measured = false)
         firstTap(toDetail)
         samples["check.frameDelay"] = screen.delays
-        return JSONObject(samples.mapValues { (_, values) -> JSONArray(values.map { Math.round(it * 100) / 100.0 }) })
+        return JSONObject(samples.mapValues { (_, values) -> JSONArray(values.map { Math.round(it * 100) / 100.0 }) } + ("blankFrame" to blankFrame))
     }
 
     // region Steps
@@ -118,6 +123,7 @@ class Driver : Instrumentation() {
         shell("am force-stop ${app.packageName}")
         key(KeyEvent.KEYCODE_HOME)
         Thread.sleep(2500)
+        foreign = renderers().toSet()
         screen.clear()
         val from = System.nanoTime()
         context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -130,13 +136,13 @@ class Driver : Instrumentation() {
     /** A tap on the first screen as soon as it can be seen. */
     private fun firstTap(at: Point) {
         val from = tap(at)
-        add("firstTap.shown", from, shown(from, at, Colour.Opened))
+        add("firstTap.shown", from, shown(from, Colour.Opened, "firstTap.missed") { tap(at) })
     }
 
     private fun open(name: String, at: Point, settles: Boolean = true) {
         screen.clear()
         val from = tap(at)
-        add("$name.shown", from, shown(from, at, Colour.Opened))
+        add("$name.shown", from, shown(from, Colour.Opened, "$name.missed") { tap(at) })
         if (!settles) return
         val end = screen.settle(from) { a, b -> a[Colour.Opened].sameAs(b[Colour.Opened]) }
         add("$name.settled", from, end)
@@ -144,20 +150,19 @@ class Driver : Instrumentation() {
         if (rows > 0) add("$name.filled", from, screen.since(from).first { it[Colour.Avatar].count >= rows * 0.9 }.at)
     }
 
-    /** When the next screen showed. A tap the app ignored counts as [MISSED_MS] and is repeated. */
-    private fun shown(from: Long, at: Point, colour: Colour): Long {
-        screen.first(from, MISSED_MS) { it[colour].count >= ENOUGH }?.let { return it.at }
-        samples.getOrPut("missedTaps") { mutableListOf() } += 1.0
-        val again = tap(at)
-        screen.first(again, 10_000) { it[colour].count >= ENOUGH } ?: error("a tap opened nothing")
+    /** When the next screen showed. Input the app ignored counts as [MISSED_MS] and is repeated. */
+    private fun shown(from: Long, colour: Colour, missed: String, repeatInput: () -> Long): Long {
+        val seen = screen.first(from, MISSED_MS) { it[colour].count >= ENOUGH }
+        samples.getOrPut(missed) { mutableListOf() } += if (seen == null) 1.0 else 0.0
+        if (seen != null) return seen.at
+        screen.first(repeatInput(), 10_000) { it[colour].count >= ENOUGH } ?: error("$missed: nothing happened the second time either")
         return from + MISSED_MS * 1_000_000
     }
 
     private fun back(name: String, settles: Boolean = true) {
         screen.clear()
         val from = key(KeyEvent.KEYCODE_BACK)
-        val shown = screen.first(from, 10_000) { it[Colour.Home].count >= ENOUGH } ?: error("back showed nothing")
-        add("$name.shown", from, shown.at)
+        add("$name.shown", from, shown(from, Colour.Home, "$name.missed") { key(KeyEvent.KEYCODE_BACK) })
         if (settles) add("$name.settled", from, screen.settle(from) { a, b -> a[Colour.Home].sameAs(b[Colour.Home]) })
     }
 
@@ -183,13 +188,16 @@ class Driver : Instrumentation() {
         val bottom = rest.last().first
         val normal = rest.drop(1).dropLast(1).maxOf { it.count() }
         screen.clear()
+        screen.keepsPixels = true
         val from = System.nanoTime()
         repeat(4) {
             swipe()
             Thread.sleep(200)
         }
         Thread.sleep(600)
-        val shares = screen.since(from).map { frame ->
+        screen.keepsPixels = false
+        val frames = screen.since(from)
+        val shares = frames.map { frame ->
             frame.gaps.sumOf { gap ->
                 val size = minOf(gap.last, bottom) - maxOf(gap.first, top) + 1
                 if (size > normal * 1.5) size - normal else 0
@@ -197,20 +205,25 @@ class Driver : Instrumentation() {
         }
         samples["scroll.blankPercent"] = mutableListOf(shares.average())
         samples["scroll.blankWorstPercent"] = mutableListOf(shares.max())
+        blankFrame = frames[shares.indexOf(shares.max())].pixels?.let { encode(screen.bitmap(it)) }
     }
 
     /** PSS in MB of the app, plus the renderer Android starts for its WebViews. */
     private fun memory(point: String) {
-        val processes = shell("ps -A -o PID,NAME").lines().map { it.trim().split(Regex("\\s+"), 2) }.filter { it.size == 2 }
-        fun pss(matches: (String) -> Boolean) = processes.filter { matches(it[1]) }.sumOf { (pid) ->
+        fun pss(pids: List<String>) = pids.sumOf { pid ->
             Regex("TOTAL PSS:\\s*(\\d+)").find(shell("dumpsys meminfo $pid"))?.groupValues?.get(1)?.toDouble() ?: 0.0
         } / 1024
-        val own = pss { it.startsWith(app.packageName) }
-        val renderer = pss { "sandboxed_process" in it }
+        val own = pss(processes { it.startsWith(app.packageName) })
+        val renderer = pss(renderers() - foreign)
         samples["memory.$point.app"] = mutableListOf(own)
         samples["memory.$point.renderer"] = mutableListOf(renderer)
         samples["memory.$point.total"] = mutableListOf(own + renderer)
     }
+
+    private fun renderers() = processes { "sandboxed_process" in it }
+
+    private fun processes(matches: (String) -> Boolean) =
+        shell("ps -A -o PID,NAME").lines().map { it.trim().split(Regex("\\s+"), 2) }.filter { it.size == 2 && matches(it[1]) }.map { it[0] }
 
     private fun shots(): JSONObject {
         val shots = JSONObject()
@@ -235,8 +248,12 @@ class Driver : Instrumentation() {
     /** The screen at half its size, as WebP in Base64. */
     private fun picture(): String {
         val full = automation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        return encode(Bitmap.createScaledBitmap(full, full.width / 2, full.height / 2, true))
+    }
+
+    private fun encode(bitmap: Bitmap): String {
         val bytes = ByteArrayOutputStream()
-        Bitmap.createScaledBitmap(full, full.width / 2, full.height / 2, true).compress(Bitmap.CompressFormat.WEBP_LOSSY, 70, bytes)
+        bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 70, bytes)
         return Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
     }
 

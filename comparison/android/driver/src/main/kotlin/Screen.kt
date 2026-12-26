@@ -1,5 +1,6 @@
 package dev.mnwui.compare.driver
 
+import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.graphics.Point
 import android.hardware.display.DisplayManager
@@ -16,7 +17,7 @@ class Mark(val count: Int, val left: Int, val top: Int, val right: Int, val bott
 }
 
 /** One frame the display showed. [gaps] are the runs of rows without an avatar, as top to bottom. */
-class Frame(val at: Long, val marks: List<Mark>, val hash: Int, val gaps: List<IntRange>)
+class Frame(val at: Long, val marks: List<Mark>, val hash: Int, val gaps: List<IntRange>, val pixels: IntArray?)
 
 enum class Colour(val rgb: Int) { Home(0b100), Opened(0b110), ToDetail(0b101), ToLong(0b010), Avatar(0b011) }
 
@@ -30,6 +31,9 @@ class Screen(displays: DisplayManager, private val width: Int, private val heigh
     private val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 8)
     /** How long after being shown the frames arrive here; a check on the timestamps. */
     val delays = ArrayList<Double>()
+
+    /** Whether frames keep their picture, for [bitmap]. */
+    @Volatile var keepsPixels = false
 
     init {
         reader.setOnImageAvailableListener({
@@ -59,6 +63,7 @@ class Screen(displays: DisplayManager, private val width: Int, private val heigh
         val top = IntArray(8) { height }
         val bottom = IntArray(8)
         val avatarRows = BooleanArray(height)
+        val picture = if (keepsPixels) IntArray(width * height) else null
         var hash = 17
         for (y in 0 until height) {
             var i = y * stride
@@ -68,7 +73,9 @@ class Screen(displays: DisplayManager, private val width: Int, private val heigh
                 val g = pixels[i + 1].toInt() and 255
                 val b = pixels[i + 2].toInt() and 255
                 i += 4
-                hash = hash * 31 + (r shl 16 or (g shl 8) or b)
+                val rgb = r shl 16 or (g shl 8) or b
+                hash = hash * 31 + rgb
+                picture?.set(y * width + x, rgb or (255 shl 24))
                 if ((r in 71..184) || (g in 71..184) || (b in 71..184)) continue
                 val c = (if (r > 184) 4 else 0) or (if (g > 184) 2 else 0) or (if (b > 184) 1 else 0)
                 counts[c]++
@@ -86,8 +93,10 @@ class Screen(displays: DisplayManager, private val width: Int, private val heigh
             if (y > start) gaps += start until y
             start = y + 1
         }
-        return Frame(at, Colour.entries.map { Mark(counts[it.rgb], left[it.rgb], top[it.rgb], right[it.rgb], bottom[it.rgb]) }, hash, gaps)
+        return Frame(at, Colour.entries.map { Mark(counts[it.rgb], left[it.rgb], top[it.rgb], right[it.rgb], bottom[it.rgb]) }, hash, gaps, picture)
     }
+
+    fun bitmap(pixels: IntArray): Bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
 
     val latest get() = synchronized(frames) { frames.last() }
 
