@@ -13,6 +13,8 @@ export interface Finding {
 export interface CheckOptions {
   /** `@mnwui/adapters/next` is in the Vite config. */
   next?: boolean;
+  /** `@mnwui/adapters/routers` is in the Vite config. */
+  routers?: boolean;
   /** Is `process.env.<name>` given a value at build time? */
   isEnvDefined?: (name: string) => boolean;
   /** Adapters the app uses in any of its files. */
@@ -29,6 +31,7 @@ const HISTORY = '画面の履歴はネイティブが持ちます。`useNavigati
 const STORE = 'ストアは画面ごとに別の実体になります。画面をまたぐ値は `@mnwui/adapters/stores` の `shareStore` で共有します';
 
 const QUERIES = '画面ごとに別のキャッシュになり、ほかの画面での更新が届きません。`@mnwui/adapters/queries` の `shareQueries` で囲みます';
+const ORIGIN = 'アプリの中の `location.origin` はサーバーのURLではありません。APIなら `@mnwui/adapters/api` の `connectApi` を、共有用のURLなら環境変数を使います';
 const API = '相対パスのAPIは、アプリの中ではサーバーに届きません。`@mnwui/adapters/api` の `connectApi` で送り先を決めます';
 
 const PACKAGES: [RegExp, string, Rule][] = [
@@ -42,11 +45,11 @@ const PACKAGES: [RegExp, string, Rule][] = [
 const IMPORTS: { from: RegExp; names: string[]; adapter: string; rule: string; result: Rule }[] = [
   {
     from: /^react-router(-dom)?(\/dom)?$/, names: ['BrowserRouter', 'HashRouter', 'createBrowserRouter', 'createHashRouter'], rule: 'router', adapter: '@mnwui/adapters/react-router',
-    result: error('このルーターはページのURLを見るので、どの画面でも一致しません。`@mnwui/adapters/react-router` の `ScreenRouter` か `ScreenRouterProvider` に替えます'),
+    result: error('このルーターはページのURLを見るので、どの画面でも一致しません。Viteの設定に `routerAdapter()`(`@mnwui/adapters/routers`)を足すと動きます'),
   },
   {
     from: /^@tanstack\/react-router$/, names: ['RouterProvider'], rule: 'router', adapter: '@mnwui/adapters/tanstack-router',
-    result: error('このルーターはページのURLを見るので、どの画面でも一致しません。`@mnwui/adapters/tanstack-router` の `ScreenRouterProvider` に替えます'),
+    result: error('このルーターはページのURLを見るので、どの画面でも一致しません。Viteの設定に `routerAdapter()`(`@mnwui/adapters/routers`)を足すと動きます'),
   },
   { from: /^@tanstack\/react-query$/, names: ['QueryClient'], rule: 'queries', adapter: '@mnwui/adapters/queries', result: warning(QUERIES) },
   { from: /^zustand$/, names: ['create', 'createStore'], rule: 'store', adapter: '@mnwui/adapters/stores', result: warning(STORE) },
@@ -107,7 +110,7 @@ export function checkModule(code: string, file: string, options: CheckOptions = 
     const known = PACKAGES.find(([pattern]) => pattern.test(source));
     if (known) return report(node, known[1], known[2]);
     for (const { from, names, adapter, rule, result } of IMPORTS) {
-      if (!from.test(source) || isUsed(adapter)) continue;
+      if (!from.test(source) || isUsed(adapter) || (rule === 'router' && options.routers)) continue;
       const found = (node.specifiers as Node[] | undefined)?.find((s) => s.type === 'ImportSpecifier' && s.importKind !== 'type' && names.includes(s.imported.name));
       if (found) report(found, rule, result);
     }
@@ -132,6 +135,7 @@ export function checkModule(code: string, file: string, options: CheckOptions = 
       if (env && env !== 'NODE_ENV' && !options.isEnvDefined?.(env)) {
         report(node, 'env', error('Viteには `process.env` がなく、実行時に止まります。`import.meta.env.VITE_…` に替えます'));
       }
+      if (/^location\.(origin|host|hostname)$/.test(name) && !isUsed('@mnwui/adapters/api')) report(node, 'api', error(ORIGIN));
       const known = GLOBALS.find(([pattern]) => pattern.test(name));
       if (known) report(node, known[1], known[2]);
     },
