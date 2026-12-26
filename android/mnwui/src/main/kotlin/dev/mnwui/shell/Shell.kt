@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -110,14 +111,18 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     internal val scope = MainScope()
     internal val metrics = Metrics(configuration.onMetric)
-    private val updates = configuration.updates.takeIf { configuration.devServer == null }?.let { BundleUpdates.of(activity, configuration.webAssets, it) }
+    /** Whatever answers at that address could use the whole bridge, so only a debug build loads it. */
+    internal val devServer = configuration.devServer?.takeIf {
+        activity.isDebuggable.also { allowed -> if (!allowed) Log.e("mnwui", "ShellConfiguration.devServer is ignored in release builds") }
+    }
+    private val updates = configuration.updates.takeIf { devServer == null }?.let { BundleUpdates.of(activity, configuration.webAssets, it) }
     internal val manifest: Manifest = configuration.manifest ?: updates?.directory?.let(::readManifest) ?: readManifest(activity, configuration.webAssets)
-    internal val environment = WebEnvironment(activity.applicationContext, configuration.webAssets, updates?.directory, configuration.devServer, metrics)
+    internal val environment = WebEnvironment(activity.applicationContext, configuration.webAssets, updates?.directory, devServer, metrics)
     internal val pool = SparePool(activity, scope, environment, configuration.spareCount, ::openExternal, PageUi(this))
     internal val modules: NativeModuleSet = defaultModules(this).also(configuration.configureModules)
 
     private val launchedAt = Metrics.now()
-    private val routes = RouteTable(manifest.routes)
+    internal var routes = RouteTable(manifest.routes)
     private val screens = HashMap<String, Screen>()
     private val stacks: List<ScreenStack>
     private val modals = mutableListOf<ModalView>()
@@ -185,6 +190,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
         activity.onBackPressedDispatcher.addCallback(activity, back)
         observeActivity()
+        devServer?.let { DevConnection(it, this) }
     }
 
     /** Warms the first WebView and draws the first screen. */
@@ -285,7 +291,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             val visible = topStack.top
             val entries = allStacks.flatMap { it.entries }
             return ShellStatus(
-                screens = entries.map { ShellStatus.Screen(it.id, it.url, it.phase, it === visible) },
+                screens = entries.map { ShellStatus.Screen(it.id, it.url, it.presentation, it.phase, it === visible) },
                 liveWebViews = entries.count { (it as? WebScreen)?.webView != null },
                 spareWebViews = pool.count,
                 warmSpareWebViews = pool.warmCount,
@@ -586,7 +592,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     private val currentStack get() = stacks[selected]
     private val allStacks get() = stacks + modals.map { it.stack }
-    private val topStack get() = modals.lastOrNull()?.stack ?: currentStack
+    internal val topStack get() = modals.lastOrNull()?.stack ?: currentStack
 
     /**
      * Screens near the top of the current stacks keep a WebView; the rest hibernate. Other tabs

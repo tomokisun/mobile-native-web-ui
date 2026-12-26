@@ -43,12 +43,18 @@ internal class ScreenWebView(
 
     companion object {
         private var nextId = 0
-        private const val TOUCH_ROOT = """(() => {
-            const child = document.createElement('span');
-            child.textContent = '.';
-            child.style.cssText = 'position:absolute;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
-            document.getElementById('root').append(child);
-            setTimeout(() => child.remove(), 150);
+        /** The new child goes before the last one, so that `:first-child` and `:last-child` styles stay. */
+        private const val TOUCH_PARENTS = """(() => {
+            const root = document.getElementById('root');
+            const parents = [root, ...root.querySelectorAll('*:not(svg, svg *, select, select *):has(> *)')].slice(0, 1000);
+            const children = parents.map((parent) => {
+                const child = document.createElement('span');
+                child.textContent = '.';
+                child.style.cssText = 'position:absolute;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
+                parent.insertBefore(child, parent.lastElementChild);
+                return child;
+            });
+            setTimeout(() => children.forEach((child) => child.remove()), 150);
         })()"""
     }
 
@@ -59,7 +65,10 @@ internal class ScreenWebView(
     val bridge = Bridge(scope)
     val calls = WebScreenModuleCalls(bridge)
     private val createdAt = Metrics.now()
-    private val warm = CompletableDeferred<Unit>()
+    private var warm = CompletableDeferred<Unit>()
+    /** Why the page did not load. */
+    var failure: String? = null
+        private set
 
     val webView = environment.makeWebView(activity, bridge)
     private var isRead = false
@@ -76,6 +85,14 @@ internal class ScreenWebView(
             }
         }
         webView.loadUrl(environment.entry)
+        if (environment.isDevServer) webView.postDelayed(::checkDevServer, 30_000)
+    }
+
+    /** A dev server can answer with a page that is not the app, and that would never report ready. */
+    private fun checkDevServer() {
+        if (state != State.Loading) return
+        failure = "${environment.entry} did not start the app"
+        terminated()
     }
 
     /** Hands the WebView to a screen. */
@@ -105,12 +122,12 @@ internal class ScreenWebView(
 
     /**
      * Chromium remembers the children of a node once it was read, until it reports a change of
-     * that node. Now and then it reads `#root` before its children are there and drops the report,
-     * so TalkBack finds an empty page. A child that comes and goes makes it report again. The
+     * that node. Now and then it reads a node before its children are there and drops the report,
+     * so TalkBack finds nothing in it: mostly `#root`, but also a list further down. A child that comes and goes makes it report again. The
      * later times are for a tree that was not complete before: once in many runs two were too few.
      */
     private fun rebuildAccessibilityTree() {
-        for (delay in listOf(500L, 2_500L, 6_000L)) webView.postDelayed({ if (state == State.Claimed) webView.evaluateJavascript(TOUCH_ROOT, null) }, delay)
+        for (delay in listOf(500L, 2_500L, 6_000L)) webView.postDelayed({ if (state == State.Claimed) webView.evaluateJavascript(TOUCH_PARENTS, null) }, delay)
     }
 
     /** Room above the content, in CSS pixels. Returns once the page has it, or has died. */
@@ -148,7 +165,7 @@ internal class ScreenWebView(
         when (event) {
             is WebEvent.RuntimeReady -> {
                 // The page reloaded itself, as the dev server asks it to. The screen on it is gone.
-                if (state != State.Loading) {
+                if (state == State.Claimed) {
                     // Not from inside a callback of the WebView this destroys.
                     webView.post(::terminated)
                     return
@@ -157,6 +174,7 @@ internal class ScreenWebView(
                 environment.metrics.mark("webview.warm", "wv" to id, "ms" to Metrics.now() - createdAt)
                 warm.complete(Unit)
             }
+            is WebEvent.DevManifest -> environment.onManifest?.invoke(event.value)
             is WebEvent.AppMark -> environment.metrics.mark(event.value.name, "wv" to id, "data" to event.value.data, at = event.value.at)
             is WebEvent.RuntimeError ->
                 environment.metrics.mark("runtime.error", "wv" to id, "message" to event.value.message, "stack" to event.value.stack)
@@ -183,9 +201,17 @@ internal class ScreenWebView(
             return true
         }
 
+        /** A spare that reloads itself cannot take a screen until it is through. */
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            if (state != State.Warm) return
+            state = State.Loading
+            warm = CompletableDeferred()
+        }
+
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame) return
             environment.metrics.mark("webview.loadFailed", "wv" to id, "message" to error.description.toString())
+            failure = "${request.url}: ${error.description}"
             terminated()
         }
 

@@ -4,8 +4,13 @@ package dev.mnwui.shell
 class ShellMetric(val name: String, val at: Double, val fields: Map<String, Any?>)
 
 internal class Metrics(private val handler: ((ShellMetric) -> Unit)?) {
+    var observer: ((ShellMetric) -> Unit)? = null
+
     fun mark(name: String, vararg fields: Pair<String, Any?>, at: Double = now()) {
-        handler?.invoke(ShellMetric(name, at, mapOf(*fields)))
+        if (handler == null && observer == null) return
+        val metric = ShellMetric(name, at, mapOf(*fields))
+        handler?.invoke(metric)
+        observer?.invoke(metric)
     }
 
     companion object {

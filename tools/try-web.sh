@@ -15,3 +15,4 @@ npm run build
 npx mnwui-release keygen --key "$app/release-key.pem" > /dev/null
 npx mnwui-release publish dist --out "$app/cdn" --key "$app/release-key.pem"
 node "$root/tools/check-dev-server.mjs" "$app/web"
+node "$root/tools/check-updates.mjs" build "$app"

@@ -1654,23 +1654,23 @@ public struct ReleaseFeed: JSONModel {
 public struct SignedRelease: JSONModel {
     /// Base64 of the UTF-8 JSON of a `Release`.
     public var payload: String
-    /// Base64 of the DER ECDSA (P-256, SHA-256) signature over the decoded payload.
-    public var signature: String
+    /// Base64 of DER ECDSA (P-256, SHA-256) signatures over the decoded payload, one per key. A shell needs the one of its key.
+    public var signatures: [String]
 
-    public init(payload: String, signature: String) {
+    public init(payload: String, signatures: [String]) {
         self.payload = payload
-        self.signature = signature
+        self.signatures = signatures
     }
 
     public init(json: [String: Any]) throws {
         payload = try JSONField.value(json, "payload")
-        signature = try JSONField.value(json, "signature")
+        signatures = try JSONField.value(json, "signatures")
     }
 
     public var json: [String: Any] {
         var json: [String: Any] = [:]
         json["payload"] = payload
-        json["signature"] = signature
+        json["signatures"] = signatures
         return json
     }
 }
@@ -1715,22 +1715,27 @@ public struct Release: JSONModel {
     }
 }
 
-/// Served as `files/<sha256>` next to the feed.
+/// Served as `files/<sha256>` next to the feed, compressed with raw deflate.
 public struct ReleaseFile: JSONModel {
     public var path: String
+    /// Hash and size of the uncompressed file.
     public var sha256: String
     public var size: Int
+    /// Smaller downloads for shells that have an earlier version of the file.
+    public var deltas: [ReleaseDelta]?
 
-    public init(path: String, sha256: String, size: Int) {
+    public init(path: String, sha256: String, size: Int, deltas: [ReleaseDelta]? = nil) {
         self.path = path
         self.sha256 = sha256
         self.size = size
+        self.deltas = deltas
     }
 
     public init(json: [String: Any]) throws {
         path = try JSONField.value(json, "path")
         sha256 = try JSONField.value(json, "sha256")
         size = try JSONField.value(json, "size")
+        deltas = try JSONField.arrayIfPresent(json, "deltas", ReleaseDelta.self)
     }
 
     public var json: [String: Any] {
@@ -1738,6 +1743,32 @@ public struct ReleaseFile: JSONModel {
         json["path"] = path
         json["sha256"] = sha256
         json["size"] = size
+        if let deltas { json["deltas"] = deltas.map(\.jsonValue) }
+        return json
+    }
+}
+
+/// Served as `deltas/<base>-<sha256 of the file>`, compressed with raw deflate.
+public struct ReleaseDelta: JSONModel {
+    /// Where the earlier bundle has the file.
+    public var path: String
+    /// First 16 digits of the SHA-256 of the earlier file.
+    public var base: String
+
+    public init(path: String, base: String) {
+        self.path = path
+        self.base = base
+    }
+
+    public init(json: [String: Any]) throws {
+        path = try JSONField.value(json, "path")
+        base = try JSONField.value(json, "base")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["path"] = path
+        json["base"] = base
         return json
     }
 }
@@ -2075,6 +2106,8 @@ public enum WebEvent {
     /// Sent when scrolling or input settles, so a killed process can be restored.
     case screenState(ScreenState)
     case appMark(MarkPayload)
+    /// The routes as they are now. Only pages of a dev server send it, and only shells that load one listen.
+    case devManifest(Manifest)
 
     /// `nil` for topics this shell does not know.
     public init?(topic: String, payload: [String: Any]) throws {
@@ -2086,6 +2119,7 @@ public enum WebEvent {
         case "screen.failed": self = .screenFailed(try RuntimeErrorPayload(json: payload))
         case "screen.state": self = .screenState(try ScreenState(json: payload))
         case "app.mark": self = .appMark(try MarkPayload(json: payload))
+        case "dev.manifest": self = .devManifest(try Manifest(json: payload))
         default: return nil
         }
     }

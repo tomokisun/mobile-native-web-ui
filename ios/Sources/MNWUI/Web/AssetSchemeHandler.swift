@@ -8,6 +8,8 @@ final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
 
     private let root: URL
     let filesDirectory: URL
+    /// Pages of a dev server are not on the origin of these files.
+    var filesOrigin = ""
 
     init(root: URL, filesDirectory: URL = FileManager.default.temporaryDirectory.appending(path: "mnwui-files", directoryHint: .isDirectory)) {
         self.root = root.resolvingSymlinksInPath()
@@ -20,7 +22,7 @@ final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
     func publish(_ data: Data, extension ext: String) throws -> String {
         let name = "\(UUID().uuidString).\(ext)"
         try data.write(to: filesDirectory.appending(path: name))
-        return Self.filesPath + name
+        return filesOrigin + Self.filesPath + name
     }
 
     func file(for path: String) -> URL? {
