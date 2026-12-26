@@ -1,0 +1,362 @@
+# 導入ガイド
+
+このリポジトリの外にあるアプリへMobileNativeWebUIを組み込む手順です。画面はReactで1回書き、iOSとAndroidのアプリに同梱します。
+
+できあがりは [`examples/starter`](../examples/starter) にあります。CIがこのアプリをリポジトリの外で組み立て、iOSシミュレータとAndroidエミュレータで動かしています。
+
+> まだnpmとMaven Centralには公開していません。公開までは「[公開前に試す](#公開前に試す)」の手順でパッケージを用意してください。
+
+## 必要な環境
+
+| 対象 | 条件 |
+|---|---|
+| Web | Node.js 22以上、React 19、Vite 8 |
+| iOS | iOS 17以上、Swift 6対応のXcode |
+| Android | minSdk 29以上、compileSdk 36以上、Kotlin 2.2以上 |
+
+フォルダは次の形を前提に説明します。
+
+```text
+my-app/
+  web/       Reactの画面
+  ios/       Xcodeプロジェクト
+  android/   Gradleプロジェクト
+```
+
+## 1. Webの画面を作る
+
+```sh
+mkdir web && cd web
+npm init -y
+npm install @mnwui/react react react-dom
+npm install -D @mnwui/bridge @mnwui/vite @vitejs/plugin-react vite vitest happy-dom typescript @types/react @types/react-dom
+```
+
+`package.json` に `"type": "module"` を足し、次のファイルを置きます。
+
+`vite.config.ts` にタブと、Reactの画面を持たないルートを書きます。
+
+<!-- examples/starter/web/vite.config.ts -->
+```ts
+import { mnwui } from '@mnwui/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  plugins: [react(), mnwui({
+    bundleVersion: '1.0.0',
+    tabs: [{ id: 'home', title: 'ホーム', url: '/', systemIcon: 'house' }],
+    routes: [{ pattern: '/about', presentation: 'push', native: 'about', options: { title: 'このアプリについて' } }],
+  })],
+  test: { environment: 'happy-dom' },
+});
+```
+
+`tsconfig.json` の `types` に `@mnwui/vite/client` を入れます。
+
+<!-- examples/starter/web/tsconfig.json -->
+```json
+    "types": ["vite/client", "@mnwui/vite/client"]
+```
+
+`index.html` に `root` を置き、`src/main.tsx` から起動します。ヘッダーやルーターは書きません。
+
+<!-- examples/starter/web/index.html -->
+```html
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+```
+
+<!-- examples/starter/web/src/main.tsx -->
+```tsx
+import { startApp } from '@mnwui/react';
+import { bundleVersion, screens } from 'virtual:mnwui/screens';
+
+void startApp({ screens, bundleVersion });
+```
+
+`src/screens/` のファイル1つが1画面です。
+
+<!-- examples/starter/web/src/screens/item.tsx -->
+```tsx
+import { List, defineScreen, query, useLoaderData, useScreenOptions, type LoaderArgs } from '@mnwui/react';
+import { api } from '../api';
+
+const loader = ({ params }: LoaderArgs) => query(['item', params.id], () => api.getItem(params.id));
+
+export default defineScreen({
+  route: '/items/:id',
+  preload: true,
+  loader,
+  component: Item,
+});
+
+function Item() {
+  const item = useLoaderData<typeof loader>();
+  useScreenOptions({ title: item.name });
+  return (
+    <List>
+      <List.Section>
+        <List.Row detail={`${item.price}円`}>価格</List.Row>
+      </List.Section>
+    </List>
+  );
+}
+```
+
+`npx vite` を実行すると、ブラウザだけで画面を確認できます。ネイティブに渡すのは `npx vite build` が作る `web/dist` です。
+
+## 2. iOSに組み込む
+
+1. Xcodeの **File > Add Package Dependencies** で `https://github.com/tomokisun/mobile-native-web-ui` を入れ、`MNWUI` をアプリのターゲットに足します。
+2. `web/dist` をプロジェクトにドラッグし、**Reference files in place** の **folder** として追加します。中身が変わっても追加し直す必要はありません。
+3. SwiftUIのテンプレートで作ったアプリは、`@main` の付いた `App` を次のコードに置き換えます。
+
+<!-- examples/starter/ios/Starter/App.swift -->
+```swift
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
+        configuration.delegateClass = SceneDelegate.self
+        return configuration
+    }
+}
+
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+    private var shell: Shell?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let scene = scene as? UIWindowScene else { return }
+        var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: "dist", withExtension: nil)!)
+        configuration.session = Session()
+        configuration.nativeScreens["about"] = { _ in UIHostingController(rootView: AboutView()) }
+        #if DEBUG
+        configuration.devServer = ProcessInfo.processInfo.environment["DEV_SERVER"].flatMap(URL.init(string:))
+        #endif
+
+        let shell = Shell(configuration: configuration, restoring: session.stateRestorationActivity)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = shell.rootViewController
+        window.makeKeyAndVisible()
+        shell.start(in: window)
+        self.shell = shell
+        self.window = window
+        if let url = options.urlContexts.first?.url { shell.open(url) }
+    }
+```
+
+`Session` は[ログイン](#ログイン)、`nativeScreens` は[ネイティブの画面](#ネイティブの画面)の節で説明します。どちらも不要なら省けます。
+
+`Info.plist` には `UIApplicationSceneManifest` が必要です。Xcodeのテンプレートでは最初から入っています。カメラ、位置情報、Face IDを使うときは、それぞれの用途の説明も書きます。
+
+## 3. Androidに組み込む
+
+`app/build.gradle.kts` に依存を足します。
+
+<!-- examples/starter/android/app/build.gradle.kts -->
+```kotlin
+    implementation("dev.mnwui:mnwui:0.1.0")
+    implementation("com.google.android.material:material:1.12.0")
+```
+
+同じファイルで、`web/dist` をAPKの `assets/web` に入れます。
+
+<!-- examples/starter/android/app/build.gradle.kts -->
+```kotlin
+/** Puts the Vite build output into the APK as `assets/web`. */
+abstract class WebAssets : DefaultTask() {
+    @get:InputDirectory
+    abstract val dist: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @get:Inject
+    abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun copy() {
+        files.sync {
+            from(dist)
+            into(output.dir("web"))
+        }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val webAssets = tasks.register<WebAssets>("${variant.name}WebAssets") {
+            dist = layout.projectDirectory.dir("../../web/dist")
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(webAssets, WebAssets::output)
+    }
+}
+```
+
+テーマは `Theme.Material3` の系統で、アクションバーのないものにします。
+
+<!-- examples/starter/android/app/src/main/res/values/themes.xml -->
+```xml
+    <style name="Theme.Starter" parent="Theme.Material3.DayNight.NoActionBar" />
+```
+
+Activityはシェルを置くだけです。`Shell.prewarm` はWebViewの起動処理を裏で始めます。
+
+<!-- examples/starter/android/app/src/main/kotlin/com/example/starter/MainActivity.kt -->
+```kotlin
+class StarterApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Shell.prewarm(this)
+    }
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val shell = Shell(
+            this,
+            ShellConfiguration(
+                webAssets = "web",
+                devServer = BuildConfig.DEV_SERVER,
+                session = Session(),
+                nativeScreens = mapOf("about" to { TextView(this).apply { text = "バージョン 1.0.0" } }),
+            ),
+        )
+        setContentView(shell.view)
+        shell.start()
+        if (savedInstanceState == null) intent.data?.let(shell::open)
+        addOnNewIntentListener { it.data?.let(shell::open) }
+    }
+}
+```
+
+マニフェストでは、`<application>` に `android:enableOnBackInvokedCallback="true"`、Activityに `android:windowSoftInputMode="adjustResize"` を付けます。前者で「戻る」の予告アニメーションが、後者でキーボードを避ける動きが有効になります。
+
+R8の縮小はそのまま使えます。ProGuardのルールを足す必要はありません。
+
+## 開発サーバーにつなぐ
+
+`npx vite --host` を動かしたまま、アプリのデバッグビルドから開発サーバーを読みます。画面を直すとすぐ反映されます。
+
+**iOS**: Xcodeのスキームの環境変数 `DEV_SERVER` に `http://localhost:5173` を入れます。`Info.plist` で `NSAppTransportSecurity` の `NSAllowsLocalNetworking` を有効にします。
+
+**Android**: `./gradlew installDebug -PdevServer=http://10.0.2.2:5173` で入れます。`BuildConfig.DEV_SERVER` は次の設定で作り、`src/debug/AndroidManifest.xml` で `android:usesCleartextTraffic="true"` を付けます。
+
+<!-- examples/starter/android/app/build.gradle.kts -->
+```kotlin
+        debug {
+            val devServer = providers.gradleProperty("devServer").orNull
+            buildConfigField("String", "DEV_SERVER", devServer?.let { "\"$it\"" } ?: "null")
+        }
+```
+
+デバッグビルドでは、SafariのWebインスペクタと `chrome://inspect` で画面を調べられます。
+
+## ログイン
+
+トークンはネイティブが持ち、画面は `authFetch` で使います。401が返ると、SDKが `forceRefresh` を付けて1回だけ取り直します。
+
+<!-- examples/starter/ios/Starter/Session.swift -->
+```swift
+final class Session: SessionProvider {
+    private var token: String?
+
+    func accessToken(forceRefresh: Bool) async throws -> AccessToken {
+        AccessToken(token: token)
+    }
+
+    func login(from viewController: UIViewController) async throws -> Bool {
+        token = "demo-token"
+        return true
+    }
+
+    func logout() async throws {
+        token = nil
+    }
+}
+```
+
+<!-- examples/starter/android/app/src/main/kotlin/com/example/starter/Session.kt -->
+```kotlin
+class Session : SessionProvider {
+    private var token: String? = null
+
+    override suspend fun accessToken(forceRefresh: Boolean) = AccessToken(token)
+
+    override suspend fun login(activity: Activity): Boolean {
+        token = "demo-token"
+        return true
+    }
+
+    override suspend fun logout() {
+        token = null
+    }
+}
+```
+
+APIサーバーには[CORSの設定](public-api.md#apiサーバーの設定)が要ります。
+
+## ネイティブの画面
+
+ルートに `native: 'about'` を付け、同じ名前をシェルの `nativeScreens` に登録すると、そのルートだけSwiftUIやAndroidのViewで開きます。Reactの画面にも `native` を付けられます。その名前を登録していないアプリでは、Reactの画面のまま開きます。
+
+## ディープリンク
+
+iOSは `Info.plist` の `CFBundleURLTypes`、Androidはマニフェストの `intent-filter` でスキームを登録し、届いたURLを `shell.open` に渡します。`starter://items/2` は `/items/2` を開きます。起動中のiOSアプリには次の口から届きます。
+
+<!-- examples/starter/ios/Starter/App.swift -->
+```swift
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+        if let url = contexts.first?.url { shell?.open(url) }
+    }
+```
+
+## 画面をテストする
+
+`installTestShell()` がネイティブの代わりをするので、画面はNode.jsだけでテストできます。
+
+<!-- examples/starter/web/test/home.test.ts -->
+```ts
+test('商品の一覧を描く', async () => {
+  document.body.innerHTML = '<div id="root"></div>';
+  const shell = installTestShell();
+  await startApp({ screens, bundleVersion });
+  await shell.request('screen', 'render', { screenId: 's1', url: '/', presentation: 'tab-root', store: {} });
+  expect(document.body.textContent).toContain('マグカップ');
+});
+```
+
+## うまく動かないとき
+
+| 症状 | 見るところ |
+|---|---|
+| 起動直後に落ちる(iOS) | `dist` がフォルダ参照としてアプリに入っているか。先に `npx vite build` を実行したか |
+| Androidのビルドで `dist` がないと言われる | 先に `npx vite build` を実行したか |
+| エラー画面が出る | `onMetric` に届く `runtime.error` と `screen.failed` の `message` |
+| APIだけ失敗する | [CORSの設定](public-api.md#apiサーバーの設定)。iOSとAndroidでオリジンが違います |
+| `must be a literal` というビルドエラー | `defineScreen` の `route` や `options` を、リテラルか同じファイルの定数で書く |
+| Webを更新しても端末で変わらない | `minShellVersion` がアプリに入っているSDKの版より新しくないか |
+
+## 公開前に試す
+
+このリポジトリを `sdk` に置いた場合の例です。
+
+```sh
+cd sdk && npm ci && node tools/pack-npm.mjs                                  # .release/npm/*.tgz
+cd ../my-app/web && npm install ../../sdk/.release/npm/*.tgz
+
+cd ../../sdk/android && ./gradlew publishAllPublicationsToLocalRepository    # android/build/maven
+cd ../../my-app/android && ./gradlew -I ../../sdk/tools/local-maven.init.gradle.kts \
+  -PlocalMaven="$(cd ../../sdk/android/build/maven && pwd)" installDebug
+```
+
+iOSは、版のタグが付くまで、Xcodeのパッケージ追加画面でブランチ `main` を選びます。
+
+## 次に読むもの
+
+- [公開API](public-api.md): フック、部品、`Shell` と `ShellConfiguration` の一覧
+- [Webバンドルの更新](public-api.md#webバンドルの更新): 審査を待たずに画面を直す
+- [公開の手順](releasing.md): SDK自体の版を出す人向け
