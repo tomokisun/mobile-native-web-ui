@@ -5,11 +5,12 @@ import android.app.Instrumentation
 import android.app.UiAutomation
 import android.content.Intent
 import android.content.IntentFilter
+import android.app.NotificationManager
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.service.notification.StatusBarNotification
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
@@ -24,10 +25,13 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.children
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
@@ -51,6 +55,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.UUID
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -59,6 +64,8 @@ import java.util.concurrent.TimeUnit
 @RunWith(AndroidJUnit4::class)
 class ShellTest {
     private lateinit var scenario: ActivityScenario<MainActivity>
+    /** An activity the scenario does not know, because a notification started it. */
+    private var startedByTap: MainActivity? = null
 
     @Before
     fun start() {
@@ -69,6 +76,7 @@ class ShellTest {
 
     @After
     fun stop() {
+        startedByTap?.let { activity -> InstrumentationRegistry.getInstrumentation().runOnMainSync(activity::finish) }
         if (::scenario.isInitialized) scenario.close()
     }
 
@@ -76,7 +84,8 @@ class ShellTest {
 
     private fun <T> onMain(block: (MainActivity) -> T): T {
         var result: Result<T>? = null
-        scenario.onActivity { result = runCatching { block(it) } }
+        val action = { activity: MainActivity -> result = runCatching { block(activity) } }
+        startedByTap?.let { activity -> InstrumentationRegistry.getInstrumentation().runOnMainSync { action(activity) } } ?: scenario.onActivity(action)
         return result!!.getOrThrow()
     }
 
@@ -88,8 +97,8 @@ class ShellTest {
             if (condition()) return
             SystemClock.sleep(30)
         }
-        val metrics = onMain { activity -> activity.metrics.takeLast(12).joinToString("\n") { "${it.name} ${it.fields}" } }
-        throw AssertionError("timed out: $what\n${status()}\n$metrics")
+        val state = runCatching { "${status()}\n" + onMain { activity -> activity.metrics.takeLast(12).joinToString("\n") { "${it.name} ${it.fields}" } } }
+        throw AssertionError("timed out: $what\n${state.getOrElse { "no activity" }}")
     }
 
     private fun waitVisible(url: String) = waitFor("visible $url") {
@@ -130,6 +139,34 @@ class ShellTest {
     )
 
     private fun open(path: String) = onMain { it.shell.open(Uri.parse("app://$path")) }
+
+    private val manager get() = InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(NotificationManager::class.java)
+
+    private fun allowNotifications() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission("dev.mnwui.testhost", "android.permission.POST_NOTIFICATIONS")
+        manager.cancelAll()
+    }
+
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command))
+            .use { it.readBytes().decodeToString() }
+
+    /** What Google Play services sends to the app when a message arrives. Only root may stand in for it. */
+    private fun sendPush(title: String, url: String): StatusBarNotification {
+        val sent = shell(
+            "su 0 am broadcast -n dev.mnwui.testhost/com.google.firebase.iid.FirebaseInstanceIdReceiver -a com.google.android.c2dm.intent.RECEIVE " +
+                "--es google.message_id ${UUID.randomUUID()} --es gcm.n.e 1 --es gcm.notification.title $title --es gcm.notification.body body --es url $url",
+        )
+        waitFor("notification $title: $sent") { shown(title) != null }
+        return shown(title)!!
+    }
+
+    private fun shown(title: String) = manager.activeNotifications.firstOrNull { it.notification.extras.getString("android.title") == title }
+
+    private fun waitText(vararg parts: String) {
+        waitFor("text ${parts.toList()}") { text("#notification")?.let { shown -> parts.all { it in shown } } == true }
+    }
 
     private fun toolbar(activity: MainActivity) =
         findAll(activity.shell.view) { it is MaterialToolbar && it.isShown }.last() as MaterialToolbar
@@ -795,5 +832,60 @@ class ShellTest {
         assertEquals("kept", js("return document.querySelector('[name=memo]').value"))
         Espresso.pressBack()
         waitVisible("/")
+    }
+
+    @Test
+    fun notificationInFrontReachesTheScreenAndItsTapOpensTheUrl() {
+        allowNotifications()
+        open("/notifications")
+        waitVisible("/notifications")
+        val notification = sendPush("front", "/notifications?from=front")
+        waitText("received", "\"title\":\"front\"", "\"url\":\"/notifications?from=front\"")
+        assertEquals("mnwui", notification.notification.channelId)
+        notification.notification.contentIntent.send()
+        waitVisible("/notifications?from=front")
+        waitText("opened")
+        assertEquals(3, status().screens.count { it.url == "/" || it.url.startsWith("/notifications") })
+        tap("消去")
+        waitFor("cleared") { manager.activeNotifications.isEmpty() }
+    }
+
+    @Test
+    fun notificationInTheBackgroundOpensOverTheScreensThatWereThere() {
+        allowNotifications()
+        tap("アイテム 3")
+        waitVisible("/items/3")
+        shell("input keyevent KEYCODE_HOME")
+        waitFor("background") { onMain { it.lifecycle.currentState } == Lifecycle.State.CREATED }
+        // Firebase shows this one itself, and its tap carries the data only.
+        sendPush("back", "https://example.com/notifications?from=back").notification.contentIntent.send()
+        waitVisible("/notifications?from=back")
+        waitText("opened", "from=back")
+        assertTrue(status().screens.any { it.url == "/items/3" })
+    }
+
+    @Test
+    fun notificationStartsTheApp() {
+        allowNotifications()
+        scenario.close()
+        val tap = sendPush("cold", "/notifications?from=cold")
+        tap.notification.contentIntent.send()
+        val deadline = SystemClock.uptimeMillis() + 30_000
+        while (startedByTap == null && SystemClock.uptimeMillis() < deadline) {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                startedByTap = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() as? MainActivity
+            }
+            SystemClock.sleep(30)
+        }
+        waitVisible("/notifications?from=cold")
+        waitText("opened", "from=cold")
+    }
+
+    @Test
+    fun registeringWithoutAFirebaseProjectFails() {
+        open("/notifications")
+        waitVisible("/notifications")
+        tap("登録")
+        waitText("failed unavailable")
     }
 }
