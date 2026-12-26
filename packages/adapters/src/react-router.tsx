@@ -23,23 +23,44 @@ export function ScreenRouter({ children, basename }: { children: ReactNode; base
   return <Router basename={basename} location={toLocation(place)} navigator={navigator}>{children}</Router>;
 }
 
-export interface ScreenRouterProviderProps {
-  /** The array that `createBrowserRouter` takes, or `createRoutesFromElements(...)`. */
-  routes: RouteObject[];
-  basename?: string;
+type DataRouter = ReturnType<typeof createMemoryRouter>;
+const definitions = new WeakMap<object, { routes: RouteObject[]; basename?: string; active?: DataRouter }>();
+
+/**
+ * Takes the place of `createBrowserRouter`. The router starts when `ScreenRouterProvider` draws it,
+ * because only then is it known where the screen is. From then on `router.navigate()` works anywhere.
+ */
+export function createScreenRouter(routes: RouteObject[], { basename }: { basename?: string } = {}): DataRouter {
+  const definition: { routes: RouteObject[]; basename?: string; active?: DataRouter } = { routes, basename };
+  const router = new Proxy({} as DataRouter, {
+    get: (_, key) => (definition.active ? Reflect.get(definition.active, key) : key === 'routes' ? routes : key === 'basename' ? basename : undefined),
+  });
+  definitions.set(router, definition);
+  return router;
 }
 
+export type ScreenRouterProviderProps =
+  /** The array that `createBrowserRouter` takes, or `createRoutesFromElements(...)`. */
+  | { routes: RouteObject[]; basename?: string; router?: undefined }
+  /** From `createScreenRouter`. */
+  | { router: DataRouter; routes?: undefined; basename?: undefined };
+
 /** Takes the place of `<RouterProvider router={createBrowserRouter(routes)}>`, with loaders and actions. */
-export function ScreenRouterProvider({ routes, basename }: ScreenRouterProviderProps) {
+export function ScreenRouterProvider(props: ScreenRouterProviderProps) {
   const [place, controls] = useScreenPlace();
-  const [router] = useState(() => createScreenRouter(routes, basename, place, controls));
+  const [router] = useState(() => {
+    const definition = props.router && definitions.get(props.router);
+    const { routes, basename } = definition ?? props.router ?? props;
+    const active = startRouter(routes as RouteObject[], basename, place, controls);
+    if (definition) definition.active = active;
+    return active;
+  });
   return <RouterProvider router={router} />;
 }
 
-type DataRouter = ReturnType<typeof createMemoryRouter>;
 type NavigateOptions = { replace?: boolean; state?: Json; formMethod?: string; fromRouteId?: string; relative?: 'route' | 'path' };
 
-function createScreenRouter(routes: RouteObject[], basename: string | undefined, place: Place, { go, back }: PlaceControls): DataRouter {
+function startRouter(routes: RouteObject[], basename: string | undefined, place: Place, { go, back }: PlaceControls): DataRouter {
   const router = createMemoryRouter(routes, { basename, initialEntries: [toLocation(place)] });
   const navigate = router.navigate as (to: To | number | null, options?: NavigateOptions) => Promise<void>;
 
