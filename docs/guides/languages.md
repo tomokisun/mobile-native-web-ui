@@ -47,7 +47,7 @@ void i18next.init({ lng: shell().language?.locale, fallbackLng: 'ja', resources 
 
 ## アプリの中で言語を変える
 
-`setLocale('ar')` を呼ぶと、開いている画面をすべて新しい言語で描き直します。画面の並び、スクロール位置、入力中の値、`useScreenState` と `useAppState` の値は残ります。サーバーから取ったデータは、前の言語のものかもしれないので取り直します。
+`setLocale('ar')` を呼ぶと、開いている画面をすべて新しい言語で描き直します。画面の並び、スクロール位置、入力中の値、`useScreenState` と `useAppState` の値は残ります。サーバーから取ったデータは、端末に保存した分も含めて、前の言語のものかもしれないので取り直します。
 
 選んだ言語は次の起動でも使い、OSの設定画面にある「アプリの言語」とも同じ値です。OSの設定画面に言語を並べるには、iOSは `Info.plist` の `CFBundleLocalizations`、Androidは `android:localeConfig` に対応言語を書きます。
 

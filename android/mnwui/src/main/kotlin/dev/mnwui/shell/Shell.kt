@@ -43,6 +43,7 @@ import dev.mnwui.contract.Manifest
 import dev.mnwui.contract.NativeEvent
 import dev.mnwui.contract.NativeModuleSet
 import dev.mnwui.contract.NavigationResultPayload
+import dev.mnwui.contract.NetworkPayload
 import dev.mnwui.contract.NotificationPayload
 import dev.mnwui.contract.OpenParams
 import dev.mnwui.contract.OpenResult
@@ -104,11 +105,14 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             })
         }
 
+        /** Starts with exactly one slash. With two, URL parsers read the first segment as a host. */
+        private fun rooted(path: String) = "/" + path.trimStart('/', '\\')
+
         /** `myapp://items/1` and `https://example.com/items/1` both open `/items/1`. */
         fun routeFrom(url: Uri): String {
             val web = url.scheme == "https" || url.scheme == "http"
             val host = if (web || url.encodedAuthority.isNullOrEmpty()) "" else "/${url.encodedAuthority}"
-            val path = (host + url.encodedPath.orEmpty()).ifEmpty { "/" }
+            val path = rooted(host + url.encodedPath.orEmpty())
             return url.encodedQuery?.let { "$path?$it" } ?: path
         }
     }
@@ -138,6 +142,10 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     internal val environment =
         WebEnvironment(activity.applicationContext, configuration.webAssets, updates?.directory, devServer, language, metrics)
     internal val pool = SparePool(activity, scope, environment, configuration.spareCount, ::openExternal, PageUi(this))
+    /** The server may have answered in the last language, so saved data goes with it as it does with a bundle. */
+    internal val offline = Offline.of(activity, configuration.session?.userId, listOfNotNull(manifest.bundleVersion, language?.locale).joinToString(" "))
+    internal val connectivity = Connectivity(activity, ::networkChanged)
+    private val onWritesChanged = { broadcast(NativeEvent.OutboxChanged(), null) }
     internal val modules: NativeModuleSet = defaultModules(this).also(configuration.configureModules)
 
     private val launchedAt = Metrics.now()
@@ -176,6 +184,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         if (updates?.updater?.takeReverted() == true) metrics.mark("update.reverted")
         activity.enableEdgeToEdge()
         store.broadcast = ::broadcast
+        offline.listeners += onWritesChanged
         language?.let {
             view.layoutDirection = if (it.direction == TextDirection.Rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             // The server may have answered in the last language.
@@ -323,10 +332,11 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         scope.launch { if (stack.entries.size > 1) stack.pop() else if (modal != null) dismiss(modal) }
     }
 
-    /** Tell the shell about a login or logout that happened outside the bridge. */
+    /** Tell the shell about a login or logout that happened outside the bridge. Either way the next user must not see data of the last one. */
     fun sessionChanged(loggedIn: Boolean) {
         (modules.session as? ShellSession)?.forgetRefresh()
-        if (!loggedIn) store.clearQueries()
+        store.clearQueries()
+        offline.sessionChanged(if (loggedIn) configuration.session?.userId else null)
         broadcast(NativeEvent.SessionChanged(SessionResult(loggedIn)), null)
     }
 
@@ -362,7 +372,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
         if (presentation == Presentation.External) {
             val base = configuration.externalBaseUrl ?: throw BridgeException("bad_params", "externalBaseUrl is needed to open ${params.url}")
-            openExternal(Uri.parse(base.trimEnd('/') + params.url))
+            openExternal(Uri.parse(base.trimEnd('/') + rooted(params.url)))
             return OpenResult()
         }
         if (presentation == Presentation.TabRoot) {
@@ -710,6 +720,11 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         allStacks.flatMap { it.entries }.forEach { if (it is WebScreen && it.webView != null && it !== origin) it.deliver(event) }
     }
 
+    private fun networkChanged(online: Boolean) {
+        broadcast(NativeEvent.AppNetwork(NetworkPayload(online)), null)
+        if (online) allStacks.flatMap { it.entries }.forEach { (it as? WebScreen)?.reconnected() }
+    }
+
     private fun observeActivity() {
         activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onResume(owner: LifecycleOwner) {
@@ -748,6 +763,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         store.broadcast = { _, _ -> }
         activity.unregisterComponentCallbacks(trimCallbacks)
         PushNotifications.detach(this)
+        connectivity.close()
+        offline.listeners -= onWritesChanged
         allStacks.flatMap { it.entries }.forEach(Screen::close)
         pool.drain()
         scope.cancel()
@@ -784,7 +801,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             if (url.scheme == "https" || url.scheme == "http") {
                 CustomTabsIntent.Builder().build().launchUrl(activity, url)
             } else {
-                activity.startActivity(Intent(Intent.ACTION_VIEW, url))
+                // As in a browser, pages only reach what other apps offer to pages.
+                activity.startActivity(Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE))
             }
         } catch (_: RuntimeException) {
             // No app takes it, or the one that would is not open to others.

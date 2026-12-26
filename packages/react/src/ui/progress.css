@@ -4,7 +4,7 @@
 .mnwui-progress-busy::before { width: 40%; animation: mnwui-slide 1.4s ease-in-out infinite; }
 @keyframes mnwui-slide { from { transform: translateX(calc(-100% * var(--side))); } to { transform: translateX(calc(250% * var(--side))); } }
 [dir='rtl'] .mnwui-progress { --side: -1; }
-[data-platform='android'] .mnwui-progress { background: var(--mnwui-segment); }
+[data-platform='android'] .mnwui-progress { background: var(--mnwui-tonal, var(--mnwui-segment)); }
 
 .mnwui-spinner { --size: 20px; flex: none; display: inline-block; width: var(--size); height: var(--size); border-radius: 50%; vertical-align: middle; }
 .mnwui-spinner-large { --size: 37px; }

@@ -41,6 +41,7 @@ import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import dev.mnwui.shell.ScreenPhase
+import dev.mnwui.shell.Shell
 import dev.mnwui.shell.ShellStatus
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.awaitCancellation
@@ -49,6 +50,7 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -431,6 +433,63 @@ class ShellTest {
     }
 
     @Test
+    fun dataAndWritesOutliveTheAppUntilTheUserChanges() {
+        fun restart() {
+            scenario.close()
+            start()
+        }
+        onMain {
+            it.shell.sessionChanged(false)
+            it.shell.store["reachable"] = true
+        }
+        open("/offline")
+        waitVisible("/offline")
+        tap("書く")
+        waitFor("sent") { text("#notes") == "n1" }
+
+        // The app starts again without a connection to the server.
+        restart()
+        open("/offline")
+        waitVisible("/offline")
+        assertEquals("n1", text("#notes"))
+        tap("書く")
+        waitFor("waiting") { text("#waiting") == "n2" }
+
+        // Any screen of the next launch sends what waits.
+        restart()
+        onMain { it.shell.store["reachable"] = true }
+        waitFor("sent by the first screen") { onMain { "n2" in it.shell.store["notes"].toString() } }
+
+        onMain { it.shell.sessionChanged(false) }
+        restart()
+        open("/offline")
+        waitFor("nothing is left") { status().screens.last { it.isVisible }.phase == ScreenPhase.Failed }
+    }
+
+    @Test
+    fun lostNetworkReachesTheScreensAndItsReturnLoadsFailedOnes() {
+        try {
+            onMain { it.shell.store["reachable"] = true }
+            open("/offline")
+            waitVisible("/offline")
+            assertEquals("online", text("#online"))
+            shell("cmd connectivity airplane-mode enable")
+            waitFor("offline") { text("#online") == "offline" }
+            onMain {
+                it.shell.sessionChanged(false)
+                it.shell.store["reachable"] = null
+            }
+            open("/broken")
+            waitFor("error") { status().screens.last { it.isVisible }.phase == ScreenPhase.Failed }
+            onMain { it.shell.store["fixed"] = true }
+        } finally {
+            shell("cmd connectivity airplane-mode disable")
+        }
+        waitVisible("/broken")
+        assertEquals("ok", text("#fixed"))
+    }
+
+    @Test
     fun sharedStateReachesLiveScreens() {
         tap("アイテム 1")
         waitVisible("/items/1")
@@ -601,6 +660,46 @@ class ShellTest {
         assertEquals("アイテム 7", onMain { toolbar(it).title?.toString() })
         Espresso.pressBack()
         waitVisible("/")
+    }
+
+    @Test
+    fun formsCannotTakeThePageElsewhere() {
+        js("document.body.insertAdjacentHTML('beforeend', '<form id=out method=post action=\"https://example.com/\"><input name=q></form>'); document.querySelector('#out').submit()")
+        SystemClock.sleep(2_000)
+        assertEquals("https://app.mnwui.invalid", js("return location.origin"))
+        assertEquals("0", text("#cart"))
+        assertEquals(emptyList<String>(), onMain { activity -> activity.metrics.map { it.name }.filter { it == "screen.recover" || it == "screen.failed" } })
+    }
+
+    @Test
+    fun deepLinksAlwaysBecomeRoutes() {
+        val routes = mapOf(
+            "app://items/1?a=b" to "/items/1?a=b", "app:///items/1" to "/items/1", "app:" to "/", "https://example.com" to "/",
+            "https://example.com//evil.example/x" to "/evil.example/x", "app:////evil.example" to "/evil.example",
+            "app:https://evil.example/" to "/",
+        )
+        for ((url, route) in routes) assertEquals(url, route, Shell.routeFrom(Uri.parse(url)))
+    }
+
+    /** The screen asked for its data as the user who has left since. */
+    @Test
+    fun dataOfTheLastUserIsNotShared() {
+        val share = { hash: String -> call("store", "setQuery", "{ hash: '$hash', data: '1', updatedAt: 1 }") }
+        val isShared = { hash: String -> onMain { it.shell.store.query(hash) != null } }
+        assertEquals("ok", share("before"))
+        assertTrue(isShared("before"))
+        open("/slow?delay=hold")
+        waitFor("the push of the slow screen") { status().screens.last { it.isVisible }.url == "/slow?delay=hold" }
+        onMain { it.shell.sessionChanged(loggedIn = true) }
+        assertFalse(isShared("before"))
+        assertEquals("ok", share("late"))
+        assertEquals(ScreenPhase.Loading, status().screens.last { it.isVisible }.phase)
+        assertFalse(isShared("late"))
+        assertEquals("session_changed", call("outbox", "add", "{ id: 'late', name: 'note', data: '1', createdAt: 1 }"))
+        js("window.released = true")
+        waitVisible("/slow?delay=hold")
+        assertEquals("ok", share("after"))
+        assertTrue(isShared("after"))
     }
 
     /** Sends a call as the page would and returns `ok` or the code of the error. */

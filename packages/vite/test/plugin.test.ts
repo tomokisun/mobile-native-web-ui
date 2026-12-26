@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -48,6 +49,7 @@ describe('build', () => {
       tabs: [{ id: 'home', title: 'ホーム', url: '/', systemIcon: 'house' }],
       routes: [{ pattern: '/help/*', presentation: 'external' }],
       locales: { ja: {}, en: { ホーム: 'Home' } },
+      theme: { color: '#0a7d4f' },
     })],
     build: { outDir, emptyOutDir: true },
   }));
@@ -65,10 +67,25 @@ describe('build', () => {
     ]);
   });
 
+  it('puts the theme in the page and in the manifest', () => {
+    expect(readFileSync(join(outDir, 'index.html'), 'utf8')).toContain('--mnwui-tint: #0a7d4f');
+    const { theme } = JSON.parse(readFileSync(join(outDir, 'mnwui.json'), 'utf8'));
+    expect(theme.ios.light.accent).toBe('#0a7d4f');
+    expect(theme.android.dark.surfaceContainer).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
   it('puts the native-feel viewport in the page once', () => {
     const html = readFileSync(join(outDir, 'index.html'), 'utf8');
     expect(html.match(/name="viewport"/g)).toHaveLength(1);
     expect(html).toContain('interactive-widget=resizes-content');
+  });
+
+  it('runs only the scripts of the bundle', () => {
+    const html = readFileSync(join(outDir, 'index.html'), 'utf8');
+    const policy = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html)![1]!.replaceAll('&#39;', "'");
+    const inline = createHash('sha256').update('window.early = 1 < 2;').digest('base64');
+    expect(policy).toContain(`script-src 'self' 'wasm-unsafe-eval' 'sha256-${inline}';`);
+    expect(html.indexOf('Content-Security-Policy')).toBeLessThan(html.indexOf('<script'));
   });
 
   it('keeps the SDK styles', () => {

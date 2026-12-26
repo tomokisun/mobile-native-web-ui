@@ -8,7 +8,9 @@ export {
   useLoaderData, useNavigation, useRoute, useScreenLifecycle, useScreenOptions, useScreenResult, useScreenState,
   type BarButtonOptions, type DynamicScreenOptions, type Navigation, type OpenOptions, type ScreenLifecycle,
 } from './hooks.ts';
-export { invalidateQueries, query, queryClient, type QuerySpec } from './query.ts';
+export { invalidateQueries, query, queryClient, type QueryOptions, type QuerySpec } from './query.ts';
+export { useOnline } from './online.ts';
+export { WriteRefused, defineWrite, useWaitingWrites, type WaitingWrite, type Write, type WriteContext, type WriteDefinition } from './writes.ts';
 export { appState, useAppState } from './appState.ts';
 export { authFetch, getAccessToken } from './auth.ts';
 export { format, useLocale, type Locale } from './locale.ts';
@@ -20,6 +22,7 @@ export {
   Button, EmptyState, SearchField, SegmentedControl, Switch,
   type ButtonProps, type EmptyStateProps, type SearchFieldProps, type SegmentedControlProps, type SwitchProps,
 } from './ui/controls.tsx';
+export { VirtualRows, type VirtualRowsProps } from './ui/VirtualRows.tsx';
 export type { RowAction } from './ui/swipe.tsx';
 export { TextField, type TextFieldProps } from './ui/TextField.tsx';
 export { Checkbox, CheckboxRow, RadioGroup, type CheckboxProps, type CheckboxRowProps, type RadioGroupProps } from './ui/choices.tsx';

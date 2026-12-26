@@ -16,11 +16,15 @@ import dev.mnwui.contract.ImpactParams
 import dev.mnwui.contract.ImpactStyle
 import dev.mnwui.contract.NativeModuleSet
 import dev.mnwui.contract.NavigationModule
+import dev.mnwui.contract.NextWrite
 import dev.mnwui.contract.NotificationFeedback
 import dev.mnwui.contract.NotificationFeedbackParams
 import dev.mnwui.contract.OpenParams
 import dev.mnwui.contract.OpenResult
 import dev.mnwui.contract.OpenUrlParams
+import dev.mnwui.contract.OutboxModule
+import dev.mnwui.contract.PendingWrite
+import dev.mnwui.contract.PendingWrites
 import dev.mnwui.contract.QueryEntry
 import dev.mnwui.contract.QueryHashParams
 import dev.mnwui.contract.QueryInvalidateParams
@@ -37,10 +41,14 @@ import dev.mnwui.contract.StoreModule
 import dev.mnwui.contract.StoreSetParams
 import dev.mnwui.contract.StoreValue
 import dev.mnwui.contract.SwitchTabParams
-import dev.mnwui.core.SharedStore
+import dev.mnwui.contract.WriteOutcomeParams
+import dev.mnwui.contract.WriteParams
+import dev.mnwui.core.Outbox
+import dev.mnwui.shell.Offline
 import dev.mnwui.shell.Screen
 import dev.mnwui.shell.SessionProvider
 import dev.mnwui.shell.Shell
+import dev.mnwui.shell.WebScreen
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 
@@ -50,7 +58,8 @@ internal fun defaultModules(shell: Shell) = NativeModuleSet(
     ui = ShellUi(shell),
     haptics = ShellHaptics(shell),
     session = ShellSession(shell),
-    store = ShellStore(shell.store),
+    store = ShellStore(shell),
+    outbox = ShellOutbox(shell.offline),
     storage = KeystoreStorage(shell.activity.applicationContext),
     device = ShellDevice(shell),
     app = ShellApp(shell),
@@ -145,13 +154,48 @@ internal class ShellSession(private val shell: Shell) : SessionModule {
     }
 }
 
-internal class ShellStore(private val store: SharedStore) : StoreModule {
+internal class ShellStore(shell: Shell) : StoreModule {
+    private val store = shell.store
+    private val offline = shell.offline
+
     override suspend fun get(params: StoreKeyParams, screen: ScreenHandle) = StoreValue(store[params.key])
     override suspend fun set(params: StoreSetParams, screen: ScreenHandle) = store.set(params.key, params.value, screen)
-    override suspend fun getQuery(params: QueryHashParams, screen: ScreenHandle) = QueryLookup(store.query(params.hash))
-    override suspend fun setQuery(params: QueryEntry, screen: ScreenHandle) = store.setQuery(params, screen)
-    override suspend fun invalidateQueries(params: QueryInvalidateParams, screen: ScreenHandle) =
+    override suspend fun getQuery(params: QueryHashParams, screen: ScreenHandle) = QueryLookup(
+        store.query(params.hash) ?: if (params.offline == true) offline.query(params.hash) else null,
+    )
+
+    override suspend fun setQuery(params: QueryEntry, screen: ScreenHandle) {
+        if (screen.missedSessionChange) return
+        if (store.setQuery(params, screen) && params.offline == true) offline.post { queries.write(params) }
+    }
+
+    override suspend fun invalidateQueries(params: QueryInvalidateParams, screen: ScreenHandle) {
         store.invalidateQueries(params.keyPrefix, screen)
+        offline.post { queries.invalidate(params.keyPrefix) }
+    }
+}
+
+/** The page may still hold data of the last user. */
+private val ScreenHandle.missedSessionChange get() = (this as? WebScreen)?.missedSessionChange == true
+
+internal class ShellOutbox(private val offline: Offline) : OutboxModule {
+    private suspend fun change(block: Outbox.() -> Unit) {
+        offline.use { outbox.block() }
+        offline.writesChanged()
+    }
+
+    override suspend fun add(params: PendingWrite, screen: ScreenHandle) {
+        if (screen.missedSessionChange) throw BridgeException("session_changed", "another user may have logged in")
+        change { add(params) }
+    }
+
+    override suspend fun list(screen: ScreenHandle) = PendingWrites(offline.use { outbox.writes })
+    override suspend fun take(screen: ScreenHandle) =
+        if (screen.missedSessionChange) NextWrite(busy = true) else offline.use { outbox.take(screen.id) }
+
+    override suspend fun finish(params: WriteOutcomeParams, screen: ScreenHandle) = change { finish(params, screen.id) }
+    override suspend fun retry(params: WriteParams, screen: ScreenHandle) = change { retry(params.id) }
+    override suspend fun remove(params: WriteParams, screen: ScreenHandle) = change { remove(params.id) }
 }
 
 internal class ShellApp(private val shell: Shell) : AppModule {

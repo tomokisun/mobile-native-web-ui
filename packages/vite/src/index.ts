@@ -1,11 +1,15 @@
 import type { Manifest, ManifestRoute, ManifestTab } from '@mnwui/bridge/contract';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { transformWithOxc, type Plugin, type ResolvedConfig, type UserConfig } from 'vite';
 import { checkModule } from './check.ts';
 import { browserCode, serveDevTools } from './dev/server.ts';
 import { readScreenMeta } from './screenMeta.ts';
+import { manifestTheme, themeCss, type Theme } from './theme.ts';
 import { untranslated } from './translations.ts';
+
+export type { Theme };
 
 export interface MnwuiOptions {
   /** Every module here that default-exports `defineScreen(...)` becomes a route. */
@@ -19,11 +23,18 @@ export interface MnwuiOptions {
    * are written in, and the one for devices with none of them.
    */
   locales?: Record<string, Record<string, string>>;
+  /** Colours and roundness of the UI kit on both platforms, light and dark. The colours also go into the manifest for the native bars. */
+  theme?: Theme;
   bundleVersion?: string;
   /** Oldest shell that can run this bundle. */
   minShellVersion?: string;
   /** Warns about code that works on the web but not in a screen. On unless `false`. */
   check?: boolean;
+  /**
+   * Which scripts a built page may run, as a `script-src` list. By default only those of the bundle, because a
+   * script from elsewhere could use the whole bridge. `false` leaves the page without a policy.
+   */
+  scripts?: string | false;
   /** Allows JSX in `.js` files, as Create React App does. */
   jsxInJs?: boolean;
 }
@@ -34,6 +45,13 @@ const RESOLVED = `\0${VIRTUAL}`;
 const DEV_CLIENT = 'virtual:mnwui/dev-client';
 const RESOLVED_DEV_CLIENT = `\0${DEV_CLIENT}`;
 const VIEWPORT = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content';
+
+/** Inline scripts that are written in index.html are part of the bundle too. */
+function contentPolicy(html: string, scripts = "'self' 'wasm-unsafe-eval'"): string {
+  const inline = [...html.matchAll(/<script(?![^>]*\ssrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map(([, code]) => `'sha256-${createHash('sha256').update(code!).digest('base64')}'`);
+  return `script-src ${[scripts, ...inline].join(' ')}; worker-src 'self' blob:; object-src 'none'; base-uri 'self'`;
+}
 
 /** Reproducible builds set `SOURCE_DATE_EPOCH` (seconds). */
 const buildTime = () => (process.env.SOURCE_DATE_EPOCH ? Number(process.env.SOURCE_DATE_EPOCH) * 1000 : Date.now());
@@ -58,6 +76,8 @@ const ACCEPT_SELF = 'import.meta.hot.accept((nextExports)';
 
 export function mnwui(options: MnwuiOptions = {}): Plugin[] {
   const { tabs = [], routes = [], locales = {}, bundleVersion = '0.0.0', minShellVersion = '0.1.0' } = options;
+  const themeStyle = options.theme && themeCss(options.theme);
+  const theme = options.theme && manifestTheme(options.theme);
   let config: ResolvedConfig;
   /** What the pages of the dev server know about the screens. Undefined while a screen cannot be read. */
   let served: ManifestRoute[] | undefined;
@@ -83,6 +103,7 @@ export function mnwui(options: MnwuiOptions = {}): Plugin[] {
   const manifest = (): Manifest => ({
     version: 1, bundleVersion, minShellVersion, tabs, routes: [...scan().map((s) => s.meta), ...routes],
     ...(Object.keys(locales).length > 0 && { locales: Object.entries(locales).map(([tag, strings]) => ({ tag, strings })) }),
+    ...(theme && { theme }),
   });
   const manifestText = () => JSON.stringify(manifest(), null, 2);
 
@@ -148,12 +169,15 @@ import.meta.hot?.accept(${files}, (modules) => modules.forEach((module, i) => { 
 `;
     },
     transformIndexHtml(html, { server }) {
+      const policy = !server && options.scripts !== false && contentPolicy(html, options.scripts);
       return {
         html: html.replace(/\s*<meta name="viewport"[^>]*>/, ''),
         tags: [
+          ...(policy ? [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: policy }, injectTo: 'head-prepend' as const }] : []),
           { tag: 'meta', attrs: { name: 'viewport', content: VIEWPORT }, injectTo: 'head-prepend' },
           // Makes the layer of the SDK's defaults the first one, so the styles of the app win.
           { tag: 'style', children: '@layer mnwui;', injectTo: 'head-prepend' },
+          ...(themeStyle ? [{ tag: 'style', children: themeStyle, injectTo: 'head' as const }] : []),
           // First, so that it is there when the app does not even start.
           ...(server ? [{ tag: 'script', attrs: { type: 'module', src: `/@id/__x00__${DEV_CLIENT}` }, injectTo: 'head-prepend' as const }] : []),
         ],

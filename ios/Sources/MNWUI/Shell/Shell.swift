@@ -22,6 +22,8 @@ public final class Shell: NSObject {
     let metrics: Metrics
     let environment: WebEnvironment
     let pool: SparePool
+    let offline: Offline
+    let connectivity = Connectivity()
     private(set) var modules: NativeModuleSet!
     private(set) var routes: RouteTable
     private weak var window: UIWindow?
@@ -62,6 +64,7 @@ public final class Shell: NSObject {
         }
         if updater?.takeReverted() == true { metrics.mark("update.reverted") }
         routes = RouteTable(routes: manifest.routes)
+        offline = Offline.open(user: configuration.session?.userID, bundleVersion: Self.dataVersion(manifest, language))
         environment = WebEnvironment(webDirectory: webDirectory, devServer: configuration.devServer, language: language, metrics: metrics)
         pool = SparePool(environment: environment, capacity: configuration.spareCount)
 
@@ -74,6 +77,8 @@ public final class Shell: NSObject {
 
         let ui = ShellUI(shell: self)
         environment.showDialog = { await ui.show($0) }
+        offline.attach(self)
+        connectivity.onChange = { [weak self] in self?.networkChanged(online: $0) }
         modules = NativeModuleSet(shell: self)
         configuration.configureModules?(&modules)
         environment.openExternal = { [weak self] url in Task { try? await self?.openExternal(url) } }
@@ -234,14 +239,19 @@ public final class Shell: NSObject {
         manifest = bundleManifest.translated(to: language?.locale)
         routes = RouteTable(routes: manifest.routes)
         environment.language = language
-        // The server may have answered in the last language.
         store.clearQueries()
+        _ = Offline.open(user: configuration.session?.userID, bundleVersion: Self.dataVersion(manifest, language))
         applyDirection()
         for (stack, tab) in zip(stacks, manifest.tabs) { stack.tabBarItem.title = tab.title }
         pool.languageChanged()
         for screen in allStacks.flatMap(\.screens) {
             screen.languageChanged(options: routes.match(screen.handle.url)?.route.options ?? ScreenOptions())
         }
+    }
+
+    /// The server may have answered in the last language, so saved data goes with it as it does with a bundle.
+    private static func dataVersion(_ manifest: Manifest, _ language: ShellLanguage?) -> String {
+        [manifest.bundleVersion, language?.locale].compactMap { $0 }.joined(separator: " ")
     }
 
     /// The dev server has other screens or titles now.
@@ -302,10 +312,12 @@ public final class Shell: NSObject {
         if stack.viewControllers.first === controller { dismiss(stack) } else { stack.popViewController(animated: true) }
     }
 
-    /// Tell the shell about a login or logout that happened outside the bridge.
+    /// Tell the shell about a login or logout that happened outside the bridge. Either way the next user must not see
+    /// data of the last one.
     public func sessionChanged(loggedIn: Bool) {
         (modules.session as? ShellSession)?.forgetRefresh()
-        if !loggedIn { store.clearQueries() }
+        store.clearQueries()
+        offline.sessionChanged(user: loggedIn ? configuration.session?.userID : nil)
         broadcast(.sessionChanged(SessionResult(loggedIn: loggedIn)), except: nil)
     }
 
@@ -340,7 +352,7 @@ public final class Shell: NSObject {
         if forcePresent, presentation == .push || presentation == .tabRoot { presentation = .modal }
 
         if presentation == .external {
-            guard let url = URL(string: params.url, relativeTo: configuration.externalBaseURL), url.scheme != nil else {
+            guard let url = URL(string: Self.rooted(params.url), relativeTo: configuration.externalBaseURL), url.scheme != nil else {
                 throw BridgeError(code: "bad_params", message: "externalBaseURL is needed to open \(params.url)")
             }
             try await openExternal(url)
@@ -608,8 +620,13 @@ public final class Shell: NSObject {
 
     // MARK: Events
 
-    private func broadcast(_ event: NativeEvent, except origin: ScreenHandle?) {
+    func broadcast(_ event: NativeEvent, except origin: ScreenHandle?) {
         for screen in allStacks.flatMap(\.screens) where screen.webView != nil && screen.handle !== origin { screen.deliver(event) }
+    }
+
+    private func networkChanged(online: Bool) {
+        broadcast(.appNetwork(NetworkPayload(online: online)), except: nil)
+        if online { allStacks.flatMap(\.screens).forEach { $0.reconnected() } }
     }
 
     private func observeApp() {
@@ -650,12 +667,16 @@ public final class Shell: NSObject {
         url.range(of: "^[a-zA-Z][a-zA-Z0-9+.-]*:", options: .regularExpression) != nil
     }
 
+    /// Starts with exactly one slash. With two, URL parsers read the first segment as a host.
+    private static func rooted(_ path: String) -> String {
+        "/" + path.drop { $0 == "/" || $0 == "\\" }
+    }
+
     /// `myapp://items/1` and `https://example.com/items/1` both open `/items/1`.
     static func route(from url: URL) -> String {
         let web = url.scheme == "https" || url.scheme == "http"
         let host = web ? "" : url.host(percentEncoded: true).map { "/" + $0 } ?? ""
-        let path = host + url.path(percentEncoded: true)
-        return (path.isEmpty ? "/" : path) + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")
+        return rooted(host + url.path(percentEncoded: true)) + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")
     }
 
     private static func readManifest(_ directory: URL) -> Manifest {
