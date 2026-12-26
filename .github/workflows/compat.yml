@@ -3,7 +3,7 @@ name: Compatibility
 on:
   push:
     branches: [main]
-    paths: &paths ['packages/**', 'compat/**', '.github/workflows/compat.yml']
+    paths: &paths ['packages/**', 'compat/**', 'integration/**', 'tools/dev-server.mjs', '.github/workflows/compat.yml']
   pull_request:
     paths: *paths
 
@@ -33,4 +33,7 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
         working-directory: compat
       - run: npm test
+        working-directory: compat
+      - name: Change the source behind the dev server
+        run: npx playwright test -c playwright.dev.config.ts --trace off
         working-directory: compat

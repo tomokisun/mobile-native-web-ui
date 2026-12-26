@@ -3,7 +3,7 @@ name: iOS SDK
 on:
   push:
     branches: [main]
-    paths: &paths ['ios/**', 'integration/**', 'packages/**', 'package-lock.json', '.github/workflows/ios-sdk.yml', '.github/actions/tested/**']
+    paths: &paths ['ios/**', 'integration/**', 'packages/**', 'tools/dev-server.mjs', 'package-lock.json', '.github/workflows/ios-sdk.yml', '.github/actions/tested/**']
   pull_request:
     paths: *paths
 
@@ -27,7 +27,7 @@ jobs:
         uses: ./.github/actions/tested
         with:
           name: ios-sdk
-          paths: ios integration packages/bridge packages/react packages/vite packages/tsconfig.json package.json package-lock.json .github/workflows/ios-sdk.yml
+          paths: ios integration packages/bridge packages/react packages/vite packages/tsconfig.json tools/dev-server.mjs package.json package-lock.json .github/workflows/ios-sdk.yml
 
   test:
     needs: changes
@@ -54,12 +54,13 @@ jobs:
           xcrun simctl boot "$UDID" &
           mkdir -p screenshots
           export TEST_RUNNER_SCREENSHOT_DIR="$PWD/screenshots"
+          node ../../tools/dev-server.mjs 5199 > dev-server.log 2>&1 &
           run() {
             xcodebuild "$@" -project TestHost.xcodeproj -scheme TestHost -destination "id=$UDID" \
               -derivedDataPath DerivedData -parallel-testing-enabled NO >> test.log 2>&1
           }
           python3 push-server.py "$UDID" dev.mnwui.TestHost &
-          trap "kill $!" EXIT
+          trap 'kill $(jobs -p) || true' EXIT
           # Shows how far the tests came when the job runs out of time.
           touch test.log; tail -f test.log | grep --line-buffered -E "Test Case.*(started|passed|failed)|exceeded execution time" &
           # A simulator that is still booting stalls WebKit's processes for seconds.
@@ -72,7 +73,7 @@ jobs:
             # What a UI test did and saw on the screen when it failed.
             grep -E "^ +t = " test.log | cut -c1-200 | tail -80 || true
             grep -A150 "UITests/.*error:" test.log | cut -c1-240 | head -300 || true
-            echo "::group::log tail"; tail -80 test.log; echo "::endgroup::"
+            echo "::group::log tail"; tail -80 test.log; tail -40 dev-server.log; echo "::endgroup::"
           fi
           exit "${STATUS:-0}"
       - uses: actions/upload-artifact@v4
@@ -82,6 +83,7 @@ jobs:
           path: |
             ios/TestHost/screenshots
             ios/TestHost/test.log
+            ios/TestHost/dev-server.log
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ needs.changes.outputs.key }}

@@ -12,6 +12,7 @@ public struct ShellMetric {
 @MainActor
 final class Metrics {
     private let handler: ((ShellMetric) -> Void)?
+    var observer: ((ShellMetric) -> Void)?
     private let signposter = OSSignposter(subsystem: "dev.mnwui", category: "shell")
 
     init(handler: ((ShellMetric) -> Void)?) {
@@ -23,6 +24,9 @@ final class Metrics {
 
     func mark(_ name: String, _ fields: [String: Any] = [:], at: Double = Metrics.now()) {
         signposter.emitEvent("mark", "\(name, privacy: .public)")
-        handler?(ShellMetric(name: name, at: at, fields: fields))
+        guard handler != nil || observer != nil else { return }
+        let metric = ShellMetric(name: name, at: at, fields: fields)
+        handler?(metric)
+        observer?(metric)
     }
 }

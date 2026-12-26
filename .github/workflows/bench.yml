@@ -27,7 +27,7 @@ jobs:
           # Merging main into a branch also "changes" the experiment; only a commit of the branch itself starts one.
           git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE=origin/main
           own=true
-          if [ "$GITHUB_EVENT_NAME" = push ] && [ -z "$(git log --format=%h "$BEFORE..HEAD" ^origin/main -- bench/experiment.json)" ]; then own=false; fi
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ -z "$(git log --no-merges --format=%h "$BEFORE..HEAD" ^origin/main -- bench/experiment.json)" ]; then own=false; fi
           for platform in ios android; do
             jq -r --argjson own $own --arg p $platform \
               '"\($p)=\(if $own then [range(1; (.shards[$p] // 0) + 1)] else [] end | tojson)"' bench/experiment.json >> "$GITHUB_OUTPUT"
