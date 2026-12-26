@@ -1,8 +1,8 @@
 # Tells whether a long job has to run. It does not when
 # - the same files have already passed it on any branch, or
-# - on a pull request, the change itself has already passed it on top of an older main and main is
-#   green. Taking main in repeats nothing then, unless main touched the same lines; the push to
-#   main tests the two together.
+# - on a pull request, the change itself has already passed it on top of an older main and main
+#   did not fail twice in a row. Taking main in repeats nothing then, unless main touched the
+#   same lines; the push to main tests the two together.
 # The job records a pass with the action `tested/record` as its last step.
 name: Tested
 inputs:

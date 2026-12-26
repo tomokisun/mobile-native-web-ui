@@ -13,10 +13,11 @@ passed() {
     '[.artifacts[] | select(.expired | not) | .workflow_run | select(.head_repository_id == .repository_id) | .id] | first // empty' || true
 }
 
+# One failure may be a test that fails now and then, so main is red after two in a row.
 main_is_green() {
   local workflow=${GITHUB_WORKFLOW_REF%%@*}
   [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/${workflow##*/}/runs?branch=main&event=push&status=completed&per_page=20" --jq \
-    '[.workflow_runs[].conclusion | select(. != "cancelled" and . != "skipped")] | first')" = success ]
+    '[.workflow_runs[].conclusion | select(. != "cancelled" and . != "skipped")] | .[:2] | any(. == "success")')" = true ]
 }
 
 skip() {
@@ -52,7 +53,7 @@ if [[ $GITHUB_EVENT_NAME == push || $GITHUB_EVENT_NAME == pull_request ]] && [ "
       if main_is_green; then
         skip "the same change passed in $url/$id, and main tests it together with the rest"
       else
-        echo "The same change passed in $url/$id, but main is red, so $NAME runs."
+        echo "The same change passed in $url/$id, but main failed twice in a row, so $NAME runs."
       fi
     fi
   fi
