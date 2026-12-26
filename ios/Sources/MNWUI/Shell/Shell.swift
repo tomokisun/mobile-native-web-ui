@@ -17,6 +17,7 @@ public final class Shell: NSObject {
     let environment: WebEnvironment
     let pool: SparePool
     private(set) var modules: NativeModuleSet!
+    private var extensions: ExtensionSet!
     private let routes: RouteTable
     private let tabController: UITabBarController?
     private var stacks: [StackController] = []
@@ -52,6 +53,8 @@ public final class Shell: NSObject {
         environment.showDialog = { await ui.show($0) }
         modules = NativeModuleSet(shell: self)
         configuration.configureModules?(&modules)
+        extensions = ExtensionSet(configuration.extensions?(self) ?? [])
+        environment.capabilities.merge(extensions.capabilities) { $1 }
         environment.openExternal = { [weak self] url in Task { try? await self?.openExternal(url) } }
         store.broadcast = { [weak self] event, origin in self?.broadcast(event, except: origin) }
 
@@ -229,6 +232,57 @@ public final class Shell: NSObject {
             hibernatedScreens: entries.count { $0.phase == .hibernated },
             bundleVersion: manifest.bundleVersion
         )
+    }
+
+    // MARK: For the app's own modules
+
+    /// Sends one of the app's events to a screen, or to every screen that has a WebView.
+    public func send(_ event: NativeEvent, to screen: ScreenHandle? = nil) {
+        guard let screen else { return broadcast(event, except: nil) }
+        (screens[screen.id]?.viewController as? WebScreenController)?.deliver(event)
+    }
+
+    /// Presents a controller of the app over whatever is on screen, once nothing else comes or goes.
+    public func present(_ controller: UIViewController) async {
+        await presentationsSettle()
+        let presenter = topViewController
+        if let popover = controller.popoverPresentationController, popover.sourceView == nil, popover.barButtonItem == nil {
+            popover.sourceView = presenter.view
+            popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
+        }
+        presenter.present(controller, animated: true)
+    }
+
+    /// Presents a controller and waits until its delegate answers. A controller that goes away without
+    /// an answer, for example because a deep link closed it, gives `otherwise`.
+    /// - Parameter make: Returns the controller and its delegate, which is kept for as long as the controller.
+    public func present<Value>(otherwise: Value, _ make: @escaping (Answer<Value>) -> (UIViewController, AnyObject?)) async -> Value {
+        await presentationsSettle()
+        return await withCheckedContinuation { continuation in
+            let (controller, delegate) = make(Answer(continuation, otherwise: otherwise))
+            if let delegate { controller.hold(delegate) }
+            Task { await present(controller) }
+        }
+    }
+
+    /// Stores data and returns the URL the web can load it from until the app restarts.
+    public func publishFile(_ data: Data, extension ext: String) throws -> String {
+        try environment.assets.publish(data, extension: ext)
+    }
+
+    /// Copies a file and returns the URL the web can load it from until the app restarts.
+    public func publishFile(copying file: URL) throws -> String {
+        try environment.assets.publish(copying: file)
+    }
+
+    /// The file behind a URL from `publishFile` or `pickImage`.
+    public func publishedFile(_ url: String) -> URL? {
+        environment.assets.publishedFile(url)
+    }
+
+    func dispatch(_ method: String, _ params: [String: Any], from screen: ScreenHandle) async throws -> [String: Any]? {
+        guard let target = extensions.find(method) else { return try await modules.dispatch(method, params, from: screen) }
+        return try await target.module.dispatch(target.method, params, from: screen)
     }
 
     // MARK: Opening

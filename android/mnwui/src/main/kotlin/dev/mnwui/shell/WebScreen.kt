@@ -245,7 +245,7 @@ internal class WebScreen(
     // endregion
     // region Bridge
 
-    override suspend fun onCall(method: String, params: JSONObject): JSONObject? = shell.modules.dispatch(method, params, this)
+    override suspend fun onCall(method: String, params: JSONObject): JSONObject? = shell.dispatch(method, params, this)
 
     override fun onEvent(event: WebEvent) {
         when (event) {

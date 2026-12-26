@@ -8,21 +8,26 @@ final class WebEnvironment {
     let metrics: Metrics
     var openExternal: (URL) -> Void = { _ in }
     var showDialog: (PageDialog) async -> PageDialog.Reply = { _ in PageDialog.Reply(isConfirmed: false, text: "") }
-    private let handshake: WKUserScript
+    /// Set before the first WebView is made.
+    var capabilities = ContractCapabilities.versions
+    private lazy var handshake = makeHandshake()
 
     init(webDirectory: URL, devServer: URL?, metrics: Metrics) {
         origin = devServer.map(WebOrigin.init(url:)) ?? .bundle
         assets = AssetSchemeHandler(root: webDirectory)
         self.metrics = metrics
+    }
+
+    private func makeHandshake() -> WKUserScript {
         let info = ShellInfo(
             platform: .ios,
             sdkVersion: Shell.version,
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0",
             osVersion: UIDevice.current.systemVersion,
-            capabilities: ContractCapabilities.versions
+            capabilities: capabilities
         )
         let json = (try? JSONSerialization.data(withJSONObject: info.json)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
-        handshake = WKUserScript(source: "window.__MNWUI_SHELL__ = \(json);", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        return WKUserScript(source: "window.__MNWUI_SHELL__ = \(json);", injectionTime: .atDocumentStart, forMainFrameOnly: true)
     }
 
     /// The defaults from docs/architecture.md (iOSのWKWebView設定).

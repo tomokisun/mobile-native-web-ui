@@ -4,6 +4,7 @@ import android.app.Activity
 import android.view.View
 import dev.mnwui.contract.AccessToken
 import dev.mnwui.contract.Manifest
+import dev.mnwui.contract.NativeExtension
 import dev.mnwui.contract.NativeModuleSet
 import dev.mnwui.contract.ScreenHandle
 
@@ -56,5 +57,7 @@ class ShellConfiguration(
     val nativeScreens: Map<String, (NativeScreenContext) -> View> = emptyMap(),
     /** Replaces or wraps bridge modules. */
     val configureModules: (NativeModuleSet) -> Unit = {},
+    /** The app's own bridge modules. */
+    val extensions: (Shell) -> List<NativeExtension> = { emptyList() },
     val onMetric: ((ShellMetric) -> Unit)? = null,
 )
