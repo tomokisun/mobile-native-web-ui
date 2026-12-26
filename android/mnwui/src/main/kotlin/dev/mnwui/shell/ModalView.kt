@@ -3,6 +3,7 @@ package dev.mnwui.shell
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -32,7 +33,10 @@ internal class ModalView(context: Context, private val shell: Shell, val stack: 
     init {
         stack.modal = this
         addView(scrim, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        addView(container, LayoutParams(MATCH_PARENT, MATCH_PARENT).also { it.behavior = behavior })
+        addView(container, LayoutParams(MATCH_PARENT, MATCH_PARENT).also {
+            it.behavior = behavior
+            it.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        })
         container.addView(stack, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
@@ -57,8 +61,9 @@ internal class ModalView(context: Context, private val shell: Shell, val stack: 
         val hasMedium = SheetDetent.Medium in detents
         behavior.isHideable = true
         behavior.isFitToContents = false
-        behavior.expandedOffset = (56 * density).toInt()
-        behavior.peekHeight = shell.view.height / 2
+        behavior.expandedOffset = (EXPANDED_OFFSET_DP * density).toInt()
+        behavior.maxWidth = (MAX_WIDTH_DP * density).toInt()
+        fitMedium(shell.view.height)
         behavior.skipCollapsed = !hasMedium
         // How far a released sheet would glide decides whether it closes, as on iOS. The default hardly counts speed.
         behavior.hideFriction = HIDE_FRICTION
@@ -79,6 +84,24 @@ internal class ModalView(context: Context, private val shell: Shell, val stack: 
             scrim.alpha = SCRIM_ALPHA
         }
         lockChanged()
+    }
+
+    /** Half the height, or more where that leaves no room for content, as on a phone on its side. */
+    private fun fitMedium(height: Int) {
+        val behavior = behavior ?: return
+        if (height <= behavior.expandedOffset) return
+        val density = resources.displayMetrics.density
+        val medium = maxOf(height / 2, minOf((MIN_MEDIUM_DP * density).toInt(), height - behavior.expandedOffset))
+        behavior.peekHeight = medium
+        // Kept at the same place, because the contract has no stop between the two detents.
+        behavior.halfExpandedRatio = medium.toFloat() / height
+    }
+
+    /** The device turned or folded, or its window changed size. */
+    override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight)
+        // Views cannot ask for another layout during one.
+        if (oldHeight > 0 && height != oldHeight) post { fitMedium(height) }
     }
 
     suspend fun close() {
@@ -129,5 +152,9 @@ internal class ModalView(context: Context, private val shell: Shell, val stack: 
     private companion object {
         const val SCRIM_ALPHA = 0.32f
         const val HIDE_FRICTION = 0.5f
+        const val EXPANDED_OFFSET_DP = 56
+        const val MIN_MEDIUM_DP = 320
+        /** The Material limit for sheets on wide screens. */
+        const val MAX_WIDTH_DP = 640
     }
 }
