@@ -470,9 +470,11 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     internal fun onModalGone(modal: ModalView) {
         if (!modals.remove(modal)) return
         modal.stack.isActive = false
-        coverLayers()
-        topStack.top?.let { passFocus(modal, it) }
+        // Tab may have left the modal's last control, and then no view has the focus.
+        val hadFocus = modal.hasFocus() || !view.isInTouchMode
         overlay.removeView(modal)
+        coverLayers()
+        if (hadFocus) topStack.top?.takeFocus()
         onClosed(modal.stack.entries.reversed())
         topStack.isCovered = false
         stackChanged()

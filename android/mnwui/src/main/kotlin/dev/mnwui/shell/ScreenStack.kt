@@ -245,9 +245,12 @@ internal var ViewGroup.takesFocus: Boolean
 
 /** The keyboard goes on in [to] when it was in [from], which is covered or about to go away. */
 internal fun passFocus(from: View, to: Screen) {
-    if (!from.hasFocus()) return
-    to.layout.takesFocus = true
-    if (!to.layout.body.requestFocus()) from.clearFocus()
+    if (from.hasFocus() && !to.takeFocus()) from.clearFocus()
+}
+
+internal fun Screen.takeFocus(): Boolean {
+    layout.takesFocus = true
+    return layout.body.requestFocus()
 }
 
 internal suspend fun View.awaitAnimation(duration: Long, configure: (android.view.ViewPropertyAnimator) -> android.view.ViewPropertyAnimator) =

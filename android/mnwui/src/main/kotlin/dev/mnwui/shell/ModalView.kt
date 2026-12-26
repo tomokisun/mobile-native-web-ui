@@ -23,6 +23,9 @@ internal class ModalView(context: Context, private val shell: Shell, val stack: 
         setBackgroundColor(Color.BLACK)
         alpha = 0f
         setOnClickListener { requestClose() }
+        // It has no name to read. The close button and going back do the same.
+        isFocusable = false
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     private val container = FrameLayout(context)
     private val behavior = if (isSheet) SheetBehavior() else null

@@ -313,7 +313,14 @@ class ShellTest {
             js("[...document.querySelectorAll('button')].find((b) => b.textContent.includes('$label')).focus()")
         }
         fun focused() = js("return document.activeElement.textContent") as String?
-        fun assertFocusIsOnThePage(where: String) = waitFor("focus on $where") { onMain { it.currentFocus === webView(it) } }
+        val seen = mutableListOf<String>()
+        fun note() { seen += onMain { "${it.currentFocus?.javaClass?.simpleName} touch ${it.shell.view.isInTouchMode}" } }
+        fun assertFocusIsOnThePage(where: String) = try {
+            waitFor("focus on $where", 10_000) { onMain { it.currentFocus === webView(it) } }
+        } catch (error: AssertionError) {
+            note()
+            throw AssertionError("$where: $seen", error)
+        }
 
         focus("アイテム 3")
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
@@ -332,7 +339,8 @@ class ShellTest {
         val main = onMain { it.shell.view.getChildAt(1) }
         repeat(8) {
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
-            assertTrue("tab $it went behind the sheet", !onMain { main.hasFocus() })
+            note()
+            assertTrue("tab $it went behind the sheet: $seen", !onMain { main.hasFocus() })
         }
         Espresso.pressBack()
         waitVisible("/")
