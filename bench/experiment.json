@@ -1,24 +1,29 @@
 {
-  "question": "Androidでも、WebViewをウィンドウから外さずに画面へ移すと、画素が早く見え、復元とタブの初回表示が縮むか",
-  "primary": "push.tapToPainted",
-  "rounds": 18,
+  "question": "Androidの連続タップで間に合わないのは、次の予備の読み込みとレンダラーを取り合うためか。予備を3枚か8枚持ち、操作が止まってから補充すると、間に合う割合は上がるか",
+  "primary": "burst300.readyRate",
+  "rounds": 14,
   "shards": {
     "android": 2
   },
   "sections": [
-    "tab",
     "push",
     "burst",
-    "restore"
+    "scroll"
   ],
   "variants": [
     {
       "name": "now",
-      "ref": "11145a8"
+      "ref": "3e0683e"
     },
     {
-      "name": "inside",
-      "ref": "e0e5d68"
+      "name": "stock3",
+      "ref": "3e0683e",
+      "patch": "patches/android-stock-3.patch"
+    },
+    {
+      "name": "stock8",
+      "ref": "3e0683e",
+      "patch": "patches/android-stock-8.patch"
     }
   ]
 }
