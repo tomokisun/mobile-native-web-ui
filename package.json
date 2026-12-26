@@ -5,7 +5,8 @@
   "workspaces": [
     "packages/*",
     "demo/*",
-    "integration/*"
+    "integration/*",
+    "examples/chat/*"
   ],
   "scripts": {
     "generate": "node packages/codegen/src/cli.ts",

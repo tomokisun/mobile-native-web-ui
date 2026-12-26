@@ -1,0 +1,47 @@
+:root { --page: #fff; --theirs: #e9e9eb; --mine: var(--mnwui-tint); --on-mine: #fff; }
+@media (prefers-color-scheme: dark) { :root { --page: #000; --theirs: #262628; } }
+:root[data-platform='android'] { --page: #fef7ff; --theirs: #ece6f0; }
+@media (prefers-color-scheme: dark) { :root[data-platform='android'] { --page: #141218; --theirs: #2b2930; --on-mine: #381e72; } }
+
+.avatar { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: #fff; font-size: 20px; font-weight: 600; }
+.avatar-small { flex: none; align-self: start; width: 30px; height: 30px; font-size: 14px; }
+.badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #ff3b30; color: #fff; font-size: 13px; font-weight: 600; }
+
+.rooms .mnwui-row-title { font-weight: 600; }
+.rooms .mnwui-row-subtitle { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.room-detail { display: grid; justify-items: end; align-content: start; gap: 4px; min-height: 42px; font-size: 13px; }
+
+.room { display: flex; flex-direction: column; min-height: calc(100dvh - env(safe-area-inset-bottom)); }
+/* The app keeps the place itself, because WebKit has no scroll anchoring. */
+.entries { flex: 1; margin: 0; padding: 8px 12px; list-style: none; overflow-anchor: none; }
+.day { margin: 20px 0 8px; text-align: center; font-size: 12px; font-weight: 500; color: var(--mnwui-secondary); }
+.line { display: flex; align-items: flex-end; gap: 6px; margin-top: 2px; }
+.line.starts { margin-top: 12px; }
+.mine { flex-direction: row-reverse; }
+.column { display: grid; min-width: 0; max-width: 76%; }
+.mine .column { justify-items: end; }
+.theirs .column { justify-items: start; }
+.sender { margin: 0 0 2px 12px; font-size: 12px; color: var(--mnwui-secondary); }
+.bubble { margin: 0; padding: 8px 13px; border-radius: 19px; background: var(--theirs); white-space: pre-wrap; transition: transform .2s; }
+.bubble:active { transform: scale(.97); }
+.mine .bubble { background: var(--mine); color: var(--on-mine); }
+.picture { width: auto; max-width: 100%; height: auto; max-height: 280px; padding: 0; object-fit: cover; }
+.state-time { flex: none; font-size: 11px; color: var(--mnwui-secondary); }
+.state { flex: none; width: 13px; height: 13px; margin-bottom: 4px; border: 1.5px solid var(--mnwui-secondary); border-radius: 50%; background: linear-gradient(var(--mnwui-secondary) 0 0) 50% 25% / 1.5px 5px no-repeat, linear-gradient(var(--mnwui-secondary) 0 0) 75% 55% / 5px 1.5px no-repeat; }
+.state.failed { border: 0; background: var(--mnwui-destructive); }
+
+.bottom { position: sticky; bottom: var(--keyboard, 0px); }
+.composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px; background: var(--page); }
+.composer textarea { flex: 1; min-width: 0; max-height: 132px; padding: 7px 14px; border: 1px solid var(--mnwui-separator); border-radius: 19px; outline: 0; resize: none; background: none; line-height: 22px; caret-color: var(--mnwui-tint); }
+[data-platform='android'] .composer textarea { border-color: transparent; background: var(--theirs); }
+.icon-button { flex: none; width: 38px; height: 38px; border: 0; border-radius: 50%; background: var(--theirs); }
+.icon-button::before { content: ''; display: block; height: 100%; background: currentColor; mask: var(--icon) center / 20px no-repeat; }
+.icon-button:active { opacity: .6; }
+.add { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M10 3v14M3 10h14'/%3E%3C/svg%3E"); }
+.send { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 17V3M4 9l6-6 6 6'/%3E%3C/svg%3E"); background: var(--mine); color: var(--on-mine); }
+.send:disabled { opacity: .35; }
+.to-end { position: absolute; right: 12px; bottom: calc(100% + 8px); display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--page); box-shadow: 0 1px 6px rgb(0 0 0 / 25%); }
+.to-end::before { content: ''; width: 10px; height: 10px; margin-top: -4px; border: solid var(--mnwui-tint); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.to-end .badge { position: absolute; top: -8px; }
+
+.full-picture { display: block; width: 100%; height: calc(100dvh - 44px); object-fit: contain; background: #000; }
