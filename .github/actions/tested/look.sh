@@ -17,5 +17,12 @@ if [[ $GITHUB_EVENT_NAME == push || $GITHUB_EVENT_NAME == pull_request ]] && [ "
     echo "Skipped $NAME: the same files passed in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$passed" | tee -a "$GITHUB_STEP_SUMMARY"
   fi
 fi
-echo "$key run=$run"
+if [ "$run" = true ] && [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "${PULL_REQUEST_PATHS:-}" ]; then
+  read -ra paths <<< "$PULL_REQUEST_PATHS"
+  if git diff --quiet HEAD^1 HEAD -- "${paths[@]}"; then
+    run=false
+    echo "Skipped $NAME: main tests it, because nothing changed in $PULL_REQUEST_PATHS" | tee -a "$GITHUB_STEP_SUMMARY"
+  fi
+fi
 printf 'key=%s\nrun=%s\n' "$key" "$run" >> "$GITHUB_OUTPUT"
+echo "$key run=$run"

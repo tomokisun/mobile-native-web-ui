@@ -8,6 +8,9 @@ inputs:
   paths:
     description: Git pathspecs of everything the job depends on. Markdown is left out.
     required: true
+  pull-request-paths:
+    description: On a pull request, the job runs only when one of these changed. The rest is tested on main. Needs fetch-depth 2.
+    default: ''
 outputs:
   key:
     value: ${{ steps.look.outputs.key }}
@@ -23,4 +26,5 @@ runs:
         GH_TOKEN: ${{ github.token }}
         NAME: ${{ inputs.name }}
         PATHS: ${{ inputs.paths }}
+        PULL_REQUEST_PATHS: ${{ inputs.pull-request-paths }}
       run: .github/actions/tested/look.sh
