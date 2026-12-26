@@ -1,1 +1,1 @@
-text leading, text-wrap: pretty, buttons at very large text
+line heights in proportion to the text again
