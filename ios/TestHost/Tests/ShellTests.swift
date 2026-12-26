@@ -76,6 +76,19 @@ final class ShellTests: XCTestCase {
 
     // MARK: Tests
 
+    func testAreaBehindTheBarsTakesThePagesBackground() async throws {
+        try await start()
+        let screen = shell.visibleScreen!
+        func behind() -> UIColor { screen.view.backgroundColor!.resolvedColor(with: screen.traitCollection) }
+        XCTAssertEqual(behind(), UIColor.systemBackground.resolvedColor(with: screen.traitCollection))
+        _ = try await js("document.body.style.background = 'rgb(0, 128, 255)'")
+        try await wait("the page's colour") {
+            var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+            behind().getRed(&red, green: &green, blue: &blue, alpha: nil)
+            return abs(red) < 0.02 && abs(green - 0.5) < 0.02 && abs(blue - 1) < 0.02
+        }
+    }
+
     func testPushKeepsAnOldScreenAliveAndHibernatesDeeperOnes() async throws {
         try await start()
         screenshot("home")
