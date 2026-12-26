@@ -46,6 +46,10 @@ npx @mnwui/cli store
 
 説明文がない機能を画面から呼ぶと、SDKは `unavailable` のエラーを返します。
 
+### プッシュ通知を使わないとき
+
+SDKにはプッシュ通知の登録のコードがあります。使わないアプリを出すと、通知の権限がないという注意のメール(ITMS-90078)が届くことがありますが、提出は止まりません。
+
 ### プライバシーマニフェスト
 
 SDKには `PrivacyInfo.xcprivacy` が入っています。SDKは利用者のデータを集めず、追跡もせず、理由の申告が要るAPIも使いません。アプリ自身のコードで `UserDefaults` などを使うときは、アプリ側にも[マニフェスト](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files)を置きます。
