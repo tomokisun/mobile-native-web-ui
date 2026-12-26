@@ -23,6 +23,7 @@ export default defineConfig({
     {
       name: 'webkit',
       testMatch: 'kit*.spec.ts',
+      grepInvert: /android/,
       use: { browserName: 'webkit' as const, baseURL: `http://127.0.0.1:${REACTS[0].port}`, launchOptions: {} },
     },
   ],
