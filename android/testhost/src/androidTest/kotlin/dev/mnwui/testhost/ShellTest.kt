@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.app.NotificationManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
@@ -143,8 +144,11 @@ class ShellTest {
     private val manager get() = InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(NotificationManager::class.java)
 
     private fun allowNotifications() {
-        InstrumentationRegistry.getInstrumentation().uiAutomation
-            .grantRuntimePermission("dev.mnwui.testhost", "android.permission.POST_NOTIFICATIONS")
+        // Before Android 13 nobody has to allow them.
+        if (Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation
+                .grantRuntimePermission("dev.mnwui.testhost", "android.permission.POST_NOTIFICATIONS")
+        }
         manager.cancelAll()
     }
 
