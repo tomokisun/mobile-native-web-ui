@@ -1,4 +1,5 @@
 @testable import MNWUI
+@testable import TestHost
 import XCTest
 
 private final class CollectorStub: URLProtocol {
