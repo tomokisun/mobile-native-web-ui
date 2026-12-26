@@ -11,9 +11,18 @@ android {
         applicationId = "com.example.mnwui.demo"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
+        // CI counts up, so that a newer build installs over an older one.
+        versionCode = (findProperty("demoVersionCode") as String?)?.toInt() ?: 1
         versionName = "1.0.0"
     }
+    // Public on purpose: the same key on every machine lets builds replace each other. It signs only this demo.
+    signingConfigs.create("demo") {
+        storeFile = rootProject.file("demo.keystore")
+        storePassword = "android"
+        keyAlias = "demo"
+        keyPassword = "android"
+    }
+    buildTypes.getByName("release") { signingConfig = signingConfigs.getByName("demo") }
     buildFeatures { buildConfig = true }
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/webAssets"))
     compileOptions {
