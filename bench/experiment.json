@@ -8,7 +8,8 @@
   "sections": [
     "push",
     "burst",
-    "restore"
+    "restore",
+    "soak"
   ],
   "variants": [
     {
