@@ -11,9 +11,12 @@ on:
     paths: ['Package.swift', 'android/**/*.gradle.kts', 'android/**/gradle.properties', 'packages/**/package.json', 'packages/tsconfig*.json', 'packages/vite/**', 'examples/**', 'tools/**', 'docs/getting-started.md', 'docs/public-api.md', 'docs/releasing.md', 'docs/updates.md', '**/BundleUpdate*', '**/Delta.*', '.github/workflows/distribution.yml']
   workflow_call:
 
+permissions:
+  contents: read
+
 concurrency:
   group: distribution-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   npm:
@@ -26,11 +29,14 @@ jobs:
       maven: ${{ steps.maven.outputs.run }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - id: swiftpm
         uses: ./.github/actions/tested
         with:
           name: swiftpm
           paths: Package.swift ios/Sources android/gradle.properties packages examples/starter tools package.json package-lock.json .github/workflows/distribution.yml
+          pull-request-paths: Package.swift examples/starter/ios .github/workflows/distribution.yml
       - id: maven
         uses: ./.github/actions/tested
         with:
