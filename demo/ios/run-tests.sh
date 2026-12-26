@@ -26,14 +26,14 @@ run() {
   xcodebuild test-without-building -project MNWUIDemo.xcodeproj -scheme MNWUIDemo -destination "id=$UDID" \
     -derivedDataPath DerivedData -parallel-testing-enabled NO -resultBundlePath "results/$name.xcresult" "$@" \
     > "results/$name.log" 2>&1 || STATUS=1
-  grep -E "error:|audit issue|measured:|Test Case.*(passed|failed)|Executed" "results/$name.log" | sort -u
+  grep -E "error:|audit issue|measured:|Test Case.*(passed|failed)|Executed" "results/$name.log" | awk '!seen[$0]++'
   sed -n '/^=== screen at failure/,/^=== end of screen/p' "results/$name.log" > "results/$name-screens.txt"
   echo "::group::$name: screens at failure"; cat "results/$name-screens.txt"; echo "::endgroup::"
   xcrun xcresulttool get test-results tests --path "results/$name.xcresult" > "results/$name.json"
 }
 
 # What the app says about itself.
-app_log() { xcrun simctl spawn "$UDID" log show --last 2h --style compact --predicate 'process == "MNWUIDemo" AND eventMessage BEGINSWITH "demo:"' | tail -40; }
+app_log() { xcrun simctl spawn "$UDID" log show --last 2h --style compact --predicate 'process == "MNWUIDemo" AND eventMessage BEGINSWITH "demo:"' | grep 'demo:' | sed 's/^.*\([0-9][0-9]:[0-9][0-9]:[0-9][0-9]\.[0-9]*\).*demo:/\1 demo:/' | tail -900; }
 
 OFFLINE=MNWUIDemoUITests/OfflineTests/testOFF01_opensWithoutNetwork
 RECORDED=MNWUIDemoUITests/WebViewLifetimeTests/testWVW07_transitionsForRecording
@@ -63,7 +63,7 @@ PY
 fi
 
 run main "-skip-testing:$OFFLINE" "-skip-testing:$RECORDED"
-app_log
+echo "::group::What the app said"; app_log; echo "::endgroup::"
 
 # The simulator follows the host's proxy settings, so a dead proxy takes it offline.
 SERVICE=$(networksetup -listallnetworkservices | sed -n 2p)

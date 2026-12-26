@@ -17,6 +17,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let address = defaults.string(forKey: "demoUpdateURL"), let url = URL(string: address), let key = defaults.string(forKey: "demoUpdateKey") {
             configuration.updates = UpdateConfiguration(url: url, publicKey: key)
         }
+        configuration.onMetric = { metric in
+            NSLog("demo: %@", "\(metric.name) " + metric.fields.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " "))
+        }
         NSLog("demo: scene connects, saved screens: %@", session.stateRestorationActivity?.activityType ?? "none")
         shell = Shell(configuration: configuration, restoring: session.stateRestorationActivity)
 

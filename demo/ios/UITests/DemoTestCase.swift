@@ -13,6 +13,7 @@ class DemoTestCase: XCTestCase {
 
     override func tearDown() {
         // CI logs are the only record some readers can open, so failures carry the screen as text.
+        if let run = testRun, run.totalFailureCount > 0 { print("measured: \(name) began \(run.startDate.map { "\($0)" } ?? "?")") }
         if let run = testRun, run.totalFailureCount > 0, app?.state == .runningForeground {
             print("=== screen at failure of \(name)\n\(app.debugDescription.prefix(9000))")
             let picture = XCUIScreen.main.screenshot().image
