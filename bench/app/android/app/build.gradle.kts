@@ -30,8 +30,9 @@ kotlin {
 }
 
 val copyWebBundle by tasks.registering(Copy::class) {
-    from(rootProject.file("../web/dist"))
-    into(layout.buildDirectory.dir("generated/webAssets/web"))
+    from(rootProject.file("../web/dist")) { into("web") }
+    from(rootProject.file("../web/demo")) { into("demo") }
+    into(layout.buildDirectory.dir("generated/webAssets"))
 }
 tasks.named("preBuild") { dependsOn(copyWebBundle) }
 

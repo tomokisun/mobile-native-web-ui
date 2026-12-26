@@ -2,6 +2,7 @@ package dev.mnwui.web
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -13,7 +14,6 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import dev.mnwui.BuildConfig
 import dev.mnwui.contract.BridgeException
 import dev.mnwui.contract.ContractCapabilities
 import dev.mnwui.contract.PlatformName
@@ -23,6 +23,10 @@ import dev.mnwui.shell.Shell
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
+
+/** Whether the app is a debug build. The SDK itself is always a release build when it comes from Maven. */
+internal val Context.isDebuggable: Boolean
+    get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
 /** What every WebView of the shell shares: origin, assets, handshake and metrics. */
 internal class WebEnvironment(
@@ -76,7 +80,7 @@ internal class WebEnvironment(
         for (feature in listOf(WebViewFeature.WEB_MESSAGE_LISTENER, WebViewFeature.DOCUMENT_START_SCRIPT)) {
             if (!WebViewFeature.isFeatureSupported(feature)) throw BridgeException("webview_too_old", feature)
         }
-        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        WebView.setWebContentsDebuggingEnabled(activity.isDebuggable)
         val webView = PageWebView(activity)
         webView.settings.apply {
             javaScriptEnabled = true

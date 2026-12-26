@@ -1,27 +1,22 @@
 {
-  "question": "離れる画面の見た目を撮るのをタブ切替のときだけにした修正(PR 27)で、PR 26より前の速さに戻るか",
-  "primary": "push.tapToPainted",
+  "question": "デモの実際の画面はどれだけかかるか。AndroidのWebViewをウィンドウから外さない変更は、デモでも効くか(iOSは同じ中身)",
+  "primary": "demo.restore",
   "rounds": 14,
   "shards": {
-    "ios": 2
+    "ios": 1,
+    "android": 2
   },
   "sections": [
-    "push",
-    "burst",
-    "restore"
+    "demo"
   ],
   "variants": [
     {
-      "name": "before",
-      "ref": "08fe797"
+      "name": "main",
+      "ref": "11145a8"
     },
     {
-      "name": "look",
-      "ref": "126c822"
-    },
-    {
-      "name": "fixed",
-      "ref": "5877ad2"
+      "name": "inside",
+      "ref": "3b2c461"
     }
   ]
 }
