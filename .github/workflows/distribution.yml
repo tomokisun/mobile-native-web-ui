@@ -1,0 +1,125 @@
+# Installs the SDK into examples/starter the way an app outside this repository would.
+name: Distribution
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - Package.swift
+      - ios/Sources/**
+      - android/**
+      - packages/**
+      - examples/**
+      - tools/**
+      - docs/getting-started.md
+      - package-lock.json
+      - .github/workflows/distribution.yml
+  pull_request:
+    paths: *paths
+  workflow_call:
+
+concurrency:
+  group: distribution-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node tools/version.mjs
+      - run: node tools/check-docs.mjs
+      - run: npx playwright install --with-deps chromium-headless-shell
+      - run: bash tools/try-web.sh "$RUNNER_TEMP/app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: starter-web
+          path: ${{ runner.temp }}/app/web/dist
+
+  swiftpm:
+    needs: npm
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Copy the starter out of the repository
+        run: cp -R examples/starter "$RUNNER_TEMP/app"
+      - uses: actions/download-artifact@v4
+        with:
+          name: starter-web
+          path: ${{ runner.temp }}/app/web/dist
+      - name: Stand in for the tagged repository
+        run: |
+          version=$(sed -n 's/^VERSION_NAME=//p' android/gradle.properties)
+          git clone --quiet --bare . "$RUNNER_TEMP/release.git"
+          git -C "$RUNNER_TEMP/release.git" tag -f "$version" "$(git rev-parse HEAD)"
+          git config --global url."file://$RUNNER_TEMP/release.git".insteadOf https://github.com/tomokisun/mobile-native-web-ui
+      - name: Build and test on a simulator
+        run: |
+          set -o pipefail
+          (which xcodegen || brew install xcodegen) > /dev/null
+          cd "$RUNNER_TEMP/app/ios"
+          xcodegen
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
+          xcrun simctl boot "$UDID" &
+          run() {
+            xcodebuild "$1" -project Starter.xcodeproj -scheme Starter -destination "id=$UDID" \
+              -derivedDataPath DerivedData -scmProvider system -parallel-testing-enabled NO >> test.log 2>&1
+          }
+          { run build-for-testing && xcrun simctl bootstatus "$UDID" > /dev/null && run test-without-building; } || STATUS=$?
+          grep -E "error:|mobile-native-web-ui|Test Case.*(passed|failed)|\*\* TEST" test.log | sort -u | head -60 || true
+          if [ "${STATUS:-0}" != 0 ]; then tail -80 test.log; fi
+          exit "${STATUS:-0}"
+
+  maven:
+    needs: npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy the starter out of the repository
+        run: cp -R examples/starter "$RUNNER_TEMP/app"
+      - uses: actions/download-artifact@v4
+        with:
+          name: starter-web
+          path: ${{ runner.temp }}/app/web/dist
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Publish to a local repository
+        working-directory: android
+        run: |
+          ./gradlew publishAllPublicationsToLocalRepository
+          find build/maven -type f ! -name '*.md5' ! -name '*.sha*'
+          cat build/maven/dev/mnwui/mnwui/*/*.pom
+      - name: Build the starter
+        run: |
+          sdk="$PWD"
+          cd "$RUNNER_TEMP/app/android"
+          ./gradlew -I "$sdk/tools/local-maven.init.gradle.kts" -PlocalMaven="$sdk/android/build/maven" assembleDebug assembleRelease
+          ls -l app/build/outputs/apk/*/*.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test the release build on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 tools/check-android.py "$RUNNER_TEMP/app/android/app/build/outputs/apk/release/app-release.apk"
