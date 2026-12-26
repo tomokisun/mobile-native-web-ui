@@ -1,0 +1,61 @@
+/*
+ * What the parts do for the settings of the system: a keyboard, large text, more contrast and less
+ * motion. Loaded after ui.css.
+ */
+
+/* A keyboard shows where it is. Rows draw it inside, because their group clips what sticks out. */
+:is(.mnwui-button, .mnwui-card, .mnwui-chip button, .mnwui-step, .mnwui-switch, .mnwui-slider):focus-visible { outline: 2px solid var(--mnwui-tint); outline-offset: 2px; }
+:is(.mnwui-row, .mnwui-handle):focus-visible, .mnwui-segment:has(:focus-visible) { outline: 2px solid var(--mnwui-tint); outline-offset: -3px; border-radius: 8px; }
+.mnwui-action:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+
+/* A long detail leaves room for the title. */
+.mnwui-row-detail { max-width: 60%; }
+/* With very large text it goes under the title. Only on iOS does the text size change how wide an em is. */
+:root:not([data-platform='android']) :is(.mnwui-list, .mnwui-group) { container: mnwui-group / inline-size; }
+@container mnwui-group (width < 14em) {
+  .mnwui-row:has(> .mnwui-row-detail) { flex-wrap: wrap; row-gap: 2px; }
+  .mnwui-row > .mnwui-row-detail { order: 1; flex: 0 0 100%; max-width: none; }
+}
+/* These have no second line to give, so they stop at twice their size. */
+.mnwui-segment { font-size: min(.8em, 27px); }
+.mnwui-actions .mnwui-action { font-size: min(.88em, 30px); }
+
+/*
+ * The colours of iOS are lighter than WCAG AA asks for, as in native apps. "Increase Contrast" brings
+ * the darker set of the system. Android's colours pass as they are.
+ */
+@media (prefers-contrast: more) {
+  :root:not([data-platform='android']) {
+    --mnwui-tint: #0040dd;
+    --mnwui-on-tint: #fff;
+    --mnwui-destructive: #d70015;
+    --mnwui-on: #248a3d;
+    --mnwui-secondary: rgb(60 60 67 / 80%);
+    --mnwui-subtitle: var(--mnwui-secondary);
+    --mnwui-separator: rgb(60 60 67 / 50%);
+  }
+  :root:not([data-platform='android']) .mnwui-action:not(.mnwui-action-destructive) { --action: #636366; }
+  :root:not([data-platform='android']) :is(.mnwui-switch:not(:checked), .mnwui-segmented, .mnwui-search input, .mnwui-step, .mnwui-chip:not(.mnwui-chip-selected), .mnwui-progress) { box-shadow: inset 0 0 0 1px var(--mnwui-secondary); }
+  :root:not([data-platform='android']) .mnwui-button-tinted { background: var(--mnwui-surface); box-shadow: inset 0 0 0 1px currentColor; }
+  .mnwui-chevron { opacity: 1; }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root:not([data-platform='android']) {
+    --mnwui-tint: #409cff;
+    --mnwui-on-tint: #000;
+    --mnwui-destructive: #ff6961;
+    --mnwui-on: #30db5b;
+    --mnwui-secondary: rgb(235 235 245 / 75%);
+    --mnwui-separator: rgb(235 235 245 / 45%);
+  }
+  /* White is hard to read on the lighter colours. */
+  :root:not([data-platform='android']) :is(.mnwui-button-filled, .mnwui-chip-selected, .mnwui-badge, .mnwui-action-destructive) { color: var(--mnwui-on-tint); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mnwui-switch, .mnwui-switch::after, .mnwui-segmented::before, .mnwui-progress::before, .mnwui-field-label, .mnwui-action { transition: none; }
+  /* Swiped and dragged rows get their transition from code. */
+  .mnwui-swipe, [data-moving] > .mnwui-row-item { transition: none !important; }
+  .mnwui-progress-busy::before { width: 100%; animation: mnwui-breathe 1s ease-in-out infinite alternate; transform: none; }
+}
+@keyframes mnwui-breathe { to { opacity: .3; } }

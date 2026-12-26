@@ -84,6 +84,12 @@ export class NativeShell {
     return page;
   }
 
+  /** Goes back as the user does, without the page asking for it. */
+  async back(): Promise<void> {
+    this.close(this.top);
+    for (const topic of ['screen.appear', 'screen.focus']) await this.post(this.top, { v: 1, kind: 'event', topic, payload: {} });
+  }
+
   private close(page: Page): void {
     this.stack.splice(this.stack.indexOf(page), 1);
     // After the answer, which the page still waits for.
