@@ -31,7 +31,9 @@ class ChatTestCase: XCTestCase {
     var field: XCUIElement { app.webViews.textViews["メッセージ"] }
     var sendButton: XCUIElement { app.webViews.buttons["送信"] }
     func button(_ label: String) -> XCUIElement { app.webViews.buttons[label] }
-    func row(_ name: String) -> XCUIElement { app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
+    func row(_ name: String, showing text: String? = nil) -> XCUIElement {
+        app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", name, text ?? name)).firstMatch
+    }
 
     func visibleTexts() -> [String] {
         guard let snapshot = try? app.webViews.firstMatch.snapshot() else { return [] }
