@@ -6,7 +6,7 @@ final class ChatTests: ChatTestCase {
     func testOpensAtTheNewestMessage() {
         server.say("いちばん新しい", in: "team")
         launch()
-        openRoom("開発チーム")
+        openRoom("開発チーム", showing: "いちばん新しい")
         expectReadable("いちばん新しい")
         XCTAssertLessThanOrEqual(field.frame.maxY, app.frame.maxY)
         picture("room")
@@ -15,7 +15,7 @@ final class ChatTests: ChatTestCase {
     func testNewestMessageStaysAboveTheKeyboard() {
         server.say("キーボードの前", in: "ito")
         launch()
-        openRoom("伊藤")
+        openRoom("伊藤", showing: "キーボードの前")
         expectReadable("キーボードの前")
         openKeyboard()
         expectReadable("キーボードの前")
@@ -171,7 +171,7 @@ final class ChatTests: ChatTestCase {
     func testMenuOfAMessage() {
         server.say("長押しする", in: "ito")
         launch()
-        openRoom("伊藤")
+        openRoom("伊藤", showing: "長押しする")
         expectReadable("長押しする")
         app.webViews.staticTexts["長押しする"].press(forDuration: 1)
         let copy = app.buttons["コピー"]

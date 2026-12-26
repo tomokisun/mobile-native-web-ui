@@ -58,8 +58,9 @@ class ChatTestCase: XCTestCase {
 
     // MARK: Acting
 
-    func openRoom(_ name: String) {
-        expect(row(name), timeout: 90)
+    /// A message sent while the app was closed moves its row up, so such a test waits for the row `showing` it.
+    func openRoom(_ name: String, showing text: String? = nil) {
+        expect(row(name, showing: text), timeout: 90)
         row(name).tap()
         // The first launch after the simulator started can lose a tap.
         if !app.navigationBars[name].waitForExistence(timeout: 20), row(name).isHittable { row(name).tap() }
