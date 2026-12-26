@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image
 
 SHOTS = {
-    "ios": ["items", "item", "settings", "scrolled"],
+    "ios": ["items", "item", "settings"],
     "android": ["items", "item", "settings", "press-row", "press-button"],
 }
 
