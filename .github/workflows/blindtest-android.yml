@@ -1,13 +1,13 @@
 # Captures the same screens drawn natively and by the SDK (blindtest/README.md).
-name: Blind test
+name: Blind test Android
 
 on:
   pull_request:
-    paths: ['blindtest/**', '.github/workflows/blindtest.yml']
+    paths: ['blindtest/web/**', 'blindtest/android/**', '.github/workflows/blindtest-android.yml']
   workflow_dispatch:
 
 concurrency:
-  group: blindtest-${{ github.ref }}
+  group: blindtest-android-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -43,18 +43,3 @@ jobs:
           script: python3 blindtest/android/capture.py out blindtest/android/app/build/outputs/apk/release/app-release.apk
       - if: ${{ !cancelled() }}
         run: pip install --break-system-packages pillow > /dev/null && python3 blindtest/to-log.py out
-
-  ios:
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci && npx vite build blindtest/web --config blindtest/web/vite.config.ts
-      - run: (which xcodegen || brew install xcodegen) > /dev/null
-      - run: blindtest/ios/capture.sh out
-      - if: ${{ !cancelled() }}
-        run: pip3 install --break-system-packages pillow > /dev/null && python3 blindtest/to-log.py out

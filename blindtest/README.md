@@ -6,7 +6,7 @@
 
 ## 撮る
 
-`Blind test` ワークフローが両方の版を同じ手順で操作して撮ります。画像はジョブのログにも入っています。
+`Blind test Android` と `Blind test iOS` のワークフローが両方の版を同じ手順で操作して撮ります。macOSの枠が少ないため、iOSは `blindtest/ios` を変えたpushだけで動きます。SDKの変更を撮るときは `blindtest/ios/capture-for.txt` を書き換えます。画像はジョブのログにも入っています。
 
 ```sh
 gh api repos/tomokisun/mobile-native-web-ui/actions/jobs/<id>/logs | python3 blindtest/from-log.py captures/ios
