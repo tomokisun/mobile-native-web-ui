@@ -17,6 +17,8 @@ public final class ScreenHandle {
     var guarded = false
     /// Events for a hibernated screen wait here until it is drawn again.
     var pendingEvents: [NativeEvent] = []
+    /// The page began to load before the last login or logout, so its data may be another user's.
+    var missedSessionChange = false
 
     init(id: String = UUID().uuidString, url: String, route: String, presentation: Presentation, openerID: String?) {
         self.id = id

@@ -21,8 +21,10 @@ function ReviewForm() {
       buttons: [{ id: 'keep', title: '編集を続ける', style: 'cancel' }, { id: 'discard', title: '破棄', style: 'destructive' }],
     })) === 'discard';
 
+  const close = async () => { if (comment === '' || await confirmDiscard()) await nav.dismiss(); };
+
   useScreenOptions({
-    leftButtons: [{ id: 'close', title: '閉じる', onPress: () => void nav.dismiss() }],
+    leftButtons: [{ id: 'close', title: '閉じる', onPress: () => void close() }],
     rightButtons: [{ id: 'send', title: '送信', style: 'prominent', disabled: comment === '', onPress: () => { setSent(true); void nav.dismiss({ rating }); } }],
     onBack: comment === '' || sent ? undefined : confirmDiscard,
   });

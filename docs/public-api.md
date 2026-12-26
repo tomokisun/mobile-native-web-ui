@@ -174,6 +174,7 @@ iOS 26では、画面のどこを右へスワイプしても前の画面に戻�
 | `List` | `plain`(画面の端まで伸ばす) |
 | `List.Section` | `header` `footer` `onMove(from, to)`(行につまみを付けて並べ替える) |
 | `List.Row` | `to` `onPress` `subtitle` `detail` `leading` `accessory` `destructive` `disabled` `actions`(左へのスワイプで出る操作) |
+| `VirtualRows` | `items` `keyOf` `onEndReached` `estimate` `name`。中身は `(item, index) => <List.Row>`。画面の近くの行だけを描くので、何千行でも軽い |
 | `Button` | `variant`(`filled` `tinted` `plain`) `destructive` |
 | `Switch` | `checked` `onChange` `label` `name` `disabled` |
 | `SegmentedControl` | `value` `options` `onChange` `label` |
@@ -197,6 +198,8 @@ iOS 26では、画面のどこを右へスワイプしても前の画面に戻�
 `actions` は `{ title, onPress, icon, destructive, color }` の配列で、先頭が画面の端に来ます。長くスワイプすると先頭の操作をそのまま実行します。`onPress` がPromiseを返すと、確認のアラートなどが終わるまで行は開いたまま待ちます。
 
 `onMove` を渡している間は、スワイプの操作は出ません。`onMove` の中で並び順をすぐに変えてください(サーバーへの保存は後からにします)。つまみをタップすると、ドラッグできない人のために「上へ移動」などのメニューが出ます。
+
+`VirtualRows` は `List` か `List.Section` の中に置きます。行の高さはそろっていなくてよく、上に行を足しても見えている行は動きません。休眠から戻ると同じ行の同じ位置に戻ります。1件につき要素を1つだけ描き、画面の外で消えて困る状態は行の中に持たないでください。`onMove` とは一緒に使えません。
 
 使わない部品のコードとCSSは、ビルドした資産に入りません。
 
@@ -304,7 +307,7 @@ class MainActivity : ComponentActivity() {
 
 シェルが出す文言(エラー画面、再試行、キャンセル)は端末の言語に合わせて日本語か英語になります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。
 
-強調色は、ネイティブの部品はiOSの `tintColor` とAndroidのテーマ、Webの部品はCSSの `--mnwui-tint` で変えます。
+強調色は、ネイティブの部品はiOSの `tintColor` とAndroidのテーマ、Webの部品は `mnwui({ theme: { color: '#0a7d4f' } })` で変えます([色を合わせる](guides/components.md#色を合わせる))。
 
 | `Shell` | 役割 |
 |---|---|
@@ -334,6 +337,13 @@ Androidの通知のアイコンは `mnwui_push` というdrawable、チャンネ
 ## APIサーバーの設定
 
 画面のオリジンはiOSが `mnwui://app`、Androidが `https://app.mnwui.invalid` です。画面から `fetch` するAPIは、この2つを `Access-Control-Allow-Origin` で許可し、`Authorization` ヘッダーを受け入れてください。Cookieは使いません。
+
+## 利用者のデータと安全性
+
+- **ブリッジ**: 使えるのは、同梱したバンドル、署名を確かめた更新、`devServer` のページだけです。その中で動くコードはすべて、トークンと `storage` を読めます。そのため、ビルドした画面はバンドルの外のスクリプトを実行しません。どうしても要るときだけ、`mnwui({ scripts: "'self' https://js.example.com" })` のように許すものを並べます。外のページは `openExternal` で開いてください。
+- **ログインとログアウト**: どちらでも、共有しているクエリのキャッシュを消します。ログインでは、表示中の画面がデータを取り直します。`useAppState` と `storage` の値は消えません。利用者ごとの値は `logout` の処理で消してください。
+- **ディープリンク**: ほかのアプリやWebサイトも好きなURLで開けます。購入や削除のような操作は、開いただけで実行せず、画面で確かめてください。
+- **入力欄**: 画面を作り直すときのために入力を保存します。パスワードと、`autocomplete` が `one-time-code` やカード番号の欄は保存しません。ほかにも残したくない欄は、`name` と `id` を付けなければ保存されません。
 
 ## 計測イベント
 
