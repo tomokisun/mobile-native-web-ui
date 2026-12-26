@@ -49,6 +49,11 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
         shell.applyLiveWindow()
     }
 
+    func transitionEnds() async {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while transitionCoordinator != nil, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(16)) }
+    }
+
     func replaceTop(with viewController: UIViewController) {
         known.removeAll { $0 === topViewController }
         known.append(viewController)

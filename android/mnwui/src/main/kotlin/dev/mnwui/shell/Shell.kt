@@ -50,6 +50,7 @@ import dev.mnwui.contract.SessionResult
 import dev.mnwui.core.RouteTable
 import dev.mnwui.core.SharedStore
 import dev.mnwui.core.UpdateResult
+import dev.mnwui.modules.ShellSession
 import dev.mnwui.modules.defaultModules
 import dev.mnwui.web.SparePool
 import dev.mnwui.web.WebEnvironment
@@ -246,6 +247,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     /** Tell the shell about a login or logout that happened outside the bridge. */
     fun sessionChanged(loggedIn: Boolean) {
+        (modules.session as? ShellSession)?.forgetRefresh()
         if (!loggedIn) store.clearQueries()
         broadcast(NativeEvent.SessionChanged(SessionResult(loggedIn)), null)
     }
@@ -314,7 +316,12 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
                 "url" to params.url, "presentation" to presentation.wire, "via" to if (inTime) "ready" else "timeout", "spareHit" to hit,
                 "tapToPush" to (params.tappedAt?.let { startedAt - it } ?: -1.0), "nativeToPush" to startedAt - received,
             )
-            if (presentation == Presentation.Modal || presentation == Presentation.Sheet) present(listOf(screen), presentation) else stack.push(screen)
+            if (presentation == Presentation.Modal || presentation == Presentation.Sheet) {
+                present(listOf(screen), presentation)
+            } else {
+                // Without an opener the screen goes where the user is by now, which may no longer be the modal it started from.
+                (if (opener == null) topStack else stack).push(screen)
+            }
             // Drawing it blocks the main thread, so not while the user waits for the next screen.
             below?.saveSnapshot()
         } finally {
@@ -369,6 +376,12 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         stackChanged()
         modal.open(screens.first().options, animated)
         stack.isActive = true
+    }
+
+    /** A page may navigate as soon as it is drawn, before its own push has started or ended. */
+    internal suspend fun waitUntilPlaced(screen: Screen) {
+        while (screen.stack == null && screens[screen.id] === screen) delay(16)
+        screen.stack?.awaitOpened(screen)
     }
 
     // endregion
@@ -442,13 +455,27 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     internal suspend fun replace(screen: Screen, url: String): OpenResult {
         val stack = screen.stack
         if (stack == null || stack.top !== screen) throw BridgeException("not_visible", "only the top screen can be replaced")
-        // Keeping the id means the opener still gets the result of whatever ends up closing.
-        val next = makeScreen(url, screen.presentation, screen.openerId, screen.id)
-        if (next is WebScreen) {
-            next.load()
-            next.awaitSettled(configuration.readyTimeoutMs)
+        if (stack.isOpening) return OpenResult()
+        stack.isOpening = true
+        try {
+            // Keeping the id means the opener still gets the result of whatever ends up closing.
+            val next = makeScreen(url, screen.presentation, screen.openerId, screen.id)
+            screens[screen.id] = screen
+            if (next is WebScreen) {
+                next.load()
+                next.awaitSettled(configuration.readyTimeoutMs)
+            }
+            // The user may have left while the next screen was being drawn.
+            if (stack.top !== screen || screen.isLeaving || screens[screen.id] !== screen) {
+                next.close()
+                return OpenResult()
+            }
+            screens[screen.id] = next
+            stack.replaceTop(next)
+        } finally {
+            stack.isOpening = false
+            replenishSpares()
         }
-        stack.replaceTop(next)
         return OpenResult(screen.id)
     }
 

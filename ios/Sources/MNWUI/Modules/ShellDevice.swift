@@ -18,6 +18,7 @@ final class ShellDevice: DeviceModule {
         if let text = params.text { items.append(text) }
         if let url = params.url.flatMap({ URL(string: $0) }) { items.append(url) }
         guard !items.isEmpty else { return ShareResult(completed: false) }
+        await shell.presentationsSettle()
         return await withCheckedContinuation { continuation in
             let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
             sheet.title = params.title
@@ -37,6 +38,7 @@ final class ShellDevice: DeviceModule {
     func pickImage(_ params: PickImageParams, from screen: ScreenHandle) async throws -> PickImageResult {
         let maxSize = params.maxSize ?? 2048
         guard maxSize >= 1 else { throw BridgeError(code: "bad_params", message: "maxSize: \(maxSize)") }
+        await shell.presentationsSettle()
         var images: [JPEG] = []
         switch params.source {
         case .camera:

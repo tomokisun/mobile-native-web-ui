@@ -26,6 +26,8 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
     private var isAnimating = false
     /** The push under way. Going back waits for it. */
     private var opening: CompletableDeferred<Unit>? = null
+    /** The pop under way. A push waits for it. */
+    private var closing: CompletableDeferred<Unit>? = null
 
     /** The modal this stack is in, if any. */
     var modal: ModalView? = null
@@ -68,7 +70,13 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
         (screen as? WebScreen)?.installWebView()
     }
 
+    /** Returns once [screen] has arrived, if it is on its way in. */
+    suspend fun awaitOpened(screen: Screen) {
+        if (screen === top) opening?.await()
+    }
+
     suspend fun push(screen: Screen) {
+        closing?.await()
         val below = top
         attach(screen)
         shell.layoutChanged()
@@ -117,7 +125,13 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
             next.deliver(NativeEvent.ScreenAppear())
         }
         next.layout.animate().translationX(0f).setDuration(CLOSE_MS).setInterpolator(EMPHASIZED).start()
-        animate(last.layout, CLOSE_MS) { it.translationX(last.layout.translationX + shift).alpha(0f) }
+        val closed = CompletableDeferred<Unit>().also { closing = it }
+        try {
+            animate(last.layout, CLOSE_MS) { it.translationX(last.layout.translationX + shift).alpha(0f) }
+        } finally {
+            closing = null
+            closed.complete(Unit)
+        }
         screens.removeAll(leaving)
         leaving.forEach { removeView(it.layout) }
         settle()

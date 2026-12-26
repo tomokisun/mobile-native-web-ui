@@ -15,20 +15,35 @@ final class ShellNavigation: NavigationModule {
     init(shell: Shell) { self.shell = shell }
 
     func push(_ params: OpenParams, from screen: ScreenHandle) async throws -> OpenResult {
-        try await shell.open(params, from: screen, forcePresent: false)
+        await shell.waitUntilPlaced(screen)
+        return try await shell.open(params, from: screen, forcePresent: false)
     }
 
     func present(_ params: OpenParams, from screen: ScreenHandle) async throws -> OpenResult {
-        try await shell.open(params, from: screen, forcePresent: true)
+        await shell.waitUntilPlaced(screen)
+        return try await shell.open(params, from: screen, forcePresent: true)
     }
 
     func replace(_ params: ReplaceParams, from screen: ScreenHandle) async throws -> OpenResult {
-        try await shell.replace(screen, url: params.url)
+        await shell.waitUntilPlaced(screen)
+        return try await shell.replace(screen, url: params.url)
     }
 
-    func pop(_ params: CloseParams, from screen: ScreenHandle) { shell.close(screen, result: params.result) }
-    func popToRoot(from screen: ScreenHandle) { shell.popToRoot(screen) }
-    func dismiss(_ params: CloseParams, from screen: ScreenHandle) { shell.dismissModal(of: screen, result: params.result) }
+    func pop(_ params: CloseParams, from screen: ScreenHandle) async {
+        await shell.waitUntilPlaced(screen)
+        shell.close(screen, result: params.result)
+    }
+
+    func popToRoot(from screen: ScreenHandle) async {
+        await shell.waitUntilPlaced(screen)
+        shell.popToRoot(screen)
+    }
+
+    func dismiss(_ params: CloseParams, from screen: ScreenHandle) async {
+        await shell.waitUntilPlaced(screen)
+        shell.dismissModal(of: screen, result: params.result)
+    }
+
     func setResult(_ params: CloseParams, from screen: ScreenHandle) { screen.result = params.result }
     func switchTab(_ params: SwitchTabParams, from screen: ScreenHandle) async throws { try await shell.selectTab(id: params.id) }
 
@@ -69,7 +84,11 @@ final class ShellSession: SessionModule {
         return try await task.value
     }
 
+    /// Whoever asks from now on is another user than the one the refresh under way is for.
+    func forgetRefresh() { refreshing = nil }
+
     func login(from screen: ScreenHandle) async throws -> SessionResult {
+        await shell.presentationsSettle()
         let loggedIn = try await provider.login(from: shell.topViewController)
         shell.sessionChanged(loggedIn: loggedIn)
         return SessionResult(loggedIn: loggedIn)

@@ -7,7 +7,8 @@ final class ShellUI: UiModule {
     init(shell: Shell) { self.shell = shell }
 
     func alert(_ params: AlertParams, from screen: ScreenHandle) async -> ChoiceResult {
-        await withCheckedContinuation { continuation in
+        await shell.presentationsSettle()
+        return await withCheckedContinuation { continuation in
             let answer = Answer(continuation, otherwise: ChoiceResult())
             let alert = UIAlertController(title: params.title, message: params.message, preferredStyle: .alert)
             for button in params.buttons {
@@ -27,7 +28,8 @@ final class ShellUI: UiModule {
     }
 
     func actionSheet(_ params: MenuParams, from screen: ScreenHandle) async -> ChoiceResult {
-        await withCheckedContinuation { continuation in
+        await shell.presentationsSettle()
+        return await withCheckedContinuation { continuation in
             let answer = Answer(continuation, otherwise: ChoiceResult())
             let sheet = UIAlertController(title: params.title, message: params.message, preferredStyle: .actionSheet)
             for item in params.items {
@@ -68,7 +70,8 @@ final class ShellUI: UiModule {
     }
 
     func datePicker(_ params: DatePickerParams, from screen: ScreenHandle) async -> DatePickerResult {
-        await withCheckedContinuation { continuation in
+        await shell.presentationsSettle()
+        return await withCheckedContinuation { continuation in
             let answer = Answer(continuation, otherwise: DatePickerResult())
             let picker = DatePickerController(params: params, strings: shell.configuration.strings) { date in
                 answer.send(DatePickerResult(value: date.map { $0.timeIntervalSince1970 * 1000 }))

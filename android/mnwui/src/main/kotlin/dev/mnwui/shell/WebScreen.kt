@@ -58,6 +58,7 @@ internal class WebScreen(
         private set
 
     private var isOpen = true
+    private var isConfirming = false
     /** The last state the web reported. */
     var state: ScreenState? = restored
         private set
@@ -271,7 +272,10 @@ internal class WebScreen(
     override suspend fun confirmBack(): Boolean {
         val current = webView
         if (!guarded || phase != ScreenPhase.Ready || current == null) return true
-        return runCatching { current.calls.confirmBack().allow }.getOrDefault(true)
+        // The page is still asking about the last time.
+        if (isConfirming) return false
+        isConfirming = true
+        return runCatching { current.calls.confirmBack().allow }.getOrDefault(true).also { isConfirming = false }
     }
 
     /** Makes room for the large title. */

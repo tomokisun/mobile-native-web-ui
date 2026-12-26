@@ -48,6 +48,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     private var lastLook: UIView?
     private var lastLookStyle = UIUserInterfaceStyle.unspecified
     private var isOffScreen = false
+    private var isConfirming = false
     private var spinnerTask: Task<Void, Never>?
 
     var options: ScreenOptions { dynamicOptions.map(staticOptions.merging) ?? staticOptions }
@@ -445,6 +446,10 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     /// Asks the web whether the screen may close.
     func confirmBack() async -> Bool {
         guard handle.guarded, phase == .ready, let webView else { return true }
+        // The page is still asking about the last time.
+        guard !isConfirming else { return false }
+        isConfirming = true
+        defer { isConfirming = false }
         return (try? await webView.calls.confirmBack().allow) ?? true
     }
 
