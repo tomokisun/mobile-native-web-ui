@@ -1,0 +1,183 @@
+import XCTest
+
+/// What a person does with a chat app, against the server in `../server`. The server and the app keep
+/// what earlier tests wrote, as they would for a person, so every test uses words of its own.
+final class ChatTests: ChatTestCase {
+    func testOpensAtTheNewestMessage() {
+        server.say("いちばん新しい", in: "team")
+        launch()
+        openRoom("開発チーム")
+        expectReadable("いちばん新しい")
+        XCTAssertLessThanOrEqual(field.frame.maxY, app.frame.maxY)
+        picture("room")
+    }
+
+    func testNewestMessageStaysAboveTheKeyboard() {
+        server.say("キーボードの前", in: "ito")
+        launch()
+        openRoom("伊藤")
+        expectReadable("キーボードの前")
+        openKeyboard()
+        expectReadable("キーボードの前")
+        picture("keyboard")
+
+        // The keyboard stays for the next message.
+        type("test 1")
+        sendButton.tap()
+        expectReadable("test 1")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "sending closed the keyboard")
+        type("test 2")
+        sendButton.tap()
+        expectReadable("test 2")
+        eventually("not delivered") { self.server.lastText(in: "ito") == "test 2" }
+    }
+
+    func testFieldIsAboveTheKeyboardFurtherUp() {
+        launch()
+        openRoom("開発チーム")
+        expect(field)
+        app.swipeDown()
+        app.swipeDown()
+        expect(button("最新のメッセージへ"))
+        openKeyboard()
+        picture("keyboard-further-up")
+    }
+
+    func testFollowsMessagesAsTheyCome() {
+        launch()
+        openRoom("伊藤")
+        expect(field)
+        server.say("連投", in: "ito", count: 40, everyMs: 50)
+        expectReadable("連投 40", timeout: 20)
+    }
+
+    func testStaysInPlaceWhileMessagesCome() {
+        launch()
+        openRoom("開発チーム")
+        expect(field)
+        app.swipeDown()
+        let pill = button("最新のメッセージへ")
+        expect(pill)
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        let seen = app.webViews.staticTexts.allElementsBoundByIndex.first { $0.frame.minY > app.frame.midY - 100 && $0.frame.maxY < field.frame.minY }!
+        let (label, before) = (seen.label, seen.frame)
+        server.say("上を読んでいる間", in: "team", count: 5)
+        expect(app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS '最新のメッセージへ'")).firstMatch)
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        XCTAssertEqual(seen.label, label)
+        XCTAssertEqual(seen.frame.minY, before.minY, accuracy: 1)
+        pill.tap()
+        expectReadable("上を読んでいる間 5")
+    }
+
+    func testReadsOldMessages() {
+        launch()
+        openRoom("開発チーム")
+        expect(field)
+        for _ in 0..<12 { app.swipeDown(velocity: .fast) }
+        picture("old-messages")
+        let texts = app.webViews.staticTexts.allElementsBoundByIndex.filter { app.frame.intersects($0.frame) && $0.frame.height > 0 }
+        XCTAssertGreaterThan(texts.count, 3, "the page is empty")
+        XCTAssertGreaterThan(server.requests.filter { $0.contains("/rooms/team/messages?before=") }.count, 2)
+    }
+
+    func testUnreadInTheListAfterAMessageElsewhere() {
+        launch()
+        openRoom("家族")
+        expect(field)
+        server.say("別の部屋", in: "person-3")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        goBack()
+        expect(row("田中"))
+        expect(app.webViews.staticTexts["別の部屋"])
+        openRoom("田中")
+        expectReadable("別の部屋")
+        eventually("still unread") { self.server.unread(in: "person-3") == 0 }
+        goBack()
+        expect(app.webViews.staticTexts["別の部屋"])
+        picture("rooms")
+    }
+
+    func testOfflineMessagesSurviveTheEndOfTheApp() {
+        launch()
+        openRoom("家族")
+        expect(field)
+        server.setOnline(false)
+        expect(app.navigationBars["接続中…"])
+        openKeyboard()
+        for text in ["offline 1", "offline 2"] {
+            type(text)
+            sendButton.tap()
+            expectReadable(text)
+        }
+        XCTAssertEqual(app.webViews.images.matching(identifier: "送信待ち").count, 2)
+        picture("offline")
+        app.terminate()
+
+        launch()
+        expect(row("家族"))
+        server.setOnline(true)
+        eventually("not delivered", timeout: 30) { self.server.lastText(in: "family") == "offline 2" }
+        openRoom("家族")
+        expectReadable("offline 2")
+        XCTAssertFalse(app.webViews.images["送信待ち"].exists)
+    }
+
+    func testComesBackFromTheBackground() {
+        launch()
+        openRoom("伊藤")
+        expect(field)
+        XCUIDevice.shared.press(.home)
+        eventually("connected in the background", timeout: 20) { self.server.sockets == 0 }
+        server.say("離れている間", in: "ito", count: 3)
+        app.activate()
+        expectReadable("離れている間 3", timeout: 20)
+    }
+
+    func testReturnsToTheSamePlaceAfterTheEndOfTheApp() {
+        launch()
+        openRoom("開発チーム")
+        expect(field)
+        for _ in 0..<6 { app.swipeDown(velocity: .fast) }
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        let seen = visibleTexts()
+        XCUIDevice.shared.press(.home)
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        app.terminate()
+        launch(fresh: false)
+        expect(app.navigationBars["開発チーム"], timeout: 60)
+        eventually("another place: \(seen) became \(visibleTexts())", timeout: 15) { Set(self.visibleTexts()).intersection(seen).count >= min(3, seen.count) }
+        picture("restored")
+    }
+
+    func testSendsAPicture() {
+        launch()
+        openRoom("家族")
+        expect(field)
+        button("写真").tap()
+        app.buttons["写真を選ぶ"].tap()
+        let photo = app.images.matching(NSPredicate(format: "identifier BEGINSWITH 'PXGGridLayout'")).firstMatch
+        expect(photo, timeout: 30)
+        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let done = app.buttons["追加"].exists ? app.buttons["追加"] : app.buttons["Add"]
+        if done.waitForExistence(timeout: 5) { done.tap() }
+        eventually("not delivered", timeout: 30) { self.server.lastIsPicture(in: "family") }
+        let sent = app.webViews.images["写真"].firstMatch
+        expect(sent)
+        picture("picture")
+    }
+
+    func testMenuOfAMessage() {
+        server.say("長押しする", in: "ito")
+        launch()
+        openRoom("伊藤")
+        expectReadable("長押しする")
+        app.webViews.staticTexts["長押しする"].press(forDuration: 1)
+        let copy = app.buttons["コピー"]
+        expect(copy)
+        picture("menu")
+        copy.tap()
+        openKeyboard()
+        XCTAssertEqual(UIPasteboard.general.string, "長押しする")
+    }
+}
