@@ -43,6 +43,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     /// WebView, so this shows through from below until the page is drawn again.
     private var lastLook: UIView?
     private var lastLookStyle = UIUserInterfaceStyle.unspecified
+    private var isOffScreen = false
     private var spinnerTask: Task<Void, Never>?
 
     var options: ScreenOptions { dynamicOptions.map(staticOptions.merging) ?? staticOptions }
@@ -91,6 +92,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
+        isOffScreen = false
         if lastLook?.bounds.size != view.bounds.size || lastLookStyle != traitCollection.userInterfaceStyle { removeLastLook() }
         // The bars are in place now, so the same distance from the top lands on the same content.
         if let restoredScroll {
@@ -106,6 +108,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         coveredScroll = nil
         if let heldScroll { hold(heldScroll) }
         removeLastLookOnceDrawn()
+        coverSnapshot = nil
         shell.focusVisibleScreen()
         // VoiceOver starts at the top of the new screen, as after any native push.
         UIAccessibility.post(notification: .screenChanged, argument: nil)
@@ -113,8 +116,10 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        // One that is still in place means that the page is not drawn yet.
-        if phase == .ready, lastLook == nil {
+        // One that is still in place means that the page is not drawn yet. Only another tab takes the
+        // screen away as it is; under a push or a modal `prepareToBeCovered` has it, without
+        // blocking the animation.
+        if phase == .ready, lastLook == nil, navigationController?.topViewController === self, navigationController?.presentedViewController == nil {
             lastLook = webView?.webView.snapshotView(afterScreenUpdates: false)
             lastLookStyle = traitCollection.userInterfaceStyle
         }
@@ -129,7 +134,8 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        if let lastLook, phase == .ready { view.insertSubview(lastLook, aboveSubview: snapshotView) }
+        isOffScreen = true
+        placeLastLook()
         deliver(.screenDisappear)
     }
 
@@ -211,6 +217,18 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         let waiters = readyWaiters
         readyWaiters = []
         waiters.forEach { $0.resume() }
+    }
+
+    /// Below the page, once that is off screen.
+    private func placeLastLook() {
+        guard isOffScreen, phase == .ready else { return }
+        if lastLook == nil, let coverSnapshot {
+            lastLook = UIImageView(image: coverSnapshot)
+            lastLook?.frame = view.bounds
+            lastLook?.contentMode = .top
+            lastLookStyle = traitCollection.userInterfaceStyle
+        }
+        if let lastLook { view.insertSubview(lastLook, aboveSubview: snapshotView) }
     }
 
     private func removeLastLook() {
@@ -330,6 +348,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             // Once released, the WebView may already belong to another screen.
             guard self.webView === webView else { return }
             coverSnapshot = snapshot
+            placeLastLook()
             guard let captured = try? await webView.calls.captureState(), self.webView === webView else { return }
             state = captured
         }
