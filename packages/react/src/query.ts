@@ -68,5 +68,11 @@ export function startQuerySync(): void {
     if (entry) applyShared(known.queryKey, entry.data, entry.updatedAt);
   });
   on('store.queriesInvalidated', ({ keyPrefix }) => void queryClient.invalidateQueries({ queryKey: JSON.parse(keyPrefix) }));
-  on('session.changed', ({ loggedIn }) => { if (!loggedIn) queryClient.clear(); });
+  on('session.changed', async ({ loggedIn }) => {
+    if (!loggedIn) return queryClient.clear();
+    // Someone else may have logged in. What is on screen stays until its new data is there.
+    queryClient.removeQueries({ type: 'inactive' });
+    await queryClient.cancelQueries();
+    await queryClient.invalidateQueries();
+  });
 }

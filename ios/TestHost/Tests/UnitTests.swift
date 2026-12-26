@@ -42,6 +42,16 @@ final class UnitTests: XCTestCase {
         XCTAssertEqual(try handler.file(for: published).map { try String(contentsOf: $0, encoding: .utf8) }, "x")
     }
 
+    func testDeepLinksAlwaysBecomeRoutes() {
+        let routes = [
+            "app://items/1?a=b": "/items/1?a=b", "app:///items/1": "/items/1", "https://example.com": "/",
+            "https://example.com//evil.example/x": "/evil.example/x", "app:////evil.example": "/evil.example",
+        ]
+        for (url, route) in routes { XCTAssertEqual(Shell.route(from: URL(string: url)!), route, url) }
+        // Whether Foundation sees a path here differs between versions. An address of its own it must never be.
+        XCTAssertTrue(Shell.route(from: URL(string: "app:https://evil.example/")!).hasPrefix("/"))
+    }
+
     func testStoreBroadcastsAndInvalidates() {
         let store = SharedStore()
         var topics: [String] = []

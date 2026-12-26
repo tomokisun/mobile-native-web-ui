@@ -4,7 +4,7 @@ import { act, useEffect } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
   Link, List, defineScreen, query, queryClient, startApp, useAppState, useLoaderData, useNavigation, useRoute, useScreenLifecycle, useScreenOptions,
-  useScreenState, type ScreenDefinition,
+  useQuery, useScreenState, type ScreenDefinition,
 } from '../src/index.ts';
 
 const entry = (screen: ScreenDefinition<any>) => ({ pattern: screen.route, presentation: 'push' as const, load: async () => ({ default: screen }) });
@@ -127,6 +127,42 @@ it('saves and restores state, fields included', async () => {
   await render(restored, { state });
   expect(document.querySelector('button')!.textContent).toBe('1');
   expect(document.querySelector<HTMLInputElement>('[name=memo]')!.value).toBe('hello');
+});
+
+it('never saves a password, even while it is shown', async () => {
+  const shell = await start(defineScreen({
+    route: '/items/:id',
+    component: () => <><input name="pin" type="password" /><input name="code" autoComplete="one-time-code" /><input name="card" autoComplete="billing cc-number" /><input name="memo" /></>,
+  }));
+  await render(shell);
+  document.querySelector<HTMLInputElement>('[name=pin]')!.type = 'text';
+  for (const input of document.querySelectorAll('input')) input.value = input.name;
+  expect(await shell.request('screen', 'captureState')).toMatchObject({ value: { fields: { memo: 'memo' } } });
+  expect((await shell.request('screen', 'captureState') as any).value.fields).toEqual({ memo: 'memo' });
+});
+
+it('fetches again for the user who logs in', async () => {
+  let user = 'a';
+  const fetches: ((name: string) => void)[] = [];
+  const shell = await start(defineScreen({
+    route: '/items/:id', loader: () => query(['me'], async () => user),
+    component: function Me() {
+      const late = useQuery({ queryKey: ['late'], queryFn: () => new Promise<string>((resolve) => { fetches.push(resolve); }) });
+      return <p>{useLoaderData<string>()} {late.data}</p>;
+    },
+  }));
+  await render(shell);
+  expect(text()).toBe('a ');
+  queryClient.setQueryData(['unseen'], 'of a');
+
+  user = 'b';
+  await act(async () => shell.send('session.changed', { loggedIn: true }));
+  await vi.waitFor(() => expect(text()).toBe('b '));
+  expect(queryClient.getQueryData(['unseen'])).toBeUndefined();
+  // What was asked for as the last user does not count, however late it arrives.
+  await vi.waitFor(() => expect(fetches).toHaveLength(2));
+  await act(async () => { fetches[1]('new'); fetches[0]('old'); });
+  await vi.waitFor(() => expect(text()).toBe('b new'));
 });
 
 it('reports the last input at once when the app is left', async () => {

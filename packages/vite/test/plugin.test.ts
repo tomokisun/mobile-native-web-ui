@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -57,6 +58,14 @@ describe('build', () => {
     const html = readFileSync(join(outDir, 'index.html'), 'utf8');
     expect(html.match(/name="viewport"/g)).toHaveLength(1);
     expect(html).toContain('interactive-widget=resizes-content');
+  });
+
+  it('runs only the scripts of the bundle', () => {
+    const html = readFileSync(join(outDir, 'index.html'), 'utf8');
+    const policy = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html)![1]!.replaceAll('&#39;', "'");
+    const inline = createHash('sha256').update('window.early = 1 < 2;').digest('base64');
+    expect(policy).toContain(`script-src 'self' 'wasm-unsafe-eval' 'sha256-${inline}';`);
+    expect(html.indexOf('Content-Security-Policy')).toBeLessThan(html.indexOf('<script'));
   });
 
   it('keeps the SDK styles', () => {

@@ -9,7 +9,7 @@ import { flushSync } from 'react-dom';
 import { hydrateStore, startStoreSync } from './appState.ts';
 import { startAuth } from './auth.ts';
 import { ScreenContext, type LoaderData, type ScreenContextValue } from './context.ts';
-import { captureFields, restoreFields } from './fields.ts';
+import { captureFields, rememberSecrets, restoreFields } from './fields.ts';
 import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec } from './query.ts';
 import { startResults } from './results.ts';
 import type { ScreenDefinition, ScreenEntry } from './screen.ts';
@@ -179,6 +179,7 @@ class Runtime {
     }
     this.rendered = true;
     const committedAt = now();
+    rememberSecrets();
     if (state) {
       restoreFields(state.fields);
       window.scrollTo(0, state.scrollY);

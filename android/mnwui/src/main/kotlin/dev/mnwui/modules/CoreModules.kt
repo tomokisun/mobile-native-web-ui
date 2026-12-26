@@ -40,6 +40,7 @@ import dev.mnwui.core.SharedStore
 import dev.mnwui.shell.Screen
 import dev.mnwui.shell.SessionProvider
 import dev.mnwui.shell.Shell
+import dev.mnwui.shell.WebScreen
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 
@@ -148,7 +149,10 @@ internal class ShellStore(private val store: SharedStore) : StoreModule {
     override suspend fun get(params: StoreKeyParams, screen: ScreenHandle) = StoreValue(store[params.key])
     override suspend fun set(params: StoreSetParams, screen: ScreenHandle) = store.set(params.key, params.value, screen)
     override suspend fun getQuery(params: QueryHashParams, screen: ScreenHandle) = QueryLookup(store.query(params.hash))
-    override suspend fun setQuery(params: QueryEntry, screen: ScreenHandle) = store.setQuery(params, screen)
+    override suspend fun setQuery(params: QueryEntry, screen: ScreenHandle) {
+        if ((screen as? WebScreen)?.missedSessionChange != true) store.setQuery(params, screen)
+    }
+
     override suspend fun invalidateQueries(params: QueryInvalidateParams, screen: ScreenHandle) =
         store.invalidateQueries(params.keyPrefix, screen)
 }

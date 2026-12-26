@@ -640,6 +640,41 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/")
     }
 
+    func testFormsCannotTakeThePageElsewhere() async throws {
+        try await start()
+        _ = try await js("document.body.insertAdjacentHTML('beforeend', '<form id=out method=post action=\"nobody:opens-this\"><input name=q></form>'); document.querySelector('#out').submit()")
+        try await Task.sleep(for: .seconds(1))
+        let (origin, cart) = (try await js("return location.protocol + '//' + location.host") as? String, try await text("#cart"))
+        XCTAssertEqual(origin, "mnwui://app")
+        XCTAssertEqual(cart, "0")
+    }
+
+    /// The screen asked for its data as the user who has left since.
+    func testDataOfTheLastUserIsNotShared() async throws {
+        try await start()
+        let share = { (hash: String) in
+            _ = try await self.js("""
+            await window.webkit.messageHandlers.mnwuiBridge.postMessage({
+                v: 1, kind: 'call', id: 't', module: 'store', method: 'setQuery', params: { hash: '\(hash)', data: '1', updatedAt: 1 }
+            })
+            """)
+        }
+        try await share("before")
+        XCTAssertNotNil(shell.store.query("before"))
+        let url = "/slow?delay=hold"
+        shell.open(URL(string: "app://\(url)")!)
+        try await wait("the push of the slow screen") { shell.status.visibleURL == url && shell.visibleScreen?.webView != nil }
+        shell.sessionChanged(loggedIn: true)
+        XCTAssertNil(shell.store.query("before"))
+        try await share("late")
+        XCTAssertEqual(shell.visibleScreen?.phase, .loading)
+        XCTAssertNil(shell.store.query("late"))
+        _ = try await js("window.released = true")
+        try await waitVisible(url)
+        try await share("after")
+        XCTAssertNotNil(shell.store.query("after"))
+    }
+
     func testMemoryWarningKeepsOnlyTheVisibleScreen() async throws {
         try await start()
         try await tap("アイテム 5")

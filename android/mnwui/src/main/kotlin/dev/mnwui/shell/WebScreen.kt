@@ -68,6 +68,10 @@ internal class WebScreen(
     private var generation = 0
     private val crashes = ArrayDeque<Long>()
     private val pendingEvents = mutableListOf<NativeEvent>()
+
+    /** The page began to load before the last login or logout, so its data may be another user's. */
+    var missedSessionChange = false
+        private set
     private var settled = CompletableDeferred<Unit>()
     private var spinnerJob: Job? = null
 
@@ -105,6 +109,7 @@ internal class WebScreen(
         val restoring = phase == ScreenPhase.Hibernated
         phase = ScreenPhase.Loading
         didLoaderFail = false
+        missedSessionChange = false
         settled = CompletableDeferred()
         val current = ++generation
         hideError()
@@ -156,6 +161,7 @@ internal class WebScreen(
             webView?.drawn()
             val events = pendingEvents.toList()
             pendingEvents.clear()
+            missedSessionChange = false
             events.forEach { webView?.bridge?.send(it) }
         }
         settled.complete(Unit)
@@ -273,7 +279,9 @@ internal class WebScreen(
 
     override fun deliver(event: NativeEvent) {
         val current = webView
-        if (phase == ScreenPhase.Ready && current != null) current.bridge.send(event) else pendingEvents += event
+        if (phase == ScreenPhase.Ready && current != null) return current.bridge.send(event)
+        if (event is NativeEvent.SessionChanged) missedSessionChange = true
+        pendingEvents += event
     }
 
     override suspend fun confirmBack(): Boolean {
