@@ -1,9 +1,10 @@
 {
-  "question": "離れる画面の見た目を撮るのをタブ切替のときだけにした修正(PR 27)で、PR 26より前の速さに戻るか",
+  "question": "最初のフレームを待つ上限を延ばす変更(PR 30)と、iOSでWebViewをウインドウから外さずに移す変更(PR 29)は、画素が見えるまで、push、復元をどう変えるか。Androidのinsideはmainと同じ中身",
   "primary": "push.tapToPainted",
   "rounds": 14,
   "shards": {
-    "ios": 2
+    "ios": 2,
+    "android": 2
   },
   "sections": [
     "push",
@@ -12,16 +13,16 @@
   ],
   "variants": [
     {
-      "name": "before",
-      "ref": "08fe797"
+      "name": "main",
+      "ref": "b6515b7"
     },
     {
-      "name": "look",
-      "ref": "126c822"
+      "name": "frame",
+      "ref": "533bd98"
     },
     {
-      "name": "fixed",
-      "ref": "5877ad2"
+      "name": "inside",
+      "ref": "5dcaf6a"
     }
   ]
 }

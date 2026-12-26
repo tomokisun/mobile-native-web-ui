@@ -92,6 +92,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
+        installWebView()
         isOffScreen = false
         if lastLook?.bounds.size != view.bounds.size || lastLookStyle != traitCollection.userInterfaceStyle { removeLastLook() }
         // The bars are in place now, so the same distance from the top lands on the same content.
@@ -247,8 +248,16 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         }
     }
 
+    /// WebKit stops drawing a page that leaves the window and takes a while to start again, so the
+    /// WebView stays parked until this view is in the window too.
     private func installWebView() {
-        guard let content = webView?.webView else { return }
+        guard let webView, webView.webView.superview !== view else { return }
+        let content = webView.webView
+        guard view.window != nil else {
+            if content.window == nil { shell.pool.park(webView) }
+            setContentScrollView(content.scrollView)
+            return
+        }
         content.frame = view.bounds
         content.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         content.scrollView.scrollsToTop = true

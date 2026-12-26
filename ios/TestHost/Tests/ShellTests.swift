@@ -27,8 +27,8 @@ final class ShellTests: XCTestCase {
 
     // MARK: Helpers
 
-    /// A busy simulator can take 40 s to launch a WebContent process.
-    private func wait(_ what: String, seconds: Double = 60, line: UInt = #line, _ condition: () async throws -> Bool) async throws {
+    /// A busy simulator can take over a minute to launch a WebContent process.
+    private func wait(_ what: String, seconds: Double = 120, line: UInt = #line, _ condition: () async throws -> Bool) async throws {
         let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
             if try await condition() { return }

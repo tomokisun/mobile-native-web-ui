@@ -1,10 +1,18 @@
 package dev.mnwui.bench
 
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.view.Choreographer
+import android.view.PixelCopy
 import dev.mnwui.shell.Shell
 import dev.mnwui.shell.ShellMetric
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,7 +41,9 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         waitForSpare()
         delay(500)
         checkpoint("idle")
+        if (runs("tab")) tab()
         if (runs("push")) repeat(10 * scale) { push(it) }
+        if (runs("push")) repeat(10 * scale) { paint(it) }
         if (runs("list")) repeat(8 * scale) { list() }
         if (runs("burst")) repeat(scale) { for (interval in listOf(100L, 300L, 500L)) burst(6, interval) }
         if (runs("restore")) repeat(scale) { restore() }
@@ -89,6 +99,46 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         add("pool.refill", warm.at - tapped)
         add("warm.total", warm.fields["ms"] as Double)
         back()
+    }
+
+    /** Tap → the first frame that shows the next page. Apart from [push], because reading the screen takes time itself. */
+    private suspend fun paint(i: Int) = coroutineScope {
+        waitForSpare()
+        delay(200)
+        val tapped = now()
+        val painted = async {
+            while (!showsItem() && now() - tapped < 2000) delay(1)
+            now()
+        }
+        shell.open("/items/$i", null)
+        add("push.tapToPainted", painted.await() - tapped)
+        delay(300)
+        back()
+    }
+
+    /** True once the block of colour on the item page is on screen. */
+    private suspend fun showsItem(): Boolean {
+        val screen = Bitmap.createBitmap(90, 200, Bitmap.Config.ARGB_8888)
+        val copied = CompletableDeferred<Int>()
+        PixelCopy.request(activity.window, screen, { copied.complete(it) }, Handler(Looper.getMainLooper()))
+        if (copied.await() != PixelCopy.SUCCESS) return false
+        val pixels = IntArray(screen.width * screen.height)
+        screen.getPixels(pixels, 0, screen.width, 0, 0, screen.width, screen.height)
+        return pixels.any { Color.red(it) > 200 && Color.green(it) < 100 && Color.blue(it) > 200 }
+    }
+
+    /** The first visit to a tab, then going back and forth between two that are drawn. */
+    private suspend fun tab() {
+        waitForSpare()
+        for (i in 0..20) {
+            delay(300)
+            val tapped = now()
+            shell.open(if (i % 2 == 0) "/more" else "/", null)
+            add(if (i == 0) "tab.first.tapToShown" else "tab.switch.tapToShown", now() - tapped)
+        }
+        delay(500)
+        checkpoint("tabs")
+        shell.open("/", null)
     }
 
     private suspend fun list() {
