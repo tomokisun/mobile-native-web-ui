@@ -13,6 +13,7 @@
     "./next/image": "./src/next/image.tsx",
     "./next/dynamic": "./src/next/dynamic.tsx",
     "./next/head": "./src/next/head.ts",
+    "./next/page": "./src/next/page.tsx",
     "./stores": "./src/stores.ts"
   },
   "sideEffects": false,

@@ -1,7 +1,7 @@
 import type { Manifest, ManifestRoute, ManifestTab } from '@mnwui/bridge/contract';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
-import type { Plugin, ResolvedConfig } from 'vite';
+import type { Plugin, ResolvedConfig, UserConfig } from 'vite';
 import { checkModule } from './check.ts';
 import { readScreenMeta } from './screenMeta.ts';
 
@@ -30,10 +30,12 @@ const buildTime = () => (process.env.SOURCE_DATE_EPOCH ? Number(process.env.SOUR
  * React and the SDK, except the browser shell that native apps never load. A spare WebView
  * evaluates this chunk while it waits, so opening a screen loads nothing but the screen.
  */
-const RUNTIME = /[\\/](?:node_modules[\\/](?:react|react-dom|scheduler|@tanstack)|(?:packages|@mnwui)[\\/](?:bridge|react)[\\/]src(?![\\/](?:browser|testing)\.))[\\/]/;
+const RUNTIME = /[\\/](?:node_modules[\\/](?:react|react-dom|scheduler|@tanstack[\\/](?:react-query|query-core))|(?:packages|@mnwui)[\\/](?:bridge|react)[\\/](?:src|dist)(?![\\/](?:browser|testing)\.))[\\/]/;
 
-/** Code of the app, also from outside the Vite root, but not of its packages or the SDK. */
-const isAppCode = (id: string) => /^[^\0?]+\.[cm]?[jt]sx?$/.test(id) && !/[\\/]node_modules[\\/]|[\\/]packages[\\/](?:bridge|react|adapters)[\\/]src[\\/]/.test(id);
+/** `packages/` here, `node_modules/@mnwui/` in an app. */
+const SDK = resolve(import.meta.dirname, '../..') + sep;
+/** Code of the app, also from outside the Vite root. */
+const isAppCode = (id: string) => /^[^\0?]+\.[cm]?[jt]sx?$/.test(id) && !/[\\/]node_modules[\\/]/.test(id) && !resolve(id).startsWith(SDK);
 
 type Screen = { file: string; meta: ManifestRoute };
 
@@ -74,7 +76,9 @@ export function mnwui(options: MnwuiOptions = {}): Plugin {
         modulePreload: { polyfill: false },
         rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'runtime', test: RUNTIME }] } } },
       },
-    }),
+      // Vitest hands packages to Node, which cannot import the CSS of @mnwui/react.
+      test: { server: { deps: { inline: [/[\\/]@mnwui[\\/]/] } } },
+    } as UserConfig),
     configResolved(resolved) { config = resolved; },
     resolveId(id) { return id === VIRTUAL ? RESOLVED : undefined; },
     transform: {

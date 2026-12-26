@@ -1,6 +1,9 @@
+import com.vanniktech.maven.publish.AndroidSingleVariantLibrary
+
 plugins {
     id("com.android.library")
     id("org.jetbrains.kotlin.android")
+    id("com.vanniktech.maven.publish")
 }
 
 android {
@@ -30,3 +33,12 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }
+
+mavenPublishing {
+    configure(AndroidSingleVariantLibrary("release", sourcesJar = true, publishJavadocJar = false))
+}
+
+// Maven Central wants a javadoc jar, and the Dokka inside AGP 8 cannot read Kotlin 2.2 classes.
+// Editors take the documentation from the sources jar.
+val emptyJavadocJar by tasks.registering(Jar::class) { archiveClassifier = "javadoc" }
+publishing.publications.withType<MavenPublication>().configureEach { artifact(emptyJavadocJar) }
