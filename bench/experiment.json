@@ -1,11 +1,27 @@
 {
-  "question": "リンクに指が触れている間に次の画面を描き終えておくと、指を離してからpushまでが縮むか",
-  "primary": "touch.tapToPush",
-  "rounds": 10,
-  "shards": { "android": 2 },
-  "sections": ["push", "burst", "touch"],
+  "question": "iOSでも、触れている間に次の画面を描き終えておくとpushまでが縮むか。oldはPR 33より前の版で、PR 33の影響を見る",
+  "primary": "touchList.tapToPush",
+  "rounds": 12,
+  "shards": {
+    "ios": 1
+  },
+  "sections": [
+    "push",
+    "burst",
+    "touch"
+  ],
   "variants": [
-    { "name": "now", "ref": "8364d16" },
-    { "name": "ahead", "ref": "849629c" }
+    {
+      "name": "now",
+      "ref": "8364d16"
+    },
+    {
+      "name": "ahead",
+      "ref": "849629c"
+    },
+    {
+      "name": "old",
+      "ref": "3ec6bb5"
+    }
   ]
 }
