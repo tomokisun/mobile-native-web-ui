@@ -32,7 +32,8 @@ function iosTransport(handler: IOSHandler, receive: Receive): Transport {
   window.__mnwui = { receive };
   return {
     call: (envelope) => handler.postMessage(envelope) as Promise<ResultEnvelope>,
-    post: (envelope) => void handler.postMessage(envelope),
+    // Reporting a refused event would send another one.
+    post: (envelope) => void handler.postMessage(envelope).catch(() => {}),
   };
 }
 
