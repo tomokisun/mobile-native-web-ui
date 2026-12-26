@@ -12,6 +12,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.webkit.WebView
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.button.MaterialButton
@@ -264,9 +266,18 @@ internal class WebScreen(
                 onFallback?.invoke()
             }
             is WebEvent.ScreenState -> state = event.value
+            is WebEvent.ScreenKeyboard -> showKeyboard()
             is WebEvent.ScreenFailed -> fail("component_error", event.value.message, event.value)
             else -> Unit
         }
+    }
+
+    /** Chromium opens the keyboard only for a field the user touched. */
+    private fun showKeyboard() {
+        val content = webView?.webView ?: return
+        if (shell.topStack.top !== this) return
+        content.requestFocus()
+        WindowInsetsControllerCompat(shell.activity.window, content).show(WindowInsetsCompat.Type.ime())
     }
 
     override fun onLink(route: String) {

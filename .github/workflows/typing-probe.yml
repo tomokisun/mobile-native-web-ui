@@ -1,0 +1,60 @@
+name: Typing probe
+on:
+  push:
+    branches: [claude/project-thread-xj39ca]
+    paths: ['.github/workflows/typing-probe.yml']
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci && npm run build -w @mnwui/integration-web
+      - run: |
+          (which xcodegen || brew install xcodegen) > /dev/null
+          cd ios/TestHost && xcodegen
+      - working-directory: ios/TestHost
+        run: |
+          set -o pipefail
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
+          xcrun simctl boot "$UDID" &
+          run() { xcodebuild "$@" -project TestHost.xcodeproj -scheme TestHost -destination "id=$UDID" -derivedDataPath DerivedData -parallel-testing-enabled NO >> test.log 2>&1; }
+          { run build-for-testing && xcrun simctl bootstatus "$UDID" > /dev/null && run test-without-building -only-testing:TestHostTests/TypingProbe; } || STATUS=$?
+          grep -E "PROBE|error:|Test Case|\*\* TEST" test.log | cut -c1-700 | head -200
+          exit "${STATUS:-0}"
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci && npm run build -w @mnwui/integration-web
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - working-directory: android
+        run: ./gradlew :mnwui:lintDebug :testhost:assembleDebug :testhost:assembleDebugAndroidTest
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            adb install -r android/testhost/build/outputs/apk/debug/testhost-debug.apk
+            adb install -r android/testhost/build/outputs/apk/androidTest/debug/testhost-debug-androidTest.apk
+            adb shell am instrument -w -e class dev.mnwui.testhost.TypingTest dev.mnwui.testhost.test/androidx.test.runner.AndroidJUnitRunner | tee results.txt
+            adb logcat -d | grep -E "AndroidRuntime|chromium|TestKeyboard" | tail -40
+            grep -q '^OK (' results.txt
