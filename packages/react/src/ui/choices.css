@@ -6,7 +6,7 @@
 .mnwui-checkbox input { inset: -11px; width: calc(100% + 22px); height: calc(100% + 22px); }
 
 .mnwui-check { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--mnwui-secondary); border-radius: 50%; }
-.mnwui-check::after, .mnwui-radio::after { content: ''; width: 6px; height: 11px; margin-top: -3px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); visibility: hidden; }
+.mnwui-check::after, .mnwui-radio::after { content: ''; width: 6px; height: 11px; margin-top: -3px; border: solid var(--mnwui-on-tint, #fff); border-width: 0 2px 2px 0; transform: rotate(45deg); visibility: hidden; }
 :checked + .mnwui-check, :indeterminate + .mnwui-check { border-color: var(--mnwui-tint); background: var(--mnwui-tint); }
 :checked + .mnwui-check::after, :checked + .mnwui-radio::after, :indeterminate + .mnwui-check::after { visibility: visible; }
 :indeterminate + .mnwui-check::after { width: 10px; height: 0; margin: 0; border-width: 0 0 2px; transform: none; }
@@ -17,7 +17,7 @@
 .mnwui-radio::after { border-color: var(--mnwui-tint); }
 
 [data-platform='android'] .mnwui-check { width: 18px; height: 18px; border-width: 2px; border-radius: 2px; }
-[data-platform='android'] .mnwui-check::after { width: 5px; height: 10px; border-color: var(--mnwui-background); }
+[data-platform='android'] .mnwui-check::after { width: 5px; height: 10px; border-color: var(--mnwui-on-tint, var(--mnwui-background)); }
 [data-platform='android'] :indeterminate + .mnwui-check::after { width: 10px; height: 0; }
 [data-platform='android'] .mnwui-checkbox input { inset: -15px; width: calc(100% + 30px); height: calc(100% + 30px); }
 [data-platform='android'] .mnwui-radio { order: 0; width: 20px; height: 20px; border: 2px solid var(--mnwui-secondary); border-radius: 50%; }
