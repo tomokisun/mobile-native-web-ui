@@ -1,1 +1,1 @@
-line heights in proportion to the text again
+row heights that follow Dynamic Type
