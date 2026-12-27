@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { hydrateStore, startStoreSync } from './appState.ts';
 import { startAuth } from './auth.ts';
+import { reportBackground } from './background.ts';
 import { followHomeIndicator } from './bottomInset.ts';
 import { ScreenContext, type LoaderData, type ScreenContextValue } from './context.ts';
 import { captureFields, rememberSecrets, restoreFields } from './fields.ts';
@@ -19,6 +20,7 @@ import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec }
 import { startResults } from './results.ts';
 import type { ScreenDefinition, ScreenEntry } from './screen.ts';
 import { startScreenHandlers } from './screenHandlers.ts';
+import { startRipples } from './ui/ripple.ts';
 import { startWrites, type Write } from './writes.ts';
 
 export interface AppConfig {
@@ -86,12 +88,19 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writ
     }));
   }
   document.documentElement.dataset.platform = shell().platform;
+  if (shell().platform === 'ios') {
+    startBelowTheBars();
+    reportPans();
+    followHomeIndicator();
+    // ui.css follows the look of the system.
+    if (parseInt(shell().osVersion) >= 26) document.documentElement.dataset.ios26 = '';
+  }
+  if (shell().platform === 'android') startRipples();
   const { language } = shell();
   if (language) {
     document.documentElement.lang = language.locale;
     document.documentElement.dir = language.direction;
   }
-  if (shell().platform === 'ios') { startBelowTheBars(); reportPans(); followHomeIndicator(); }
   startWrites(writes);
   devClient()?.start({ keep: () => runtime.keep(), update: () => runtime.update(), setOptions: (options) => void native.screen.setOptions(options), emit });
   emit('runtime.ready', { at: now(), bundleVersion });
@@ -199,6 +208,7 @@ class Runtime {
       stateChanged: () => this.stateChanged(),
     };
     const { dataset } = document.documentElement;
+    if (this.context.options.largeTitle) dataset.largeTitle = '';
     // A page that goes back to where it was needs the heights of all its rows at once.
     if (this.context.state.scrollY === 0) dataset.opening = '';
     try {
@@ -220,6 +230,7 @@ class Runtime {
     const frameVia = await presentedFrame();
     on('screen.focus', () => { delete dataset.opening; });
     const result: RenderResult = { url, receivedAt, committedAt, readyAt: now(), frameVia };
+    if (shell().platform === 'ios') reportBackground();
     emit('screen.ready', result);
     addEventListener('scroll', () => this.stateChanged(), { passive: true });
     addEventListener('input', () => this.stateChanged(), { passive: true });

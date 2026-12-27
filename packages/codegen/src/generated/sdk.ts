@@ -13,6 +13,7 @@ export const sdk: SdkNames = {
     ScreenOptions: 'object',
     ScreenState: 'object',
     RenderParams: 'object',
+    ScreenBackground: 'object',
     FrameSource: 'enum',
     RenderResult: 'object',
     OpenParams: 'object',

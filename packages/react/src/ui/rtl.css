@@ -1,5 +1,6 @@
 /* What logical properties cannot turn around when the page runs from right to left. */
 [dir='rtl'] .mnwui-row-item + .mnwui-row-item .mnwui-row::before { right: var(--mnwui-gutter); left: 0; }
+[data-ios26][dir='rtl'] .mnwui-row-item + .mnwui-row-item .mnwui-row::before { left: var(--mnwui-gutter); }
 [dir='rtl'] .mnwui-chevron { transform: rotate(-135deg); }
 [dir='rtl'] .mnwui-switch { transform: scaleX(-1); }
 [dir='rtl'] .mnwui-segmented::before { right: 2px; left: auto; transform: translateX(calc(-100% * var(--index))); }

@@ -82,6 +82,13 @@ export interface RenderParams {
   online?: boolean;
 }
 
+/** iOS only: the page's own background, drawn behind the bars too. */
+export interface ScreenBackground {
+  /** `#rrggbb` */
+  color: string;
+  dark: boolean;
+}
+
 export type FrameSource = 'raf' | 'timeout';
 
 export interface RenderResult {
@@ -633,6 +640,7 @@ export interface WebEvents {
   'runtime.error': RuntimeErrorPayload;
   /** The screen drew its own skeleton while the loader runs; the shell hides its spinner. */
   'screen.fallback': EmptyPayload;
+  'screen.background': ScreenBackground;
   'screen.ready': RenderResult;
   /** A component threw after `screen.ready`. The shell shows its error view with a retry button. */
   'screen.failed': RuntimeErrorPayload;

@@ -76,6 +76,23 @@ final class ShellTests: XCTestCase {
 
     // MARK: Tests
 
+    func testAreaBehindTheBarsTakesThePagesBackground() async throws {
+        try await start()
+        let screen = shell.visibleScreen!
+        func behind(_ style: UIUserInterfaceStyle) -> String {
+            var (red, green, blue): (CGFloat, CGFloat, CGFloat) = (0, 0, 0)
+            screen.view.backgroundColor!.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).getRed(&red, green: &green, blue: &blue, alpha: nil)
+            return String(format: "#%02x%02x%02x", Int((red * 255).rounded()), Int((green * 255).rounded()), Int((blue * 255).rounded()))
+        }
+        // The home screen is a list, and told the shell its colour.
+        XCTAssertEqual(behind(.light), "#f2f2f7")
+        screen.handleEvent(.screenBackground(ScreenBackground(color: "#0080ff", dark: false)))
+        XCTAssertEqual(behind(.light), "#0080ff")
+        XCTAssertEqual(behind(.dark), "#000000")
+        screen.handleEvent(.screenBackground(ScreenBackground(color: "#102030", dark: true)))
+        XCTAssertEqual(behind(.dark), "#102030")
+    }
+
     func testPushKeepsAnOldScreenAliveAndHibernatesDeeperOnes() async throws {
         try await start()
         screenshot("home")
