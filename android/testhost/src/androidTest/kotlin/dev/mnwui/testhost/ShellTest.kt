@@ -808,7 +808,7 @@ class ShellTest {
         val routes = mapOf(
             "app://items/1?a=b" to "/items/1?a=b", "app:///items/1" to "/items/1", "app:" to "/", "https://example.com" to "/",
             "https://example.com//evil.example/x" to "/evil.example/x", "app:////evil.example" to "/evil.example",
-            "app:https://evil.example/" to "/",
+            "app:items" to "/", "app:items?a=b" to "/", "app:https://evil.example/" to "/",
         )
         for ((url, route) in routes) assertEquals(url, route, Shell.routeFrom(Uri.parse(url)))
     }
