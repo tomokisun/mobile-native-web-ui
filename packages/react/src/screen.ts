@@ -1,10 +1,12 @@
-import type { ManifestRoute, Presentation, ScreenOptions } from '@mnwui/bridge';
+import type { Json, ManifestRoute, Presentation, ScreenOptions } from '@mnwui/bridge';
 import type { ComponentType } from 'react';
 
 export interface LoaderArgs {
   url: string;
   params: Record<string, string>;
   query: URLSearchParams;
+  /** The values of `useScreenState` from before, when the screen comes back after hibernation or a process kill. */
+  restored?: Record<string, Json>;
 }
 
 export type Loader = (args: LoaderArgs) => unknown;
