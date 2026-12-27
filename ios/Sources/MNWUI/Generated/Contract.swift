@@ -314,7 +314,7 @@ public struct OpenParams: JSONModel {
     public var url: String
     /// Overrides the presentation in the route manifest.
     public var presentation: Presentation?
-    /// Epoch milliseconds of the tap, for the tap-to-push metric.
+    /// Epoch milliseconds of the tap. Tells the second of two fast taps, and how long the push took.
     public var tappedAt: Double?
 
     public init(url: String, presentation: Presentation? = nil, tappedAt: Double? = nil) {
@@ -408,6 +408,29 @@ public struct SwitchTabParams: JSONModel {
     public var json: [String: Any] {
         var json: [String: Any] = [:]
         json["id"] = id
+        return json
+    }
+}
+
+public struct TabBadgeParams: JSONModel {
+    public var id: String
+    /// Absent removes the badge.
+    public var text: String?
+
+    public init(id: String, text: String? = nil) {
+        self.id = id
+        self.text = text
+    }
+
+    public init(json: [String: Any]) throws {
+        id = try JSONField.value(json, "id")
+        text = try JSONField.valueIfPresent(json, "text")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["id"] = id
+        if let text { json["text"] = text }
         return json
     }
 }
@@ -1689,6 +1712,24 @@ public struct MarkPayload: JSONModel {
     }
 }
 
+public struct PanPayload: JSONModel {
+    public var active: Bool
+
+    public init(active: Bool) {
+        self.active = active
+    }
+
+    public init(json: [String: Any]) throws {
+        active = try JSONField.value(json, "active")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["active"] = active
+        return json
+    }
+}
+
 public enum PlatformName: String, CaseIterable, Sendable, JSONEnum {
     case ios
     case android
@@ -2212,6 +2253,9 @@ public protocol NavigationModule: AnyObject {
     func push(_ params: OpenParams, from screen: ScreenHandle) async throws -> OpenResult
     /// Opens a URL modally; `presentation` defaults to `modal` unless the manifest says `sheet`.
     func present(_ params: OpenParams, from screen: ScreenHandle) async throws -> OpenResult
+    /// A finger is on a link to this URL. The shell may draw the screen ahead of `push`, for routes with
+    /// `preload` only, and throws it away when `push` does not follow within a second.
+    func prepare(_ params: OpenParams, from screen: ScreenHandle) async throws
     /// Swaps the current screen without animation.
     func replace(_ params: ReplaceParams, from screen: ScreenHandle) async throws -> OpenResult
     /// Goes back one screen. Closes the modal when called on its first screen.
@@ -2222,6 +2266,8 @@ public protocol NavigationModule: AnyObject {
     /// Stores a result that is delivered however the screen ends up closing.
     func setResult(_ params: CloseParams, from screen: ScreenHandle) async throws
     func switchTab(_ params: SwitchTabParams, from screen: ScreenHandle) async throws
+    /// Shows a short text on the tab, such as an unread count, until it is replaced or the app ends.
+    func setTabBadge(_ params: TabBadgeParams, from screen: ScreenHandle) async throws
     /// While enabled, the shell asks `screen.confirmBack` before leaving the screen.
     func setBackGuard(_ params: BackGuardParams, from screen: ScreenHandle) async throws
 }
@@ -2352,6 +2398,9 @@ public struct NativeModuleSet {
             return try await self.navigation.push(OpenParams(json: params), from: screen).json
         case "navigation.present":
             return try await self.navigation.present(OpenParams(json: params), from: screen).json
+        case "navigation.prepare":
+            try await self.navigation.prepare(OpenParams(json: params), from: screen)
+            return nil
         case "navigation.replace":
             return try await self.navigation.replace(ReplaceParams(json: params), from: screen).json
         case "navigation.pop":
@@ -2368,6 +2417,9 @@ public struct NativeModuleSet {
             return nil
         case "navigation.switchTab":
             try await self.navigation.switchTab(SwitchTabParams(json: params), from: screen)
+            return nil
+        case "navigation.setTabBadge":
+            try await self.navigation.setTabBadge(TabBadgeParams(json: params), from: screen)
             return nil
         case "navigation.setBackGuard":
             try await self.navigation.setBackGuard(BackGuardParams(json: params), from: screen)
@@ -2523,6 +2575,8 @@ public enum NativeEvent {
     case storeQueriesInvalidated(QueryInvalidateParams)
     /// Writes were added, sent, refused or removed, or the screen that was sending is gone.
     case outboxChanged
+    /// An event of the app itself.
+    case custom(topic: String, payload: [String: Any])
 
     public var topic: String {
         switch self {
@@ -2543,6 +2597,7 @@ public enum NativeEvent {
         case .storeQueryChanged: return "store.queryChanged"
         case .storeQueriesInvalidated: return "store.queriesInvalidated"
         case .outboxChanged: return "outbox.changed"
+        case .custom(let topic, _): return topic
         }
     }
 
@@ -2565,6 +2620,7 @@ public enum NativeEvent {
         case .storeQueryChanged(let payload): return payload.json
         case .storeQueriesInvalidated(let payload): return payload.json
         case .outboxChanged: return [:]
+        case .custom(_, let payload): return payload
         }
     }
 }
@@ -2582,6 +2638,8 @@ public enum WebEvent {
     case screenFailed(RuntimeErrorPayload)
     /// Sent when scrolling or input settles, so a killed process can be restored.
     case screenState(ScreenState)
+    /// A finger is on something that moves sideways, so swiping there must not go back. iOS only.
+    case screenPan(PanPayload)
     case appMark(MarkPayload)
     /// The routes as they are now. Only pages of a dev server send it, and only shells that load one listen.
     case devManifest(Manifest)
@@ -2596,6 +2654,7 @@ public enum WebEvent {
         case "screen.ready": self = .screenReady(try RenderResult(json: payload))
         case "screen.failed": self = .screenFailed(try RuntimeErrorPayload(json: payload))
         case "screen.state": self = .screenState(try ScreenState(json: payload))
+        case "screen.pan": self = .screenPan(try PanPayload(json: payload))
         case "app.mark": self = .appMark(try MarkPayload(json: payload))
         case "dev.manifest": self = .devManifest(try Manifest(json: payload))
         default: return nil
@@ -2608,12 +2667,14 @@ public enum ContractCapabilities {
     public static let versions: [String: Int] = [
         "navigation.push": 1,
         "navigation.present": 1,
+        "navigation.prepare": 1,
         "navigation.replace": 1,
         "navigation.pop": 1,
         "navigation.popToRoot": 1,
         "navigation.dismiss": 1,
         "navigation.setResult": 1,
         "navigation.switchTab": 1,
+        "navigation.setTabBadge": 1,
         "navigation.setBackGuard": 1,
         "screen.setOptions": 1,
         "ui.alert": 1,

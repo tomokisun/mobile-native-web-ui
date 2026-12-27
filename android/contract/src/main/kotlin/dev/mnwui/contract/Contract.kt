@@ -308,7 +308,7 @@ data class OpenParams(
     val url: String,
     /** Overrides the presentation in the route manifest. */
     val presentation: Presentation? = null,
-    /** Epoch milliseconds of the tap, for the tap-to-push metric. */
+    /** Epoch milliseconds of the tap. Tells the second of two fast taps, and how long the push took. */
     val tappedAt: Double? = null,
 ) {
     fun toJson(): JSONObject {
@@ -404,6 +404,29 @@ data class SwitchTabParams(
             val json = JsonField.record(value)
             return SwitchTabParams(
                 id = JsonField.read(json, "id", JsonField::string),
+            )
+        }
+    }
+}
+
+data class TabBadgeParams(
+    val id: String,
+    /** Absent removes the badge. */
+    val text: String? = null,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("id", id)
+        text?.let { json.put("text", it) }
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): TabBadgeParams {
+            val json = JsonField.record(value)
+            return TabBadgeParams(
+                id = JsonField.read(json, "id", JsonField::string),
+                text = JsonField.readOrNull(json, "text", JsonField::string),
             )
         }
     }
@@ -1743,6 +1766,25 @@ data class MarkPayload(
     }
 }
 
+data class PanPayload(
+    val active: Boolean,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("active", active)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): PanPayload {
+            val json = JsonField.record(value)
+            return PanPayload(
+                active = JsonField.read(json, "active", JsonField::boolean),
+            )
+        }
+    }
+}
+
 enum class PlatformName(val wire: String) {
     Ios("ios"),
     Android("android"),
@@ -2244,6 +2286,11 @@ interface NavigationModule {
     suspend fun push(params: OpenParams, screen: ScreenHandle): OpenResult
     /** Opens a URL modally; `presentation` defaults to `modal` unless the manifest says `sheet`. */
     suspend fun present(params: OpenParams, screen: ScreenHandle): OpenResult
+    /**
+     * A finger is on a link to this URL. The shell may draw the screen ahead of `push`, for routes with
+     * `preload` only, and throws it away when `push` does not follow within a second.
+     */
+    suspend fun prepare(params: OpenParams, screen: ScreenHandle)
     /** Swaps the current screen without animation. */
     suspend fun replace(params: ReplaceParams, screen: ScreenHandle): OpenResult
     /** Goes back one screen. Closes the modal when called on its first screen. */
@@ -2254,6 +2301,8 @@ interface NavigationModule {
     /** Stores a result that is delivered however the screen ends up closing. */
     suspend fun setResult(params: CloseParams, screen: ScreenHandle)
     suspend fun switchTab(params: SwitchTabParams, screen: ScreenHandle)
+    /** Shows a short text on the tab, such as an unread count, until it is replaced or the app ends. */
+    suspend fun setTabBadge(params: TabBadgeParams, screen: ScreenHandle)
     /** While enabled, the shell asks `screen.confirmBack` before leaving the screen. */
     suspend fun setBackGuard(params: BackGuardParams, screen: ScreenHandle)
 }
@@ -2357,12 +2406,14 @@ class NativeModuleSet(
         when (method) {
             "navigation.push" -> return this.navigation.push(OpenParams.fromJson(params), screen).toJson()
             "navigation.present" -> return this.navigation.present(OpenParams.fromJson(params), screen).toJson()
+            "navigation.prepare" -> this.navigation.prepare(OpenParams.fromJson(params), screen)
             "navigation.replace" -> return this.navigation.replace(ReplaceParams.fromJson(params), screen).toJson()
             "navigation.pop" -> this.navigation.pop(CloseParams.fromJson(params), screen)
             "navigation.popToRoot" -> this.navigation.popToRoot(screen)
             "navigation.dismiss" -> this.navigation.dismiss(CloseParams.fromJson(params), screen)
             "navigation.setResult" -> this.navigation.setResult(CloseParams.fromJson(params), screen)
             "navigation.switchTab" -> this.navigation.switchTab(SwitchTabParams.fromJson(params), screen)
+            "navigation.setTabBadge" -> this.navigation.setTabBadge(TabBadgeParams.fromJson(params), screen)
             "navigation.setBackGuard" -> this.navigation.setBackGuard(BackGuardParams.fromJson(params), screen)
             "screen.setOptions" -> this.screen.setOptions(ScreenOptions.fromJson(params), screen)
             "ui.alert" -> return this.ui.alert(AlertParams.fromJson(params), screen).toJson()
@@ -2448,6 +2499,8 @@ sealed class NativeEvent(val topic: String, val payload: JSONObject) {
     class StoreQueriesInvalidated(val value: dev.mnwui.contract.QueryInvalidateParams) : NativeEvent("store.queriesInvalidated", value.toJson())
     /** Writes were added, sent, refused or removed, or the screen that was sending is gone. */
     class OutboxChanged : NativeEvent("outbox.changed", JSONObject())
+    /** An event of the app itself. */
+    class Custom(topic: String, payload: JSONObject) : NativeEvent(topic, payload)
 }
 
 /** Web → native events. */
@@ -2463,6 +2516,8 @@ sealed class WebEvent {
     class ScreenFailed(val value: dev.mnwui.contract.RuntimeErrorPayload) : WebEvent()
     /** Sent when scrolling or input settles, so a killed process can be restored. */
     class ScreenState(val value: dev.mnwui.contract.ScreenState) : WebEvent()
+    /** A finger is on something that moves sideways, so swiping there must not go back. iOS only. */
+    class ScreenPan(val value: dev.mnwui.contract.PanPayload) : WebEvent()
     class AppMark(val value: dev.mnwui.contract.MarkPayload) : WebEvent()
     /** The routes as they are now. Only pages of a dev server send it, and only shells that load one listen. */
     class DevManifest(val value: dev.mnwui.contract.Manifest) : WebEvent()
@@ -2477,6 +2532,7 @@ sealed class WebEvent {
             "screen.ready" -> ScreenReady(dev.mnwui.contract.RenderResult.fromJson(payload))
             "screen.failed" -> ScreenFailed(dev.mnwui.contract.RuntimeErrorPayload.fromJson(payload))
             "screen.state" -> ScreenState(dev.mnwui.contract.ScreenState.fromJson(payload))
+            "screen.pan" -> ScreenPan(dev.mnwui.contract.PanPayload.fromJson(payload))
             "app.mark" -> AppMark(dev.mnwui.contract.MarkPayload.fromJson(payload))
             "dev.manifest" -> DevManifest(dev.mnwui.contract.Manifest.fromJson(payload))
             else -> null
@@ -2489,12 +2545,14 @@ object ContractCapabilities {
     val versions: Map<String, Int> = mapOf(
         "navigation.push" to 1,
         "navigation.present" to 1,
+        "navigation.prepare" to 1,
         "navigation.replace" to 1,
         "navigation.pop" to 1,
         "navigation.popToRoot" to 1,
         "navigation.dismiss" to 1,
         "navigation.setResult" to 1,
         "navigation.switchTab" to 1,
+        "navigation.setTabBadge" to 1,
         "navigation.setBackGuard" to 1,
         "screen.setOptions" to 1,
         "ui.alert" to 1,

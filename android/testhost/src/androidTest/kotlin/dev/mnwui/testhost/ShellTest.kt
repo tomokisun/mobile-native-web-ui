@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.app.NotificationManager
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -20,6 +21,7 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
 import android.widget.Button
+import android.widget.ImageView
 import androidx.core.content.FileProvider
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.ViewCompat
@@ -210,9 +212,11 @@ class ShellTest {
         if (node == null) "" else "${" ".repeat(depth)}${node.className} ${node.text ?: ""} ${node.contentDescription ?: ""} ${node.extras.getCharSequence("AccessibilityNodeInfo.chromeRole") ?: ""} ${node.isVisibleToUser}\n" +
             (0 until node.childCount).joinToString("") { outline(node.getChild(it), depth + 1) }
 
-    private fun readable(node: AccessibilityNodeInfo?, label: String): Boolean =
-        node != null && (node.text?.contains(label) == true || node.contentDescription?.contains(label) == true ||
-            (0 until node.childCount).any { readable(node.getChild(it), label) })
+    private fun readable(node: AccessibilityNodeInfo?, label: String): Boolean = find(node, label) != null
+
+    private fun find(node: AccessibilityNodeInfo?, label: String): AccessibilityNodeInfo? =
+        if (node == null || node.text?.contains(label) == true || node.contentDescription?.contains(label) == true) node
+        else (0 until node.childCount).firstNotNullOfOrNull { find(node.getChild(it), label) }
 
     private fun screenshot(name: String) {
         SystemClock.sleep(300)
@@ -250,6 +254,46 @@ class ShellTest {
         assertEquals(300.0, (js("return window.scrollY") as Number).toDouble(), 3.0)
         val log = text("#log")
         assertTrue("$log", log?.startsWith("appear focus blur disappear") == true)
+    }
+
+    @Test
+    fun aFingerOnALinkDrawsItsScreen() {
+        fun renders(url: String) = onMain { activity -> activity.metrics.count { it.name == "screen.render" && it.fields["url"] == url } }
+        fun press(label: String) = js(
+            "[...document.querySelectorAll('button')].find((b) => b.textContent.includes('$label')).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))",
+        )
+        waitFor("a spare") { status().warmSpareWebViews > 0 }
+        val before = status().screens.size
+        press("アイテム 27")
+        waitFor("a screen drawn ahead") { renders("/items/27") == 1 }
+        assertEquals(before, status().screens.size)
+        // Nothing opens it, so another link gets its own screen later.
+        SystemClock.sleep(1_500)
+        waitFor("a spare") { status().warmSpareWebViews > 0 }
+        press("アイテム 28")
+        // Within the page, because the screen is only kept for a second.
+        js("setTimeout(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('アイテム 28')).click(), 90)")
+        waitVisible("/items/28")
+        assertEquals(1, renders("/items/28"))
+        assertEquals(before + 1, status().screens.size)
+        assertEquals(true, onMain { activity -> activity.metrics.last { it.name == "push" } }.fields["ahead"])
+    }
+
+    /** On a slow device the page hears of the second tap after the first one's screen has arrived. */
+    @Test
+    fun theSecondOfTwoFastTapsOpensNothing() {
+        js(
+            """
+            const push = (id, tappedAt) => window.mnwuiBridge.postMessage(JSON.stringify({
+                v: 1, kind: 'call', id, module: 'navigation', method: 'push', params: { url: '/items/1', tappedAt },
+            }));
+            push('first', Date.now());
+            setTimeout(push, 2500, 'second', Date.now() + 60);
+            """,
+        )
+        waitVisible("/items/1")
+        SystemClock.sleep(5_000)
+        assertEquals(1, status().screens.count { it.url == "/items/1" })
     }
 
     /** The first screen is drawn again while the second is still sliding in. */
@@ -304,6 +348,27 @@ class ShellTest {
         waitFor("result") { text("#picked") == "b" }
         assertEquals("b", text("#awaited"))
         assertEquals(2, status().screens.size)
+    }
+
+    /** The screen that slides away lies over the one that comes back. */
+    @Test
+    fun aTapRightAfterGoingBackReachesTheScreenBelow() {
+        tap("アイテム 3")
+        waitVisible("/items/3")
+        val place = onMain { activity -> findAll(activity.shell.view) { it is WebView && it.isShown }.first().let { web -> IntArray(2).also(web::getLocationOnScreen) } }
+        waitFor("a spare") { status().warmSpareWebViews > 0 }
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        Espresso.pressBack()
+        SystemClock.sleep(60)
+        val down = SystemClock.uptimeMillis()
+        for ((action, at) in listOf(MotionEvent.ACTION_DOWN to 0L, MotionEvent.ACTION_UP to 40L)) {
+            SystemClock.sleep((down + at - SystemClock.uptimeMillis()).coerceAtLeast(0))
+            val event = MotionEvent.obtain(down, down + at, action, place[0] + 300f, onMain { it.shell.view.height } * 0.7f, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            automation.injectInputEvent(event, true)
+            event.recycle()
+        }
+        waitFor("the next screen") { status().screens.any { it.isVisible && it.url.startsWith("/items/") && it.phase == ScreenPhase.Ready } && status().screens.none { it.url == "/items/3" } }
     }
 
     /** Drags a finger, in fractions of the screen. */
@@ -710,7 +775,7 @@ class ShellTest {
             window.answer = undefined;
             port.onmessage = (event) => {
                 const { id, ok, error } = JSON.parse(event.data);
-                if (id === 'test') window.answer = ok ? 'ok' : error.code; else receive(event);
+                if (id === 'test') { window.answer = ok ? 'ok' : error.code; window.value = JSON.parse(event.data).value; } else receive(event);
             };
             port.postMessage(JSON.stringify({ v: 1, kind: 'call', id: 'test', module: '$module', method: '$method', params: $params }));
             """,
@@ -731,6 +796,20 @@ class ShellTest {
     }
 
     @Test
+    fun tabShowsItsBadge() {
+        fun badge() = onMain { activity ->
+            (findAll(activity.shell.view) { it is BottomNavigationView }.single() as BottomNavigationView).getBadge(2)?.let { if (it.hasNumber()) "${it.number}" else it.text }
+        }
+        assertEquals("ok", call("navigation", "setTabBadge", "{ id: 'settings', text: '3' }"))
+        assertEquals("3", badge())
+        assertEquals("ok", call("navigation", "setTabBadge", "{ id: 'settings', text: 'new' }"))
+        assertEquals("new", badge())
+        assertEquals("ok", call("navigation", "setTabBadge", "{ id: 'settings' }"))
+        assertEquals(null, badge())
+        assertEquals("bad_params", call("navigation", "setTabBadge", "{ id: 'nowhere', text: '1' }"))
+    }
+
+    @Test
     fun memoryWarningKeepsOnlyTheVisibleScreen() {
         tap("アイテム 5")
         waitVisible("/items/5")
@@ -748,6 +827,95 @@ class ShellTest {
         scenario.close()
         start()
         memoryWarningKeepsOnlyTheVisibleScreen()
+    }
+
+    @Test
+    fun theAppsOwnModuleAnswersAndSendsEvents() {
+        open("/settings")
+        waitVisible("/settings")
+        tap("独自機能")
+        waitFor("answers") { text("#probed") == "true | 3 | /settings | メモ | probe_failed: as asked" }
+        waitFor("events") { text("#ticks") == "123" }
+
+        // An event for everyone also reaches a screen in another tab.
+        open("/")
+        waitVisible("/")
+        onMain { it.shell.send(ProbeEvents.tick(Tick(4, ""))) }
+        open("/settings")
+        waitVisible("/settings")
+        waitFor("events for every screen") { text("#ticks") == "1234" }
+
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val answer = Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().putExtra("text", "answered"))
+        val monitor = instrumentation.addMonitor(IntentFilter(Probe.ACTION_ASK), answer, true)
+        try {
+            assertEquals("ok", call("probe", "ask"))
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
+    }
+
+    /** Answers the next activity for [action] in place of the app it would open. */
+    private fun answering(action: String, data: Uri?, block: () -> Unit) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val monitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent) =
+                if (intent.action == action) Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(data)) else null
+        }
+        instrumentation.addMonitor(monitor)
+        try {
+            block()
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
+    }
+
+    @Test
+    fun filesGoBothWays() {
+        val uri = onMain {
+            val file = File(it.cacheDir, "mnwui-files/報告.txt").apply { writeText("picked") }
+            FileProvider.getUriForFile(it, "${it.packageName}.mnwui.files", file)
+        }
+        answering(Intent.ACTION_OPEN_DOCUMENT, uri) { assertEquals("ok", call("files", "pick", "{ types: ['text/plain'] }")) }
+        assertEquals("報告.txt|text/plain|6", js("const f = window.value.files[0]; return [f.name, f.type, f.size].join('|')"))
+        js("fetch(window.value.files[0].url).then((r) => r.text()).then((t) => { window.loaded = t; })")
+        waitFor("the picked file", 10_000) { js("return window.loaded ?? null") == "picked" }
+
+        answering(Intent.ACTION_CREATE_DOCUMENT, uri) {
+            assertEquals("ok", call("files", "save", "{ name: 'a.txt', type: 'text/plain', data: btoa('new') }"))
+        }
+        assertEquals("new", onMain { it.contentResolver.openInputStream(uri)!!.use { input -> input.reader().readText() } })
+        answering(Intent.ACTION_CHOOSER, null) {
+            assertEquals("ok", call("files", "share", "{ name: 'a.txt', type: 'text/plain', data: btoa('shared') }"))
+        }
+        assertEquals("bad_params", call("files", "save", "{ name: 'a.txt', type: 'text/plain', url: '/index.html' }"))
+        assertEquals("bad_params", call("files", "save", "{ name: '..', type: 'text/plain', data: '' }"))
+    }
+
+    @Test
+    fun organizerOpensTheSystemsScreens() {
+        answering(Intent.ACTION_PICK, null) { assertEquals("ok", call("contacts", "pick", "{ field: 'phone' }")) }
+        assertEquals(false, js("return 'contact' in window.value"))
+        answering(Intent.ACTION_INSERT, null) { assertEquals("ok", call("calendar", "addEvent", "{ title: 'a', start: Date.now() }")) }
+        assertEquals("bad_params", call("calendar", "addEvent", "{ title: 'a', start: 2, end: 1 }"))
+    }
+
+    @Test
+    fun clipboardAndDisplay() {
+        fun awake() = onMain { activity -> findAll(activity.shell.view) { it.keepScreenOn && it.isShown }.isNotEmpty() }
+        assertEquals("ok", call("clipboard", "write", "{ text: 'copied' }"))
+        assertEquals("ok", call("clipboard", "read"))
+        assertEquals("copied", js("return window.value.text"))
+        assertEquals("ok", call("display", "keepAwake", "{ enabled: true }"))
+        assertTrue(awake())
+        open("/items/3")
+        waitVisible("/items/3")
+        waitFor("a covered screen lets the display sleep", 10_000) { !awake() }
+        Espresso.pressBack()
+        waitVisible("/")
+        assertTrue(awake())
+        assertEquals("ok", call("display", "keepAwake", "{ enabled: false }"))
+        assertTrue(!awake())
     }
 
     @Test
@@ -974,6 +1142,69 @@ class ShellTest {
     }
 
     @Test
+    fun barsHaveTheColoursOfTheWebTheme() {
+        scenario.close()
+        scenario = ActivityScenario.launch(
+            Intent(InstrumentationRegistry.getInstrumentation().targetContext, MainActivity::class.java).putExtra("theme", true),
+        )
+        waitVisible("/")
+        val theme = MainActivity.THEME
+        val tabBar = onMain { activity -> findAll(activity.shell.view) { it is BottomNavigationView }.first() }
+        assertEquals("tab bar", theme.surfaceContainer, colorAt(tabBar, 4, 4))
+        // The indicator is wider than the icon in it.
+        val icon = onMain { findAll(tabBar) { it is ImageView && it.isShown }.first() }
+        assertEquals("selected tab", theme.secondaryContainer, colorAt(icon, -icon.width / 4, icon.height / 2))
+
+        open("/bottom")
+        waitVisible("/bottom")
+        val bar = onMain(::toolbar)
+        assertEquals("app bar", theme.surface, colorAt(bar, bar.width / 2, bar.height - 4))
+        Espresso.pressBack()
+        waitVisible("/")
+        js("document.body.style.minHeight = '300vh'; window.scrollTo(0, 1000)")
+        val scrolled = onMain(::toolbar)
+        waitFor("the colour of a scrolled bar") { colorAt(scrolled, scrolled.width / 2, scrolled.height - 4) == theme.surfaceContainer }
+    }
+
+    /** What is on the screen at a place in the view, as `#rrggbb`. */
+    private fun colorAt(view: View, x: Int, y: Int): String {
+        val location = IntArray(2).also { onMain { _ -> view.getLocationOnScreen(it) } }
+        val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        return "#%06x".format(screen.getPixel(location[0] + x, location[1] + y) and 0xffffff)
+    }
+
+    @Test
+    fun barAtTheBottomStaysAboveTheSystemBar() {
+        open("/bottom")
+        waitVisible("/bottom")
+        SystemClock.sleep(500)
+        val bottom = (js("return document.querySelector('#bar').getBoundingClientRect().bottom * devicePixelRatio") as Number).toDouble()
+        // A page is a whole number of CSS pixels high.
+        val density = onMain { it.resources.displayMetrics.density }
+        val (page, limit) = onMain { activity ->
+            val top = IntArray(2).also(webView(activity)::getLocationInWindow)[1]
+            val bars = ViewCompat.getRootWindowInsets(activity.shell.view)!!.getInsets(WindowInsetsCompat.Type.systemBars())
+            top to activity.shell.view.rootView.height - bars.bottom
+        }
+        assertTrue("the bar ends at ${page + bottom}, the system bar starts at $limit", page + bottom < limit + density)
+        assertEquals("the page was drawn at another height first", js("return String(innerHeight)"), text("#first"))
+
+        // TalkBack must be told of the height the page has now, not of an earlier one.
+        assertReadable("送信", "")
+        val window = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
+        val told = Rect().also(find(window, "送信")!!::getBoundsInScreen).bottom
+        val drawn = onMain { IntArray(2).also(webView(it)::getLocationOnScreen)[1] } + bottom
+        assertEquals("the end of the bar for TalkBack", drawn, told.toDouble(), 2.0 * density)
+    }
+
+    @Test
+    fun screenOpenedWhileTheReplacementLoadsComesOnTop() {
+        open("/redirect?then=/items/2")
+        waitVisible("/items/2")
+        assertEquals(listOf("/", "/items/7", "/items/2"), status().screens.map { it.url }.filter { it != "/settings" })
+    }
+
+    @Test
     fun screenCanRedirectAsSoonAsItIsDrawn() {
         open("/redirect")
         waitVisible("/items/7")
@@ -1004,6 +1235,23 @@ class ShellTest {
         assertEquals("kept", js("return document.querySelector('[name=memo]').value"))
         Espresso.pressBack()
         waitVisible("/")
+    }
+
+    /** Android takes the state while the activity stops, and the last input can arrive after that. */
+    @Test
+    fun inputReportedAfterTheStateWasSavedIsKept() {
+        tap("アイテム 5")
+        waitVisible("/items/5")
+        val page = onMain(::webView)
+        scenario.moveToState(Lifecycle.State.CREATED)
+        onMain { page.evaluateJavascript("const m = document.querySelector('[name=memo]'); m.value = 'late'; m.dispatchEvent(new Event('input', { bubbles: true }))", null) }
+        waitFor("the report") { onMain { File(it.noBackupFilesDir, "mnwui-state").exists() } }
+        // Comes back with the state it was stopped with.
+        onMain { it.recreate() }
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        waitVisible("/items/5")
+        assertEquals("late", js("return document.querySelector('[name=memo]').value"))
+        assertFalse(onMain { File(it.noBackupFilesDir, "mnwui-state").exists() })
     }
 
     @Test

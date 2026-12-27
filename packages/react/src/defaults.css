@@ -15,5 +15,7 @@
   a { color: inherit; text-decoration: none; }
   img { -webkit-user-drag: none; }
 }
+/* For `bottom` of a sticky or fixed bar. On iOS the SDK sets it. */
+:root { --mnwui-bottom-inset: env(safe-area-inset-bottom, 0px); }
 /* Not a default: a reset like `* { padding: 0 }` must not move the page under the bars. Android sets the variable to the height of a large title. */
 #root { padding-top: var(--mnwui-top-inset, 0px); padding-bottom: env(safe-area-inset-bottom); }
