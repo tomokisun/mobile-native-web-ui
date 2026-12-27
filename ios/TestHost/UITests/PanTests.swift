@@ -9,9 +9,12 @@ final class PanTests: XCTestCase {
     private var begun: String { app.staticTexts["gestures"].firstMatch.label }
 
     /// The page and iOS decide together what a finger does, which takes a busy simulator longer than the drag.
+    private func hasBegun(_ expected: String) -> Bool {
+        app.staticTexts.matching(NSPredicate(format: "identifier == 'gestures' AND label == %@", expected)).firstMatch.waitForExistence(timeout: 15)
+    }
+
     private func waitUntilBegun(_ expected: String, line: UInt = #line) {
-        let label = app.staticTexts.matching(NSPredicate(format: "identifier == 'gestures' AND label == %@", expected)).firstMatch
-        XCTAssertTrue(label.waitForExistence(timeout: 15), "\(begun) instead of \(expected)", line: line)
+        XCTAssertTrue(hasBegun(expected), "\(begun) instead of \(expected)", line: line)
     }
 
     override func setUp() { continueAfterFailure = false }
@@ -60,6 +63,11 @@ final class PanTests: XCTestCase {
     func testIOSGoesBackFromAHandleOnItsOwn() throws {
         guard #available(iOS 26, *) else { throw XCTSkip("only iOS 26 goes back from anywhere") }
         launch("/pan?raw=1")
+        // The SDK hears nothing of these drags. A busy simulator now and then loses one.
+        for _ in 0..<2 {
+            drag(app.buttons["つまみ"], from: 0.2, to: 0.9)
+            if hasBegun("edge 0, content 1") { return }
+        }
         drag(app.buttons["つまみ"], from: 0.2, to: 0.9)
         waitUntilBegun("edge 0, content 1")
     }

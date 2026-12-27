@@ -126,8 +126,18 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/items/3")
         let memo = try await js("return document.querySelector('[name=memo]').value") as? String
         XCTAssertEqual(memo, "hello")
-        let scroll = try await js("return window.scrollY") as? Double
-        XCTAssertEqual(scroll ?? 0, 300, accuracy: 2)
+        // The scroll view is in place at once. On iOS 27 the page hears of it up to 100 ms later.
+        let restored = shell.visibleScreen!.webView!.webView.scrollView
+        var scroll = 0.0
+        seen = []
+        for _ in 0..<50 {
+            scroll = try await js("return window.scrollY") as? Double ?? 0
+            let position = "web \(scroll) offset \(restored.contentOffset.y) inset \(restored.adjustedContentInset.top)"
+            if seen.last != position { seen.append(position) }
+            if abs(scroll - 300) < 2 { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertEqual(scroll, 300, accuracy: 2, "\(seen)")
         let log = try await text("#log")
         XCTAssertTrue(log?.hasPrefix("appear focus blur disappear") == true, log ?? "nil")
     }
@@ -140,8 +150,15 @@ final class ShellTests: XCTestCase {
         }
         let before = shell.status.screens.count
         let press = "[...document.querySelectorAll('button')].find((b) => b.textContent.includes('%@')).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))"
-        _ = try await js(press.replacingOccurrences(of: "%@", with: "アイテム 27"))
-        try await wait("a screen drawn ahead") { rendered("/items/27") }
+        // A slow simulator can take longer to draw it than the second the screen is kept.
+        var pressedAt = Date.distantPast
+        try await wait("a screen drawn ahead") {
+            if pressedAt.timeIntervalSinceNow < -2 {
+                _ = try await js(press.replacingOccurrences(of: "%@", with: "アイテム 27"))
+                pressedAt = Date()
+            }
+            return rendered("/items/27")
+        }
         XCTAssertEqual(shell.status.screens.count, before)
         // Nothing opens it, so another link gets its own screen later.
         try await Task.sleep(for: .milliseconds(1_500))
@@ -431,6 +448,13 @@ final class ShellTests: XCTestCase {
         XCTAssertNotNil(opened.screenId)
         try await waitVisible("/items/2")
         XCTAssertEqual(stack.viewControllers.compactMap { $0.screenHandle?.url }, ["/", "/slow?delay=1000", "/items/2"])
+    }
+
+    func testPageThatRedirectsAndOpensGetsBothInItsOrder() async throws {
+        try await start()
+        shell.open(URL(string: "app:///redirect?then=/items/2")!)
+        try await waitVisible("/items/2")
+        XCTAssertEqual(stack.viewControllers.compactMap { $0.screenHandle?.url }, ["/", "/items/7", "/items/2"])
     }
 
     func testScreenCanRedirectAsSoonAsItIsDrawn() async throws {

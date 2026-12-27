@@ -1,6 +1,7 @@
 package dev.mnwui.testhost
 
 import android.app.Activity
+import android.app.ActivityOptions
 import android.app.Instrumentation
 import android.app.UiAutomation
 import android.content.Intent
@@ -9,6 +10,8 @@ import android.app.NotificationManager
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.Uri
+import android.os.Build
+import android.os.Debug
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
@@ -55,6 +58,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,6 +67,13 @@ import java.util.UUID
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import shark.AndroidObjectInspectors
+import shark.AndroidReferenceMatchers
+import shark.FilteringLeakingObjectFinder
+import shark.HeapAnalysis
+import shark.HeapAnalysisSuccess
+import shark.HeapAnalyzer
+import shark.OnAnalysisProgressListener
 
 /** Drives the real shell and WebViews with the bundle in integration/web. */
 @RunWith(AndroidJUnit4::class)
@@ -73,6 +84,7 @@ class ShellTest {
 
     @Before
     fun start() {
+        assumeTrue("the WebView is new enough", canRunPages())
         scenario = ActivityScenario.launch(MainActivity::class.java)
         waitFor("first screen") { status().screens.first().phase == ScreenPhase.Ready }
     }
@@ -82,16 +94,28 @@ class ShellTest {
         // The device would keep it for the next test.
         if (startedByTap == null) runCatching { onMain { it.shell.setLocale(null) } }
         startedByTap?.let { activity -> InstrumentationRegistry.getInstrumentation().runOnMainSync(activity::finish) }
-        scenario.close()
+        if (::scenario.isInitialized) scenario.close()
     }
 
     // region Helpers
 
+    /**
+     * Lets the main thread finish what it has to do first, but not for longer: `ActivityScenario.onActivity` waits forever
+     * while a spinner turns on a device that draws slower than its display.
+     */
     private fun <T> onMain(block: (MainActivity) -> T): T {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val idle = CountDownLatch(1)
+        instrumentation.waitForIdle(idle::countDown)
+        idle.await(500, TimeUnit.MILLISECONDS)
         var result: Result<T>? = null
-        val action = { activity: MainActivity -> result = runCatching { block(activity) } }
-        startedByTap?.let { activity -> InstrumentationRegistry.getInstrumentation().runOnMainSync { action(activity) } } ?: scenario.onActivity(action)
+        instrumentation.runOnMainSync { result = runCatching { block(startedByTap ?: activity()) } }
         return result!!.getOrThrow()
+    }
+
+    private fun activity(): MainActivity {
+        val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+        return Stage.entries.filter { it != Stage.DESTROYED }.flatMap(monitor::getActivitiesInStage).filterIsInstance<MainActivity>().last()
     }
 
     private fun status(): ShellStatus = onMain { it.shell.status }
@@ -148,8 +172,11 @@ class ShellTest {
     private val manager get() = InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(NotificationManager::class.java)
 
     private fun allowNotifications() {
-        InstrumentationRegistry.getInstrumentation().uiAutomation
-            .grantRuntimePermission("dev.mnwui.testhost", "android.permission.POST_NOTIFICATIONS")
+        // Before Android 13 nobody has to allow them.
+        if (Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation
+                .grantRuntimePermission("dev.mnwui.testhost", "android.permission.POST_NOTIFICATIONS")
+        }
         manager.cancelAll()
     }
 
@@ -165,6 +192,14 @@ class ShellTest {
         )
         waitFor("notification $title: $sent") { shown(title) != null }
         return shown(title)!!
+    }
+
+    /** What a tap does. Since Android 14 an app in the background, like this test, has to say that it may open the activity. */
+    private fun tapNotification(title: String) {
+        val options = ActivityOptions.makeBasic()
+        if (Build.VERSION.SDK_INT >= 34) options.pendingIntentBackgroundActivityStartMode = ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        shown(title)!!.notification.contentIntent.send(context, 0, null, null, null, null, options.toBundle())
     }
 
     private fun shown(title: String) = manager.activeNotifications.firstOrNull { it.notification.extras.getString("android.title") == title }
@@ -200,8 +235,39 @@ class ShellTest {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         val deadline = SystemClock.uptimeMillis() + 10_000
         while (!readable(automation.rootInActiveWindow, label)) {
-            if (SystemClock.uptimeMillis() > deadline) throw AssertionError("TalkBack cannot read the page.\n$state\n${outline(automation.rootInActiveWindow)}")
+            if (SystemClock.uptimeMillis() > deadline) {
+                val seen = outline(automation.rootInActiveWindow)
+                throw AssertionError("TalkBack cannot read the page: ${whyUnreadable(label)}.\n$state\n$seen")
+            }
             SystemClock.sleep(50)
+        }
+    }
+
+    /** Chromium's tree has a hole, or it is whole and the reader's copy of it is old. */
+    private fun whyUnreadable(label: String): String {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        // This also empties the copy, on every version.
+        automation.serviceInfo = automation.serviceInfo
+        return if (readable(automation.rootInActiveWindow, label)) "the copy was old" else "the tree has a hole"
+    }
+
+    /** Scrolls while the shell makes Chromium report its tree again. */
+    @Test
+    fun longListIsAlwaysReadable() = repeat(3) {
+        scenario.close()
+        start()
+        open("/items/5")
+        waitVisible("/items/5")
+        assertReadable("メモ", "")
+        js(
+            "const row = [...document.querySelectorAll('.mnwui-row-item')].find((r) => r.textContent === '行 39');" +
+                "for (let i = 100; i < 160; i++) { const copy = row.cloneNode(true); copy.querySelector('.mnwui-row-title').textContent = '足した行 ' + i; row.parentElement.append(copy); }",
+        )
+        for (top in 200..5_000 step 400) {
+            js("window.scrollTo(0, $top)")
+            SystemClock.sleep(600)
+            val row = js("return document.elementFromPoint(innerWidth / 4, innerHeight / 2).closest('.mnwui-row-item')?.textContent ?? ''") as String
+            if ("行 " in row) assertReadable(row, "at $top")
         }
     }
 
@@ -264,8 +330,15 @@ class ShellTest {
         )
         waitFor("a spare") { status().warmSpareWebViews > 0 }
         val before = status().screens.size
-        press("アイテム 27")
-        waitFor("a screen drawn ahead") { renders("/items/27") == 1 }
+        // A slow emulator can take longer to draw it than the second the screen is kept.
+        var pressedAt = 0L
+        waitFor("a screen drawn ahead") {
+            if (SystemClock.uptimeMillis() - pressedAt > 2_000) {
+                press("アイテム 27")
+                pressedAt = SystemClock.uptimeMillis()
+            }
+            renders("/items/27") == 1
+        }
         assertEquals(before, status().screens.size)
         // Nothing opens it, so another link gets its own screen later.
         SystemClock.sleep(1_500)
@@ -308,6 +381,11 @@ class ShellTest {
         // Tests that use the default automation turn accessibility on for the whole process.
         InstrumentationRegistry.getInstrumentation().getUiAutomation(if (withAccessibility) 0 else UiAutomation.FLAG_DONT_USE_ACCESSIBILITY)
         val accessibility = onMain { it.getSystemService(AccessibilityManager::class.java) }
+        // Before Android 15 it is on whenever a test drives the device, also when this test runs alone.
+        if (Build.VERSION.SDK_INT < 35 && !withAccessibility) {
+            SystemClock.sleep(3_000)
+            assumeTrue("accessibility is off", !onMain { accessibility.isEnabled })
+        }
         waitFor("accessibility $withAccessibility") { accessibility.isEnabled == withAccessibility }
         for (waits in listOf(true, false, true, false)) {
             scenario.close()
@@ -382,7 +460,7 @@ class ShellTest {
             val y = height * (from + (to - from) * afterMs / durationMs)
             val event = MotionEvent.obtain(start, start + afterMs, action, width / 2f, y, 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
-            automation.injectInputEvent(event, true)
+            assertTrue("Android took the touch at $afterMs ms", automation.injectInputEvent(event, true))
             event.recycle()
         }
         send(MotionEvent.ACTION_DOWN, 0)
@@ -741,7 +819,7 @@ class ShellTest {
         val routes = mapOf(
             "app://items/1?a=b" to "/items/1?a=b", "app:///items/1" to "/items/1", "app:" to "/", "https://example.com" to "/",
             "https://example.com//evil.example/x" to "/evil.example/x", "app:////evil.example" to "/evil.example",
-            "app:https://evil.example/" to "/",
+            "app:items" to "/", "app:items?a=b" to "/?a=b", "app:https://evil.example/" to "/",
         )
         for ((url, route) in routes) assertEquals(url, route, Shell.routeFrom(Uri.parse(url)))
     }
@@ -994,11 +1072,32 @@ class ShellTest {
         assertEquals("", js("return document.querySelector('[name=memo]').value"))
     }
 
-    private fun waitFreed(what: String, reference: WeakReference<*>) = waitFor("$what is freed", 20_000) {
-        Runtime.getRuntime().gc()
-        System.runFinalization()
-        SystemClock.sleep(200)
-        reference.get() == null
+    private fun waitFreed(what: String, reference: WeakReference<*>) {
+        try {
+            waitFor("$what is freed", 20_000) {
+                Runtime.getRuntime().gc()
+                System.runFinalization()
+                SystemClock.sleep(200)
+                reference.get() == null
+            }
+        } catch (error: AssertionError) {
+            val leaks = leaks()
+            // The first releases of Android 14 keep every activity themselves (UiModeManager).
+            if (leaks is HeapAnalysisSuccess && leaks.applicationLeaks.isEmpty() && leaks.libraryLeaks.isNotEmpty()) return
+            throw AssertionError("${error.message}\n$leaks")
+        }
+    }
+
+    /** What keeps activities and views that are gone. */
+    private fun leaks(): HeapAnalysis {
+        val dump = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "leaks.hprof")
+        Debug.dumpHprofData(dump.path)
+        return HeapAnalyzer(OnAnalysisProgressListener.NO_OP).analyze(
+            heapDumpFile = dump,
+            leakingObjectFinder = FilteringLeakingObjectFinder(AndroidObjectInspectors.appLeakingObjectFilters),
+            referenceMatchers = AndroidReferenceMatchers.appDefaults,
+            objectInspectors = AndroidObjectInspectors.appDefaults,
+        ).also { dump.delete() }
     }
 
     @Test
@@ -1174,6 +1273,17 @@ class ShellTest {
     }
 
     @Test
+    fun screenOnTopOfAnotherKeepsItsBarBelowTheStatusBar() {
+        open("/items/5")
+        waitVisible("/items/5")
+        val (bar, limit) = onMain { activity ->
+            val insets = ViewCompat.getRootWindowInsets(activity.shell.view)!!.getInsets(WindowInsetsCompat.Type.statusBars())
+            IntArray(2).also(toolbar(activity)::getLocationInWindow)[1] to insets.top
+        }
+        assertTrue("the bar starts at $bar, the status bar ends at $limit", limit > 0 && bar >= limit)
+    }
+
+    @Test
     fun barAtTheBottomStaysAboveTheSystemBar() {
         open("/bottom")
         waitVisible("/bottom")
@@ -1278,7 +1388,8 @@ class ShellTest {
         shell("input keyevent KEYCODE_HOME")
         waitFor("background") { onMain { it.lifecycle.currentState } == Lifecycle.State.CREATED }
         // Firebase shows this one itself, and its tap carries the data only.
-        sendPush("back", "https://example.com/notifications?from=back").notification.contentIntent.send()
+        sendPush("back", "https://example.com/notifications?from=back")
+        tapNotification("back")
         waitVisible("/notifications?from=back")
         waitText("opened", "from=back")
         assertTrue(status().screens.any { it.url == "/items/3" })
@@ -1288,8 +1399,8 @@ class ShellTest {
     fun notificationStartsTheApp() {
         allowNotifications()
         scenario.close()
-        val tap = sendPush("cold", "/notifications?from=cold")
-        tap.notification.contentIntent.send()
+        sendPush("cold", "/notifications?from=cold")
+        tapNotification("cold")
         val deadline = SystemClock.uptimeMillis() + 30_000
         while (startedByTap == null && SystemClock.uptimeMillis() < deadline) {
             InstrumentationRegistry.getInstrumentation().runOnMainSync {

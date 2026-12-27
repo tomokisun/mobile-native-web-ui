@@ -363,7 +363,7 @@ class MainActivity : ComponentActivity() {
 | `onMetric` | なし | 計測イベントの受け取り |
 | `telemetry` | なし | 本番の性能とエラーの集計と送信。[運用ガイド](monitoring.md)に設定と届く項目がある |
 
-シェルが出す文言(エラー画面、再試行、キャンセルなど)は22言語分あります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。[多言語と右から左の表示](guides/languages.md#シェルの文言)に例があります。
+シェルが出す文言(エラー画面、WebViewの更新の案内、再試行、キャンセルなど)は22言語分あります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。[多言語と右から左の表示](guides/languages.md#シェルの文言)に例があります。
 
 色は `mnwui({ theme: { color: '#0a7d4f' } })` で、Webの部品とネイティブのバーをまとめて変えます([色を合わせる](guides/components.md#色を合わせる))。CSSで細かく変えるときは `--mnwui-tint`、その上の文字の `--mnwui-on-tint`、Androidの `tinted` のボタンと選択中の項目の `--mnwui-tonal` `--mnwui-on-tonal` です。
 
@@ -425,7 +425,7 @@ Androidの通知のアイコンは `mnwui_push` というdrawable、チャンネ
 | `screen.render`, `screen.restore` | `wv`, `hit`, `ms`, `frameVia`, `receivedAt`, `committedAt`, `readyAt` | 画面を描いた、または休眠や終了から描き直した。最後の3つはWebが描画を受け取り、反映し、表示した時刻 |
 | `screen.hibernate` | `wv` | 画面を休眠させた |
 | `screen.recover` | `crashes`, `visible` | 終了したWebViewを作り直した。`visible` は、いちばん手前の画面だったか |
-| `screen.failed` | `reason`, `message`, `error`, `stack` | エラー画面を出した。`reason` は `loader_failed`、`render_failed`、`route_not_found`、`component_error`(描いたあとの例外)、`crashed` など。`error` と `stack` は `component_error` のときだけ |
+| `screen.failed` | `reason`, `message`, `error`, `stack` | エラー画面を出した。`reason` は `loader_failed`、`render_failed`、`route_not_found`、`component_error`(描いたあとの例外)、`crashed`、`webview_too_old`(Androidのみ)など。`error` と `stack` は `component_error` のときだけ |
 | `app.memoryWarning` | なし | メモリ警告で予備と裏の画面を手放した |
 | `update` | `result` か、`error` と `reason` | Webバンドルの更新を確かめた。`reason` は `network`、`http_404` など、`untrusted`(署名が違う)、`corrupt`(中身が壊れている)、`other` |
 | `update.reverted` | なし | 最初の画面を描けない版を捨て、前の版に戻って起動した |

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -63,6 +64,8 @@ internal class ScreenWebView(
                 else root.setAttribute('role', role);
             }, 150);
         })()"""
+        /** [TOUCH_ROOT] has ended and Chromium has its new tree. */
+        private const val REBUILT_MS = 500L
     }
 
     val id = ++nextId
@@ -73,6 +76,8 @@ internal class ScreenWebView(
     val calls = WebScreenModuleCalls(bridge)
     private val createdAt = Metrics.now()
     private var warm = CompletableDeferred<Unit>()
+    private var startedPages = 0
+    private var readyPages = 0
     /** Why the page did not load. */
     var failure: String? = null
         private set
@@ -110,7 +115,9 @@ internal class ScreenWebView(
     }
 
     /** Returns once the runtime is evaluated, or once the renderer has died. */
-    suspend fun awaitWarm() = warm.await()
+    suspend fun awaitWarm() {
+        while (state == State.Loading) warm.await()
+    }
 
     fun snapshot(): Bitmap? {
         if (webView.width == 0 || webView.height == 0) return null
@@ -134,7 +141,18 @@ internal class ScreenWebView(
      * times are for a tree that was not complete before: once in many runs two were too few.
      */
     private fun rebuildAccessibilityTree() {
-        for (delay in listOf(500L, 2_500L, 6_000L)) webView.postDelayed({ if (state == State.Claimed) webView.evaluateJavascript(TOUCH_ROOT, null) }, delay)
+        for (delay in listOf(500L, 2_500L, 6_000L)) {
+            webView.postDelayed({ if (state == State.Claimed) webView.evaluateJavascript(TOUCH_ROOT, null) }, delay)
+            webView.postDelayed(::renewReadersCopy, delay + REBUILT_MS)
+        }
+    }
+
+    /**
+     * TalkBack reads a copy that Android keeps of the nodes. Android 11 now and then kept an empty `#root`
+     * whatever Chromium reported about it, but forgets everything below a view that says it changed.
+     */
+    private fun renewReadersCopy() {
+        webView.parent?.notifySubtreeAccessibilityStateChanged(webView, webView, AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE)
     }
 
     /** Room above the content, in CSS pixels. Returns once the page has it, or has died. */
@@ -177,6 +195,7 @@ internal class ScreenWebView(
                     webView.post(::terminated)
                     return
                 }
+                readyPages = maxOf(readyPages + 1, startedPages)
                 state = State.Warm
                 environment.metrics.mark("webview.warm", "wv" to id, "ms" to Metrics.now() - createdAt)
                 warm.complete(Unit)
@@ -213,7 +232,9 @@ internal class ScreenWebView(
 
         /** A spare that reloads itself cannot take a screen until it is through. */
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-            if (state != State.Warm) return
+            startedPages++
+            // On a busy phone a page is ready before Android gets to say that it started.
+            if (state != State.Warm || startedPages <= readyPages) return
             state = State.Loading
             warm = CompletableDeferred()
         }
