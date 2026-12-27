@@ -18,20 +18,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: before80-a, ref: 574450d4 }
-          - { name: before80-b, ref: 574450d4 }
-          - { name: before80-c, ref: 574450d4 }
-          - { name: before80-d, ref: 574450d4 }
-          - { name: before80-e, ref: 574450d4 }
-          - { name: before80-f, ref: 574450d4 }
+          - { name: fixed-a, only: StressTest#STR01_longSessionStaysBounded, repeat: 14 }
+          - { name: fixed-b, only: StressTest#STR01_longSessionStaysBounded, repeat: 14 }
+          - { name: fixed-c, only: StressTest#STR01_longSessionStaysBounded, repeat: 14 }
+          - { name: fixed-long-session, only: StressTest#STR01_longSessionStaysBounded, repeat: 1, rounds: 200 }
+          - { name: old-ripple, only: StressTest#STR01_longSessionStaysBounded, repeat: 14, old: true }
+          - { name: slider, only: KitTest#KIT04_sliderDoesNotGoBack, repeat: 45 }
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - if: matrix.ref
-        run: |
-          git checkout ${{ matrix.ref }}
-          git checkout ${{ github.sha }} -- .github/experiment
+      - if: matrix.old
+        run: git checkout origin/main -- packages/react/src/ui/ui.css && git status --short
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -51,7 +49,7 @@ jobs:
           which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg) > /dev/null
       - uses: reactivecircus/android-emulator-runner@v2
         env:
-          ONLY: ${{ matrix.only && 'com.example.mnwui.demo.uitests.StressTest#STR01_longSessionStaysBounded' || '' }}
+          ONLY: com.example.mnwui.demo.uitests.${{ matrix.only }}
           REPEAT: ${{ matrix.repeat }}
           ROUNDS: ${{ matrix.rounds }}
         with:

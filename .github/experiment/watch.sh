@@ -46,9 +46,12 @@ echo "== logcat"; tail -120 /tmp/live-logcat.txt | cut -c1-260
 ls -la /cores
 CORE=$(ls -S /cores | head -1)
 if [ -n "$CORE" ]; then
+  echo "== shaders that index an array with a computed position"
+  strings -n 6 "/cores/$CORE" | grep -aE "scale.*\[.*pos|bias.*\[.*pos|uthresholds|uscale_|ubias_" | sort | uniq -c | sort -rn | cut -c1-300 | head -20
+  strings -n 6 "/cores/$CORE" | grep -a -m1 -A45 -B25 -E "uscale_.*\[" | cut -c1-200
   BINARY=$(find "$ANDROID_HOME/emulator/qemu" -name 'qemu-system-x86_64-headless' | head -1)
   LIBS="$ANDROID_HOME/emulator/lib64:$ANDROID_HOME/emulator/lib64/vulkan:$ANDROID_HOME/emulator/lib64/gles_swiftshader"
   echo "== backtrace"
-  timeout 600 gdb -batch -iex "set debuginfod enabled off" -iex "set solib-search-path $LIBS" -ex 'info signal' -ex 'p $_siginfo' -ex 'bt 40' -ex 'info registers' -ex 'x/6i $pc-12' -ex 'info threads' -ex 'thread apply all bt 12' "$BINARY" "/cores/$CORE" 2>&1 | cut -c1-240 | head -900
+  timeout 600 gdb -batch -iex "set debuginfod enabled off" -iex "set solib-search-path $LIBS" -ex 'p $_siginfo' -ex 'bt 40' -ex 'info registers' -ex 'x/6i $pc-12' "$BINARY" "/cores/$CORE" 2>&1 | cut -c1-240 | head -900
 fi
 exit 1

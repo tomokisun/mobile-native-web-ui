@@ -153,7 +153,7 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 
 /* Set by ripple.ts, on Android only. */
 @property --mnwui-ripple { syntax: '<length>'; inherits: false; initial-value: 0px; }
-[data-mnwui-ripple]::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: .085; background: radial-gradient(circle at var(--mnwui-ripple-at), currentColor var(--mnwui-ripple), transparent calc(var(--mnwui-ripple) * 1.2)); animation: mnwui-ripple 225ms cubic-bezier(.4, 0, .2, 1) forwards; transition: opacity 150ms linear; }
+[data-mnwui-ripple]::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: .085; background: radial-gradient(circle calc(var(--mnwui-ripple) * 1.2) at var(--mnwui-ripple-at), currentColor calc(100% / 1.2), transparent); animation: mnwui-ripple 225ms cubic-bezier(.4, 0, .2, 1) forwards; transition: opacity 150ms linear; }
 [data-mnwui-ripple='out']::after { opacity: 0; }
 @keyframes mnwui-ripple { to { --mnwui-ripple: var(--mnwui-ripple-size); } }
 
