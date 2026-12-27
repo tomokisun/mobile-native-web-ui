@@ -4,8 +4,7 @@ final class NavigationTests: DemoTestCase {
     func testNAV01_pushShowsRenderedScreen() {
         launch()
         tap("トートバッグ 1")
-        // Runs first on a simulator that has just booted, where starting a page takes much longer.
-        expect(bar("トートバッグ 1"), timeout: 60)
+        expect(bar("トートバッグ 1"))
         expect(element("お気に入り"))
     }
 
@@ -14,7 +13,7 @@ final class NavigationTests: DemoTestCase {
         openLab("遅い画面")
         expect(bar("レビュー"), timeout: 1.5, "pushed before the 10 s loader finished:")
         XCTAssertFalse(text(containing: "届いてすぐ使い始めました").exists)
-        expect(text(containing: "届いてすぐ使い始めました"), timeout: 30)
+        expect(text(containing: "届いてすぐ使い始めました"))
     }
 
     func testNAV03_backButtonReturnsToUsableScreen() {
@@ -164,7 +163,7 @@ final class NavigationTests: DemoTestCase {
         openItem("トートバッグ 1")
         tap("メーカーのサイト")
         let done = app.buttons.matching(NSPredicate(format: "label IN {'完了', 'Done', '閉じる', 'Close'}")).firstMatch
-        expect(done, timeout: 20)
+        expect(done)
         XCTAssertEqual(app.state, .runningForeground)
         // Safari drops taps while it is still sliding in.
         for _ in 0..<3 where done.exists {
@@ -207,7 +206,7 @@ final class NavigationTests: DemoTestCase {
         app = XCUIApplication()
         app.launchArguments = arguments(reset: true)
         app.open(URL(string: "mnwuidemo://items/7")!)
-        expect(bar("ノート 7"), timeout: 20, "cold start:")
+        expect(bar("ノート 7"), "cold start:")
         app.open(URL(string: "mnwuidemo://items/8")!)
         expect(bar("デスクライト 8"), "while running:")
     }

@@ -61,21 +61,39 @@ class DemoTestCase: XCTestCase {
 
     // MARK: Asserting
 
-    func expect(_ element: XCUIElement, timeout: TimeInterval = 10, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element.waitForExistence(timeout: timeout), "\(message) not found: \(element)", file: file, line: line)
+    /// How long an answer may take. A simulator that has booted within the last quarter of an hour stands still for up to
+    /// a minute at a time. Answers that took long are in the log, so that a slow app is still noticed.
+    static let patience: TimeInterval = 90
+
+    private func timed(_ file: StaticString, _ line: UInt, _ waiting: () -> Bool) -> Bool {
+        let began = Date()
+        let isDone = waiting()
+        let seconds = Int(Date().timeIntervalSince(began))
+        let place = "\(file)".split(separator: "/").last ?? ""
+        if isDone, seconds >= 10 { print("measured: \(name) waited \(seconds) s at \(place):\(line)") }
+        return isDone
     }
 
-    func expectGone(_ element: XCUIElement, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element.waitForNonExistence(timeout: timeout), "still present: \(element)", file: file, line: line)
+    func expect(_ element: XCUIElement, timeout: TimeInterval = DemoTestCase.patience, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
+        let isThere = timed(file, line) { element.waitForExistence(timeout: timeout) }
+        XCTAssertTrue(isThere, "\(message) not found: \(element)", file: file, line: line)
     }
 
-    func eventually(timeout: TimeInterval = 10, _ message: String, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+    func expectGone(_ element: XCUIElement, timeout: TimeInterval = DemoTestCase.patience, file: StaticString = #filePath, line: UInt = #line) {
+        let isGone = timed(file, line) { element.waitForNonExistence(timeout: timeout) }
+        XCTAssertTrue(isGone, "still present: \(element)", file: file, line: line)
+    }
+
+    func eventually(timeout: TimeInterval = DemoTestCase.patience, _ message: String, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) {
+        let isTrue = timed(file, line) {
+            let deadline = Date().addingTimeInterval(timeout)
+            while Date() < deadline {
+                if condition() { return true }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
+            return false
         }
-        XCTFail(message, file: file, line: line)
+        XCTAssertTrue(isTrue, message, file: file, line: line)
     }
 
     // MARK: Acting
@@ -103,7 +121,7 @@ class DemoTestCase: XCTestCase {
         expect(field, file: file, line: line)
         waitUntilStill(file: file, line: line)
         field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 15), "no keyboard after a tap", file: file, line: line)
+        expect(app.keyboards.firstMatch, "after a tap on a field:", file: file, line: line)
     }
 
     /// Where the tab bar or the keyboard starts.
