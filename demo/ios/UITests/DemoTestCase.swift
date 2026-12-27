@@ -68,6 +68,19 @@ class DemoTestCase: XCTestCase {
         XCTAssertTrue(element.waitForNonExistence(timeout: timeout), "still present: \(element)", file: file, line: line)
     }
 
+    /// A busy simulator sometimes misses the first press.
+    func goHome() {
+        for _ in 1...3 {
+            XCUIDevice.shared.press(.home)
+            let deadline = Date().addingTimeInterval(10)
+            while Date() < deadline {
+                if app.state != .runningForeground { return }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
+        }
+        XCTFail("the app stays in front")
+    }
+
     func eventually(timeout: TimeInterval = 10, _ message: String, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {

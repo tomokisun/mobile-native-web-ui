@@ -156,8 +156,7 @@ final class StressTests: DemoTestCase {
         focus(memo)
         app.typeText("keep")
         for _ in 1...8 {
-            XCUIDevice.shared.press(.home)
-            XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
+            goHome()
             app.activate()
             expect(bar("トートバッグ 1"))
         }
