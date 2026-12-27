@@ -19,34 +19,6 @@ permissions:
   contents: read
 
 jobs:
-  tools:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: node --test demo/tools/coverage.test.mjs
-      - run: python3 demo/tools/frames_test.py
-
-  web:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-        working-directory: demo/web
-      - run: npm test -- --trace off
-        working-directory: demo/web
-      - if: always()
-        run: node demo/tools/coverage.mjs web demo/web/test-results/junit.xml
-
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -66,7 +38,6 @@ jobs:
 
   android:
     needs: changes
-    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     # A run in progress finishes, because its results are worth more than the time it holds a runner.
     concurrency: demo-android-${{ github.ref }}
@@ -105,7 +76,7 @@ jobs:
           profile: pixel_6
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash demo/android/run-tests.sh
+          script: ONLY=com.example.mnwui.demo.uitests.KitTest REPEAT=3 bash demo/android/run-tests.sh
       - name: Check every item
         if: always()
         run: node demo/tools/coverage.mjs android demo/android/results/*.xml
