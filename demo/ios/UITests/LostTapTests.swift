@@ -64,15 +64,29 @@ final class LostTapTests: DemoTestCase {
     func testTapsWhileAScreenSlidesIn() throws {
         continueAfterFailure = false
         for name in ["XCPointerEventPath", "XCSynthesizedEventRecord"] { printMethods(name) }
+        // As BRG01 does it, on a simulator that has just booted.
+        for round in 0..<8 {
+            launch()
+            openLab("ブリッジ")
+            let target = element("存在しないメソッドを呼ぶ")
+            let began = Date()
+            expect(target, timeout: 180)
+            let seen = Date()
+            target.tap()
+            let tapped = Date()
+            let isAnswered = element("エラー not_found").waitForExistence(timeout: 180)
+            let clock = { (date: Date) in Int(date.timeIntervalSince(began) * 1000) }
+            print("measured: flow \(round) seen=\(clock(seen)) tapped=\(clock(tapped)) answered=\(isAnswered ? "\(clock(Date()))" : "never") at=\(Date()) window=\(answer("window-touches")) page=\(answer("touches"))")
+        }
         launch()
         openLab("ブリッジ")
         let target = element("存在しないメソッドを呼ぶ")
-        expect(target)
+        expect(target, timeout: 180)
         Thread.sleep(forTimeInterval: 2)
         let press = CGPoint(x: target.frame.midX, y: target.frame.midY)
         goBack()
         let row = element("ブリッジ")
-        expect(row)
+        expect(row, timeout: 60)
         Thread.sleep(forTimeInterval: 2)
         let open = CGPoint(x: row.frame.midX, y: row.frame.midY)
         // The second pass keeps every core busy, as on a slow machine.

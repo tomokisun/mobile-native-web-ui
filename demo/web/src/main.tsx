@@ -11,3 +11,10 @@ for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'touchstart', '
     console.log(`LOSTTAP ${type} ${target.tagName}.${target.className} late=${Math.round(performance.now() - event.timeStamp)} prevented=${event.defaultPrevented}`);
   }, true);
 }
+
+let beat = performance.now();
+setInterval(() => {
+  const at = performance.now();
+  if (at - beat > 1250 && document.visibilityState === 'visible') ((window as unknown as { demoTouches?: string[] }).demoTouches ??= []).push(`${Math.round(at)}:away-for-${Math.round(at - beat)}`);
+  beat = at;
+}, 250);

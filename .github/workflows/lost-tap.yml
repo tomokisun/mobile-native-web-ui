@@ -18,6 +18,12 @@ jobs:
         run: |
           which xcodegen || brew install xcodegen > /dev/null
           xcodegen
-      - run: demo/ios/run-tests.sh
+      - name: Test, and note what keeps the machine busy
+        run: |
+          (while :; do echo "$(date -u +%T) $(sysctl -n vm.loadavg) $(ps -Aceo pcpu,comm -r | sed -n 2,7p | awk '{printf "%s %s; ", $1, $2}')"; sleep 5; done > /tmp/busy.log) &
+          BUSY=$!
+          demo/ios/run-tests.sh || STATUS=$?
+          kill $BUSY; echo "::group::busy"; cat /tmp/busy.log; echo "::endgroup::"
+          exit ${STATUS:-0}
         env:
           ONLY: LostTapTests/testTapsWhileAScreenSlidesIn

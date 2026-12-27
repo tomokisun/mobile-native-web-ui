@@ -4,6 +4,20 @@ import UIKit
 final class TouchLogWindow: UIWindow {
     static var seen: [String] = []
 
+    private var beat = Date()
+
+    /// Says when the main thread was away.
+    func watchMainThread() {
+        Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let away = Date().timeIntervalSince(self.beat)
+                if away > 1 { NSLog("demo: main thread away for %.1f s", away) }
+                self.beat = Date()
+            }
+        }
+    }
+
     override func sendEvent(_ event: UIEvent) {
         for touch in event.allTouches ?? [] where touch.phase != .moved && touch.phase != .stationary {
             let stack = (rootViewController as? UITabBarController)?.selectedViewController as? UINavigationController

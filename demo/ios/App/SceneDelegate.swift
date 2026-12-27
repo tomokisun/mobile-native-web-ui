@@ -28,6 +28,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         shell = Shell(configuration: configuration, restoring: isFresh ? nil : session.stateRestorationActivity)
 
         let window = TouchLogWindow(windowScene: scene)
+        window.watchMainThread()
         window.rootViewController = shell.rootViewController
         window.makeKeyAndVisible()
         self.window = window
