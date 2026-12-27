@@ -19,7 +19,7 @@ function StateSample() {
         </List.Section>
       </List>
       <div className="page">
-        <Button onClick={() => { setKept((n) => n + 1); setLost((n) => n + 1); }}>両方を1増やす</Button>
+        <Button onPress={() => { setKept((n) => n + 1); setLost((n) => n + 1); }}>両方を1増やす</Button>
         <input className="field" name="note" aria-label="ひとこと" placeholder="nameのある入力欄" />
       </div>
     </>

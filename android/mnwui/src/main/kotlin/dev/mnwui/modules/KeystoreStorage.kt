@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import dev.mnwui.contract.BridgeException
 import dev.mnwui.contract.ScreenHandle
 import dev.mnwui.contract.StorageKeyParams
 import dev.mnwui.contract.StorageModule
@@ -47,7 +48,12 @@ internal class KeystoreStorage(private val context: Context) : StorageModule {
     }
 
     override suspend fun set(params: StorageSetParams, screen: ScreenHandle) = withContext(Dispatchers.IO) {
-        preferences.edit().putString(params.key, Base64.encodeToString(encrypt(params.key, params.value), Base64.NO_WRAP)).apply()
+        val encrypted = try {
+            encrypt(params.key, params.value)
+        } catch (error: GeneralSecurityException) {
+            throw BridgeException("storage_failed", error.message ?: error.toString())
+        }
+        preferences.edit().putString(params.key, Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
     }
 
     override suspend fun remove(params: StorageKeyParams, screen: ScreenHandle) = preferences.edit().remove(params.key).apply()

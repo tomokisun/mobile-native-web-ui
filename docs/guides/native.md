@@ -61,7 +61,9 @@
 Webだけを先に更新すると、まだ機能のない版のアプリでも新しい画面が動きます。後から増えた機能は、使う前に確かめます。
 
 ```tsx
-if (native.supports('ui.datePicker', 2)) { /* 新しい引数を使う */ }
+import { supports } from '@mnwui/react';
+
+if (supports('ui.datePicker', 2)) { /* 新しい引数を使う */ }
 ```
 
 関数の一覧は[公開API](../public-api.md#ネイティブの機能)にあります。

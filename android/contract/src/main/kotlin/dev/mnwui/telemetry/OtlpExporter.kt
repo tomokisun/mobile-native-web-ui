@@ -19,7 +19,7 @@ class OtlpExporter(endpoint: String, private val headers: Map<String, String> = 
     private var halfSent: TelemetryReport? = null
 
     /** Handles one report at a time. */
-    suspend fun send(report: TelemetryReport) = withContext(Dispatchers.IO) {
+    suspend fun send(report: TelemetryReport): Unit = withContext(Dispatchers.IO) {
         if (halfSent !== report) post("metrics", metrics(report))
         if (report.errors.isNotEmpty()) {
             halfSent = report

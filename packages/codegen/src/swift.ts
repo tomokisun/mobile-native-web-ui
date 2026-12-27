@@ -1,4 +1,4 @@
-import { camel, type Contract, type Event, type Extension, type Field, type Module, type TypeRef } from './model.ts';
+import { camel, shellOnly, type Contract, type Event, type Extension, type Field, type Module, type TypeRef } from './model.ts';
 
 const RESERVED = new Set([
   'as', 'associatedtype', 'break', 'case', 'catch', 'class', 'continue', 'default', 'defer', 'deinit', 'do', 'else', 'enum', 'extension',
@@ -8,6 +8,9 @@ const RESERVED = new Set([
 ]);
 const ident = (s: string) => (RESERVED.has(s) ? `\`${s}\`` : s);
 const doc = (lines: string[], pad: string) => lines.map((l) => `${pad}/// ${l}\n`).join('');
+
+/** Without the word a declaration is only seen inside the package. */
+const internal = (code: string) => code.replace(/^( *)public /gm, '$1');
 
 function typeName(t: TypeRef): string {
   switch (t.kind) {
@@ -77,7 +80,7 @@ const signature = (m: Module['methods'][number], context: boolean) =>
 
 const comment = (header: string) => header.split('\n').map((l) => `// ${l}`).join('\n');
 
-const typesOf = (c: Pick<Contract, 'types'>) => c.types.map((t) => {
+const typesOf = (c: Pick<Contract, 'types'>, hidden = new Set<string>()) => c.types.map((t) => {
     if (t.kind === 'enum') {
       return `${doc(t.doc, '')}public enum ${t.name}: String, CaseIterable, Sendable, JSONEnum {
 ${t.values.map((v) => `    case ${ident(camel(v))}${camel(v) === v ? '' : ` = "${v}"`}`).join('\n')}
@@ -101,7 +104,7 @@ ${t.fields.map(write).join('\n')}
         return json
     }
 }`;
-});
+}).map((code, i) => (hidden.has(c.types[i].name) ? internal(code) : code));
 
 const protocol = (m: Module, parent: string) => `@MainActor
 public protocol ${m.name}: ${parent} {
@@ -177,9 +180,9 @@ ${c.nativeModules.flatMap((m) => m.methods.map((x) => `        "${m.key}.${x.nam
 
   return [
     `${comment(header)}\n\nimport Foundation`,
-    ...typesOf(c), ...c.nativeModules.map((m) => protocol(m, 'AnyObject')), dispatch, ...webCalls,
+    ...typesOf(c, shellOnly(c)), ...c.nativeModules.map((m) => protocol(m, 'AnyObject')), dispatch, ...webCalls,
     eventEnum('NativeEvent', 'Native → web events.', c.nativeEvents, 'encode'),
-    eventEnum('WebEvent', 'Web → native events.', c.webEvents, 'decode'),
+    internal(eventEnum('WebEvent', 'Web → native events.', c.webEvents, 'decode')),
     capabilities,
   ].join('\n\n') + '\n';
 }

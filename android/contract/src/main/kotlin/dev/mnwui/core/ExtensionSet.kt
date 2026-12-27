@@ -1,11 +1,13 @@
 package dev.mnwui.core
 
 import dev.mnwui.contract.ContractCapabilities
+import dev.mnwui.contract.InternalMnwuiApi
 import dev.mnwui.contract.NativeExtension
 import dev.mnwui.contract.ScreenHandle
 import org.json.JSONObject
 
 /** The app's own modules by name. */
+@InternalMnwuiApi
 class ExtensionSet(extensions: List<NativeExtension>) {
     private val modules = extensions.associateBy { it.extensionName }
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  Button, defineScreen, invalidateQueries, Link, List, query, queryClient, useAppState, useLoaderData, useNavigation, useScreenOptions, useScreenState,
+  Button, defineScreen, invalidateQueries, Link, List, query, queryClient, useAppState, useLoaderData, useNative, useNavigation, useScreenOptions, useScreenState,
   type LoaderArgs,
 } from '@mnwui/react';
 import { api, type Item } from '../api';
@@ -19,13 +19,14 @@ export default defineScreen({
 function ItemDetail() {
   const item = useLoaderData<typeof loader>();
   const nav = useNavigation();
+  const native = useNative();
   const [cart, setCart] = useAppState('cart.count', 0);
   const [memo, setMemo] = useScreenState('memo', '');
   const [rating, setRating] = useState<string>();
 
   useScreenOptions({
     title: item.name,
-    rightButtons: [{ id: 'share', systemIcon: 'square.and.arrow.up', accessibilityLabel: '共有', onPress: () => void nav.share(item.name) }],
+    rightButtons: [{ id: 'share', systemIcon: 'square.and.arrow.up', accessibilityLabel: '共有', onPress: () => void native.share({ text: item.name }) }],
   });
 
   const like = async () => {
@@ -43,8 +44,8 @@ function ItemDetail() {
       <h1>{item.name}</h1>
       <p className="price">{`${item.price}円`}</p>
       <div className="actions">
-        <Button variant="tinted" aria-pressed={item.liked} onClick={() => void like()}>お気に入り</Button>
-        <Button onClick={() => void setCart(cart + 1)}>カートに入れる</Button>
+        <Button variant="tinted" aria-pressed={item.liked} onPress={() => void like()}>お気に入り</Button>
+        <Button onPress={() => void setCart((n) => n + 1)}>カートに入れる</Button>
       </div>
       <p role="status">{`カート ${cart}点`}</p>
       <input aria-label="メモ" placeholder="メモ" value={memo} onChange={(e) => setMemo(e.target.value)} />

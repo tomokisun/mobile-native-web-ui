@@ -1,6 +1,7 @@
 package dev.mnwui.core
 
 import dev.mnwui.contract.BarButton
+import dev.mnwui.contract.InternalMnwuiApi
 import dev.mnwui.contract.Manifest
 import dev.mnwui.contract.ManifestLocale
 import dev.mnwui.contract.ManifestRoute
@@ -12,6 +13,7 @@ import dev.mnwui.contract.TextDirection
  * Picks the language of the app. The rules match packages/bridge/src/locales.ts and all platforms
  * are tested against packages/bridge/fixtures/locales.json.
  */
+@InternalMnwuiApi
 object Languages {
     /** Old codes that systems still report, and codes that stand for the same language. */
     private val aliases = mapOf("iw" to "he", "in" to "id", "ji" to "yi", "tl" to "fil", "nb" to "no")
@@ -66,6 +68,7 @@ object Languages {
 }
 
 /** The manifest with its titles in the language [tag]. */
+@InternalMnwuiApi
 fun Manifest.translated(tag: String?): Manifest {
     val strings = locales?.firstOrNull { it.tag == tag }?.takeIf { it.strings.length() > 0 } ?: return this
     return copy(tabs = tabs.map { it.copy(title = strings[it.title]) }, routes = routes.map { it.translated(strings) })

@@ -1,6 +1,7 @@
 package dev.mnwui.core
 
 import dev.mnwui.contract.BridgeException
+import dev.mnwui.contract.InternalMnwuiApi
 import dev.mnwui.contract.Release
 import dev.mnwui.contract.ReleaseFeed
 import dev.mnwui.contract.ReleaseFile
@@ -39,9 +40,11 @@ enum class UpdateResult {
 }
 
 /** An update that failed for a [reason] worth counting: `http_404`, `corrupt`. */
+@InternalMnwuiApi
 class UpdateException(val reason: String, message: String) : IOException(message)
 
 /** Why an update failed, without the addresses and paths in its message. iOS uses the same words. */
+@InternalMnwuiApi
 fun updateFailure(error: Throwable): String = when (error) {
     is UpdateException -> error.reason
     is SecurityException -> "untrusted"
@@ -56,6 +59,7 @@ fun updateFailure(error: Throwable): String = when (error) {
  * A bundle only changes at a cold start, so WebViews never mix versions. One that cannot draw its first screen in
  * [MAX_ATTEMPTS] launches is dropped for the one before it.
  */
+@InternalMnwuiApi
 class BundleUpdater(
     private val directory: File,
     publicKey: String,
@@ -150,14 +154,14 @@ class BundleUpdater(
      * While the first screen waits for its data the launch does not count: a user who gives up on a slow network
      * says nothing about the bundle.
      */
-    fun setWaiting(waiting: Boolean) = synchronized(lock) {
+    fun setWaiting(waiting: Boolean): Unit = synchronized(lock) {
         val counted = counted ?: return@synchronized
         state.attempts = if (waiting) counted - 1 else counted
         trySave()
     }
 
     /** The running bundle works. */
-    fun confirm() = synchronized(lock) {
+    fun confirm(): Unit = synchronized(lock) {
         counted = null
         if (state.attempts != null) {
             state.attempts = null

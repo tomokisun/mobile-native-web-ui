@@ -26,7 +26,7 @@ function ItemDetail() {
       </List.Section>
       <div style={{ display: 'grid', gap: 12, margin: document.documentElement.dataset.platform === 'android' ? 16 : '0 16px' }}>
         <Button>カートに入れる</Button>
-        <Button variant="tinted" onClick={() => setLiked(!liked)}>{liked ? 'お気に入り済み' : 'お気に入り'}</Button>
+        <Button variant="tinted" onPress={() => setLiked(!liked)}>{liked ? 'お気に入り済み' : 'お気に入り'}</Button>
         <Button variant="plain">お店に質問する</Button>
       </div>
     </List>
