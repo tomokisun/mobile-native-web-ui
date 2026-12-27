@@ -79,6 +79,8 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `useScreenLifecycle({...})` | `onAppear` `onDisappear` `onFocus` `onBlur` `onAppState` `onMemoryWarning` `onDeepLink` `onNotification` `onNotificationOpen` |
 | `useScreenState(key, initial)` | 休眠やプロセス終了をまたいで残る状態 |
 | `useScreenResult(fn)` | 開いた画面の結果。自分が休眠した場合も届く |
+| `useOnline()` | 接続があるか。`false` なら確実に圏外 |
+| `useWaitingWrites(write)` | サーバーにまだ届いていない書き込み。`params` `createdAt` `error` `retry()` `discard()`。省くとすべて |
 | `useAppState(key, initial)` | 全画面で共有する状態。正はネイティブが持つ |
 | `useNativeEvent(topic, fn)` | アプリ独自のモジュールが送るイベント |
 | `useNative()` | `alert` `actionSheet` `menu` `datePicker` `toast` `haptics` `share` `pickImage` `getPosition` `authenticate` `getPermission` `requestPermission` `notifications` `storage` `login` `logout` `openExternal` `openSettings` `supports` |
@@ -185,7 +187,9 @@ scannerは、iOSでは `NSCameraUsageDescription` が要ります。Androidで�
 
 | API | 役割 |
 |---|---|
-| `query(key, fetch, { staleTime })` | loaderが返すサーバーのデータ。全画面で共有する |
+| `query(key, fetch, { staleTime, offline })` | loaderが返すサーバーのデータ。全画面で共有する。`offline: true` で端末にも残す |
+| `defineWrite({ name, send, onSent })` | 通信が戻るまで端末で預かる書き込み。`startApp({ writes })` に渡し、画面から `send(params)` で呼ぶ |
+| `WriteRefused` | `send` の中で投げると、送り直さずに利用者の判断を待つ |
 | `invalidateQueries(keyPrefix)` | 前方一致するクエリを全画面で古いものとし、取り直す |
 | `useQuery` `useInfiniteQuery` `useMutation` | TanStack Queryと同じ。loaderの外で使う |
 | `queryClient` | この画面のTanStack Queryのクライアント |
@@ -195,6 +199,8 @@ scannerは、iOSでは `NSCameraUsageDescription` が要ります。Androidで�
 | `mark(name, data)` | 計測イベントを送る |
 | `shell()` `isNative()` | シェルの版やOSの情報、ネイティブの中で動いているか |
 
+使い方は[圏外でも使えるようにする](guides/offline.md)にあります。
+
 ### 部品
 
 | 部品 | 主なprops |
@@ -203,6 +209,7 @@ scannerは、iOSでは `NSCameraUsageDescription` が要ります。Androidで�
 | `List` | `plain`(画面の端まで伸ばす) |
 | `List.Section` | `header` `footer` `onMove(from, to)`(行につまみを付けて並べ替える) |
 | `List.Row` | `to` `onPress` `subtitle` `detail` `leading` `accessory` `destructive` `disabled` `actions`(左へのスワイプで出る操作) |
+| `VirtualRows` | `items` `keyOf` `onEndReached` `estimate` `name`。中身は `(item, index) => <List.Row>`。画面の近くの行だけを描くので、何千行でも軽い |
 | `Button` | `variant`(`filled` `tinted` `plain`) `destructive` |
 | `Switch` | `checked` `onChange` `label` `name` `disabled` |
 | `SegmentedControl` | `value` `options` `onChange` `label` |
@@ -226,6 +233,8 @@ scannerは、iOSでは `NSCameraUsageDescription` が要ります。Androidで�
 `actions` は `{ title, onPress, icon, destructive, color }` の配列で、先頭が画面の端に来ます。長くスワイプすると先頭の操作をそのまま実行します。`onPress` がPromiseを返すと、確認のアラートなどが終わるまで行は開いたまま待ちます。
 
 `onMove` を渡している間は、スワイプの操作は出ません。`onMove` の中で並び順をすぐに変えてください(サーバーへの保存は後からにします)。つまみをタップすると、ドラッグできない人のために「上へ移動」などのメニューが出ます。
+
+`VirtualRows` は `List` か `List.Section` の中に置きます。行の高さはそろっていなくてよく、上に行を足しても見えている行は動きません。休眠から戻ると同じ行の同じ位置に戻ります。1件につき要素を1つだけ描き、画面の外で消えて困る状態は行の中に持たないでください。`onMove` とは一緒に使えません。
 
 使わない部品のコードとCSSは、ビルドした資産に入りません。
 
@@ -323,7 +332,7 @@ class MainActivity : ComponentActivity() {
 | `liveWindow` | 2 | 各スタックで生かしておく画面数 |
 | `spareCount` | 1 | 待機させる予備WebViewの数 |
 | `updates` | なし | Webバンドルの更新の配信元と公開鍵(後述) |
-| `session` | なし | アクセストークン、ログイン、ログアウトの実装 |
+| `session` | なし | アクセストークン、ログイン、ログアウトの実装。利用者のID(`userID`、Androidは `userId`)を足すと、同じ人の再ログインで送信待ちの書き込みが残る |
 | `push`(Androidのみ) | なし | 通知の受け取り元。Firebaseなら `mnwui-fcm` の `FcmPush()` |
 | `showsNotificationsInForeground` | `true` | アプリを開いている間に届いた通知も表示する |
 | `nativeScreens` | 空 | `native` の名前からネイティブ画面を作る関数 |
@@ -334,7 +343,7 @@ class MainActivity : ComponentActivity() {
 
 シェルが出す文言(エラー画面、再試行、キャンセル)は端末の言語に合わせて日本語か英語になります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。
 
-強調色は、ネイティブの部品はiOSの `tintColor` とAndroidのテーマ、Webの部品はCSSの `--mnwui-tint` で変えます。
+強調色は、ネイティブの部品はiOSの `tintColor` とAndroidのテーマ、Webの部品は `mnwui({ theme: { color: '#0a7d4f' } })` で変えます([色を合わせる](guides/components.md#色を合わせる))。
 
 | `Shell` | 役割 |
 |---|---|

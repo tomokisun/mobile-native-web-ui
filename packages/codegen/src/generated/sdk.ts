@@ -2,7 +2,7 @@
 import type { SdkNames } from '../model.ts';
 
 export const sdk: SdkNames = {
-  modules: ['navigation', 'screen', 'ui', 'haptics', 'session', 'store', 'storage', 'device', 'app', 'notifications'],
+  modules: ['navigation', 'screen', 'ui', 'haptics', 'session', 'store', 'outbox', 'storage', 'device', 'app', 'notifications'],
   types: {
     EmptyPayload: 'object',
     Presentation: 'enum',
@@ -49,6 +49,12 @@ export const sdk: SdkNames = {
     StorageKeyParams: 'object',
     StorageValue: 'object',
     StorageSetParams: 'object',
+    PendingWrite: 'object',
+    PendingWrites: 'object',
+    NextWrite: 'object',
+    WriteOutcome: 'enum',
+    WriteOutcomeParams: 'object',
+    WriteParams: 'object',
     ShareParams: 'object',
     ShareResult: 'object',
     ImageSource: 'enum',
@@ -71,6 +77,7 @@ export const sdk: SdkNames = {
     NavigationResultPayload: 'object',
     AppState: 'enum',
     AppStatePayload: 'object',
+    NetworkPayload: 'object',
     DeepLinkPayload: 'object',
     NotificationPayload: 'object',
     QueryChangedPayload: 'object',
@@ -81,6 +88,11 @@ export const sdk: SdkNames = {
     ShellInfo: 'object',
     ManifestRoute: 'object',
     ManifestTab: 'object',
+    ManifestTheme: 'object',
+    ThemeIos: 'object',
+    ThemeIosColors: 'object',
+    ThemeAndroid: 'object',
+    ThemeAndroidColors: 'object',
     Manifest: 'object',
     ReleaseFeed: 'object',
     SignedRelease: 'object',

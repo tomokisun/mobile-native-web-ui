@@ -1,5 +1,6 @@
 package com.example.mnwui.demo.uitests
 
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -12,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WebFeelTest : DemoTest() {
-    private val selectionMenu = By.text(Pattern.compile("コピー|Copy|すべて選択|Select all"))
+    private val selectionMenu = By.desc(Pattern.compile("コピー|Copy|すべて選択|Select all"))
 
     @After
     fun restoreSettings() {
@@ -69,9 +70,11 @@ class WebFeelTest : DemoTest() {
     fun WEB05_longPressOnLinkShowsNothing() {
         launch()
         openLab("文字とジェスチャー")
-        longPress(expect("商品1へのリンク"), 1_500)
+        val link = expect("商品1へのリンク")
+        val windows = InstrumentationRegistry.getInstrumentation().uiAutomation.windows.size
+        longPress(link, 1_500)
         assertFalse(device.wait(Until.hasObject(selectionMenu), 1_000))
-        assertFalse("context menu opened", device.hasObject(By.clazz("android.widget.ListView")))
+        assertEquals("something opened", windows, InstrumentationRegistry.getInstrumentation().uiAutomation.windows.size)
         assertEquals("/lab/text", state().url)
     }
 

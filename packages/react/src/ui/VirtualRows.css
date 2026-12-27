@@ -1,0 +1,4 @@
+/* The rows hold their place by themselves. Two that try would undo each other. */
+.mnwui-list:has(.mnwui-virtual) { overflow-anchor: none; }
+/* Only rows near the window exist, and they are measured. */
+.mnwui-virtual ~ .mnwui-row-item.mnwui-row-item { content-visibility: visible; }

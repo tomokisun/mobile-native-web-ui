@@ -3,7 +3,7 @@ import {
   type FrameSource, type RenderParams, type RenderResult, type ScreenState,
 } from '@mnwui/bridge';
 import type { ShellHandlers } from '@mnwui/bridge/testing';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { Component, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
@@ -11,10 +11,12 @@ import { hydrateStore, startStoreSync } from './appState.ts';
 import { startAuth } from './auth.ts';
 import { ScreenContext, type LoaderData, type ScreenContextValue } from './context.ts';
 import { captureFields, rememberSecrets, restoreFields } from './fields.ts';
+import { startOnline } from './online.ts';
 import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec } from './query.ts';
 import { startResults } from './results.ts';
 import type { ScreenDefinition, ScreenEntry } from './screen.ts';
 import { startScreenHandlers } from './screenHandlers.ts';
+import { startWrites, type Write } from './writes.ts';
 
 export interface AppConfig {
   /** `import { screens } from 'virtual:mnwui/screens'` */
@@ -24,6 +26,8 @@ export interface AppConfig {
   wrapper?: (props: { children: ReactNode }) => ReactNode;
   /** Stands in for the app's own native modules when a screen runs in a plain browser: `() => import('./native.browser')`. */
   browser?: () => Promise<{ default: ShellHandlers }>;
+  /** Everything made with `defineWrite`. Any screen may be the one that sends what waits. */
+  writes?: Write[];
 }
 
 /** How long a loader may run before the screen's skeleton is drawn. */
@@ -43,7 +47,7 @@ function startBelowTheBars(): void {
   if (viewport) viewport.content = viewport.content.replace(/,?\s*viewport-fit=cover/, '');
 }
 
-export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, browser }: AppConfig): Promise<void> {
+export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writes = [], browser }: AppConfig): Promise<void> {
   // The dev client shows these errors itself.
   const root = createRoot(document.getElementById('root')!, devClient() && { onCaughtError() {} });
   const runtime = new Runtime(root, screens, wrapper);
@@ -54,6 +58,7 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, brow
   startStoreSync();
   startQuerySync();
   startAuth();
+  startOnline();
   // iOS applies :active only when the document listens for touches.
   document.addEventListener('touchstart', () => {}, { passive: true });
   addEventListener('unhandledrejection', ({ reason }) => reportError(reason));
@@ -70,11 +75,12 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, brow
   }
   document.documentElement.dataset.platform = shell().platform;
   if (shell().platform === 'ios') startBelowTheBars();
+  startWrites(writes);
   devClient()?.start({ keep: () => runtime.keep(), update: () => runtime.update(), setOptions: (options) => void native.screen.setOptions(options), emit });
   emit('runtime.ready', { at: now(), bundleVersion });
 
   if (shell().platform === 'browser') {
-    await runtime.render({ screenId: 'browser', url: location.pathname + location.search, presentation: 'push', store });
+    await runtime.render({ screenId: 'browser', url: location.pathname + location.search, presentation: 'push', store, online: navigator.onLine });
     return;
   }
   // Evaluated after `ready` so preloading never delays the spare.
@@ -162,9 +168,10 @@ class Runtime {
     this.dev?.failed(error);
   }
 
-  private async draw({ screenId, url, state, store }: RenderParams): Promise<RenderResult> {
+  private async draw({ screenId, url, state, store, online }: RenderParams): Promise<RenderResult> {
     const receivedAt = now();
     hydrateStore(store);
+    onlineManager.setOnline(online ?? true);
     const { match, screen, data, query } = await this.prepare(url);
 
     this.context = {
