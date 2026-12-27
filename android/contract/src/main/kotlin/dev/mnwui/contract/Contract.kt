@@ -210,6 +210,8 @@ data class RenderParams(
     val state: ScreenState? = null,
     /** Shared state at render time, so the first frame needs no round trip. */
     val store: JSONObject,
+    /** As in `app.network`. Absent when the shell does not know. */
+    val online: Boolean? = null,
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
@@ -218,6 +220,7 @@ data class RenderParams(
         json.put("presentation", presentation.wire)
         state?.let { json.put("state", it.toJson()) }
         json.put("store", store)
+        online?.let { json.put("online", it) }
         return json
     }
 
@@ -230,6 +233,7 @@ data class RenderParams(
                 presentation = JsonField.read(json, "presentation", Presentation::fromJson),
                 state = JsonField.readOrNull(json, "state", ScreenState::fromJson),
                 store = JsonField.read(json, "store", JsonField::record),
+                online = JsonField.readOrNull(json, "online", JsonField::boolean),
             )
         }
     }
@@ -304,7 +308,7 @@ data class OpenParams(
     val url: String,
     /** Overrides the presentation in the route manifest. */
     val presentation: Presentation? = null,
-    /** Epoch milliseconds of the tap, for the tap-to-push metric. */
+    /** Epoch milliseconds of the tap. Tells the second of two fast taps, and how long the push took. */
     val tappedAt: Double? = null,
 ) {
     fun toJson(): JSONObject {
@@ -400,6 +404,29 @@ data class SwitchTabParams(
             val json = JsonField.record(value)
             return SwitchTabParams(
                 id = JsonField.read(json, "id", JsonField::string),
+            )
+        }
+    }
+}
+
+data class TabBadgeParams(
+    val id: String,
+    /** Absent removes the badge. */
+    val text: String? = null,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("id", id)
+        text?.let { json.put("text", it) }
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): TabBadgeParams {
+            val json = JsonField.record(value)
+            return TabBadgeParams(
+                id = JsonField.read(json, "id", JsonField::string),
+                text = JsonField.readOrNull(json, "text", JsonField::string),
             )
         }
     }
@@ -845,10 +872,13 @@ data class StoreSetParams(
 
 data class QueryHashParams(
     val hash: String,
+    /** Also look among the data saved on the device. */
+    val offline: Boolean? = null,
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
         json.put("hash", hash)
+        offline?.let { json.put("offline", it) }
         return json
     }
 
@@ -857,6 +887,7 @@ data class QueryHashParams(
             val json = JsonField.record(value)
             return QueryHashParams(
                 hash = JsonField.read(json, "hash", JsonField::string),
+                offline = JsonField.readOrNull(json, "offline", JsonField::boolean),
             )
         }
     }
@@ -866,13 +897,17 @@ data class QueryHashParams(
 data class QueryEntry(
     val hash: String,
     val data: String,
+    /** Epoch milliseconds. 0 marks saved data that was invalidated: good only while nothing newer can be fetched. */
     val updatedAt: Double,
+    /** Save it on the device, until the user or the web bundle changes. */
+    val offline: Boolean? = null,
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
         json.put("hash", hash)
         json.put("data", data)
         json.put("updatedAt", updatedAt)
+        offline?.let { json.put("offline", it) }
         return json
     }
 
@@ -883,6 +918,7 @@ data class QueryEntry(
                 hash = JsonField.read(json, "hash", JsonField::string),
                 data = JsonField.read(json, "data", JsonField::string),
                 updatedAt = JsonField.read(json, "updatedAt", JsonField::double),
+                offline = JsonField.readOrNull(json, "offline", JsonField::boolean),
             )
         }
     }
@@ -982,6 +1018,140 @@ data class StorageSetParams(
             return StorageSetParams(
                 key = JsonField.read(json, "key", JsonField::string),
                 value = JsonField.read(json, "value", JsonField::string),
+            )
+        }
+    }
+}
+
+/** Something the user did that the server has yet to hear of. `data` is JSON text so the shells never parse it. */
+data class PendingWrite(
+    val id: String,
+    /** Which of the app's writes it is. */
+    val name: String,
+    val data: String,
+    /** Epoch milliseconds. */
+    val createdAt: Double,
+    /** Why the server refused it. Such a write waits for the user. */
+    val error: String? = null,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("id", id)
+        json.put("name", name)
+        json.put("data", data)
+        json.put("createdAt", createdAt)
+        error?.let { json.put("error", it) }
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): PendingWrite {
+            val json = JsonField.record(value)
+            return PendingWrite(
+                id = JsonField.read(json, "id", JsonField::string),
+                name = JsonField.read(json, "name", JsonField::string),
+                data = JsonField.read(json, "data", JsonField::string),
+                createdAt = JsonField.read(json, "createdAt", JsonField::double),
+                error = JsonField.readOrNull(json, "error", JsonField::string),
+            )
+        }
+    }
+}
+
+data class PendingWrites(
+    /** Oldest first. */
+    val writes: List<PendingWrite>,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("writes", JSONArray(writes.map { it.toJson() }))
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): PendingWrites {
+            val json = JsonField.record(value)
+            return PendingWrites(
+                writes = JsonField.list(json, "writes", PendingWrite::fromJson),
+            )
+        }
+    }
+}
+
+data class NextWrite(
+    val write: PendingWrite? = null,
+    /** Another screen is sending. */
+    val busy: Boolean? = null,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        write?.let { json.put("write", it.toJson()) }
+        busy?.let { json.put("busy", it) }
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): NextWrite {
+            val json = JsonField.record(value)
+            return NextWrite(
+                write = JsonField.readOrNull(json, "write", PendingWrite::fromJson),
+                busy = JsonField.readOrNull(json, "busy", JsonField::boolean),
+            )
+        }
+    }
+}
+
+enum class WriteOutcome(val wire: String) {
+    Sent("sent"),
+    Retry("retry"),
+    Refused("refused"),;
+
+    companion object {
+        fun fromJson(value: Any): WriteOutcome =
+            entries.firstOrNull { it.wire == value } ?: throw BridgeException("bad_params", "WriteOutcome: $value")
+    }
+}
+
+data class WriteOutcomeParams(
+    val id: String,
+    val outcome: WriteOutcome,
+    /** Why it was refused. */
+    val error: String? = null,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("id", id)
+        json.put("outcome", outcome.wire)
+        error?.let { json.put("error", it) }
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): WriteOutcomeParams {
+            val json = JsonField.record(value)
+            return WriteOutcomeParams(
+                id = JsonField.read(json, "id", JsonField::string),
+                outcome = JsonField.read(json, "outcome", WriteOutcome::fromJson),
+                error = JsonField.readOrNull(json, "error", JsonField::string),
+            )
+        }
+    }
+}
+
+data class WriteParams(
+    val id: String,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("id", id)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): WriteParams {
+            val json = JsonField.record(value)
+            return WriteParams(
+                id = JsonField.read(json, "id", JsonField::string),
             )
         }
     }
@@ -1258,6 +1428,26 @@ data class OpenUrlParams(
     }
 }
 
+data class SetLocaleParams(
+    /** One of the manifest's `locales`. Absent to follow the device again. */
+    val locale: String? = null,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        locale?.let { json.put("locale", it) }
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): SetLocaleParams {
+            val json = JsonField.record(value)
+            return SetLocaleParams(
+                locale = JsonField.readOrNull(json, "locale", JsonField::string),
+            )
+        }
+    }
+}
+
 enum class PushService(val wire: String) {
     Apns("apns"),
     Fcm("fcm"),;
@@ -1404,6 +1594,26 @@ data class AppStatePayload(
             val json = JsonField.record(value)
             return AppStatePayload(
                 state = JsonField.read(json, "state", AppState::fromJson),
+            )
+        }
+    }
+}
+
+data class NetworkPayload(
+    /** False when the device surely has no connection. True does not promise that a server answers. */
+    val online: Boolean,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("online", online)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): NetworkPayload {
+            val json = JsonField.record(value)
+            return NetworkPayload(
+                online = JsonField.read(json, "online", JsonField::boolean),
             )
         }
     }
@@ -1556,6 +1766,25 @@ data class MarkPayload(
     }
 }
 
+data class PanPayload(
+    val active: Boolean,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("active", active)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): PanPayload {
+            val json = JsonField.record(value)
+            return PanPayload(
+                active = JsonField.read(json, "active", JsonField::boolean),
+            )
+        }
+    }
+}
+
 enum class PlatformName(val wire: String) {
     Ios("ios"),
     Android("android"),
@@ -1567,6 +1796,52 @@ enum class PlatformName(val wire: String) {
     }
 }
 
+enum class TextDirection(val wire: String) {
+    Ltr("ltr"),
+    Rtl("rtl"),;
+
+    companion object {
+        fun fromJson(value: Any): TextDirection =
+            entries.firstOrNull { it.wire == value } ?: throw BridgeException("bad_params", "TextDirection: $value")
+    }
+}
+
+/** The language the shell picked for the app. It stays the same as long as the page lives. */
+data class ShellLanguage(
+    /** One of `locales`. */
+    val locale: String,
+    val direction: TextDirection,
+    /** `locale` with the region and the clock of the device, for `Intl`. */
+    val formatLocale: String,
+    /** What the bundle is translated into. */
+    val locales: List<String>,
+    /** The language chosen for this app. Absent while it follows the device. */
+    val chosen: String? = null,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("locale", locale)
+        json.put("direction", direction.wire)
+        json.put("formatLocale", formatLocale)
+        json.put("locales", JSONArray(locales))
+        chosen?.let { json.put("chosen", it) }
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): ShellLanguage {
+            val json = JsonField.record(value)
+            return ShellLanguage(
+                locale = JsonField.read(json, "locale", JsonField::string),
+                direction = JsonField.read(json, "direction", TextDirection::fromJson),
+                formatLocale = JsonField.read(json, "formatLocale", JsonField::string),
+                locales = JsonField.list(json, "locales", JsonField::string),
+                chosen = JsonField.readOrNull(json, "chosen", JsonField::string),
+            )
+        }
+    }
+}
+
 /** Injected as `window.__MNWUI_SHELL__` before any page script runs. */
 data class ShellInfo(
     val platform: PlatformName,
@@ -1575,6 +1850,8 @@ data class ShellInfo(
     val osVersion: String,
     /** Capability versions, for example `ui.datePicker: 1`. */
     val capabilities: JSONObject,
+    /** Absent when the manifest has no `locales`. */
+    val language: ShellLanguage? = null,
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
@@ -1583,6 +1860,7 @@ data class ShellInfo(
         json.put("appVersion", appVersion)
         json.put("osVersion", osVersion)
         json.put("capabilities", capabilities)
+        language?.let { json.put("language", it.toJson()) }
         return json
     }
 
@@ -1595,6 +1873,7 @@ data class ShellInfo(
                 appVersion = JsonField.read(json, "appVersion", JsonField::string),
                 osVersion = JsonField.read(json, "osVersion", JsonField::string),
                 capabilities = JsonField.read(json, "capabilities", JsonField::record),
+                language = JsonField.readOrNull(json, "language", ShellLanguage::fromJson),
             )
         }
     }
@@ -1663,6 +1942,30 @@ data class ManifestTab(
                 systemIcon = JsonField.readOrNull(json, "systemIcon", JsonField::string),
                 selectedSystemIcon = JsonField.readOrNull(json, "selectedSystemIcon", JsonField::string),
                 androidIcon = JsonField.readOrNull(json, "androidIcon", JsonField::string),
+            )
+        }
+    }
+}
+
+data class ManifestLocale(
+    /** BCP 47, for example `en` or `zh-Hant`. */
+    val tag: String,
+    /** Translations of the titles in the manifest, by the title as it is written there. */
+    val strings: JSONObject,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("tag", tag)
+        json.put("strings", strings)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): ManifestLocale {
+            val json = JsonField.record(value)
+            return ManifestLocale(
+                tag = JsonField.read(json, "tag", JsonField::string),
+                strings = JsonField.read(json, "strings", JsonField::record),
             )
         }
     }
@@ -1807,6 +2110,8 @@ data class Manifest(
     val builtAt: Double? = null,
     val tabs: List<ManifestTab>,
     val routes: List<ManifestRoute>,
+    /** Languages of the bundle. The first one is used when the device has none of them. */
+    val locales: List<ManifestLocale>? = null,
     /** Without it the bars keep the colours of the app. */
     val theme: ManifestTheme? = null,
 ) {
@@ -1818,6 +2123,7 @@ data class Manifest(
         builtAt?.let { json.put("builtAt", it) }
         json.put("tabs", JSONArray(tabs.map { it.toJson() }))
         json.put("routes", JSONArray(routes.map { it.toJson() }))
+        locales?.let { json.put("locales", JSONArray(it.map { it.toJson() })) }
         theme?.let { json.put("theme", it.toJson()) }
         return json
     }
@@ -1832,6 +2138,7 @@ data class Manifest(
                 builtAt = JsonField.readOrNull(json, "builtAt", JsonField::double),
                 tabs = JsonField.list(json, "tabs", ManifestTab::fromJson),
                 routes = JsonField.list(json, "routes", ManifestRoute::fromJson),
+                locales = JsonField.listOrNull(json, "locales", ManifestLocale::fromJson),
                 theme = JsonField.readOrNull(json, "theme", ManifestTheme::fromJson),
             )
         }
@@ -1979,6 +2286,11 @@ interface NavigationModule {
     suspend fun push(params: OpenParams, screen: ScreenHandle): OpenResult
     /** Opens a URL modally; `presentation` defaults to `modal` unless the manifest says `sheet`. */
     suspend fun present(params: OpenParams, screen: ScreenHandle): OpenResult
+    /**
+     * A finger is on a link to this URL. The shell may draw the screen ahead of `push`, for routes with
+     * `preload` only, and throws it away when `push` does not follow within a second.
+     */
+    suspend fun prepare(params: OpenParams, screen: ScreenHandle)
     /** Swaps the current screen without animation. */
     suspend fun replace(params: ReplaceParams, screen: ScreenHandle): OpenResult
     /** Goes back one screen. Closes the modal when called on its first screen. */
@@ -1989,6 +2301,8 @@ interface NavigationModule {
     /** Stores a result that is delivered however the screen ends up closing. */
     suspend fun setResult(params: CloseParams, screen: ScreenHandle)
     suspend fun switchTab(params: SwitchTabParams, screen: ScreenHandle)
+    /** Shows a short text on the tab, such as an unread count, until it is replaced or the app ends. */
+    suspend fun setTabBadge(params: TabBadgeParams, screen: ScreenHandle)
     /** While enabled, the shell asks `screen.confirmBack` before leaving the screen. */
     suspend fun setBackGuard(params: BackGuardParams, screen: ScreenHandle)
 }
@@ -2029,6 +2343,18 @@ interface StoreModule {
     suspend fun invalidateQueries(params: QueryInvalidateParams, screen: ScreenHandle)
 }
 
+interface OutboxModule {
+    /** Resolves once the write is safe on the device. */
+    suspend fun add(params: PendingWrite, screen: ScreenHandle)
+    suspend fun list(screen: ScreenHandle): PendingWrites
+    /** Hands the oldest write to the calling screen, which then reports what became of it. */
+    suspend fun take(screen: ScreenHandle): NextWrite
+    suspend fun finish(params: WriteOutcomeParams, screen: ScreenHandle)
+    /** Puts a refused write back in line. */
+    suspend fun retry(params: WriteParams, screen: ScreenHandle)
+    suspend fun remove(params: WriteParams, screen: ScreenHandle)
+}
+
 interface StorageModule {
     suspend fun get(params: StorageKeyParams, screen: ScreenHandle): StorageValue
     suspend fun set(params: StorageSetParams, screen: ScreenHandle)
@@ -2049,6 +2375,8 @@ interface AppModule {
     /** In-app browser: SFSafariViewController or Custom Tabs. */
     suspend fun openExternal(params: OpenUrlParams, screen: ScreenHandle)
     suspend fun openSettings(screen: ScreenHandle)
+    /** Keeps the language for the next launches and draws every screen again in it. */
+    suspend fun setLocale(params: SetLocaleParams, screen: ScreenHandle)
 }
 
 interface NotificationsModule {
@@ -2068,6 +2396,7 @@ class NativeModuleSet(
     var haptics: HapticsModule,
     var session: SessionModule,
     var store: StoreModule,
+    var outbox: OutboxModule,
     var storage: StorageModule,
     var device: DeviceModule,
     var app: AppModule,
@@ -2077,12 +2406,14 @@ class NativeModuleSet(
         when (method) {
             "navigation.push" -> return this.navigation.push(OpenParams.fromJson(params), screen).toJson()
             "navigation.present" -> return this.navigation.present(OpenParams.fromJson(params), screen).toJson()
+            "navigation.prepare" -> this.navigation.prepare(OpenParams.fromJson(params), screen)
             "navigation.replace" -> return this.navigation.replace(ReplaceParams.fromJson(params), screen).toJson()
             "navigation.pop" -> this.navigation.pop(CloseParams.fromJson(params), screen)
             "navigation.popToRoot" -> this.navigation.popToRoot(screen)
             "navigation.dismiss" -> this.navigation.dismiss(CloseParams.fromJson(params), screen)
             "navigation.setResult" -> this.navigation.setResult(CloseParams.fromJson(params), screen)
             "navigation.switchTab" -> this.navigation.switchTab(SwitchTabParams.fromJson(params), screen)
+            "navigation.setTabBadge" -> this.navigation.setTabBadge(TabBadgeParams.fromJson(params), screen)
             "navigation.setBackGuard" -> this.navigation.setBackGuard(BackGuardParams.fromJson(params), screen)
             "screen.setOptions" -> this.screen.setOptions(ScreenOptions.fromJson(params), screen)
             "ui.alert" -> return this.ui.alert(AlertParams.fromJson(params), screen).toJson()
@@ -2101,6 +2432,12 @@ class NativeModuleSet(
             "store.getQuery" -> return this.store.getQuery(QueryHashParams.fromJson(params), screen).toJson()
             "store.setQuery" -> this.store.setQuery(QueryEntry.fromJson(params), screen)
             "store.invalidateQueries" -> this.store.invalidateQueries(QueryInvalidateParams.fromJson(params), screen)
+            "outbox.add" -> this.outbox.add(PendingWrite.fromJson(params), screen)
+            "outbox.list" -> return this.outbox.list(screen).toJson()
+            "outbox.take" -> return this.outbox.take(screen).toJson()
+            "outbox.finish" -> this.outbox.finish(WriteOutcomeParams.fromJson(params), screen)
+            "outbox.retry" -> this.outbox.retry(WriteParams.fromJson(params), screen)
+            "outbox.remove" -> this.outbox.remove(WriteParams.fromJson(params), screen)
             "storage.get" -> return this.storage.get(StorageKeyParams.fromJson(params), screen).toJson()
             "storage.set" -> this.storage.set(StorageSetParams.fromJson(params), screen)
             "storage.remove" -> this.storage.remove(StorageKeyParams.fromJson(params), screen)
@@ -2112,6 +2449,7 @@ class NativeModuleSet(
             "device.requestPermission" -> return this.device.requestPermission(PermissionParams.fromJson(params), screen).toJson()
             "app.openExternal" -> this.app.openExternal(OpenUrlParams.fromJson(params), screen)
             "app.openSettings" -> this.app.openSettings(screen)
+            "app.setLocale" -> this.app.setLocale(SetLocaleParams.fromJson(params), screen)
             "notifications.register" -> return this.notifications.register(screen).toJson()
             "notifications.setBadge" -> this.notifications.setBadge(BadgeParams.fromJson(params), screen)
             "notifications.clear" -> this.notifications.clear(screen)
@@ -2148,6 +2486,7 @@ sealed class NativeEvent(val topic: String, val payload: JSONObject) {
     class NavigationResult(val value: dev.mnwui.contract.NavigationResultPayload) : NativeEvent("navigation.result", value.toJson())
     class AppState(val value: dev.mnwui.contract.AppStatePayload) : NativeEvent("app.state", value.toJson())
     class AppMemoryWarning : NativeEvent("app.memoryWarning", JSONObject())
+    class AppNetwork(val value: dev.mnwui.contract.NetworkPayload) : NativeEvent("app.network", value.toJson())
     /** Sent to the visible screen after the shell opened the link. */
     class AppDeepLink(val value: dev.mnwui.contract.DeepLinkPayload) : NativeEvent("app.deepLink", value.toJson())
     /** Sent to the visible screen when a notification arrives while the app is in front. */
@@ -2158,6 +2497,10 @@ sealed class NativeEvent(val topic: String, val payload: JSONObject) {
     class StoreChanged(val value: dev.mnwui.contract.StoreSetParams) : NativeEvent("store.changed", value.toJson())
     class StoreQueryChanged(val value: dev.mnwui.contract.QueryChangedPayload) : NativeEvent("store.queryChanged", value.toJson())
     class StoreQueriesInvalidated(val value: dev.mnwui.contract.QueryInvalidateParams) : NativeEvent("store.queriesInvalidated", value.toJson())
+    /** Writes were added, sent, refused or removed, or the screen that was sending is gone. */
+    class OutboxChanged : NativeEvent("outbox.changed", JSONObject())
+    /** An event of the app itself. */
+    class Custom(topic: String, payload: JSONObject) : NativeEvent(topic, payload)
 }
 
 /** Web → native events. */
@@ -2173,6 +2516,8 @@ sealed class WebEvent {
     class ScreenFailed(val value: dev.mnwui.contract.RuntimeErrorPayload) : WebEvent()
     /** Sent when scrolling or input settles, so a killed process can be restored. */
     class ScreenState(val value: dev.mnwui.contract.ScreenState) : WebEvent()
+    /** A finger is on something that moves sideways, so swiping there must not go back. iOS only. */
+    class ScreenPan(val value: dev.mnwui.contract.PanPayload) : WebEvent()
     class AppMark(val value: dev.mnwui.contract.MarkPayload) : WebEvent()
     /** The routes as they are now. Only pages of a dev server send it, and only shells that load one listen. */
     class DevManifest(val value: dev.mnwui.contract.Manifest) : WebEvent()
@@ -2187,6 +2532,7 @@ sealed class WebEvent {
             "screen.ready" -> ScreenReady(dev.mnwui.contract.RenderResult.fromJson(payload))
             "screen.failed" -> ScreenFailed(dev.mnwui.contract.RuntimeErrorPayload.fromJson(payload))
             "screen.state" -> ScreenState(dev.mnwui.contract.ScreenState.fromJson(payload))
+            "screen.pan" -> ScreenPan(dev.mnwui.contract.PanPayload.fromJson(payload))
             "app.mark" -> AppMark(dev.mnwui.contract.MarkPayload.fromJson(payload))
             "dev.manifest" -> DevManifest(dev.mnwui.contract.Manifest.fromJson(payload))
             else -> null
@@ -2199,12 +2545,14 @@ object ContractCapabilities {
     val versions: Map<String, Int> = mapOf(
         "navigation.push" to 1,
         "navigation.present" to 1,
+        "navigation.prepare" to 1,
         "navigation.replace" to 1,
         "navigation.pop" to 1,
         "navigation.popToRoot" to 1,
         "navigation.dismiss" to 1,
         "navigation.setResult" to 1,
         "navigation.switchTab" to 1,
+        "navigation.setTabBadge" to 1,
         "navigation.setBackGuard" to 1,
         "screen.setOptions" to 1,
         "ui.alert" to 1,
@@ -2223,6 +2571,12 @@ object ContractCapabilities {
         "store.getQuery" to 1,
         "store.setQuery" to 1,
         "store.invalidateQueries" to 1,
+        "outbox.add" to 1,
+        "outbox.list" to 1,
+        "outbox.take" to 1,
+        "outbox.finish" to 1,
+        "outbox.retry" to 1,
+        "outbox.remove" to 1,
         "storage.get" to 1,
         "storage.set" to 1,
         "storage.remove" to 1,
@@ -2234,6 +2588,7 @@ object ContractCapabilities {
         "device.requestPermission" to 1,
         "app.openExternal" to 1,
         "app.openSettings" to 1,
+        "app.setLocale" to 1,
         "notifications.register" to 1,
         "notifications.setBadge" to 1,
         "notifications.clear" to 1,

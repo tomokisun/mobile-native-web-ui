@@ -6,7 +6,7 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.net.Uri
-import android.os.Bundle
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.View
@@ -18,6 +18,7 @@ import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -26,6 +27,8 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewOutcomeReceiver
 import androidx.webkit.WebViewStartUpConfig
@@ -42,6 +45,7 @@ import dev.mnwui.contract.Manifest
 import dev.mnwui.contract.NativeEvent
 import dev.mnwui.contract.NativeModuleSet
 import dev.mnwui.contract.NavigationResultPayload
+import dev.mnwui.contract.NetworkPayload
 import dev.mnwui.contract.NotificationPayload
 import dev.mnwui.contract.OpenParams
 import dev.mnwui.contract.OpenResult
@@ -50,9 +54,13 @@ import dev.mnwui.contract.ScreenHandle
 import dev.mnwui.contract.ScreenOptions
 import dev.mnwui.contract.ScreenState
 import dev.mnwui.contract.SessionResult
+import dev.mnwui.contract.ShellLanguage
+import dev.mnwui.contract.TextDirection
+import dev.mnwui.core.ExtensionSet
 import dev.mnwui.core.RouteTable
 import dev.mnwui.core.SharedStore
 import dev.mnwui.core.UpdateResult
+import dev.mnwui.core.translated
 import dev.mnwui.core.updateFailure
 import dev.mnwui.modules.PageUi
 import dev.mnwui.modules.ShellSession
@@ -61,6 +69,7 @@ import dev.mnwui.push.PushNotifications
 import dev.mnwui.web.SparePool
 import dev.mnwui.web.WebEnvironment
 import dev.mnwui.web.isDebuggable
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -70,6 +79,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 import com.google.android.material.R as MaterialR
 
@@ -85,8 +95,10 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         /** Strings travel as UTF-16 and all of an app's transactions share 1 MB. */
         private const val MAX_SAVED_CHARS = 200_000
         private const val REWARM_MS = 10_000L
+        private const val PREPARED_MS = 1_000L
         private const val UNMATCHED = "unmatched"
         private const val FIRST_SCREEN_MS = 60_000L
+        private const val SYSTEM_RECREATES_MS = 1_000L
         private val ABSOLUTE = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")
 
         /** Loads the WebView engine off the main thread. Call it from `Application.onCreate`. */
@@ -112,7 +124,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         }
     }
 
-    val store = SharedStore()
+    private val kept = ViewModelProvider(activity)[KeptState::class.java]
+    val store: SharedStore get() = kept.store
 
     /** Install this with `setContentView`. */
     val view = FrameLayout(activity)
@@ -124,10 +137,25 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         activity.isDebuggable.also { allowed -> if (!allowed) Log.e("mnwui", "ShellConfiguration.devServer is ignored in release builds") }
     }
     private val updates = configuration.updates.takeIf { devServer == null }?.let { BundleUpdates.of(activity, configuration.webAssets, it) }
-    internal val manifest: Manifest = configuration.manifest ?: updates?.directory?.let(::readManifest) ?: readManifest(activity, configuration.webAssets)
-    internal val environment = WebEnvironment(activity.applicationContext, configuration.webAssets, updates?.directory, devServer, metrics)
+    private val bundleManifest = configuration.manifest ?: updates?.directory?.let(::readManifest) ?: readManifest(activity, configuration.webAssets)
+    private val appLanguage = AppLanguage(activity, bundleManifest)
+
+    /** The language of the app. Null when the bundle does not declare its languages. */
+    val language: ShellLanguage? = appLanguage.current
+
+    /** The activity with resources in [language]. Native screens take their texts and dialogs from it. */
+    val context: Context = appLanguage.context
+    internal val manifest: Manifest = bundleManifest.translated(language?.locale)
+    internal val colors = ShellColors.of(activity, manifest.theme.takeIf { configuration.followsWebTheme })
+    internal val environment =
+        WebEnvironment(activity.applicationContext, configuration.webAssets, updates?.directory, devServer, language, metrics)
     internal val pool = SparePool(activity, scope, environment, configuration.spareCount, ::openExternal, PageUi(this))
+    /** The server may have answered in the last language, so saved data goes with it as it does with a bundle. */
+    internal val offline = Offline.of(activity, configuration.session?.userId, listOfNotNull(manifest.bundleVersion, language?.locale).joinToString(" "))
+    internal val connectivity = Connectivity(activity, ::networkChanged)
+    private val onWritesChanged = { broadcast(NativeEvent.OutboxChanged(), null) }
     internal val modules: NativeModuleSet = defaultModules(this).also(configuration.configureModules)
+    private val extensions = ExtensionSet(configuration.extensions(this))
 
     private val launchedAt = Metrics.now()
     internal var routes = RouteTable(manifest.routes)
@@ -139,13 +167,17 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private val isRestored: Boolean
     private var isKeyboardShown = false
     private var rewarm: Job? = null
+    /** Drawn for the link under the finger, and not opened yet. */
+    private var prepared: WebScreen? = null
+    private var preparedExpiry: Job? = null
     private var tabChange: Job? = null
     private val trimCallbacks = TrimCallbacks()
+    private val lateState = LateState(activity.noBackupFilesDir)
 
-    private val content = FrameLayout(activity)
-    private val main = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val overlay = FrameLayout(activity)
-    private val tabBar: BottomNavigationView? = if (manifest.tabs.isEmpty()) null else BottomNavigationView(activity)
+    private val content = FrameLayout(context)
+    private val main = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val overlay = FrameLayout(context)
+    private val tabBar: BottomNavigationView? = if (manifest.tabs.isEmpty()) null else BottomNavigationView(context)
 
     private val back = object : OnBackPressedCallback(false) {
         private val canPreview get() = topStack.entries.size > 1 && topStack.top?.guarded != true
@@ -164,22 +196,28 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         metrics.telemetry = configuration.telemetry.takeIf { configuration.devServer == null }?.let { startTelemetry(activity, it, manifest.bundleVersion) }
         if (updates?.updater?.takeReverted() == true) metrics.mark("update.reverted")
         activity.enableEdgeToEdge()
+        environment.capabilities = extensions.capabilities
         store.broadcast = ::broadcast
+        offline.listeners += onWritesChanged
+        language?.let {
+            view.layoutDirection = if (it.direction == TextDirection.Rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            // The server may have answered in the last language.
+            if (kept.locale != null && kept.locale != it.locale) store.clearQueries()
+            kept.locale = it.locale
+        }
 
-        val saved = activity.savedStateRegistry.consumeRestoredStateForKey(STATE_KEY)?.getString("state")?.let(::JSONObject)
+        val saved = activity.savedStateRegistry.consumeRestoredStateForKey(STATE_KEY)?.let(lateState::restore)?.let(::JSONObject)
         savedModals = saved?.optJSONArray("modals")
         isRestored = saved != null
         selected = saved?.optInt("tab")?.takeIf { it in manifest.tabs.indices } ?: 0
         val roots = if (manifest.tabs.isEmpty()) listOf("/") else manifest.tabs.map { it.url }
         val savedStacks = saved?.optJSONArray("stacks")?.takeIf { it.length() == roots.size }
         stacks = roots.mapIndexed { index, url ->
-            ScreenStack(activity, this).apply {
+            ScreenStack(context, this).apply {
                 setInitial(savedStacks?.optJSONArray(index)?.let(::restoreStack) ?: listOf(makeScreen(url, Presentation.TabRoot, null)))
             }
         }
-        activity.savedStateRegistry.registerSavedStateProvider(STATE_KEY) {
-            Bundle().apply { putString("state", saveState()) }
-        }
+        activity.savedStateRegistry.registerSavedStateProvider(STATE_KEY) { lateState.save(saveState()) }
 
         main.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         tabBar?.let {
@@ -247,6 +285,23 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     }
 
     // endregion
+    // region Language
+
+    /**
+     * Keeps the language for the next launches and creates the activity again in it, with the same
+     * screens. [tag] is one of the bundle's `locales`, or null to follow the device.
+     */
+    fun setLocale(tag: String?) {
+        if (tag == language?.chosen) return
+        appLanguage.choose(tag)
+        scope.launch {
+            // The system does it itself, unless the new language is what the device has anyway.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) delay(SYSTEM_RECREATES_MS)
+            activity.recreate()
+        }
+    }
+
+    // endregion
     // region Public navigation
 
     /** Opens a URL the way the route manifest says. Use it for deep links and notifications. */
@@ -293,6 +348,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     fun sessionChanged(loggedIn: Boolean) {
         (modules.session as? ShellSession)?.forgetRefresh()
         store.clearQueries()
+        offline.sessionChanged(if (loggedIn) configuration.session?.userId else null)
         broadcast(NativeEvent.SessionChanged(SessionResult(loggedIn)), null)
     }
 
@@ -314,6 +370,42 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     val debug: ShellDebug? = if (activity.isDebuggable) ShellDebug(this) else null
 
     // endregion
+    // region For the app's own modules
+
+    /** Sends one of the app's events to a screen, or to every screen that has a WebView. */
+    fun send(event: NativeEvent, to: ScreenHandle? = null) {
+        if (to == null) broadcast(event, null) else screens[to.id]?.deliver(event)
+    }
+
+    /** Keeps the display on while no other screen covers this one. */
+    fun keepAwake(screen: ScreenHandle, enabled: Boolean) {
+        screens[screen.id]?.keepsAwake = enabled
+    }
+
+    /** Starts another activity, or asks for a permission, and waits for its result. */
+    suspend fun <I, O> launch(contract: ActivityResultContract<I, O>, input: I): O {
+        val result = CompletableDeferred<O>()
+        val launcher = activity.activityResultRegistry.register(UUID.randomUUID().toString(), contract) { result.complete(it) }
+        try {
+            launcher.launch(input)
+            return result.await()
+        } finally {
+            launcher.unregister()
+        }
+    }
+
+    /** An empty place for a file the web can load from [urlOf] until the app restarts. */
+    fun newFile(extension: String): File = environment.newFile(extension)
+
+    fun urlOf(file: File): String = environment.urlOf(file)
+
+    /** The file behind a URL from [urlOf] or `pickImage`. */
+    fun fileOf(url: String): File? = environment.fileOf(url)
+
+    internal suspend fun dispatch(method: String, params: JSONObject, screen: ScreenHandle): JSONObject? =
+        extensions.dispatch(method, params, screen) { modules.dispatch(method, params, screen) }
+
+    // endregion
     // region Opening
 
     internal suspend fun open(params: OpenParams, opener: ScreenHandle?, forcePresent: Boolean): OpenResult {
@@ -322,9 +414,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             openExternal(Uri.parse(params.url))
             return OpenResult()
         }
-        // A URL without a route opens too, and shows the error screen the user can go back from.
-        var presentation = params.presentation ?: routes.match(params.url)?.route?.presentation ?: Presentation.Push
-        if (forcePresent && (presentation == Presentation.Push || presentation == Presentation.TabRoot)) presentation = Presentation.Modal
+        val presentation = presentationOf(params, forcePresent)
 
         if (presentation == Presentation.External) {
             val base = configuration.externalBaseUrl ?: throw BridgeException("bad_params", "externalBaseUrl is needed to open ${params.url}")
@@ -340,12 +430,21 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         }
 
         val stack = (opener as? Screen)?.stack ?: topStack
+        if (stack.isReplacing) {
+            while (stack.isReplacing) delay(16)
+            // The new screen has the id of the one that asked. Neither is left when the user went back.
+            val current = opener?.let { screens[it.id] ?: return OpenResult() }
+            return open(params, current, forcePresent)
+        }
         if (stack.isOpening) return OpenResult()
+        // The second tap of two fast ones can get here after the first screen has arrived.
+        if (opener != null && opener !== topStack.top && (params.tappedAt ?: received) < stack.openedAt) return OpenResult()
         stack.isOpening = true
         val screen: Screen
         try {
-            val hit = pool.warmCount > 0
-            screen = makeScreen(params.url, presentation, opener?.id)
+            val ahead = takePrepared(params.url, presentation, opener)
+            val hit = ahead != null || pool.warmCount > 0
+            screen = ahead ?: makeScreen(params.url, presentation, opener?.id)
             (screen as? WebScreen)?.load()
             val below = topStack.top as? WebScreen
             val inTime = (screen as? WebScreen)?.awaitSettled(configuration.readyTimeoutMs) ?: true
@@ -357,7 +456,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             val startedAt = Metrics.now()
             metrics.mark(
                 "push",
-                "presentation" to presentation.wire, "via" to if (inTime) "ready" else "timeout", "spareHit" to hit,
+                "presentation" to presentation.wire, "via" to if (inTime) "ready" else "timeout", "spareHit" to hit, "ahead" to (ahead != null),
                 "tapToPush" to (params.tappedAt?.let { startedAt - it } ?: -1.0), "nativeToPush" to startedAt - received,
                 source = screen,
             )
@@ -368,6 +467,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
                 while (opener == null && modals.any { it.isClosing }) delay(16)
                 (if (opener == null) topStack else stack).push(screen)
             }
+            stack.openedAt = Metrics.now()
             // Drawing it blocks the main thread, so not while the user waits for the next screen.
             below?.saveSnapshot()
         } finally {
@@ -375,6 +475,47 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             replenishSpares()
         }
         return OpenResult(screen.id)
+    }
+
+    private fun presentationOf(params: OpenParams, forcePresent: Boolean): Presentation {
+        // A URL without a route opens too, and shows the error screen the user can go back from.
+        val presentation = params.presentation ?: routes.match(params.url)?.route?.presentation ?: Presentation.Push
+        return if (forcePresent && (presentation == Presentation.Push || presentation == Presentation.TabRoot)) Presentation.Modal else presentation
+    }
+
+    /** A finger is on a link. Draws the screen behind it, so that it can slide in as soon as the finger is up. */
+    internal fun prepare(params: OpenParams, opener: Screen) {
+        val route = routes.match(params.url)?.route ?: return
+        val presentation = presentationOf(params, forcePresent = false)
+        if (route.preload != true || route.native != null || presentation == Presentation.External || presentation == Presentation.TabRoot) return
+        if (pool.warmCount == 0 || opener.isLeaving || opener.stack?.top !== opener || opener.stack?.isOpening != false) return
+        dropPrepared()
+        prepared = (makeScreen(params.url, presentation, opener.id) as? WebScreen)?.also(WebScreen::load)
+        preparedExpiry = scope.launch {
+            delay(PREPARED_MS)
+            dropPrepared()
+            replenishSpares()
+        }
+    }
+
+    private fun takePrepared(url: String, presentation: Presentation, opener: ScreenHandle?): WebScreen? {
+        val screen = prepared ?: return null
+        if (screen.url != url || screen.presentation != presentation || screen.openerId != opener?.id || screen.phase == ScreenPhase.Failed) {
+            dropPrepared()
+            return null
+        }
+        preparedExpiry?.cancel()
+        prepared = null
+        return screen
+    }
+
+    private fun dropPrepared() {
+        preparedExpiry?.cancel()
+        prepared?.let {
+            screens.remove(it.id)
+            it.close()
+        }
+        prepared = null
     }
 
     private fun makeScreen(
@@ -385,21 +526,38 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         val route = match?.route?.pattern ?: UNMATCHED
         val native = match?.route?.native?.let(configuration.nativeScreens::get)
         val screen = if (native != null) {
-            NativeScreen(activity, id, url, route, presentation, openerId, options).also {
+            NativeScreen(context, colors, id, url, route, presentation, openerId, options).also {
                 it.setContent(native(NativeScreenContext(it, match.params, this)))
             }
         } else {
-            WebScreen(activity, this, id, url, route, presentation, openerId, options, restored)
+            WebScreen(context, this, id, url, route, presentation, openerId, options, restored)
         }
         screens[id] = screen
         return screen
+    }
+
+    /** How high the page of a screen that is not in view will be. Null when only its stack can tell. */
+    internal fun pageHeight(screen: WebScreen): Int? {
+        if (screen.layout.parent != null) return screen.layout.body.run { height - paddingTop - paddingBottom }.takeIf { it > 0 }
+        val insets = ViewCompat.getRootWindowInsets(view) ?: return null
+        val isModal = screen.presentation == Presentation.Modal
+        val bar = tabBar?.takeIf { !isModal && topStack.modal == null && screen.options.tabBarHidden != true }
+        val height = when {
+            screen.presentation == Presentation.Sheet -> return null
+            isModal -> view.height
+            topStack.modal != null -> topStack.height
+            else -> main.height - (bar?.height ?: 0)
+        }
+        if (view.width == 0 || height <= 0 || bar?.height == 0) return null
+        screen.layout.bottomIsCovered = bar != null
+        return screen.layout.bodyHeight(view.width, height, insets).takeIf { it > 0 }
     }
 
     /** Refills the pool, unless a screen is on its way in; [open] calls this again once it arrived. */
     internal fun replenishSpares() {
         // Closing the shell ends draws in progress, and those come here too.
         if (activity.lifecycle.currentState == Lifecycle.State.DESTROYED) return
-        if (allStacks.none { it.isOpening }) pool.replenish()
+        if (prepared == null && allStacks.none { it.isOpening }) pool.replenish()
     }
 
     internal fun webScreen(id: String): WebScreen? = screens[id] as? WebScreen
@@ -413,8 +571,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     private suspend fun present(screens: List<Screen>, presentation: Presentation, animated: Boolean = true) {
         val covered = topStack
-        val stack = ScreenStack(activity, this)
-        val modal = ModalView(activity, this, stack, isSheet = presentation == Presentation.Sheet)
+        val stack = ScreenStack(context, this)
+        val modal = ModalView(context, this, stack, isSheet = presentation == Presentation.Sheet)
         stack.setInitial(screens)
         modals += modal
         overlay.addView(modal, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -504,6 +662,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         if (stack == null || stack.top !== screen) throw BridgeException("not_visible", "only the top screen can be replaced")
         if (stack.isOpening) return OpenResult()
         stack.isOpening = true
+        stack.isReplacing = true
         try {
             // Keeping the id means the opener still gets the result of whatever ends up closing.
             val next = makeScreen(url, screen.presentation, screen.openerId, screen.id)
@@ -521,6 +680,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             stack.replaceTop(next)
         } finally {
             stack.isOpening = false
+            stack.isReplacing = false
             replenishSpares()
         }
         return OpenResult(screen.id)
@@ -533,6 +693,19 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         val index = manifest.tabs.indexOfFirst { it.id == id }
         if (index < 0) throw BridgeException("bad_params", "no tab $id")
         selectTab(index)
+    }
+
+    /** Shows a short text on a tab, such as an unread count. Null removes it. */
+    fun setTabBadge(id: String, text: String?) {
+        val index = manifest.tabs.indexOfFirst { it.id == id }
+        if (index < 0) throw BridgeException("bad_params", "no tab $id")
+        val bar = tabBar ?: return
+        if (text == null) return bar.removeBadge(index + 1)
+        val badge = bar.getOrCreateBadge(index + 1)
+        val count = text.toIntOrNull()
+        badge.clearNumber()
+        badge.clearText()
+        if (count != null && count >= 0) badge.number = count else badge.text = text
     }
 
     /** Returns once the tab is on screen. */
@@ -568,8 +741,9 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     private fun fillTabBar(bar: BottomNavigationView) {
         manifest.tabs.forEachIndexed { index, tab ->
-            bar.menu.add(0, index + 1, index, tab.title).icon = Icons.find(activity, tab.androidIcon, tab.systemIcon)
+            bar.menu.add(0, index + 1, index, tab.title).icon = Icons.find(context, tab.androidIcon, tab.systemIcon)
         }
+        colors?.applyTo(bar)
         bar.labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
         // Material 3's current navigation bar. The library still draws the earlier one.
         val density = activity.resources.displayMetrics.density
@@ -682,11 +856,19 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     // region Activity
 
     private fun broadcast(event: NativeEvent, origin: ScreenHandle?) {
-        allStacks.flatMap { it.entries }.forEach { if (it is WebScreen && it.webView != null && it !== origin) it.deliver(event) }
+        // Screens that are being opened are not on a stack yet.
+        screens.values.toList().forEach { if (it is WebScreen && it.webView != null && it !== origin) it.deliver(event) }
+    }
+
+    private fun networkChanged(online: Boolean) {
+        broadcast(NativeEvent.AppNetwork(NetworkPayload(online)), null)
+        if (online) allStacks.flatMap { it.entries }.forEach { (it as? WebScreen)?.reconnected() }
     }
 
     private fun observeActivity() {
         activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) = lateState.started()
+
             override fun onResume(owner: LifecycleOwner) {
                 report(AppState.Active)
                 // The first check waits for the first screen.
@@ -719,12 +901,18 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     }
 
     private fun destroy() {
+        // It outlives this shell when the activity is created again.
+        store.broadcast = { _, _ -> }
         activity.unregisterComponentCallbacks(trimCallbacks)
         PushNotifications.detach(this)
+        connectivity.close()
+        offline.listeners -= onWritesChanged
         allStacks.flatMap { it.entries }.forEach(Screen::close)
         pool.drain()
         scope.cancel()
     }
+
+    internal fun stateReported() = lateState.changed(::saveState)
 
     /** Android crashes apps whose saved state is too large, so then only the stacks themselves are kept. */
     private fun saveState(): String =
@@ -765,6 +953,12 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             throw BridgeException("unavailable", "no app opens $url")
         }
     }
+}
+
+/** What stays when Android creates the activity again, for example for another language. */
+internal class KeptState : ViewModel() {
+    val store = SharedStore()
+    var locale: String? = null
 }
 
 /** Debug builds only. */

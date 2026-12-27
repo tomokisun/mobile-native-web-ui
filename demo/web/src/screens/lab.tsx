@@ -13,6 +13,8 @@ const ROWS: [label: string, url: string][] = [
   ['入力フォーム', '/lab/form'],
   ['ナビバー', '/lab/bar'],
   ['UIキット', '/lab/kit'],
+  ['入力の部品', '/lab/kit-inputs'],
+  ['行の操作', '/lab/kit-rows'],
   ['ライフサイクル', '/lab/lifecycle'],
   ['ブリッジ', '/lab/bridge'],
   ['遅い画面', '/items/1/reviews?delay=10000'],

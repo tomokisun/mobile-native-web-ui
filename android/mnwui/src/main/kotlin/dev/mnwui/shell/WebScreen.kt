@@ -1,6 +1,7 @@
 package dev.mnwui.shell
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.view.Gravity
 import android.view.View
@@ -48,7 +49,7 @@ internal class WebScreen(
     id: String, url: String, route: String, presentation: Presentation, openerId: String?, options: ScreenOptions,
     /** State saved before the activity was recreated. */
     restored: ScreenState? = null,
-) : Screen(context, id, url, route, presentation, openerId, options), ScreenWebViewOwner {
+) : Screen(context, shell.colors, id, url, route, presentation, openerId, options), ScreenWebViewOwner {
     override var phase = if (restored == null) ScreenPhase.Idle else ScreenPhase.Hibernated
         private set
     /** The web started, but its loader failed. That is the server or the network, not the bundle. */
@@ -79,6 +80,7 @@ internal class WebScreen(
     private val snapshotView = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_START }
     private val spinner = CircularProgressIndicator(context).apply {
         isIndeterminate = true
+        shell.colors?.let { setIndicatorColor(it.primary) }
         visibility = View.GONE
     }
     private var errorView: View? = null
@@ -87,6 +89,10 @@ internal class WebScreen(
     private val webViewHost = WebViewHost(context)
     private val refresher = SwipeRefreshLayout(context).apply {
         isEnabled = false
+        shell.colors?.let {
+            setColorSchemeColors(it.primary)
+            setProgressBackgroundColorSchemeColor(it.surfaceContainer)
+        }
         // A sheet would take this for its scrolling child and leave every drag on the page to it.
         isNestedScrollingEnabled = false
         setOnRefreshListener(::refresh)
@@ -94,6 +100,7 @@ internal class WebScreen(
     }
 
     init {
+        layout.keepsBodyClear = !shell.environment.pagesKnowInsets
         refresher.addView(webViewHost, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         layout.body.addView(snapshotView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         layout.body.addView(refresher, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -126,7 +133,7 @@ internal class WebScreen(
             adopt(taken)
             if (layout.topInset > 0) applyTopInset()
             if (generation != current) return
-            val result = taken.calls.render(RenderParams(id, url, presentation, state, shell.store.snapshot()))
+            val result = taken.calls.render(RenderParams(id, url, presentation, state, shell.store.snapshot(), shell.connectivity.isOnline))
             if (generation != current) return
             finish(ScreenPhase.Ready)
             shell.metrics.mark(
@@ -152,7 +159,7 @@ internal class WebScreen(
         webView = taken
         taken.owner = this
         // A page in a layout that is gone has no size and gets no frames, so it cannot scroll to where it was.
-        if (layout.parent != null && layout.isVisible) installWebView() else shell.pool.park(taken)
+        if (layout.parent != null && layout.isVisible) installWebView() else shell.pool.park(taken, shell.pageHeight(this))
     }
 
     private fun finish(next: ScreenPhase) {
@@ -206,6 +213,11 @@ internal class WebScreen(
         if (live) { if (phase != ScreenPhase.Failed || !wasLive) load() } else if (phase == ScreenPhase.Ready) shell.scope.launch { hibernate() }
     }
 
+    /** Its data may be within reach now. */
+    fun reconnected() {
+        if (phase == ScreenPhase.Failed && didLoaderFail && wantsLive) load()
+    }
+
     /** Draws the screen before it is in view, unless its page would not survive the way into the screen. */
     fun drawEarly() {
         if (!webViewHost.leavesWindow) setWantsLive(true)
@@ -232,6 +244,7 @@ internal class WebScreen(
     private fun detach() {
         val current = webView ?: return
         webView = null
+        shell.offline.release(id)
         shell.pool.release(current)
     }
 
@@ -260,7 +273,7 @@ internal class WebScreen(
     // endregion
     // region Bridge
 
-    override suspend fun onCall(method: String, params: JSONObject): JSONObject? = shell.modules.dispatch(method, params, this)
+    override suspend fun onCall(method: String, params: JSONObject): JSONObject? = shell.dispatch(method, params, this)
 
     override fun onEvent(event: WebEvent) {
         when (event) {
@@ -269,7 +282,10 @@ internal class WebScreen(
                 spinner.isVisible = false
                 onFallback?.invoke()
             }
-            is WebEvent.ScreenState -> state = event.value
+            is WebEvent.ScreenState -> {
+                state = event.value
+                shell.stateReported()
+            }
             is WebEvent.ScreenFailed -> fail("component_error", event.value.message, event.value)
             else -> Unit
         }
@@ -281,7 +297,9 @@ internal class WebScreen(
 
     override fun deliver(event: NativeEvent) {
         val current = webView
-        if (phase == ScreenPhase.Ready && current != null) return current.bridge.send(event)
+        // The loader may be waiting for this very data.
+        val isAwaited = event is NativeEvent.StoreQueryChanged && phase == ScreenPhase.Loading
+        if ((phase == ScreenPhase.Ready || isAwaited) && current != null) return current.bridge.send(event)
         if (event is NativeEvent.SessionChanged) missedSessionChange = true
         pendingEvents += event
     }
@@ -355,6 +373,7 @@ internal class WebScreen(
                 setText(text)
                 setTextAppearance(appearance)
                 gravity = Gravity.CENTER
+                shell.colors?.let { setTextColor(it.onSurface) }
             }
         }
         return LinearLayout(context).apply {
@@ -366,6 +385,10 @@ internal class WebScreen(
             addView(
                 MaterialButton(context).apply {
                     setText(R.string.mnwui_retry)
+                    shell.colors?.let {
+                        backgroundTintList = ColorStateList.valueOf(it.primary)
+                        setTextColor(it.onPrimary)
+                    }
                     setOnClickListener {
                         crashes.clear()
                         load()

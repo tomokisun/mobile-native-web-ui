@@ -78,6 +78,8 @@ export interface RenderParams {
   state?: ScreenState;
   /** Shared state at render time, so the first frame needs no round trip. */
   store: Record<string, Json>;
+  /** As in `app.network`. Absent when the shell does not know. */
+  online?: boolean;
 }
 
 /** iOS only: the page's own background, drawn behind the bars too. */
@@ -105,7 +107,7 @@ export interface OpenParams {
   url: string;
   /** Overrides the presentation in the route manifest. */
   presentation?: Presentation;
-  /** Epoch milliseconds of the tap, for the tap-to-push metric. */
+  /** Epoch milliseconds of the tap. Tells the second of two fast taps, and how long the push took. */
   tappedAt?: number;
 }
 
@@ -127,6 +129,12 @@ export interface SwitchTabParams {
   id: string;
 }
 
+export interface TabBadgeParams {
+  id: string;
+  /** Absent removes the badge. */
+  text?: string;
+}
+
 export interface BackGuardParams {
   enabled: boolean;
 }
@@ -136,6 +144,11 @@ export interface NavigationModule {
   push(params: OpenParams): OpenResult;
   /** Opens a URL modally; `presentation` defaults to `modal` unless the manifest says `sheet`. */
   present(params: OpenParams): OpenResult;
+  /**
+   * A finger is on a link to this URL. The shell may draw the screen ahead of `push`, for routes with
+   * `preload` only, and throws it away when `push` does not follow within a second.
+   */
+  prepare(params: OpenParams): void;
   /** Swaps the current screen without animation. */
   replace(params: ReplaceParams): OpenResult;
   /** Goes back one screen. Closes the modal when called on its first screen. */
@@ -146,6 +159,8 @@ export interface NavigationModule {
   /** Stores a result that is delivered however the screen ends up closing. */
   setResult(params: CloseParams): void;
   switchTab(params: SwitchTabParams): void;
+  /** Shows a short text on the tab, such as an unread count, until it is replaced or the app ends. */
+  setTabBadge(params: TabBadgeParams): void;
   /** While enabled, the shell asks `screen.confirmBack` before leaving the screen. */
   setBackGuard(params: BackGuardParams): void;
 }
@@ -276,13 +291,18 @@ export interface StoreSetParams {
 
 export interface QueryHashParams {
   hash: string;
+  /** Also look among the data saved on the device. */
+  offline?: boolean;
 }
 
 /** A cached server response. `data` is JSON text so the shells never parse it. */
 export interface QueryEntry {
   hash: string;
   data: string;
+  /** Epoch milliseconds. 0 marks saved data that was invalidated: good only while nothing newer can be fetched. */
   updatedAt: number;
+  /** Save it on the device, until the user or the web bundle changes. */
+  offline?: boolean;
 }
 
 export interface QueryLookup {
@@ -321,6 +341,58 @@ export interface StorageModule {
   get(params: StorageKeyParams): StorageValue;
   set(params: StorageSetParams): void;
   remove(params: StorageKeyParams): void;
+}
+
+/** Something the user did that the server has yet to hear of. `data` is JSON text so the shells never parse it. */
+export interface PendingWrite {
+  id: string;
+  /** Which of the app's writes it is. */
+  name: string;
+  data: string;
+  /** Epoch milliseconds. */
+  createdAt: number;
+  /** Why the server refused it. Such a write waits for the user. */
+  error?: string;
+}
+
+export interface PendingWrites {
+  /** Oldest first. */
+  writes: PendingWrite[];
+}
+
+export interface NextWrite {
+  write?: PendingWrite;
+  /** Another screen is sending. */
+  busy?: boolean;
+}
+
+export type WriteOutcome = 'sent' | 'retry' | 'refused';
+
+export interface WriteOutcomeParams {
+  id: string;
+  outcome: WriteOutcome;
+  /** Why it was refused. */
+  error?: string;
+}
+
+export interface WriteParams {
+  id: string;
+}
+
+/**
+ * Writes that wait on the device until the server has them. Screens send them, one screen at a time and
+ * oldest first. A write can reach the server twice, so the server has to know it by its id.
+ */
+export interface OutboxModule {
+  /** Resolves once the write is safe on the device. */
+  add(params: PendingWrite): void;
+  list(): PendingWrites;
+  /** Hands the oldest write to the calling screen, which then reports what became of it. */
+  take(): NextWrite;
+  finish(params: WriteOutcomeParams): void;
+  /** Puts a refused write back in line. */
+  retry(params: WriteParams): void;
+  remove(params: WriteParams): void;
 }
 
 export interface ShareParams {
@@ -394,10 +466,17 @@ export interface OpenUrlParams {
   url: string;
 }
 
+export interface SetLocaleParams {
+  /** One of the manifest's `locales`. Absent to follow the device again. */
+  locale?: string;
+}
+
 export interface AppModule {
   /** In-app browser: SFSafariViewController or Custom Tabs. */
   openExternal(params: OpenUrlParams): void;
   openSettings(): void;
+  /** Keeps the language for the next launches and draws every screen again in it. */
+  setLocale(params: SetLocaleParams): void;
 }
 
 export type PushService = 'apns' | 'fcm';
@@ -431,6 +510,7 @@ export interface NativeModules {
   haptics: HapticsModule;
   session: SessionModule;
   store: StoreModule;
+  outbox: OutboxModule;
   storage: StorageModule;
   device: DeviceModule;
   app: AppModule;
@@ -483,6 +563,11 @@ export interface AppStatePayload {
   state: AppState;
 }
 
+export interface NetworkPayload {
+  /** False when the device surely has no connection. True does not promise that a server answers. */
+  online: boolean;
+}
+
 export interface DeepLinkPayload {
   url: string;
 }
@@ -512,6 +597,7 @@ export interface NativeEvents {
   'navigation.result': NavigationResultPayload;
   'app.state': AppStatePayload;
   'app.memoryWarning': EmptyPayload;
+  'app.network': NetworkPayload;
   /** Sent to the visible screen after the shell opened the link. */
   'app.deepLink': DeepLinkPayload;
   /** Sent to the visible screen when a notification arrives while the app is in front. */
@@ -522,6 +608,8 @@ export interface NativeEvents {
   'store.changed': StoreSetParams;
   'store.queryChanged': QueryChangedPayload;
   'store.queriesInvalidated': QueryInvalidateParams;
+  /** Writes were added, sent, refused or removed, or the screen that was sending is gone. */
+  'outbox.changed': EmptyPayload;
 }
 
 export interface RuntimeReadyPayload {
@@ -542,6 +630,10 @@ export interface MarkPayload {
   data?: Json;
 }
 
+export interface PanPayload {
+  active: boolean;
+}
+
 export interface WebEvents {
   /** React, the SDK and the app's shared chunks are evaluated; the WebView can take a screen. */
   'runtime.ready': RuntimeReadyPayload;
@@ -554,6 +646,8 @@ export interface WebEvents {
   'screen.failed': RuntimeErrorPayload;
   /** Sent when scrolling or input settles, so a killed process can be restored. */
   'screen.state': ScreenState;
+  /** A finger is on something that moves sideways, so swiping there must not go back. iOS only. */
+  'screen.pan': PanPayload;
   'app.mark': MarkPayload;
   /** The routes as they are now. Only pages of a dev server send it, and only shells that load one listen. */
   'dev.manifest': Manifest;
@@ -565,6 +659,21 @@ export interface WebEvents {
 
 export type PlatformName = 'ios' | 'android' | 'browser';
 
+export type TextDirection = 'ltr' | 'rtl';
+
+/** The language the shell picked for the app. It stays the same as long as the page lives. */
+export interface ShellLanguage {
+  /** One of `locales`. */
+  locale: string;
+  direction: TextDirection;
+  /** `locale` with the region and the clock of the device, for `Intl`. */
+  formatLocale: string;
+  /** What the bundle is translated into. */
+  locales: string[];
+  /** The language chosen for this app. Absent while it follows the device. */
+  chosen?: string;
+}
+
 /** Injected as `window.__MNWUI_SHELL__` before any page script runs. */
 export interface ShellInfo {
   platform: PlatformName;
@@ -573,6 +682,8 @@ export interface ShellInfo {
   osVersion: string;
   /** Capability versions, for example `ui.datePicker: 1`. */
   capabilities: Record<string, Json>;
+  /** Absent when the manifest has no `locales`. */
+  language?: ShellLanguage;
 }
 
 // ---------------------------------------------------------------------------
@@ -597,6 +708,13 @@ export interface ManifestTab {
   systemIcon?: string;
   selectedSystemIcon?: string;
   androidIcon?: string;
+}
+
+export interface ManifestLocale {
+  /** BCP 47, for example `en` or `zh-Hant`. */
+  tag: string;
+  /** Translations of the titles in the manifest, by the title as it is written there. */
+  strings: Record<string, Json>;
 }
 
 /** Colours of the native parts, as `#rrggbb`. */
@@ -642,6 +760,8 @@ export interface Manifest {
   builtAt?: number;
   tabs: ManifestTab[];
   routes: ManifestRoute[];
+  /** Languages of the bundle. The first one is used when the device has none of them. */
+  locales?: ManifestLocale[];
   /** Without it the bars keep the colours of the app. */
   theme?: ManifestTheme;
 }

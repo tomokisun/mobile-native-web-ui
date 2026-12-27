@@ -4,6 +4,7 @@ import android.app.Activity
 import android.view.View
 import dev.mnwui.contract.AccessToken
 import dev.mnwui.contract.Manifest
+import dev.mnwui.contract.NativeExtension
 import dev.mnwui.contract.NativeModuleSet
 import dev.mnwui.contract.ScreenHandle
 import dev.mnwui.push.PushProvider
@@ -11,6 +12,12 @@ import dev.mnwui.telemetry.TelemetryConfiguration
 
 /** Issues access tokens and runs the app's login flow. */
 interface SessionProvider {
+    /**
+     * Who is logged in, by an id that never changes. Null when logged out. With it, writes that wait for a connection
+     * survive when the same user logs in again; without it every login and logout drops them.
+     */
+    val userId: String? get() = null
+
     /** `AccessToken()` when logged out. */
     suspend fun accessToken(forceRefresh: Boolean): AccessToken
 
@@ -58,10 +65,14 @@ class ShellConfiguration(
     val push: PushProvider? = null,
     /** Shows notifications that arrive while the app is in front. */
     val showsNotificationsInForeground: Boolean = true,
+    /** Colours the bars like the web, when `mnwui({ theme })` is set. False keeps the colours of the app's theme. */
+    val followsWebTheme: Boolean = true,
     /** Native screens by the `native` name in the manifest. The shell draws the bar above them. */
     val nativeScreens: Map<String, (NativeScreenContext) -> View> = emptyMap(),
     /** Replaces or wraps bridge modules. */
     val configureModules: (NativeModuleSet) -> Unit = {},
+    /** The app's own bridge modules. */
+    val extensions: (Shell) -> List<NativeExtension> = { emptyList() },
     val onMetric: ((ShellMetric) -> Unit)? = null,
     /** Sends speed and errors in production. Nothing is sent without it, or from a dev server. */
     val telemetry: TelemetryConfiguration? = null,

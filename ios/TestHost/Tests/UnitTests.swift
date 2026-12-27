@@ -20,6 +20,46 @@ final class UnitTests: XCTestCase {
         }
     }
 
+    func testLanguagesMatchTheSharedFixture() throws {
+        struct Fixture: Decodable {
+            struct Case: Decodable {
+                let name: String, locales: [String], preferred: [String], chosen: String?, clock: String?
+                let locale: String, direction: String, formatLocale: String
+            }
+            let cases: [Case]
+        }
+        let url = Bundle(for: Self.self).url(forResource: "locales", withExtension: "json")!
+        for item in try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url)).cases {
+            let language = Languages.pick(item.locales, preferred: item.preferred, chosen: item.chosen, clock: item.clock)
+            XCTAssertEqual(language?.locale, item.locale, item.name)
+            XCTAssertEqual(language?.direction.rawValue, item.direction, item.name)
+            XCTAssertEqual(language?.formatLocale, item.formatLocale, item.name)
+            XCTAssertEqual(language?.chosen, item.chosen.flatMap { item.locales.contains($0) ? $0 : nil }, item.name)
+        }
+        XCTAssertNil(Languages.pick([], preferred: ["ar"], chosen: nil, clock: nil))
+    }
+
+    func testTitlesOfTheManifestAreTranslated() {
+        let button = BarButton(id: "a", accessibilityLabel: "共有", menu: [MenuItem(id: "d", title: "削除")])
+        let manifest = Manifest(
+            version: 1, bundleVersion: "1", minShellVersion: "1", tabs: [ManifestTab(id: "s", title: "設定", url: "/")],
+            routes: [ManifestRoute(pattern: "/", presentation: .tabRoot, options: ScreenOptions(title: "設定", rightButtons: [button]))],
+            locales: [ManifestLocale(tag: "ja", strings: [:]), ManifestLocale(tag: "en", strings: ["設定": "Settings", "削除": "Delete"])]
+        )
+        let english = manifest.translated(to: "en")
+        XCTAssertEqual(english.tabs[0].title, "Settings")
+        XCTAssertEqual(english.routes[0].options?.title, "Settings")
+        XCTAssertEqual(english.routes[0].options?.rightButtons?[0].accessibilityLabel, "共有")
+        XCTAssertEqual(english.routes[0].options?.rightButtons?[0].menu?[0].title, "Delete")
+        XCTAssertEqual(manifest.translated(to: "ja").tabs[0].title, "設定")
+    }
+
+    func testStringsFollowTheLanguage() {
+        XCTAssertEqual(ShellStrings.standard(for: "zh-TW").retry, "再試一次")
+        XCTAssertEqual(ShellStrings.standard(for: "ar-EG").retry, "إعادة المحاولة")
+        XCTAssertEqual(ShellStrings.standard(for: "sw").retry, "Try Again")
+    }
+
     func testContractRoundTrip() throws {
         let options = ScreenOptions(
             title: "x", largeTitle: true, rightButtons: [BarButton(id: "a", style: .prominent, menu: [MenuItem(id: "m", title: "M")])], sheetDetents: [.medium]
@@ -29,6 +69,26 @@ final class UnitTests: XCTestCase {
         XCTAssertThrowsError(try OpenParams(json: ["url": 1])) { XCTAssertEqual(($0 as? BridgeError)?.code, "bad_params") }
         XCTAssertThrowsError(try ImpactParams(json: ["style": "unknown"]))
         XCTAssertNil(try OpenParams(json: ["url": "/", "tappedAt": NSNull()]).tappedAt)
+    }
+
+    func testEveryFieldOfAnExtensionSurvivesARoundTrip() async throws {
+        let sent = Everything(
+            text: "t", count: 2, ratio: 1.5, is: true, any: NSNull(), record: ["a": [1]], records: [["b": true]], tags: ["x"], kind: .code128, kinds: [._2d, .in],
+            parts: [Part(name: "p")], rect: Rect(x: 1, y: 2, width: 3, height: 4), images: []
+        )
+        let module = EverythingEcho()
+        let screen = ScreenHandle(url: "/", route: "/", presentation: .push, openerID: nil)
+        let set = ExtensionSet([module])
+        let target = try XCTUnwrap(set.find("everything.echo"))
+        let echoed = try await target.module.dispatch(target.method, sent.json, from: screen)
+        XCTAssertEqual(try XCTUnwrap(echoed) as NSDictionary, sent.json as NSDictionary)
+        XCTAssertNil(set.find("ui.alert"))
+        XCTAssertEqual(set.capabilities["everything.echo"], 3)
+        XCTAssertEqual(NativeEvent.everythingChanged(Part(name: "p")).topic, "everything.changed")
+        do {
+            _ = try await module.dispatch("take", [:], from: screen)
+            XCTFail("a missing field was accepted")
+        } catch { XCTAssertEqual((error as? BridgeError)?.code, "bad_params") }
     }
 
     func testAssetsStayInsideTheirDirectories() throws {
@@ -66,6 +126,60 @@ final class UnitTests: XCTestCase {
         XCTAssertNil(store.query(#"["item"]"#))
         XCTAssertNotNil(store.query(#"["items"]"#))
         XCTAssertEqual(topics, ["store.changed", "store.changed", "store.queryChanged", "store.queryChanged", "store.queryChanged", "store.queriesInvalidated"])
+    }
+
+    func testSavedQueriesAndWritesBelongToOneUser() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let open = { (user: String?, bundle: String) throws -> OfflineStore in
+            let store = OfflineStore(directory: directory)
+            try store.open(user: user, bundleVersion: bundle)
+            return store
+        }
+        let data = #"{"a":"線\n"}"#
+        let store = try open("ann", "1")
+        for hash in [#"["item",1]"#, #"["item",10]"#] { try store.queries.write(QueryEntry(hash: hash, data: data, updatedAt: 1_766_776_000_000)) }
+        for id in 1...11 { try store.outbox.add(PendingWrite(id: "\(id)", name: "note", data: "{}", createdAt: 5)) }
+
+        var next = try open("ann", "1")
+        XCTAssertEqual(next.queries.read(#"["item",1]"#)?.data, data)
+        XCTAssertEqual(next.queries.read(#"["item",1]"#)?.updatedAt, 1_766_776_000_000)
+        next.queries.invalidate(keyPrefix: #"["item",1]"#)
+        XCTAssertEqual([1, 10].map { next.queries.read("[\"item\",\($0)]")?.updatedAt }, [0, 1_766_776_000_000])
+        XCTAssertEqual(next.outbox.writes.map(\.id), (1...11).map(String.init))
+
+        next = try open("ann", "2")
+        XCTAssertNil(next.queries.read(#"["item",1]"#), "another bundle may expect other data")
+        try next.sessionChanged(user: "ann")
+        XCTAssertEqual(next.outbox.writes.count, 11)
+        next = try open("ben", "2")
+        XCTAssertEqual(next.outbox.writes.count, 0)
+        try next.outbox.add(PendingWrite(id: "b", name: "note", data: "{}", createdAt: 5))
+        try next.sessionChanged(user: nil)
+        XCTAssertEqual(try open(nil, "2").outbox.writes.count, 0)
+    }
+
+    func testOneScreenSendsAtATime() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var now = ContinuousClock.now
+        let outbox = Outbox(directory: directory, now: { now })
+        for id in ["1", "2"] { try outbox.add(PendingWrite(id: id, name: "note", data: "{}", createdAt: 5)) }
+        XCTAssertEqual(outbox.take(by: "a").write?.id, "1")
+        XCTAssertEqual(outbox.take(by: "b").busy, true)
+        XCTAssertTrue(outbox.release(by: "a"))
+        XCTAssertEqual(outbox.take(by: "b").write?.id, "1")
+        now += .seconds(60)
+        XCTAssertEqual(outbox.take(by: "a").write?.id, "1")
+        try outbox.finish(WriteOutcomeParams(id: "1", outcome: .refused, error: "too long"), by: "a")
+        XCTAssertEqual(outbox.take(by: "a").write?.id, "2")
+        XCTAssertEqual(Outbox(directory: directory).writes.map(\.error), ["too long", nil])
+        try outbox.finish(WriteOutcomeParams(id: "2", outcome: .sent), by: "a")
+        XCTAssertNil(outbox.take(by: "a").write)
+        try outbox.retry("1")
+        XCTAssertEqual(outbox.take(by: "a").write?.id, "1")
+        outbox.remove("1")
+        XCTAssertEqual(Outbox(directory: directory).writes.count, 0)
     }
 
     func testPhotosAreReadUprightAndNoLargerThanAsked() throws {
@@ -131,4 +245,11 @@ final class UnitTests: XCTestCase {
         XCTAssertEqual(Shell.route(from: URL(string: "https://example.com/items/1")!), "/items/1")
         XCTAssertEqual(Shell.route(from: URL(string: "https://example.com")!), "/")
     }
+}
+
+private final class EverythingEcho: EverythingModule {
+    func echo(_ params: Everything, from screen: ScreenHandle) -> Everything { params }
+    func nothing(from screen: ScreenHandle) {}
+    func take(_ params: Part, from screen: ScreenHandle) {}
+    func make(from screen: ScreenHandle) -> Part { Part(name: "made") }
 }

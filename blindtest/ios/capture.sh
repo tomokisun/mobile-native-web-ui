@@ -25,6 +25,8 @@ run() { # label, tests...
 failed=0
 xcrun simctl ui "$UDID" appearance light
 run light testStillsNative testStillsSDK
+xcrun simctl ui "$UDID" content_size extra-extra-extra-large
+run larger testStillsNative testStillsSDK
 xcrun simctl ui "$UDID" content_size accessibility-medium
 run large testStillsNative testStillsSDK
 xcrun simctl ui "$UDID" content_size large

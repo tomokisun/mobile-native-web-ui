@@ -1,21 +1,27 @@
 import {
   BridgeError, devClient, emit, handle, hasTransport, matchRoute, native, now, on, shell,
-  type FrameSource, type RenderParams, type RenderResult, type ScreenState,
+  type AccessToken, type FrameSource, type Manifest, type RenderParams, type RenderResult, type ScreenState,
 } from '@mnwui/bridge';
-import { QueryClientProvider } from '@tanstack/react-query';
+import type { ShellHandlers } from '@mnwui/bridge/testing';
+import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { Component, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { hydrateStore, startStoreSync } from './appState.ts';
 import { startAuth } from './auth.ts';
 import { reportBackground } from './background.ts';
+import { followHomeIndicator } from './bottomInset.ts';
 import { ScreenContext, type LoaderData, type ScreenContextValue } from './context.ts';
 import { captureFields, rememberSecrets, restoreFields } from './fields.ts';
+import { startOnline } from './online.ts';
+import { reportPans } from './pan.ts';
+import { onPrefetch } from './prefetch.ts';
 import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec } from './query.ts';
 import { startResults } from './results.ts';
 import type { ScreenDefinition, ScreenEntry } from './screen.ts';
 import { startScreenHandlers } from './screenHandlers.ts';
 import { startRipples } from './ui/ripple.ts';
+import { startWrites, type Write } from './writes.ts';
 
 export interface AppConfig {
   /** `import { screens } from 'virtual:mnwui/screens'` */
@@ -23,6 +29,15 @@ export interface AppConfig {
   bundleVersion?: string;
   /** Providers shared by every screen. */
   wrapper?: (props: { children: ReactNode }) => ReactNode;
+  /** Stands in for the app's own native modules when a screen runs in a plain browser: `() => import('./native.browser')`. */
+  browser?: () => Promise<{ default: ShellHandlers }>;
+  /** Everything made with `defineWrite`. Any screen may be the one that sends what waits. */
+  writes?: Write[];
+  /**
+   * The token `authFetch` sends after `login()` in a plain browser, where no shell issues one. Give it
+   * only while `import.meta.env.DEV`, or the bundle contains it.
+   */
+  browserAccessToken?: () => AccessToken | Promise<AccessToken>;
 }
 
 /** How long a loader may run before the screen's skeleton is drawn. */
@@ -42,7 +57,7 @@ function startBelowTheBars(): void {
   if (viewport) viewport.content = viewport.content.replace(/,?\s*viewport-fit=cover/, '');
 }
 
-export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: AppConfig): Promise<void> {
+export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writes = [], browser, browserAccessToken }: AppConfig): Promise<void> {
   // The dev client shows these errors itself.
   const root = createRoot(document.getElementById('root')!, devClient() && { onCaughtError() {} });
   const runtime = new Runtime(root, screens, wrapper);
@@ -53,6 +68,8 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
   startStoreSync();
   startQuerySync();
   startAuth();
+  onPrefetch((url) => runtime.prefetch(url));
+  startOnline();
   // iOS applies :active only when the document listens for touches.
   document.addEventListener('touchstart', () => {}, { passive: true });
   addEventListener('unhandledrejection', ({ reason }) => reportError(reason));
@@ -63,20 +80,33 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper }: Ap
   let store = {};
   if (!hasTransport()) {
     const { installBrowserShell } = await import('@mnwui/bridge/browser');
-    ({ store } = installBrowserShell({ optionsFor: (path) => matchRoute(screens, path)?.route.options }));
+    // Only the shells read the manifest otherwise. Tests and other servers may have none.
+    const manifest: Partial<Manifest> = await fetch('/mnwui.json').then((response) => response.json()).catch(() => ({}));
+    ({ store } = installBrowserShell({
+      locales: manifest.locales, tabs: manifest.tabs, accessToken: browserAccessToken, routeFor: (path) => matchRoute(screens, path)?.route,
+      handlers: (await browser?.())?.default,
+    }));
   }
   document.documentElement.dataset.platform = shell().platform;
   if (shell().platform === 'ios') {
     startBelowTheBars();
+    reportPans();
+    followHomeIndicator();
     // ui.css follows the look of the system.
     if (parseInt(shell().osVersion) >= 26) document.documentElement.dataset.ios26 = '';
   }
   if (shell().platform === 'android') startRipples();
+  const { language } = shell();
+  if (language) {
+    document.documentElement.lang = language.locale;
+    document.documentElement.dir = language.direction;
+  }
+  startWrites(writes);
   devClient()?.start({ keep: () => runtime.keep(), update: () => runtime.update(), setOptions: (options) => void native.screen.setOptions(options), emit });
   emit('runtime.ready', { at: now(), bundleVersion });
 
   if (shell().platform === 'browser') {
-    await runtime.render({ screenId: 'browser', url: location.pathname + location.search, presentation: 'push', store });
+    await runtime.render({ screenId: 'browser', url: location.pathname + location.search, presentation: 'push', store, online: navigator.onLine });
     return;
   }
   // Evaluated after `ready` so preloading never delays the spare.
@@ -139,7 +169,7 @@ class Runtime {
       if (!this.rendered) {
         await this.draw(this.params);
       } else {
-        const { match, screen, data } = await this.prepare(this.params.url);
+        const { match, screen, data } = await this.prepare(this.params);
         this.context = { ...this.context!, data, options: match.route.options ?? {} };
         const wasBroken = this.broken;
         if (wasBroken) this.attempt += 1;
@@ -164,10 +194,11 @@ class Runtime {
     this.dev?.failed(error);
   }
 
-  private async draw({ screenId, url, state, store }: RenderParams): Promise<RenderResult> {
+  private async draw({ screenId, url, state, store, online }: RenderParams): Promise<RenderResult> {
     const receivedAt = now();
     hydrateStore(store);
-    const { match, screen, data, query } = await this.prepare(url);
+    onlineManager.setOnline(online ?? true);
+    const { match, screen, data, query } = await this.prepare({ url, state });
 
     this.context = {
       route: { screenId, url, pattern: match.route.pattern, params: match.params, query },
@@ -178,12 +209,12 @@ class Runtime {
     };
     const { dataset } = document.documentElement;
     if (this.context.options.largeTitle) dataset.largeTitle = '';
-    // Until the page is where it was, ui.css lays out the rows out of view too.
-    if (this.context.state.scrollY > 0) dataset.restoring = '';
+    // A page that goes back to where it was needs the heights of all its rows at once.
+    if (this.context.state.scrollY === 0) dataset.opening = '';
     try {
       this.commit(screen);
     } catch (error) {
-      delete dataset.restoring;
+      delete dataset.opening;
       flushSync(() => this.root.render(null));
       // The reply only carries the message.
       reportError((error as BridgeError).cause);
@@ -197,7 +228,7 @@ class Runtime {
       window.scrollTo(0, state.scrollY);
     }
     const frameVia = await presentedFrame();
-    delete dataset.restoring;
+    on('screen.focus', () => { delete dataset.opening; });
     const result: RenderResult = { url, receivedAt, committedAt, readyAt: now(), frameVia };
     if (shell().platform === 'ios') reportBackground();
     emit('screen.ready', result);
@@ -208,8 +239,19 @@ class Runtime {
     return result;
   }
 
+  /** Queries land in the shared cache. The screen that opens next reports a failure, if it fails there too. */
+  prefetch(url: string): boolean {
+    const { origin, pathname, searchParams } = new URL(url, 'https://mnwui.invalid');
+    const match = origin === 'https://mnwui.invalid' ? matchRoute(this.screens, pathname) : undefined;
+    if (!match?.route.preload) return false;
+    void match.route.load()
+      .then(async ({ default: screen }) => load(await screen.loader?.({ url, params: match.params, query: searchParams })))
+      .catch(() => {});
+    return true;
+  }
+
   /** Loads the code and the data of a screen. */
-  private async prepare(url: string) {
+  private async prepare({ url, state }: Pick<RenderParams, 'url' | 'state'>) {
     const { pathname, searchParams: query } = new URL(url, 'https://mnwui.invalid');
     const match = matchRoute(this.screens, pathname);
     if (!match) throw new BridgeError('route_not_found', url);
@@ -223,7 +265,7 @@ class Runtime {
     }, FALLBACK_DELAY);
     let data: LoaderData;
     try {
-      data = await load(await screen.loader?.({ url, params: match.params, query }));
+      data = await load(await screen.loader?.({ url, params: match.params, query, restored: state?.values }));
     } catch (error) {
       if (Skeleton) flushSync(() => this.root.render(null));
       throw new BridgeError('loader_failed', error instanceof Error ? error.message : String(error), { cause: error });

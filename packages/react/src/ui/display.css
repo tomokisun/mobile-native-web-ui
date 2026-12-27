@@ -25,7 +25,7 @@
 .mnwui-chip-selected { background: var(--mnwui-tint); color: var(--mnwui-on-tint, #fff); }
 .mnwui-chip:has(button:active) { opacity: .6; }
 .mnwui-chip-disabled { opacity: .4; }
-.mnwui-chip-remove { width: 34px; margin-left: -10px; padding: 0; background: none; }
+.mnwui-chip-remove { width: 34px; margin-inline-start: -10px; padding: 0; background: none; }
 .mnwui-chip-remove::before { content: ''; display: block; width: 12px; height: 12px; margin: auto; background: linear-gradient(currentColor, currentColor) center / 100% 1.5px no-repeat, linear-gradient(currentColor, currentColor) center / 1.5px 100% no-repeat; transform: rotate(45deg); }
 /* A line of chips is as high as the area that takes the touch. */
 [data-platform='android'] .mnwui-chips { row-gap: 16px; padding-block: 8px; }

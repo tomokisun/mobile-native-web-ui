@@ -26,4 +26,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "mnwui"
-include(":contract", ":mnwui", ":mnwui-fcm", ":testhost")
+include(":contract", ":mnwui", ":mnwui-fcm", ":device", ":scanner", ":organizer", ":testhost")

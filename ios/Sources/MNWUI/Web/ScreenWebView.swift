@@ -11,6 +11,7 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
     let id: Int
     let webView: WKWebView
     let bridge: Bridge
+    let languageVersion: Int
     private(set) var state = State.loading
     private(set) var bundleVersion: String?
     /// Why the page did not load.
@@ -33,6 +34,7 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
         Self.nextID += 1
         id = Self.nextID
         self.environment = environment
+        languageVersion = environment.languageVersion
         bridge = Bridge(allowedOrigin: environment.origin)
         webView = environment.makeWebView(bridge: bridge, frame: frame)
         super.init()
@@ -130,6 +132,8 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
     // MARK: BridgeDelegate
 
     func bridge(_ bridge: Bridge, call method: String, params: [String: Any]) async throws -> [String: Any]? {
+        // The page of the closed screen runs until the next one replaces it.
+        if screen == nil, isReused, state == .loading { throw BridgeError(code: "screen_closed", message: method) }
         guard let screen else { throw BridgeError(code: "no_screen", message: "the WebView is not showing a screen") }
         return try await screen.handleCall(method, params)
     }

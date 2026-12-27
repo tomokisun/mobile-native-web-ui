@@ -8,8 +8,8 @@
     "integration/*"
   ],
   "scripts": {
-    "generate": "node packages/codegen/src/cli.ts",
-    "generate:check": "node packages/codegen/src/cli.ts --check",
+    "generate": "node packages/codegen/src/sdk.ts",
+    "generate:check": "node packages/codegen/src/sdk.ts --check",
     "typecheck": "tsc -p packages/tsconfig.json",
     "test": "vitest run --config packages/vitest.config.ts"
   },
