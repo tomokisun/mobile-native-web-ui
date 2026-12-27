@@ -37,7 +37,7 @@ jobs:
         uses: ./.github/actions/tested
         with:
           name: swiftpm
-          paths: Package.swift ios/Sources android/gradle.properties packages examples/starter tools package.json package-lock.json .github/workflows/distribution.yml .github/actions/ios-simulator
+          paths: Package.swift ios/Sources android/gradle.properties packages examples/starter tools package.json package-lock.json .github/workflows/distribution.yml
           pull-request-paths: Package.swift examples/starter/ios .github/workflows/distribution.yml
       - id: maven
         uses: ./.github/actions/tested
@@ -70,7 +70,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: ./.github/actions/ios-simulator
       - name: Copy the starter out of the repository
         run: cp -R examples/starter "$RUNNER_TEMP/app"
       - uses: actions/download-artifact@v4
@@ -94,11 +93,13 @@ jobs:
           (which xcodegen || brew install xcodegen) > /dev/null
           cd "$RUNNER_TEMP/app/ios"
           xcodegen
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
+          xcrun simctl boot "$UDID" &
           run() {
             xcodebuild "$1" -project Starter.xcodeproj -scheme Starter -destination "id=$UDID" \
               -derivedDataPath DerivedData -scmProvider system -parallel-testing-enabled NO >> test.log 2>&1
           }
-          { run build-for-testing && xcrun simctl bootstatus "$UDID" -b > /dev/null && run test-without-building; } || STATUS=$?
+          { run build-for-testing && xcrun simctl bootstatus "$UDID" > /dev/null && run test-without-building; } || STATUS=$?
           grep -E "error:|mobile-native-web-ui: |Test Case.*(passed|failed)|\*\* TEST" test.log | sort -u | head -60 || true
           if [ "${STATUS:-0}" != 0 ]; then tail -80 test.log; fi
           exit "${STATUS:-0}"
