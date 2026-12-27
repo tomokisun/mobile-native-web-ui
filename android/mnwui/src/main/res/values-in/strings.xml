@@ -3,6 +3,9 @@
 <resources>
     <string name="mnwui_error_title">Tidak dapat memuat</string>
     <string name="mnwui_error_message">Periksa koneksi Anda dan coba lagi.</string>
+    <string name="mnwui_webview_title">Perlu pembaruan</string>
+    <string name="mnwui_webview_message">Perbarui Android System WebView, lalu buka kembali aplikasi.</string>
+    <string name="mnwui_webview_update">Perbarui</string>
     <string name="mnwui_retry">Coba lagi</string>
     <string name="mnwui_cancel">Batal</string>
     <string name="mnwui_close">Tutup</string>

@@ -574,8 +574,19 @@ public final class Shell: NSObject {
         }
     }
 
-    /// A page may navigate as soon as it is drawn, before its own push has started.
+    /// A page may navigate as soon as it is drawn, before its own push has started. Its calls go on in the order they came.
     func waitUntilPlaced(_ screen: ScreenHandle) async {
+        let before = screen.placing
+        let turn = Task {
+            await before?.value
+            await placed(screen)
+        }
+        screen.placing = turn
+        await turn.value
+        if screen.placing == turn { screen.placing = nil }
+    }
+
+    private func placed(_ screen: ScreenHandle) async {
         guard screens[screen.id] === screen, screen.viewController?.navigationController == nil else { return }
         while screens[screen.id] === screen, screen.viewController?.navigationController == nil {
             try? await Task.sleep(for: .milliseconds(16))
@@ -822,9 +833,12 @@ public final class Shell: NSObject {
 
     /// `myapp://items/1` and `https://example.com/items/1` both open `/items/1`.
     static func route(from url: URL) -> String {
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return "/" }
         let web = url.scheme == "https" || url.scheme == "http"
-        let host = web ? "" : url.host(percentEncoded: true).map { "/" + $0 } ?? ""
-        return rooted(host + url.path(percentEncoded: true)) + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")
+        let host = web ? "" : parts.percentEncodedHost.map { "/" + $0 } ?? ""
+        // `myapp:items` has no path but a name. iOS 17.0 ends the app when `URL.path(percentEncoded:)` is asked about it.
+        let path = parts.percentEncodedPath.hasPrefix("/") ? parts.percentEncodedPath : ""
+        return rooted(host + path) + (parts.percentEncodedQuery.map { "?" + $0 } ?? "")
     }
 
     static func readManifest(_ directory: URL) -> Manifest {
