@@ -49,6 +49,10 @@ internal class WebScreen(
     /** State saved before the activity was recreated. */
     restored: ScreenState? = null,
 ) : Screen(context, id, url, route, presentation, openerId, options), ScreenWebViewOwner {
+    companion object {
+        private const val ENGINE_MS = 3_000L
+    }
+
     override var phase = if (restored == null) ScreenPhase.Idle else ScreenPhase.Hibernated
         private set
     /** The web started, but its loader failed. That is the server or the network, not the bundle. */
@@ -56,6 +60,9 @@ internal class WebScreen(
         private set
     /** The skeleton is up while the loader still runs. */
     var onFallback: (() -> Unit)? = null
+    /** Set while the app launches. The engine has to start then, which is no reason for a spinner yet. */
+    var onSlowLaunch: (() -> Unit)? = null
+    private val adopted = CompletableDeferred<Unit>()
     var webView: ScreenWebView? = null
         private set
 
@@ -151,6 +158,7 @@ internal class WebScreen(
     private fun adopt(taken: ScreenWebView) {
         webView = taken
         taken.owner = this
+        adopted.complete(Unit)
         // A page in a layout that is gone has no size and gets no frames, so it cannot scroll to where it was.
         if (layout.parent != null && layout.isVisible) installWebView() else shell.pool.park(taken)
     }
@@ -274,6 +282,7 @@ internal class WebScreen(
                 spinnerJob?.cancel()
                 spinner.isVisible = false
                 onFallback?.invoke()
+                onSlowLaunch?.invoke()
             }
             is WebEvent.ScreenState -> state = event.value
             is WebEvent.ScreenFailed -> fail("component_error", event.value.message, event.value)
@@ -337,8 +346,10 @@ internal class WebScreen(
         spinner.isVisible = false
         if (phase != ScreenPhase.Loading || snapshotView.drawable != null) return
         spinnerJob = shell.scope.launch {
+            if (onSlowLaunch != null) withTimeoutOrNull(ENGINE_MS) { adopted.await() }
             delay(300)
             spinner.isVisible = phase == ScreenPhase.Loading
+            onSlowLaunch?.invoke()
         }
     }
 

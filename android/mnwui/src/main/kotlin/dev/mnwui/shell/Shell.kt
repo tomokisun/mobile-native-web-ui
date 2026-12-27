@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -60,6 +61,7 @@ import dev.mnwui.push.PushNotifications
 import dev.mnwui.web.SparePool
 import dev.mnwui.web.WebEnvironment
 import dev.mnwui.web.isDebuggable
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -211,6 +213,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     /** Warms the first WebView and draws the first screen. */
     fun start() {
+        (currentStack.top as? WebScreen)?.let(::holdLaunchScreen)
         pool.replenish()
         showSelectedTab()
         // Sheets are placed relative to the size of the shell.
@@ -231,6 +234,26 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
                 updates?.updater?.setWaiting(false)
             }
             checkForUpdatesIfDue()
+        }
+    }
+
+    /**
+     * Draws nothing until the first screen is there, so the system's launch screen stays instead of an
+     * empty shell. The first frames take long, and the main thread, which the page needs to load, waits for them.
+     */
+    private fun holdLaunchScreen(first: WebScreen) {
+        // The window is on screen already when the app starts the shell later.
+        if (view.isAttachedToWindow) return
+        val hold = ViewTreeObserver.OnPreDrawListener { false }
+        view.viewTreeObserver.addOnPreDrawListener(hold)
+        val release = scope.launch(start = CoroutineStart.LAZY) {
+            first.onSlowLaunch = null
+            view.viewTreeObserver.removeOnPreDrawListener(hold)
+        }
+        first.onSlowLaunch = { release.start() }
+        scope.launch {
+            first.awaitSettled(FIRST_SCREEN_MS)
+            release.start()
         }
     }
 
