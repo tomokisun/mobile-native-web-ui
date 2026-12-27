@@ -34,8 +34,8 @@
 .state.failed { position: relative; padding: 0; border: 0; background: var(--mnwui-destructive); }
 .state.failed::after { content: ''; position: absolute; inset: -16px; }
 
-.bottom { position: sticky; bottom: var(--below, 0px); }
-.bottom::after { content: ''; position: absolute; top: 100%; width: 100%; height: var(--below, 0px); background: var(--page); }
+/* The shadow covers the messages behind the keyboard. An element there would make the page longer. */
+.bottom { position: sticky; bottom: var(--below, 0px); box-shadow: 0 var(--below, 0px) var(--page); }
 .composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px; background: var(--page); }
 .composer textarea { flex: 1; min-width: 0; max-height: 132px; padding: 7px 14px; border: 1px solid var(--mnwui-separator); border-radius: 19px; outline: 0; resize: none; background: none; line-height: 22px; caret-color: var(--mnwui-tint); }
 [data-platform='android'] .composer textarea { border-color: transparent; background: var(--theirs); }
