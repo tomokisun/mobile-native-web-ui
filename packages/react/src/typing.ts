@@ -6,6 +6,8 @@ const TEXT_FIELDS = 'input:not([type=button], [type=checkbox], [type=color], [ty
 /** The browser scrolls a field out from behind the keyboard first. */
 const REVEAL_DELAY = 100;
 const REVEAL_GAP = 8;
+/** WebKit scrolls to a field in an animation. */
+const HOLD_TIME = 500;
 
 export const isTextField = (target: unknown): target is Field => target instanceof Element && target.matches(TEXT_FIELDS);
 
@@ -25,6 +27,7 @@ export function startTyping(): void {
   // At the end, so that a screen that handles the key itself comes first.
   addEventListener('keydown', onEnter);
   keepClearOfBars();
+  movePageWithBar();
   askForKeyboard();
 }
 
@@ -64,6 +67,69 @@ function keepClearOfBars(): void {
   };
   addEventListener('focusin', later);
   window.visualViewport?.addEventListener('resize', later);
+}
+
+/**
+ * A field in a bar, such as the one of a chat, is in sight wherever the page is. When the keyboard moves a
+ * bar at the bottom, the page moves with it, so that the user still sees the same lines above it.
+ */
+function movePageWithBar(): void {
+  const page = document.documentElement;
+  let { clientHeight: height, clientWidth: width } = page;
+  /** Where the page was before the browser scrolled to the field. */
+  let start: number | undefined;
+  let isTouched = false;
+  /** The keyboard has moved the page. */
+  let isMoved = false;
+  let held: { top: number; until: number } | undefined;
+
+  const barOfField = () => {
+    const field = document.activeElement;
+    return isTextField(field) ? barOf(field) : undefined;
+  };
+  const keep = () => {
+    if (!held || isTouched || performance.now() > held.until) return void (held = undefined);
+    const top = Math.max(0, Math.min(held.top, page.scrollHeight - height));
+    if (Math.abs(scrollY - top) > 1) scrollTo(0, top);
+  };
+  const hold = (top: number) => {
+    held = { top, until: performance.now() + HOLD_TIME };
+    keep();
+  };
+  const resized = () => {
+    const change = height - page.clientHeight;
+    const isTurned = width !== page.clientWidth;
+    ({ clientHeight: height, clientWidth: width } = page);
+    const from = start ?? scrollY;
+    start = undefined;
+    // A finger that drags the keyboard away moves the page itself.
+    if (isTurned || isTouched) isMoved = false;
+    if (isTurned || isTouched || change === 0) return;
+    const bar = barOfField();
+    if (change > 0 && bar) {
+      const { top, bottom } = bar.getBoundingClientRect();
+      const isAtBottom = height - bottom < top / 2;
+      isMoved ||= isAtBottom;
+      hold(from + (isAtBottom ? change : 0));
+      // In a dialog that scrolls.
+      document.activeElement!.scrollIntoView({ block: 'nearest' });
+    } else if (change < 0 && isMoved) {
+      isMoved = !!bar;
+      held = undefined;
+      // At its end the page has moved by itself.
+      if (scrollY < page.scrollHeight - height - 1) scrollBy(0, change);
+    }
+  };
+  addEventListener('focusin', () => {
+    start = scrollY;
+    if (barOfField()) hold(start);
+  });
+  addEventListener('touchstart', () => { isTouched = true; start = undefined; }, { capture: true, passive: true });
+  for (const type of ['touchend', 'touchcancel'] as const) {
+    addEventListener(type, ({ touches }) => { isTouched = touches.length > 0; }, { capture: true, passive: true });
+  }
+  addEventListener('resize', resized);
+  addEventListener('scroll', keep, { passive: true });
 }
 
 function barOf(element: Element): Element | undefined {

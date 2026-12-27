@@ -107,6 +107,52 @@ test('a bar at the bottom does not cover the field when the keyboard opens', asy
   }).toBe(true);
 });
 
+test('the page moves with a field in a bar at its bottom', async ({ shell }) => {
+  const page = await shell.open('/kit-typing');
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<div style="height:3000px"></div><div id="bar" style="position:sticky;bottom:0;background:gray"><input aria-label="返信"></div>');
+    scrollTo(0, 500);
+  });
+  const keyboard = async (height: number) => {
+    await page.setViewportSize({ width: 390, height: 844 - height });
+    await expect.poll(async () => { const bar = (await page.locator('#bar').boundingBox())!; return Math.round(bar.y + bar.height); }).toBe(844 - height);
+  };
+  const top = () => page.evaluate(() => Math.round(scrollY));
+  const end = () => page.evaluate(() => Math.round(document.documentElement.scrollHeight - innerHeight - scrollY));
+  await field(page, '返信').focus();
+  await keyboard(300);
+  await expect.poll(top).toBe(800);
+  // What WebKit does while the keyboard comes.
+  await page.evaluate(() => scrollTo(0, 1000));
+  await expect.poll(top).toBe(800);
+  // Suggestions of the keyboard.
+  await keyboard(344);
+  await expect.poll(top).toBe(844);
+  await keyboard(0);
+  await expect.poll(top).toBe(500);
+
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await keyboard(300);
+  await expect.poll(end).toBe(0);
+  await field(page, '返信').blur();
+  await keyboard(0);
+  await expect.poll(end).toBe(0);
+  await expect.poll(top).toBeGreaterThan(2000);
+});
+
+test('the page stays where it is for a field in a header', async ({ shell }) => {
+  const page = await shell.open('/kit-typing');
+  await page.evaluate(() => {
+    document.getElementById('root')!.insertAdjacentHTML('beforebegin', '<div style="position:sticky;top:0"><input aria-label="絞り込み"></div>');
+    document.getElementById('root')!.style.paddingBottom = '3000px';
+    scrollTo(0, 500);
+  });
+  await field(page, '絞り込み').focus();
+  await page.evaluate(() => scrollTo(0, 300));
+  await page.setViewportSize({ width: 390, height: 500 });
+  await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(500);
+});
+
 test('the shell opens the keyboard for a field that code has focused', async ({ shell }) => {
   const asked = () => shell.events.filter(({ topic }) => topic === 'screen.keyboard').length;
   const page = await shell.open('/kit-typing');

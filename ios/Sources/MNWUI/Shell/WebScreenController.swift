@@ -41,6 +41,10 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     private var readyWaiters: [CheckedContinuation<Void, Never>] = []
 
     private let snapshotView = UIImageView()
+    /// Holds the WebView.
+    private let pageView = UIView()
+    private lazy var pageFillsView = pageView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+    private lazy var pageEndsAtKeyboard = pageView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
     private let spinner = UIActivityIndicatorView(style: .medium)
     private var errorView: UIView?
     /// What the page looked like when it left the screen. WebKit gives up the drawn page of a hidden
@@ -82,10 +86,17 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         snapshotView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         snapshotView.contentMode = .top
         view.addSubview(snapshotView)
+        pageView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(pageView)
+        view.keyboardLayoutGuide.usesBottomSafeArea = false
         spinner.hidesWhenStopped = true
         spinner.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(spinner)
         NSLayoutConstraint.activate([
+            pageView.topAnchor.constraint(equalTo: view.topAnchor),
+            pageView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            pageView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            pageFillsView,
             spinner.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
             spinner.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor),
         ])
@@ -115,6 +126,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        followKeyboard(true)
         coveredScroll = nil
         if let heldScroll { hold(heldScroll) }
         removeLastLookOnceDrawn()
@@ -144,9 +156,19 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        followKeyboard(false)
         isOffScreen = true
         placeLastLook()
         deliver(.screenDisappear)
+    }
+
+    /// WebKit lays a page out as if the keyboard were not there, so a bar at its bottom would be behind it
+    /// or, once the page scrolls, anywhere above. A page that ends at the keyboard has none of this, and
+    /// follows a finger that drags the keyboard away. The keyboard of another screen is not for this one.
+    private func followKeyboard(_ follows: Bool) {
+        guard follows != pageEndsAtKeyboard.isActive else { return }
+        NSLayoutConstraint.deactivate([follows ? pageFillsView : pageEndsAtKeyboard])
+        NSLayoutConstraint.activate([follows ? pageEndsAtKeyboard : pageFillsView])
     }
 
     // MARK: Drawing
@@ -266,17 +288,19 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     /// WebKit stops drawing a page that leaves the window and takes a while to start again, so the
     /// WebView stays parked until this view is in the window too.
     private func installWebView() {
-        guard let webView, webView.webView.superview !== view else { return }
+        guard let webView, webView.webView.superview !== pageView else { return }
         let content = webView.webView
         guard view.window != nil else {
             if content.window == nil { shell.pool.park(webView) }
             setContentScrollView(content.scrollView)
             return
         }
-        content.frame = view.bounds
+        // Its constraints apply later, and WebKit would lay the page out twice.
+        if !pageEndsAtKeyboard.isActive { pageView.frame = view.bounds }
+        content.frame = pageView.bounds
         content.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         content.scrollView.scrollsToTop = true
-        view.insertSubview(content, aboveSubview: snapshotView)
+        pageView.addSubview(content)
         // Drives large title collapse, scroll edge effects and tap-to-top.
         setContentScrollView(content.scrollView)
         content.scrollView.delegate = self
