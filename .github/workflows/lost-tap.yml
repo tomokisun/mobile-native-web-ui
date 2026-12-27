@@ -1,4 +1,4 @@
-# Experiment: when a tap in the demo opens nothing. Not for main.
+# Experiment: what a press does to a row of the demo, by how long it lasts. Not for main.
 name: Lost tap
 on:
   push:
@@ -12,12 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1]
         case:
           - { variant: both, load: 0 }
-          - { variant: both, load: 3 }
-          - { variant: none, load: 3 }
-          - { variant: role, load: 3 }
     name: ${{ matrix.case.variant }}, load ${{ matrix.case.load }}, ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@v4
