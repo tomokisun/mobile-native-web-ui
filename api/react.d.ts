@@ -343,6 +343,7 @@ export interface WriteDefinition<P, R> {
 export class WriteRefused extends Error {
   name: string;
 }
+export function announce(message: string): void;
 export const appState: {
   get: <T = Json>(key: string) => T | undefined;
   set(key: string, value: Json): Promise<void>;

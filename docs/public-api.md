@@ -220,6 +220,7 @@ scannerは、iOSでは `NSCameraUsageDescription` が要ります。Androidで�
 | `appState.get` `appState.set` `appState.subscribe` | Reactの外から使う `useAppState`。`null` を入れると消える |
 | `format.date` `format.number` `format.relativeTime` | アプリの言語と端末の地域に合わせた日付、数、「5分前」 |
 | `mark(name, data)` | 計測イベントを送る |
+| `announce(message)` | 画面の一部が変わったことを、フォーカスを動かさずに読み上げる |
 | `shell()` `isNative()` `supports(name, version)` | シェルの版やOSの情報、ネイティブの中で動いているか、シェルに機能があるか |
 
 使い方は[圏外でも使えるようにする](guides/offline.md)にあります。
