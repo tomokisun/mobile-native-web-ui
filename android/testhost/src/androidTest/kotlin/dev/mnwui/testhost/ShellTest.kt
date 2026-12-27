@@ -40,6 +40,8 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.navigation.NavigationBarView
+import com.google.android.material.navigationrail.NavigationRailView
 import dev.mnwui.shell.ScreenPhase
 import dev.mnwui.shell.Shell
 import dev.mnwui.shell.ShellStatus
@@ -926,6 +928,30 @@ class ShellTest {
         waitVisible("/items/5")
         assertEquals("typed", js("return document.querySelector('[name=memo]').value"))
         assertDrawn("メモ")
+    }
+
+    @Test
+    fun tabsMoveBesideThePageOnAWideDisplay() {
+        fun bars() = onMain { activity -> findAll(activity.shell.view) { it is NavigationBarView && it.isShown }.map { it.javaClass } }
+        assertEquals(listOf(BottomNavigationView::class.java), bars())
+        try {
+            resizeDisplay("2208x1840") { width, height -> width > height }
+            assertEquals(listOf(NavigationRailView::class.java), bars())
+            screenshot("rail")
+            onMain { activity ->
+                val rail = findAll(activity.shell.view) { it is NavigationRailView }.single() as NavigationRailView
+                assertEquals(1, rail.selectedItemId)
+                assertEquals(rail.right, IntArray(2).also(webView(activity)::getLocationInWindow)[0])
+                rail.selectedItemId = 2
+            }
+            waitVisible("/settings")
+        } finally {
+            resizeDisplay("reset") { width, height -> width < height }
+        }
+        assertEquals(listOf(BottomNavigationView::class.java), bars())
+        assertEquals(2, onMain { activity -> (findAll(activity.shell.view) { it is BottomNavigationView }.single() as BottomNavigationView).selectedItemId })
+        waitVisible("/settings")
+        assertDrawn("このアプリについて")
     }
 
     @Test
