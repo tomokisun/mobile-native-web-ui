@@ -3,7 +3,6 @@ package com.example.mnwui.demo.uitests
 import android.graphics.Point
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
-import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiObject2
 import org.junit.Assert.assertEquals
@@ -123,9 +122,8 @@ class KitTest : DemoTest() {
     }
 
     private fun actions(): List<AccessibilityNodeInfo> {
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        automation.clearCache()
-        return automation.rootInActiveWindow?.buttons("削除").orEmpty()
+        uiAutomation.clearCache()
+        return uiAutomation.rootInActiveWindow?.buttons("削除").orEmpty()
     }
 
     /** Where the action of an open row is. The actions of the other rows wait beyond the right edge. */

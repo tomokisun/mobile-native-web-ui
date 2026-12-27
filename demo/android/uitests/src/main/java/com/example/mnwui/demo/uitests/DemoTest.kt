@@ -1,5 +1,6 @@
 package com.example.mnwui.demo.uitests
 
+import android.app.UiAutomation
 import android.content.Context
 import android.content.Intent
 import android.graphics.Point
@@ -13,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
@@ -28,6 +30,10 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.rules.TestRule
 import org.junit.runners.model.Statement
+
+/** Asking for it with other flags would start it anew, and end the `ScreenReader`. */
+internal val uiAutomation: UiAutomation
+    get() = InstrumentationRegistry.getInstrumentation().getUiAutomation(Configurator.getInstance().uiAutomationFlags)
 
 /** Drives the demo app from a separate process and finds elements by what TalkBack would perceive. */
 abstract class DemoTest {
@@ -143,10 +149,9 @@ abstract class DemoTest {
 
     /** An accessibility client that missed an event keeps an old tree, although the app has the right one. */
     private fun countNodes(): String {
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        val known = runCatching { countNodes(automation.rootInActiveWindow) }.getOrNull()
-        automation.clearCache()
-        return "$known known to the client, ${runCatching { countNodes(automation.rootInActiveWindow) }.getOrNull()} in the app"
+        val known = runCatching { countNodes(uiAutomation.rootInActiveWindow) }.getOrNull()
+        uiAutomation.clearCache()
+        return "$known known to the client, ${runCatching { countNodes(uiAutomation.rootInActiveWindow) }.getOrNull()} in the app"
     }
 
     private fun describeScreen(): String = buildString {
@@ -170,7 +175,7 @@ abstract class DemoTest {
             }
             for (index in 0 until node.childCount) node.getChild(index)?.let { visit(it, if (shown) "$indent " else indent) }
         }
-        InstrumentationRegistry.getInstrumentation().uiAutomation.windows.forEach { window ->
+        uiAutomation.windows.forEach { window ->
             val root = window.root ?: return@forEach
             if (root.packageName == "com.android.systemui") return@forEach
             appendLine("window ${root.packageName}")
@@ -200,13 +205,12 @@ abstract class DemoTest {
      * than a long press, which moves the focus to a row and opens nothing.
      */
     private fun press(target: UiObject2) {
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         val (x, y) = target.visibleCenter.run { x.toFloat() to y.toFloat() }
         val down = SystemClock.uptimeMillis()
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
             val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
-            automation.injectInputEvent(event, action == MotionEvent.ACTION_UP)
+            uiAutomation.injectInputEvent(event, action == MotionEvent.ACTION_UP)
             event.recycle()
         }
     }

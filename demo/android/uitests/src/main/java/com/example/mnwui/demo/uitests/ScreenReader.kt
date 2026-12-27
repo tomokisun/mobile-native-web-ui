@@ -33,7 +33,7 @@ class ScreenReader : AccessibilityService() {
     companion object {
         @Volatile private var running: ScreenReader? = null
 
-        /** Start the app inside `test`. Look at the screen through `device` only: `uiAutomation` ends every service. */
+        /** Start the app inside `test`, so that WebView finds the screen reader running. */
         fun use(device: UiDevice, test: (ScreenReader) -> Unit) {
             val configurator = Configurator.getInstance()
             val flags = configurator.uiAutomationFlags
