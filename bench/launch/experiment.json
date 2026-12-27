@@ -1,12 +1,13 @@
 {
-  "question": "起動とメモリのうち、素のWebViewだけでかかる分、予備のWebViewの分、SDKの残りの分は、それぞれどれだけか",
+  "question": "最初の画面ができるまで空のシェルを描かないと、起動が縮むか。quiet は、描くが、起動中のくるくるだけを出さない版",
   "primary": "launch.shown",
   "rounds": 12,
   "shards": 2,
   "traces": 2,
   "variants": [
-    { "name": "now", "ref": "977f4dae6b1781d398867101112afbcba9287cba" },
-    { "name": "nospare", "ref": "977f4dae6b1781d398867101112afbcba9287cba", "patch": "patches/no-spare.patch" },
-    { "name": "bare", "ref": "977f4dae6b1781d398867101112afbcba9287cba", "patch": "patches/bare-webview.patch" }
+    { "name": "now", "ref": "857951f541d70d4c0761fb8441a6b908c839ae4c" },
+    { "name": "hold", "ref": "f0fd55d21962a7838626f84cb8527ffc4c1ddc63" },
+    { "name": "quiet", "ref": "f0fd55d21962a7838626f84cb8527ffc4c1ddc63", "patch": "patches/draw-shell.patch" },
+    { "name": "bare", "ref": "f0fd55d21962a7838626f84cb8527ffc4c1ddc63", "patch": "patches/bare-webview.patch" }
   ]
 }
