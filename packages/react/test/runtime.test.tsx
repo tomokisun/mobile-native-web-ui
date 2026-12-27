@@ -1,6 +1,6 @@
 import { BridgeError, type RenderParams } from '@mnwui/bridge';
 import { installTestShell, type ShellHandlers, type TestShell } from '@mnwui/bridge/testing';
-import { act, useEffect } from 'react';
+import { act, useEffect, useState } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
   Link, List, defineScreen, native, query, queryClient, startApp, useAppState, useLoaderData, useNativeEvent, useNavigation, useRoute, useScreenLifecycle, useScreenOptions,
@@ -65,7 +65,7 @@ it('calls and hears the modules an app adds', async () => {
   const shell = await start(defineScreen({
     route: '/items/:id',
     component: function Item() {
-      const [found, setFound] = useScreenState('found', '');
+      const [found, setFound] = useState('');
       useNativeEvent('everything.changed', ({ name }) => setFound(name));
       return <button onClick={async () => setFound((await native.everything.make()).name)}>{found}</button>;
     },
