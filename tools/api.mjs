@@ -85,7 +85,8 @@ function list(name, title, paths, parse) {
 }
 
 list('ios.swift', 'the Swift package MNWUI', files('ios/Sources', '.swift'), swift);
-for (const module of readdirSync(join(root, 'android')).filter((name) => name === 'contract' || name.startsWith('mnwui'))) {
+const published = (module) => { try { return read(`android/${module}/build.gradle.kts`).includes('com.vanniktech.maven.publish'); } catch { return false; } };
+for (const module of readdirSync(join(root, 'android')).filter(published)) {
   list(`android-${module}.kt`, `the Gradle module :${module}`, files(`android/${module}/src/main`, '.kt'), kotlin);
 }
 
