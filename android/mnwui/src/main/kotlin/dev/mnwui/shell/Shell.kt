@@ -144,6 +144,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     /** The activity with resources in [language]. Native screens take their texts and dialogs from it. */
     val context: Context = appLanguage.context
     internal val manifest: Manifest = bundleManifest.translated(language?.locale)
+    internal val colors = ShellColors.of(activity, manifest.theme.takeIf { configuration.followsWebTheme })
     internal val environment =
         WebEnvironment(activity.applicationContext, configuration.webAssets, updates?.directory, devServer, language, metrics)
     internal val pool = SparePool(activity, scope, environment, configuration.spareCount, ::openExternal, PageUi(this))
@@ -428,6 +429,12 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         }
 
         val stack = (opener as? Screen)?.stack ?: topStack
+        if (stack.isReplacing) {
+            while (stack.isReplacing) delay(16)
+            // The new screen has the id of the one that asked. Neither is left when the user went back.
+            val current = opener?.let { screens[it.id] ?: return OpenResult() }
+            return open(params, current, forcePresent)
+        }
         if (stack.isOpening) return OpenResult()
         // The second tap of two fast ones can get here after the first screen has arrived.
         if (opener != null && opener !== topStack.top && (params.tappedAt ?: received) < stack.openedAt) return OpenResult()
@@ -518,7 +525,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         val route = match?.route?.pattern ?: UNMATCHED
         val native = match?.route?.native?.let(configuration.nativeScreens::get)
         val screen = if (native != null) {
-            NativeScreen(context, id, url, route, presentation, openerId, options).also {
+            NativeScreen(context, colors, id, url, route, presentation, openerId, options).also {
                 it.setContent(native(NativeScreenContext(it, match.params, this)))
             }
         } else {
@@ -526,6 +533,23 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         }
         screens[id] = screen
         return screen
+    }
+
+    /** How high the page of a screen that is not in view will be. Null when only its stack can tell. */
+    internal fun pageHeight(screen: WebScreen): Int? {
+        if (screen.layout.parent != null) return screen.layout.body.run { height - paddingTop - paddingBottom }.takeIf { it > 0 }
+        val insets = ViewCompat.getRootWindowInsets(view) ?: return null
+        val isModal = screen.presentation == Presentation.Modal
+        val bar = tabBar?.takeIf { !isModal && topStack.modal == null && screen.options.tabBarHidden != true }
+        val height = when {
+            screen.presentation == Presentation.Sheet -> return null
+            isModal -> view.height
+            topStack.modal != null -> topStack.height
+            else -> main.height - (bar?.height ?: 0)
+        }
+        if (view.width == 0 || height <= 0 || bar?.height == 0) return null
+        screen.layout.bottomIsCovered = bar != null
+        return screen.layout.bodyHeight(view.width, height, insets).takeIf { it > 0 }
     }
 
     /** Refills the pool, unless a screen is on its way in; [open] calls this again once it arrived. */
@@ -637,6 +661,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         if (stack == null || stack.top !== screen) throw BridgeException("not_visible", "only the top screen can be replaced")
         if (stack.isOpening) return OpenResult()
         stack.isOpening = true
+        stack.isReplacing = true
         try {
             // Keeping the id means the opener still gets the result of whatever ends up closing.
             val next = makeScreen(url, screen.presentation, screen.openerId, screen.id)
@@ -654,6 +679,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             stack.replaceTop(next)
         } finally {
             stack.isOpening = false
+            stack.isReplacing = false
             replenishSpares()
         }
         return OpenResult(screen.id)
@@ -666,6 +692,19 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         val index = manifest.tabs.indexOfFirst { it.id == id }
         if (index < 0) throw BridgeException("bad_params", "no tab $id")
         selectTab(index)
+    }
+
+    /** Shows a short text on a tab, such as an unread count. Null removes it. */
+    fun setTabBadge(id: String, text: String?) {
+        val index = manifest.tabs.indexOfFirst { it.id == id }
+        if (index < 0) throw BridgeException("bad_params", "no tab $id")
+        val bar = tabBar ?: return
+        if (text == null) return bar.removeBadge(index + 1)
+        val badge = bar.getOrCreateBadge(index + 1)
+        val count = text.toIntOrNull()
+        badge.clearNumber()
+        badge.clearText()
+        if (count != null && count >= 0) badge.number = count else badge.text = text
     }
 
     /** Returns once the tab is on screen. */
@@ -703,6 +742,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         manifest.tabs.forEachIndexed { index, tab ->
             bar.menu.add(0, index + 1, index, tab.title).icon = Icons.find(context, tab.androidIcon, tab.systemIcon)
         }
+        colors?.applyTo(bar)
         bar.labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
         bar.selectedItemId = selected + 1
         bar.setOnItemSelectedListener { item ->

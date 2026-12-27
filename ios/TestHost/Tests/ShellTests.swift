@@ -412,6 +412,20 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(shell.status.screens.map(\.url), ["/", "/settings"])
     }
 
+    func testScreenOpenedWhileTheReplacementLoadsComesOnTop() async throws {
+        try await start { $0.readyTimeout = .seconds(5) }
+        shell.open(URL(string: "app:///items/1")!)
+        try await waitVisible("/items/1")
+        let screen = try XCTUnwrap(shell.visibleScreen?.handle)
+        let replacing = Task { try await shell.replace(screen, url: "/slow?delay=1000") }
+        try await Task.sleep(for: .milliseconds(100))
+        let opened = try await shell.open("/items/2", from: screen)
+        _ = try await replacing.value
+        XCTAssertNotNil(opened.screenId)
+        try await waitVisible("/items/2")
+        XCTAssertEqual(stack.viewControllers.compactMap { $0.screenHandle?.url }, ["/", "/slow?delay=1000", "/items/2"])
+    }
+
     func testScreenCanRedirectAsSoonAsItIsDrawn() async throws {
         try await start()
         shell.open(URL(string: "app:///redirect")!)
@@ -620,6 +634,17 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/")
     }
 
+    func testTabShowsItsBadge() async throws {
+        try await start()
+        let screen = try XCTUnwrap(shell.visibleScreen?.handle)
+        let item = try XCTUnwrap((shell.rootViewController as? UITabBarController)?.viewControllers?[1].tabBarItem)
+        let id = shell.manifest.tabs[1].id
+        try await shell.modules.navigation.setTabBadge(TabBadgeParams(id: id, text: "3"), from: screen)
+        XCTAssertEqual(item.badgeValue, "3")
+        try await shell.modules.navigation.setTabBadge(TabBadgeParams(id: id), from: screen)
+        XCTAssertNil(item.badgeValue)
+    }
+
     func testTabsAreDrawnOnFirstSelection() async throws {
         try await start {
             $0.nativeScreens["about"] = { _ in UIViewController() }
@@ -650,6 +675,9 @@ final class ShellTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(6_000))
 
         keepBusy(home)
+        // Since iOS 18 one tab fades into the other, and half way neither page is dark enough to count.
+        UIView.setAnimationsEnabled(false)
+        defer { UIView.setAnimationsEnabled(true) }
         try await shell.selectTab(id: shell.manifest.tabs[0].id)
         XCTAssertEqual(shell.status.visibleURL, "/")
         try await expectText()
@@ -1006,6 +1034,31 @@ final class ShellTests: XCTestCase {
         try await call("display", "keepAwake", "{ enabled: false }")
         try await waitForReply("null")
         XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+    }
+
+    func testNativePartsHaveTheColourOfTheWebTheme() async throws {
+        let window = try XCTUnwrap(SceneDelegate.shared.window)
+        defer { window.tintColor = nil }
+        func tints() -> [UIColor] {
+            [.light, .dark].map { window.tintColor.resolvedColor(with: UITraitCollection(userInterfaceStyle: $0)) }
+        }
+        let web = Bundle.main.url(forResource: "dist", withExtension: nil)!
+        var manifest = Shell.readManifest(web)
+        let android = ThemeAndroidColors(
+            primary: "#000000", onPrimary: "#000000", background: "#000000", surface: "#000000", surfaceContainer: "#000000",
+            onSurface: "#000000", onSurfaceVariant: "#000000", secondaryContainer: "#000000", onSecondaryContainer: "#000000"
+        )
+        manifest.theme = ManifestTheme(
+            ios: ThemeIos(light: ThemeIosColors(accent: "#ff0000"), dark: ThemeIosColors(accent: "#00ff00")),
+            android: ThemeAndroid(light: android, dark: android)
+        )
+        try await start { $0.manifest = manifest }
+        XCTAssertEqual(tints(), ["#ff0000", "#00ff00"].map { UIColor(hex: $0)! })
+        try await start { $0.manifest = manifest; $0.tintColor = UIColor(hex: "#0000ff") }
+        XCTAssertEqual(tints(), ["#0000ff", "#0000ff"].map { UIColor(hex: $0)! })
+        window.tintColor = UIColor(hex: "#ffff00")
+        try await start { $0.manifest = manifest; $0.followsWebTheme = false }
+        XCTAssertEqual(tints(), ["#ffff00", "#ffff00"].map { UIColor(hex: $0)! })
     }
 
     func testBrowserDialogsAreNative() async throws {

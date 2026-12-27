@@ -50,6 +50,7 @@ void startApp({ screens, bundleVersion });
 `src/screens/` 以下で `defineScreen(...)` をdefault exportしたファイルが1画面になります。別のフォルダに置くときは `mnwui({ screensDir: 'app/screens' })` と書きます。`route`、`presentation`、`options`、`preload`、`native` はビルド時に読むので、リテラルか同じファイルの定数で書きます。
 
 ```tsx
+// 引数は url, params, query。画面が復元されるときは、useScreenState の値が restored に入る
 const loader = ({ params }) => query(['item', params.id], () => api.getItem(params.id));
 
 export default defineScreen({
@@ -72,7 +73,7 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 
 | API | 役割 |
 |---|---|
-| `useNavigation()` | `push` `present` `replace` `pop` `popToRoot` `dismiss` `setResult` `switchTab` `share` |
+| `useNavigation()` | `push` `present` `replace` `pop` `popToRoot` `dismiss` `setResult` `switchTab` `setTabBadge` `share` |
 | `useRoute()` | `params` `query` `url` `pattern` |
 | `useLoaderData<typeof loader>()` | loaderの結果。`query()` を返したものは更新に追従する |
 | `useScreenOptions({...})` | タイトル、左右のボタン(`onPress`、`menu`)、`onBack`(戻るガード)、`onRefresh`(引っ張って更新) |
@@ -106,6 +107,10 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `backgroundColor` `backgroundColorDark` | WebViewの後ろの色。`#rrggbb` |
 | `sheetDetents` `sheetGrabber` | シートの高さ(`medium` `large`)とつまみ |
 
+iOS 26では、画面のどこを右へスワイプしても前の画面に戻ります。`<input type="range">` と、右へ戻せる横スクロールの上では戻りません。自作のスライダーや地図のように指で横に動かす部品には `data-mnwui-pan-x` 属性を付けてください。左端からのスワイプはいつでも効きます。
+
+画面の下端に固定する欄は `position: sticky; bottom: var(--mnwui-bottom-inset)` と書きます。`bottom: 0` では、スクロールの途中でホームインジケータやジェスチャーバーに重なります。
+
 `systemIcon` はSF Symbolsの名前です。Androidでは主なものを同梱のアイコンに置き換え、`androidIcon` を書くとアプリのdrawableを使います。
 
 ### ネイティブの機能
@@ -132,6 +137,8 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `login()` `logout()` | `login` はログインしたかどうか |
 | `openExternal(url)` `openSettings()` | アプリ内ブラウザか、OSの設定画面を開く |
 | `supports(name, version)` | このシェルに機能があるか。例: `supports('ui.datePicker', 2)` |
+
+メニューやダイアログの答えを待った後は、ブラウザから見るとタップの続きではなくなります。iOSでは `navigator.clipboard.writeText()` のような、タップの中でしか使えないWebのAPIが失敗します。
 
 失敗したときは `BridgeError` を投げます。`code` で理由を見分けます。
 
@@ -278,7 +285,16 @@ shareStore('cart', useCart, ['items']);
 
 ### ブラウザとテスト
 
-ネイティブのシェルがなければブラウザ用シェルが動き、`npx vite` だけで画面を確認できます。アプリ独自のモジュールの代わりは `startApp({ browser })` に渡します。単体テストでは `@mnwui/bridge/testing` の `installTestShell()` を使います。
+ネイティブのシェルがなければブラウザ用シェルが動き、`npx vite` だけで画面を確認できます。アプリ独自のモジュールの代わりは `startApp({ browser })` に渡します。タブは画面の下端に並びます。ログインが必要なAPIを試すときは、`login()` の後に `authFetch` が付けるトークンを渡します。`import.meta.env.DEV` の外に書くと、配布するバンドルにトークンが入ります。
+
+```tsx
+void startApp({
+  screens, bundleVersion,
+  browserAccessToken: import.meta.env.DEV ? () => ({ token: import.meta.env.VITE_DEV_TOKEN }) : undefined,
+});
+```
+
+単体テストでは `@mnwui/bridge/testing` の `installTestShell()` を使います。
 
 ## iOS
 
@@ -339,6 +355,8 @@ class MainActivity : ComponentActivity() {
 | `session` | なし | アクセストークン、ログイン、ログアウトの実装。利用者のID(`userID`、Androidは `userId`)を足すと、同じ人の再ログインで送信待ちの書き込みが残る |
 | `push`(Androidのみ) | なし | 通知の受け取り元。Firebaseなら `mnwui-fcm` の `FcmPush()` |
 | `showsNotificationsInForeground` | `true` | アプリを開いている間に届いた通知も表示する |
+| `followsWebTheme` | `true` | `mnwui.json` の `theme` の色をネイティブのバーにも使う |
+| `tintColor`(iOSのみ) | なし | ネイティブの部品の強調色。`theme` より優先する |
 | `nativeScreens` | 空 | `native` の名前からネイティブ画面を作る関数 |
 | `configureModules` | なし | SDKのモジュールの差し替え |
 | `extensions` | なし | [アプリ独自のモジュール](native-modules.md) |
@@ -347,7 +365,7 @@ class MainActivity : ComponentActivity() {
 
 シェルが出す文言(エラー画面、WebViewの更新の案内、再試行、キャンセルなど)は22言語分あります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。[多言語と右から左の表示](guides/languages.md#シェルの文言)に例があります。
 
-強調色は、ネイティブの部品はiOSの `tintColor` とAndroidのテーマ、Webの部品は `mnwui({ theme: { color: '#0a7d4f' } })` で変えます([色を合わせる](guides/components.md#色を合わせる))。
+色は `mnwui({ theme: { color: '#0a7d4f' } })` で、Webの部品とネイティブのバーをまとめて変えます([色を合わせる](guides/components.md#色を合わせる))。
 
 | `Shell` | 役割 |
 |---|---|

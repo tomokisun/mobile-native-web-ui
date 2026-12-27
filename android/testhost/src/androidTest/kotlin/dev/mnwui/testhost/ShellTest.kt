@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.app.NotificationManager
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Debug
@@ -23,6 +24,7 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
 import android.widget.Button
+import android.widget.ImageView
 import androidx.core.content.FileProvider
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.ViewCompat
@@ -276,9 +278,11 @@ class ShellTest {
         if (node == null) "" else "${" ".repeat(depth)}${node.className} ${node.text ?: ""} ${node.contentDescription ?: ""} ${node.extras.getCharSequence("AccessibilityNodeInfo.chromeRole") ?: ""} ${node.isVisibleToUser}\n" +
             (0 until node.childCount).joinToString("") { outline(node.getChild(it), depth + 1) }
 
-    private fun readable(node: AccessibilityNodeInfo?, label: String): Boolean =
-        node != null && (node.text?.contains(label) == true || node.contentDescription?.contains(label) == true ||
-            (0 until node.childCount).any { readable(node.getChild(it), label) })
+    private fun readable(node: AccessibilityNodeInfo?, label: String): Boolean = find(node, label) != null
+
+    private fun find(node: AccessibilityNodeInfo?, label: String): AccessibilityNodeInfo? =
+        if (node == null || node.text?.contains(label) == true || node.contentDescription?.contains(label) == true) node
+        else (0 until node.childCount).firstNotNullOfOrNull { find(node.getChild(it), label) }
 
     private fun screenshot(name: String) {
         SystemClock.sleep(300)
@@ -863,6 +867,20 @@ class ShellTest {
     }
 
     @Test
+    fun tabShowsItsBadge() {
+        fun badge() = onMain { activity ->
+            (findAll(activity.shell.view) { it is BottomNavigationView }.single() as BottomNavigationView).getBadge(2)?.let { if (it.hasNumber()) "${it.number}" else it.text }
+        }
+        assertEquals("ok", call("navigation", "setTabBadge", "{ id: 'settings', text: '3' }"))
+        assertEquals("3", badge())
+        assertEquals("ok", call("navigation", "setTabBadge", "{ id: 'settings', text: 'new' }"))
+        assertEquals("new", badge())
+        assertEquals("ok", call("navigation", "setTabBadge", "{ id: 'settings' }"))
+        assertEquals(null, badge())
+        assertEquals("bad_params", call("navigation", "setTabBadge", "{ id: 'nowhere', text: '1' }"))
+    }
+
+    @Test
     fun memoryWarningKeepsOnlyTheVisibleScreen() {
         tap("アイテム 5")
         waitVisible("/items/5")
@@ -1213,6 +1231,69 @@ class ShellTest {
         SystemClock.sleep(1_500)
         waitVisible("/")
         assertEquals(listOf("/", "/settings"), status().screens.map { it.url })
+    }
+
+    @Test
+    fun barsHaveTheColoursOfTheWebTheme() {
+        scenario.close()
+        scenario = ActivityScenario.launch(
+            Intent(InstrumentationRegistry.getInstrumentation().targetContext, MainActivity::class.java).putExtra("theme", true),
+        )
+        waitVisible("/")
+        val theme = MainActivity.THEME
+        val tabBar = onMain { activity -> findAll(activity.shell.view) { it is BottomNavigationView }.first() }
+        assertEquals("tab bar", theme.surfaceContainer, colorAt(tabBar, 4, 4))
+        // The indicator is wider than the icon in it.
+        val icon = onMain { findAll(tabBar) { it is ImageView && it.isShown }.first() }
+        assertEquals("selected tab", theme.secondaryContainer, colorAt(icon, -icon.width / 4, icon.height / 2))
+
+        open("/bottom")
+        waitVisible("/bottom")
+        val bar = onMain(::toolbar)
+        assertEquals("app bar", theme.surface, colorAt(bar, bar.width / 2, bar.height - 4))
+        Espresso.pressBack()
+        waitVisible("/")
+        js("document.body.style.minHeight = '300vh'; window.scrollTo(0, 1000)")
+        val scrolled = onMain(::toolbar)
+        waitFor("the colour of a scrolled bar") { colorAt(scrolled, scrolled.width / 2, scrolled.height - 4) == theme.surfaceContainer }
+    }
+
+    /** What is on the screen at a place in the view, as `#rrggbb`. */
+    private fun colorAt(view: View, x: Int, y: Int): String {
+        val location = IntArray(2).also { onMain { _ -> view.getLocationOnScreen(it) } }
+        val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        return "#%06x".format(screen.getPixel(location[0] + x, location[1] + y) and 0xffffff)
+    }
+
+    @Test
+    fun barAtTheBottomStaysAboveTheSystemBar() {
+        open("/bottom")
+        waitVisible("/bottom")
+        SystemClock.sleep(500)
+        val bottom = (js("return document.querySelector('#bar').getBoundingClientRect().bottom * devicePixelRatio") as Number).toDouble()
+        // A page is a whole number of CSS pixels high.
+        val density = onMain { it.resources.displayMetrics.density }
+        val (page, limit) = onMain { activity ->
+            val top = IntArray(2).also(webView(activity)::getLocationInWindow)[1]
+            val bars = ViewCompat.getRootWindowInsets(activity.shell.view)!!.getInsets(WindowInsetsCompat.Type.systemBars())
+            top to activity.shell.view.rootView.height - bars.bottom
+        }
+        assertTrue("the bar ends at ${page + bottom}, the system bar starts at $limit", page + bottom < limit + density)
+        assertEquals("the page was drawn at another height first", js("return String(innerHeight)"), text("#first"))
+
+        // TalkBack must be told of the height the page has now, not of an earlier one.
+        assertReadable("送信", "")
+        val window = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
+        val told = Rect().also(find(window, "送信")!!::getBoundsInScreen).bottom
+        val drawn = onMain { IntArray(2).also(webView(it)::getLocationOnScreen)[1] } + bottom
+        assertEquals("the end of the bar for TalkBack", drawn, told.toDouble(), 2.0 * density)
+    }
+
+    @Test
+    fun screenOpenedWhileTheReplacementLoadsComesOnTop() {
+        open("/redirect?then=/items/2")
+        waitVisible("/items/2")
+        assertEquals(listOf("/", "/items/7", "/items/2"), status().screens.map { it.url }.filter { it != "/settings" })
     }
 
     @Test
