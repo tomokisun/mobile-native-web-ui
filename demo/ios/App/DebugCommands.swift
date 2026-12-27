@@ -17,6 +17,7 @@ struct DebugCommands {
         case "check-updates": return (try? await shell.checkForUpdates().rawValue) ?? "error"
         case "memory-warning": shell.debug.simulateMemoryWarning()
         case "watch-touches": _ = await evaluate(Self.watchTouches)
+        case "result": return await evaluate("document.querySelector('[role=status]')?.textContent ?? ''")
         case "touches": return await evaluate("window.demoTouches.join(' ')")
         default: return nil
         }
