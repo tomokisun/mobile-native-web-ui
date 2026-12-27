@@ -16,6 +16,7 @@ class DemoTestCase: XCTestCase {
         if let run = testRun, run.totalFailureCount > 0 { print("measured: \(name) began \(run.startDate.map { "\($0)" } ?? "?")") }
         if let run = testRun, run.totalFailureCount > 0, app?.state == .runningForeground {
             print("=== screen at failure of \(name)\n\(app.debugDescription.prefix(9000))")
+            print("the page got: \(debug("touches").map { String(decoding: $0, as: UTF8.self) } ?? "no answer")")
             let picture = XCUIScreen.main.screenshot().image
             let size = CGSize(width: 240, height: 240 * picture.size.height / picture.size.width)
             let format = UIGraphicsImageRendererFormat()
@@ -101,11 +102,8 @@ class DemoTestCase: XCTestCase {
     func focus(_ field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         expect(field, file: file, line: line)
         waitUntilStill(file: file, line: line)
-        debug("watch-touches")
         field.tap()
-        guard !app.keyboards.firstMatch.waitForExistence(timeout: 15) else { return }
-        let touches = debug("touches").map { String(decoding: $0, as: UTF8.self) } ?? "no answer"
-        XCTFail("no keyboard after a tap, the page got: \(touches)", file: file, line: line)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 15), "no keyboard after a tap", file: file, line: line)
     }
 
     /// Where the tab bar or the keyboard starts.

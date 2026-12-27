@@ -179,11 +179,8 @@ final class NavigationTests: DemoTestCase {
         launch()
         let row = element("トートバッグ 1")
         expect(row)
-        debug("watch-touches")
         row.doubleTap()
-        if !bar("トートバッグ 1").waitForExistence(timeout: 10) {
-            XCTFail("nothing was pushed, the page saw: \(String(decoding: debug("touches") ?? Data(), as: UTF8.self))")
-        }
+        expect(bar("トートバッグ 1"))
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
         XCTAssertEqual(try shellState().depth, 2)
     }

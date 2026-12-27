@@ -141,6 +141,7 @@ abstract class DemoTest {
     private fun describeScreen(): String = buildString {
         InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
         appendLine("state: " + runCatching { debug("state") }.getOrElse { it.toString() })
+        appendLine("the pages got: " + runCatching { debug("touches") }.getOrElse { it.toString() })
         appendLine("ink: " + runCatching { Pixels().inkRatio(0.0, 0.2, 1.0, 0.6) }.getOrNull())
         var left = 70
         fun visit(node: AccessibilityNodeInfo, indent: String) {
