@@ -6,3 +6,4 @@
 .page input, .page textarea { box-sizing: border-box; width: 100%; padding: 10px; margin: 8px 0; }
 .result { padding: 12px 16px; margin: 0; }
 .form .spacer { height: 60vh; }
+.bar { padding: 8px 16px; }

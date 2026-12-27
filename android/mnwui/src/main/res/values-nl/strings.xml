@@ -3,6 +3,9 @@
 <resources>
     <string name="mnwui_error_title">Laden mislukt</string>
     <string name="mnwui_error_message">Controleer je verbinding en probeer het opnieuw.</string>
+    <string name="mnwui_webview_title">Update vereist</string>
+    <string name="mnwui_webview_message">Werk Android System WebView bij en open de app opnieuw.</string>
+    <string name="mnwui_webview_update">Bijwerken</string>
     <string name="mnwui_retry">Opnieuw proberen</string>
     <string name="mnwui_cancel">Annuleren</string>
     <string name="mnwui_close">Sluiten</string>

@@ -25,6 +25,10 @@ final class ShellNavigation: NavigationModule {
         return try await shell.open(params, from: screen, forcePresent: true)
     }
 
+    func prepare(_ params: OpenParams, from screen: ScreenHandle) async {
+        shell.prepare(params, from: screen)
+    }
+
     func replace(_ params: ReplaceParams, from screen: ScreenHandle) async throws -> OpenResult {
         await shell.waitUntilPlaced(screen)
         return try await shell.replace(screen, url: params.url)
@@ -46,6 +50,7 @@ final class ShellNavigation: NavigationModule {
     }
 
     func setResult(_ params: CloseParams, from screen: ScreenHandle) { screen.result = params.result }
+    func setTabBadge(_ params: TabBadgeParams, from screen: ScreenHandle) async throws { try shell.setTabBadge(params.text, onTab: params.id) }
     func switchTab(_ params: SwitchTabParams, from screen: ScreenHandle) async throws { try await shell.selectTab(id: params.id) }
 
     func setBackGuard(_ params: BackGuardParams, from screen: ScreenHandle) {

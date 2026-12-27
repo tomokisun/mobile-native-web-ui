@@ -7,6 +7,21 @@ interface ScreenHandle
   val url: String
 interface WebCaller
   suspend fun call(module: String, method: String, params: JSONObject): JSONObject
+interface NativeExtension
+  val extensionName: String
+  val extensionVersions: Map<String, Int>
+  suspend fun dispatch(method: String, params: JSONObject, screen: ScreenHandle): JSONObject?
+object JsonField
+  fun string(value: Any): String
+  fun double(value: Any): Double
+  fun int(value: Any): Int
+  fun boolean(value: Any): Boolean
+  fun record(value: Any): JSONObject
+  fun json(json: JSONObject, key: String): Any?
+  fun <T> readOrNull(json: JSONObject, key: String, reader: (Any) -> T): T?
+  fun <T : Any> read(json: JSONObject, key: String, reader: (Any) -> T): T
+  fun <T> listOrNull(json: JSONObject, key: String, reader: (Any) -> T): List<T>?
+  fun <T> list(json: JSONObject, key: String, reader: (Any) -> T): List<T>
 
 // android/contract/src/main/kotlin/dev/mnwui/core/BundleUpdater.kt
 enum class UpdateResult
@@ -36,6 +51,11 @@ class BundleUpdater(
 
 // android/contract/src/main/kotlin/dev/mnwui/core/ByteRange.kt
 fun partOf(range: String, length: Long): LongRange?
+
+// android/contract/src/main/kotlin/dev/mnwui/core/ExtensionSet.kt
+class ExtensionSet(extensions: List<NativeExtension>)
+  val capabilities: Map<String, Int>
+  suspend fun dispatch(method: String, params: JSONObject, screen: ScreenHandle, otherwise: suspend () -> JSONObject?): JSONObject?
 
 // android/contract/src/main/kotlin/dev/mnwui/core/Languages.kt
 object Languages

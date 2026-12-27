@@ -8,7 +8,34 @@ public struct BridgeError: Error, Equatable
 public protocol JSONModel
   init(json: [String: Any]) throws
   var json: [String: Any] { get }
+extension JSONModel
+  public var jsonValue: Any { get }
+  public init(jsonValue: Any) throws
 public protocol JSONEnum: RawRepresentable where RawValue == String
+extension JSONEnum
+  public var jsonValue: Any { get }
+  public init(jsonValue: Any) throws
+public enum JSONField
+  public static func value<T>(_ json: [String: Any], _ key: String) throws -> T
+  public static func valueIfPresent<T>(_ json: [String: Any], _ key: String) throws -> T?
+  public static func model<T: JSONModel>(_ json: [String: Any], _ key: String, _: T.Type) throws -> T
+  public static func modelIfPresent<T: JSONModel>(_ json: [String: Any], _ key: String, _: T.Type) throws -> T?
+  public static func array<T: JSONModel>(_ json: [String: Any], _ key: String, _: T.Type) throws -> [T]
+  public static func arrayIfPresent<T: JSONModel>(_ json: [String: Any], _ key: String, _ type: T.Type) throws -> [T]?
+  public static func model<T: JSONEnum>(_ json: [String: Any], _ key: String, _: T.Type) throws -> T
+  public static func modelIfPresent<T: JSONEnum>(_ json: [String: Any], _ key: String, _: T.Type) throws -> T?
+  public static func array<T: JSONEnum>(_ json: [String: Any], _ key: String, _: T.Type) throws -> [T]
+  public static func arrayIfPresent<T: JSONEnum>(_ json: [String: Any], _ key: String, _ type: T.Type) throws -> [T]?
+
+// ios/Sources/MNWUI/Bridge/NativeExtension.swift
+@MainActor public protocol NativeExtension: AnyObject
+  var extensionName: String { get }
+  var extensionVersions: [String: Int] { get }
+  func dispatch(_ method: String, _ params: [String: Any], from screen: ScreenHandle) async throws -> [String: Any]?
+
+// ios/Sources/MNWUI/Modules/Answer.swift
+public final class Answer<Value>
+  public func send(_ value: Value)
 
 // ios/Sources/MNWUI/Push/PushNotifications.swift
 @MainActor public final class PushNotifications: NSObject, UNUserNotificationCenterDelegate
@@ -55,12 +82,20 @@ public struct ShellMetric
   public func start(in window: UIWindow)
   public var stateRestorationActivity: NSUserActivity { get }
   @discardableResult public func checkForUpdates() async throws -> UpdateResult
+  public var strings: ShellStrings { get }
   public func setLocale(_ tag: String?) throws
   public func open(_ url: URL)
   @discardableResult public func open(_ url: String, from screen: ScreenHandle?) async throws -> OpenResult
   public func close(_ screen: ScreenHandle, result: Any? = nil)
   public func sessionChanged(loggedIn: Bool)
   public var status: ShellStatus { get }
+  public func send(_ event: NativeEvent, to screen: ScreenHandle? = nil)
+  public func present(_ controller: UIViewController) async
+  public func present<Value>(otherwise: Value, _ make: @escaping (Answer<Value>) -> (UIViewController, AnyObject?)) async -> Value
+  public func publishFile(_ data: Data, extension ext: String) throws -> String
+  public func publishFile(copying file: URL) throws -> String
+  public func publishedFile(_ url: String) -> URL?
+  public func setTabBadge(_ text: String?, onTab id: String) throws
 extension Shell: UITabBarControllerDelegate
   public func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool
   public func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController)
@@ -109,10 +144,12 @@ public struct ShellConfiguration
   public var showsNotificationsInForeground = true
   public var nativeScreens: [String: @MainActor (NativeScreenContext) -> UIViewController]
   public var configureModules: (@MainActor (inout NativeModuleSet) -> Void)?
+  public var extensions: (@MainActor (Shell) -> [any NativeExtension])?
   public var onMetric: ((ShellMetric) -> Void)?
   public var telemetry: TelemetryConfiguration?
   public var strings: (_ locale: String) -> ShellStrings
   public var tintColor: UIColor?
+  public var followsWebTheme = true
   public init(webDirectory: URL)
 
 // ios/Sources/MNWUI/Shell/ShellStatus.swift
@@ -191,3 +228,12 @@ public enum UpdateResult: String, Sendable
   case upToDate
   case notEligible
   case rejected
+
+// ios/Sources/MNWUIDevice/Device.swift
+@MainActor public func deviceExtensions(_ shell: Shell) -> [any NativeExtension]
+
+// ios/Sources/MNWUIOrganizer/Organizer.swift
+@MainActor public func organizerExtensions(_ shell: Shell) -> [any NativeExtension]
+
+// ios/Sources/MNWUIScanner/Scanner.swift
+@MainActor public func scannerExtensions(_ shell: Shell) -> [any NativeExtension]

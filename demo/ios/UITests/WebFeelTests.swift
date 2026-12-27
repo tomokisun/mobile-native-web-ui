@@ -21,10 +21,15 @@ final class WebFeelTests: DemoTestCase {
         launch()
         openLab("文字とジェスチャー")
         let body = text(containing: "選択できる本文です")
-        body.press(forDuration: 1.2)
-        // Tapping the selection brings up a menu that did not come by itself.
-        if !selectionMenu.waitForExistence(timeout: 5) { body.press(forDuration: 1.2) }
-        expect(selectionMenu, timeout: 5)
+        expect(body)
+        // The menu comes when the finger leaves text that is selected by then, which takes a slow machine over a second.
+        for _ in 0..<3 {
+            body.press(forDuration: 3)
+            if selectionMenu.waitForExistence(timeout: 5) { return }
+            // Drops the selection, because a long press inside one brings up no menu.
+            element("選択できない見出し").tap()
+        }
+        XCTFail("no menu after long presses on selectable text")
     }
 
     func testWEB03_doubleTapAndPinchDoNotZoom() {

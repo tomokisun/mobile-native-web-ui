@@ -5,7 +5,7 @@ import './ui/rtl.css';
 export { startApp, type AppConfig } from './runtime.tsx';
 export { defineScreen, type Loader, type LoaderArgs, type ScreenDefinition, type ScreenEntry } from './screen.ts';
 export {
-  useLoaderData, useNavigation, useRoute, useScreenLifecycle, useScreenOptions, useScreenResult, useScreenState,
+  useLoaderData, useNativeEvent, useNavigation, useRoute, useScreenLifecycle, useScreenOptions, useScreenResult, useScreenState,
   type BarButtonOptions, type DynamicScreenOptions, type Navigation, type OpenOptions, type ScreenLifecycle,
 } from './hooks.ts';
 export { invalidateQueries, query, queryClient, type QueryOptions, type QuerySpec } from './query.ts';
@@ -35,11 +35,12 @@ export {
   Avatar, Badge, Card, Chip, ChipGroup, Tag,
   type AvatarProps, type BadgeProps, type CardProps, type ChipGroupProps, type ChipProps, type TagProps,
 } from './ui/display.tsx';
-export { BridgeError, isNative, shell, supports } from '@mnwui/bridge';
+export { BridgeError, isNative, native, shell, supports } from '@mnwui/bridge';
 export type {
-  AlertButton, AlertButtonStyle, AlertParams, AppState, BarButton, BarButtonStyle, BridgeErrorCode, DatePickerMode, DatePickerParams, ImageSource, ImpactStyle,
-  Json, ManifestRoute, MenuItem, NotificationFeedback, NotificationPayload, PermissionName, PermissionStatus, PickedImage, PickImageParams,
+  AccessToken, AlertButton, AlertButtonStyle, AlertParams, AppState, BarButton, BarButtonStyle, BridgeErrorCode, DatePickerMode, DatePickerParams, ImageSource, ImpactStyle,
+  Json, ManifestRoute, MenuItem, NativeEvents, NotificationFeedback, NotificationPayload, PermissionName, PermissionStatus, PickedImage, PickImageParams,
   PlatformName, Position, Presentation, PushRegistration, PushService, Rect, ScreenOptions, ShareParams, SheetDetent, ShellInfo, ShellLanguage, ToastDuration,
 } from '@mnwui/bridge';
+export type { ShellHandlers } from '@mnwui/bridge/testing';
 export type { Route } from './context.ts';
 export { useMutation, useQuery, useInfiniteQuery } from '@tanstack/react-query';

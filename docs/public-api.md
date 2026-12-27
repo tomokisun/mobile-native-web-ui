@@ -12,9 +12,10 @@ SDKを使うアプリが触れる面を1枚にまとめたものです。アプ�
 | `packages/react` | `@mnwui/react`。画面の定義、フック、UIキット、ランタイム |
 | `packages/vite` | `@mnwui/vite`。画面を集めて `mnwui.json`(ルートマニフェスト)を作るViteプラグイン |
 | `packages/adapters` | `@mnwui/adapters`。React Router、TanStack Router、wouter、Next.jsのコードを画面で動かす部品と、ストアの共有 |
+| `packages/extras` | `@mnwui/extras`。クリップボード、ファイル、画面の点灯維持、コードの読み取り、連絡先、カレンダー |
 | `packages/cli` | `@mnwui/cli`。新しいアプリの作成、既存のReactアプリへの追加、動かない書き方の検査 |
 | `packages/release` | `mnwui-release`。Webバンドルの署名、段階配信、ロールバックをするCLI |
-| `packages/codegen` | `contract.ts` からSwift・Kotlinを生成 |
+| `packages/codegen` | `@mnwui/codegen`。`contract.ts` とアプリ独自の契約からSwift・Kotlinを生成 |
 | `ios` | Swift Package `MNWUI`(iOS 17以降) |
 | `android` | Gradleプロジェクト。`:mnwui`(minSdk 29)と、Android SDKなしでテストできる `:contract` |
 | `demo` | 全機能を使うデモアプリ |
@@ -51,13 +52,14 @@ void startApp({ screens, bundleVersion });
 `src/screens/` 以下で `defineScreen(...)` をdefault exportしたファイルが1画面になります。別のフォルダに置くときは `mnwui({ screensDir: 'app/screens' })` と書きます。`route`、`presentation`、`options`、`preload`、`native` はビルド時に読むので、リテラルか同じファイルの定数で書きます。
 
 ```tsx
+// 引数は url, params, query。画面が復元されるときは、useScreenState の値が restored に入る
 const loader = ({ params }) => query(['item', params.id], () => api.getItem(params.id));
 
 export default defineScreen({
   route: '/items/:id',
   presentation: 'push',          // push | modal | sheet | tab-root | external
   options: { title: '商品詳細' },
-  preload: true,                 // 予備のWebViewでチャンクを先に評価する
+  preload: true,                 // 予備のWebViewでチャンクを先に評価し、リンクに指が触れた時点でloaderと描画を始める。開かれないこともあるので、描いただけで何かを変える画面には付けない
   native: 'itemDetail',          // この名前のネイティブ画面があるシェルでは、そちらで開く
   loader,
   component: ItemDetail,
@@ -73,7 +75,7 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 
 | API | 役割 |
 |---|---|
-| `useNavigation()` | `push` `present` `replace` `pop` `popToRoot` `dismiss` `setResult` `switchTab` |
+| `useNavigation()` | `push` `present` `replace` `pop` `popToRoot` `dismiss` `setResult` `switchTab` `setTabBadge` |
 | `useRoute()` | `params` `query` `url` `pattern` |
 | `useLoaderData<typeof loader>()` | loaderの結果。`query()` を返したものは更新に追従する |
 | `useScreenOptions({...})` | タイトル、左右のボタン(`onPress`、`menu`)、`onBack`(戻るガード)、`onRefresh`(引っ張って更新) |
@@ -83,6 +85,7 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `useOnline()` | 接続があるか。`false` なら確実に圏外 |
 | `useWaitingWrites(write)` | サーバーにまだ届いていない書き込み。`params` `createdAt` `error` `retry()` `discard()`。省くとすべて |
 | `useAppState(key, initial)` | 全画面で共有する状態。正はネイティブが持つ。`useScreenState` と同じく、前の値から次を決める関数も渡せる |
+| `useNativeEvent(topic, fn)` | アプリ独自のモジュールが送るイベント |
 | `useLocale()` | アプリの言語と向き、`setLocale`。[多言語と右から左の表示](guides/languages.md)を参照 |
 | `useNative()` | `alert` `actionSheet` `menu` `datePicker` `toast` `haptics` `share` `pickImage` `getPosition` `authenticate` `getPermission` `requestPermission` `notifications` `storage` `login` `logout` `openExternal` `openSettings` |
 
@@ -103,10 +106,14 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `leftButtons` `rightButtons` | ナビバーのボタン。`id` は必須。ほかに `title` `systemIcon` `androidIcon` `accessibilityLabel` `style`(`plain` `prominent` `destructive`) `disabled` `menu` |
 | `pullToRefresh` | 引っ張って更新。`onRefresh` がなければ、loaderのクエリを取り直す |
 | `bounces` | 端での跳ね返り |
-| `backgroundColor` `backgroundColorDark` | WebViewの後ろの色。`#rrggbb` |
+| `backgroundColor` `backgroundColorDark` | WebViewの後ろの色。`#rrggbb`。iOSでは省くと、ページを描いたときの `body` の背景色 |
 | `sheetDetents` `sheetGrabber` | シートの高さ(`medium` `large`)とつまみ |
 
-`systemIcon` はSF Symbolsの名前です。Androidでは主なものを同梱のアイコンに置き換え、`androidIcon` を書くとアプリのdrawableを使います。
+iOS 26では、画面のどこを右へスワイプしても前の画面に戻ります。`<input type="range">` と、右へ戻せる横スクロールの上では戻りません。自作のスライダーや地図のように指で横に動かす部品には `data-mnwui-pan-x` 属性を付けてください。左端からのスワイプはいつでも効きます。
+
+画面の下端に固定する欄は `position: sticky; bottom: var(--mnwui-bottom-inset)` と書きます。`bottom: 0` では、スクロールの途中でホームインジケータやジェスチャーバーに重なります。
+
+`systemIcon` はSF Symbolsの名前です。タブでは、`selectedSystemIcon` がなければ塗りつぶしの記号(`.fill`)があるときそれを使います。Androidでは主なものを同梱のアイコンに置き換え、`androidIcon` を書くとアプリのdrawableを使います。
 
 ### ネイティブの機能
 
@@ -132,6 +139,8 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `login()` `logout()` | `login` はログインしたかどうか |
 | `openExternal(url)` `openSettings()` | アプリ内ブラウザか、OSの設定画面を開く |
 
+メニューやダイアログの答えを待った後は、ブラウザから見るとタップの続きではなくなります。iOSでは `navigator.clipboard.writeText()` のような、タップの中でしか使えないWebのAPIが失敗します。
+
 失敗したときは `BridgeError` を投げます。両OSで同じ `code` なので、理由を見分けられます。
 
 | `code` | 理由 |
@@ -147,6 +156,8 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `no_shell` | シェルのないところで呼んだ |
 | `native_error` | そのほか。ネイティブ側のアプリのコードが投げたエラーもここに入る |
 
+ここにない機能は、アプリのSwiftとKotlinで書いて `native.<モジュール>.<メソッド>()` で呼べます。手順は[アプリ独自のネイティブ機能](native-modules.md)にあります。
+
 ### プッシュ通知
 
 組み込み方は[導入ガイド](getting-started.md#プッシュ通知)にあります。
@@ -161,6 +172,38 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 - バックグラウンドのAndroidでFirebaseが表示した通知は、タップ時に `title` と `body` を持ちません。画面で使う値は `data` に入れてください。
 - FCMの `data` の値は文字列だけです。APNsでは数値やオブジェクトも届きます。
 - タイトルも本文もない通知は、Androidでアプリを開いている間だけ `onNotification` に届きます。それ以外の裏での処理はアプリ側で実装します。
+
+### 追加の機能
+
+使うアプリだけが入れる機能です。本体に含めないので、使わないアプリに権限の説明や容量は増えません。
+
+| import | 関数 | 結果 |
+|---|---|---|
+| `@mnwui/extras/device` | `clipboard.read()` `clipboard.write(text)` | 文字列。文字がなければ `undefined` |
+| | `pickFiles({ types, multiple })` | `{ url, name, type, size }` の配列。`url` はアプリを再起動するまで有効 |
+| | `saveFile(name, content)` `shareFile(name, content)` | 保存または共有したか。`content` は文字列、`Blob`、`{ url }`。Androidの共有は、実際に共有したかが分からず常に `true` |
+| | `useKeepAwake(enabled)` | この画面が見えているあいだ、画面を消灯させない |
+| `@mnwui/extras/scanner` | `scanCode(formats)` | `{ text, format }`。QRコードと主なバーコードを読む |
+| `@mnwui/extras/organizer` | `pickContact(field)` | `{ name, value }`。`field` は `phone` `email`。連絡先の権限は要らない |
+| | `addCalendarEvent({ title, start, end, allDay, location, notes })` | 保存したか。Androidは分からないので `undefined`。カレンダーの権限は要らない |
+
+`npm install @mnwui/extras` のあと、使うものをネイティブ側にも足します。
+
+| | iOSのproduct | Androidの依存 | シェルに渡す関数 |
+|---|---|---|---|
+| device | `MNWUIDevice` | `io.github.tomokisun:mnwui-device` | `deviceExtensions(shell)` |
+| scanner | `MNWUIScanner` | `io.github.tomokisun:mnwui-scanner` | `scannerExtensions(shell)` |
+| organizer | `MNWUIOrganizer` | `io.github.tomokisun:mnwui-organizer` | `organizerExtensions(shell)` |
+
+```swift
+configuration.extensions = { deviceExtensions($0) + scannerExtensions($0) }
+```
+
+```kotlin
+ShellConfiguration(extensions = { deviceExtensions(it) + scannerExtensions(it) })
+```
+
+scannerは、iOSでは `NSCameraUsageDescription` が要ります。AndroidではGoogle Play開発者サービスの画面を使うので権限は要らず、サービスのない端末では `unavailable` になります。ブラウザで画面を開くときの代わりは `startApp({ screens, bundleVersion, browser: () => import('@mnwui/extras/browser') })` で入ります。
 
 ### データ
 
@@ -256,7 +299,16 @@ shareStore('cart', useCart, ['items']);
 
 ### ブラウザとテスト
 
-ネイティブのシェルがなければブラウザ用シェルが動き、`npx vite` だけで画面を確認できます。単体テストでは `@mnwui/bridge/testing` の `installTestShell()` を使います。
+ネイティブのシェルがなければブラウザ用シェルが動き、`npx vite` だけで画面を確認できます。アプリ独自のモジュールの代わりは `startApp({ browser })` に渡します。タブは画面の下端に並びます。ログインが必要なAPIを試すときは、`login()` の後に `authFetch` が付けるトークンを渡します。`import.meta.env.DEV` の外に書くと、配布するバンドルにトークンが入ります。
+
+```tsx
+void startApp({
+  screens, bundleVersion,
+  browserAccessToken: import.meta.env.DEV ? () => ({ token: import.meta.env.VITE_DEV_TOKEN }) : undefined,
+});
+```
+
+単体テストでは `@mnwui/bridge/testing` の `installTestShell()` を使います。
 
 ## iOS
 
@@ -317,14 +369,17 @@ class MainActivity : ComponentActivity() {
 | `session` | なし | アクセストークン、ログイン、ログアウトの実装。利用者のID(`userID`、Androidは `userId`)を足すと、同じ人の再ログインで送信待ちの書き込みが残る |
 | `push`(Androidのみ) | なし | 通知の受け取り元。Firebaseなら `mnwui-fcm` の `FcmPush()` |
 | `showsNotificationsInForeground` | `true` | アプリを開いている間に届いた通知も表示する |
+| `followsWebTheme` | `true` | `mnwui.json` の `theme` の色をネイティブのバーにも使う |
+| `tintColor`(iOSのみ) | なし | ネイティブの部品の強調色。`theme` より優先する |
 | `nativeScreens` | 空 | `native` の名前からネイティブ画面を作る関数 |
-| `configureModules` | なし | ブリッジのモジュールの差し替え |
+| `configureModules` | なし | SDKのモジュールの差し替え |
+| `extensions` | なし | [アプリ独自のモジュール](native-modules.md) |
 | `onMetric` | なし | 計測イベントの受け取り |
 | `telemetry` | なし | 本番の性能とエラーの集計と送信。[運用ガイド](monitoring.md)に設定と届く項目がある |
 
-シェルが出す文言(エラー画面、再試行、キャンセルなど)は22言語分あります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。[多言語と右から左の表示](guides/languages.md#シェルの文言)に例があります。
+シェルが出す文言(エラー画面、WebViewの更新の案内、再試行、キャンセルなど)は22言語分あります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。[多言語と右から左の表示](guides/languages.md#シェルの文言)に例があります。
 
-強調色は、ネイティブの部品はiOSの `tintColor` とAndroidのテーマ、Webの部品は `mnwui({ theme: { color: '#0a7d4f' } })` で変えます([色を合わせる](guides/components.md#色を合わせる))。
+色は `mnwui({ theme: { color: '#0a7d4f' } })` で、Webの部品とネイティブのバーをまとめて変えます([色を合わせる](guides/components.md#色を合わせる))。CSSで細かく変えるときは `--mnwui-tint`、その上の文字の `--mnwui-on-tint`、Androidの `tinted` のボタンと選択中の項目の `--mnwui-tonal` `--mnwui-on-tonal` です。
 
 | `Shell` | 役割 |
 |---|---|
@@ -333,8 +388,10 @@ class MainActivity : ComponentActivity() {
 | `close(screen, result)` | ネイティブの画面を閉じ、開いた画面に結果を渡す |
 | `status` | 画面のURLと開き方と状態、生存中・予備・休眠の数 |
 | `store` | 共有状態の読み書き |
+| `send(event, screen)` | アプリ独自のイベントを1画面か全画面に送る |
 | `language` `setLocale(tag)` | アプリの言語と、その変更 |
 | `context`(Androidのみ) | アプリの言語のリソースを持つActivityの `Context` |
+| `strings`(iOSのみ) | シェルが出す文言。アプリの言語のもの |
 | `sessionChanged(loggedIn)` | ネイティブ側で起きたログイン・ログアウトを全画面に知らせる |
 | `checkForUpdates()` | Webバンドルの更新をいま確かめる |
 | `debug.killVisibleWebView()` | 表示中のWebViewのプロセスを落とす(開発ビルドのみ) |
@@ -373,7 +430,7 @@ Androidの通知のアイコンは `mnwui_push` というdrawable、チャンネ
 | 名前 | 値 | 起きたこと |
 |---|---|---|
 | `launch.firstReady` | `ms`, `ok` | 起動から最初の画面が描けた。`ok` が偽なら、エラー画面か60秒の時間切れ |
-| `push` | `presentation`, `via`(`ready` か `timeout`), `spareHit` と各時刻 | 画面を開いた |
+| `push` | `presentation`, `via`(`ready` か `timeout`), `spareHit`、`ahead`(指が触れている間に描き始めていた)と各時刻 | 画面を開いた |
 | `stack` | `depth`, `live`, `spares` | 積んだ画面と生きているWebViewの数が変わった |
 | `webview.warm` | `wv`, `ms`, `reused` | 予備のWebViewが使えるようになった。`reused` は、閉じた画面のWebViewを使い回したもの(iOSのみ) |
 | `webview.terminated` | `wv` | WebViewのプロセスが終了した |
@@ -382,7 +439,7 @@ Androidの通知のアイコンは `mnwui_push` というdrawable、チャンネ
 | `screen.render`, `screen.restore` | `wv`, `hit`, `ms`, `frameVia`, `receivedAt`, `committedAt`, `readyAt` | 画面を描いた、または休眠や終了から描き直した。最後の3つはWebが描画を受け取り、反映し、表示した時刻 |
 | `screen.hibernate` | `wv` | 画面を休眠させた |
 | `screen.recover` | `crashes`, `visible` | 終了したWebViewを作り直した。`visible` は、いちばん手前の画面だったか |
-| `screen.failed` | `reason`, `message`, `error`, `stack` | エラー画面を出した。`reason` は `loader_failed`、`render_failed`、`route_not_found`、`component_error`(描いたあとの例外)、`crashed` など。`error` と `stack` は `component_error` のときだけ |
+| `screen.failed` | `reason`, `message`, `error`, `stack` | エラー画面を出した。`reason` は `loader_failed`、`render_failed`、`route_not_found`、`component_error`(描いたあとの例外)、`crashed`、`webview_too_old`(Androidのみ)など。`error` と `stack` は `component_error` のときだけ |
 | `app.memoryWarning` | なし | メモリ警告で予備と裏の画面を手放した |
 | `update` | `result` か、`error` と `reason` | Webバンドルの更新を確かめた。`reason` は `network`、`http_404` など、`untrusted`(署名が違う)、`corrupt`(中身が壊れている)、`other` |
 | `update.reverted` | なし | 最初の画面を描けない版を捨て、前の版に戻って起動した |

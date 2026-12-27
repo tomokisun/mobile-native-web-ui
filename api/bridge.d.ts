@@ -243,12 +243,14 @@ export type NativeTopic = keyof NativeEvents;
 export interface NavigationModule {
   push(params: OpenParams): OpenResult;
   present(params: OpenParams): OpenResult;
+  prepare(params: OpenParams): void;
   replace(params: ReplaceParams): OpenResult;
   pop(params: CloseParams): void;
   popToRoot(): void;
   dismiss(params: CloseParams): void;
   setResult(params: CloseParams): void;
   switchTab(params: SwitchTabParams): void;
+  setTabBadge(params: TabBadgeParams): void;
   setBackGuard(params: BackGuardParams): void;
 }
 export interface NavigationResultPayload {
@@ -297,6 +299,9 @@ export interface OutboxModule {
   finish(params: WriteOutcomeParams): void;
   retry(params: WriteParams): void;
   remove(params: WriteParams): void;
+}
+export interface PanPayload {
+  active: boolean;
 }
 export interface PendingWrite {
   id: string;
@@ -423,6 +428,10 @@ export interface RuntimeReadyPayload {
   at: number;
   bundleVersion: string;
 }
+export interface ScreenBackground {
+  color: string;
+  dark: boolean;
+}
 export interface ScreenModule {
   setOptions(params: ScreenOptions): void;
 }
@@ -520,6 +529,10 @@ export interface StoreValue {
 export interface SwitchTabParams {
   id: string;
 }
+export interface TabBadgeParams {
+  id: string;
+  text?: string;
+}
 export type TextDirection = 'ltr' | 'rtl';
 export interface ThemeAndroid {
   light: ThemeAndroidColors;
@@ -565,9 +578,11 @@ export interface WebEvents {
   'runtime.ready': RuntimeReadyPayload;
   'runtime.error': RuntimeErrorPayload;
   'screen.fallback': EmptyPayload;
+  'screen.background': ScreenBackground;
   'screen.ready': RenderResult;
   'screen.failed': RuntimeErrorPayload;
   'screen.state': ScreenState;
+  'screen.pan': PanPayload;
   'app.mark': MarkPayload;
   'dev.manifest': Manifest;
 }
@@ -594,12 +609,14 @@ export function call(module: string, method: string, params?: unknown): Promise<
 export const contractCapabilities: {
   readonly 'navigation.push': 1;
   readonly 'navigation.present': 1;
+  readonly 'navigation.prepare': 1;
   readonly 'navigation.replace': 1;
   readonly 'navigation.pop': 1;
   readonly 'navigation.popToRoot': 1;
   readonly 'navigation.dismiss': 1;
   readonly 'navigation.setResult': 1;
   readonly 'navigation.switchTab': 1;
+  readonly 'navigation.setTabBadge': 1;
   readonly 'navigation.setBackGuard': 1;
   readonly 'screen.setOptions': 1;
   readonly 'ui.alert': 1;
@@ -672,11 +689,13 @@ type Translate = (text: string) => string;
 // ---- @mnwui/bridge/browser ----
 
 export interface BrowserShellOptions {
-  optionsFor?: (path: string) => ScreenOptions | undefined;
+  routeFor?: (path: string) => Pick<ManifestRoute, 'presentation' | 'options'> | undefined;
   accessToken?: () => AccessToken | Promise<AccessToken>;
+  handlers?: ShellHandlers;
+  tabs?: ManifestTab[];
   locales?: Manifest['locales'];
 }
-export function installBrowserShell({ optionsFor, accessToken, locales }?: BrowserShellOptions): {
+export function installBrowserShell({ routeFor, accessToken, tabs, locales, handlers }?: BrowserShellOptions): {
   store: Record<string, Json>;
 };
 

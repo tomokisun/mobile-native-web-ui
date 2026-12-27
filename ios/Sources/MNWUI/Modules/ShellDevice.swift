@@ -170,14 +170,6 @@ struct JPEG: Sendable {
     }
 }
 
-private extension UIViewController {
-    /// Pickers do not keep their delegate. Held here, it goes away with the picker and answers the web.
-    func hold<Delegate: AnyObject>(_ delegate: Delegate) -> Delegate {
-        objc_setAssociatedObject(self, Unmanaged.passUnretained(delegate).toOpaque(), delegate, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        return delegate
-    }
-}
-
 private final class CameraDelegate: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
     private let answer: Answer<UIImage?>
     init(answer: Answer<UIImage?>) { self.answer = answer }

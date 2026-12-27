@@ -34,6 +34,13 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
   fun sessionChanged(loggedIn: Boolean)
   val status: ShellStatus
   val debug: ShellDebug?
+  fun send(event: NativeEvent, to: ScreenHandle? = null)
+  fun keepAwake(screen: ScreenHandle, enabled: Boolean)
+  suspend fun <I, O> launch(contract: ActivityResultContract<I, O>, input: I): O
+  fun newFile(extension: String): File
+  fun urlOf(file: File): String
+  fun fileOf(url: String): File?
+  fun setTabBadge(id: String, text: String?)
 class ShellDebug
   fun killVisibleWebView()
   fun simulateMemoryWarning(): Unit
@@ -61,8 +68,10 @@ class ShellConfiguration(
   val session: SessionProvider? = null,
   val push: PushProvider? = null,
   val showsNotificationsInForeground: Boolean = true,
+  val followsWebTheme: Boolean = true,
   val nativeScreens: Map<String, (NativeScreenContext) -> View> = emptyMap(),
   val configureModules: (NativeModuleSet) -> Unit = {},
+  val extensions: (Shell) -> List<NativeExtension> = { emptyList() },
   val onMetric: ((ShellMetric) -> Unit)? = null,
   val telemetry: TelemetryConfiguration? = null,
 )

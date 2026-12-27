@@ -2,6 +2,7 @@
 
 // ---- @mnwui/react ----
 
+export { type AccessToken } from '@mnwui/bridge';
 export { type AlertButton } from '@mnwui/bridge';
 export { type AlertButtonStyle } from '@mnwui/bridge';
 export { type AlertParams } from '@mnwui/bridge';
@@ -11,7 +12,11 @@ export interface AppConfig {
   wrapper?: (props: {
     children: ReactNode;
   }) => ReactNode;
+  browser?: () => Promise<{
+    default: ShellHandlers;
+  }>;
   writes?: Write[];
+  browserAccessToken?: () => AccessToken | Promise<AccessToken>;
 }
 export { type AppState } from '@mnwui/bridge';
 export function Avatar({ name, src, size }: AvatarProps): import("react").JSX.Element;
@@ -86,7 +91,7 @@ export interface EmptyStateProps {
 export { type ImageSource } from '@mnwui/bridge';
 export { type ImpactStyle } from '@mnwui/bridge';
 export { type Json } from '@mnwui/bridge';
-export function Link({ to, presentation, onClick, ...rest }: LinkProps): import("react").JSX.Element;
+export function Link({ to, presentation, onClick, onPointerDown, ...rest }: LinkProps): import("react").JSX.Element;
 export interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> {
   to: string;
   presentation?: Presentation;
@@ -121,6 +126,7 @@ export interface LoaderArgs {
   url: string;
   params: Record<string, string>;
   query: URLSearchParams;
+  restored?: Record<string, Json>;
 }
 export interface Locale extends ShellLanguage {
   setLocale(locale?: string): Promise<void>;
@@ -134,6 +140,7 @@ export interface MenuOptions {
   anchor?: Element | Rect | null;
 }
 export type NativeApi = typeof api;
+export { type NativeEvents } from '@mnwui/bridge';
 export interface Navigation {
   push<T = Json>(url: string, options?: OpenOptions): Promise<T | undefined>;
   present<T = Json>(url: string, options?: OpenOptions): Promise<T | undefined>;
@@ -143,6 +150,7 @@ export interface Navigation {
   dismiss(result?: Json): Promise<void>;
   setResult(result: Json): Promise<void>;
   switchTab(id: string): Promise<void>;
+  setTabBadge(id: string, badge: number | string | null): Promise<void>;
 }
 export { type NotificationFeedback } from '@mnwui/bridge';
 export { type NotificationPayload } from '@mnwui/bridge';
@@ -249,6 +257,7 @@ export interface SegmentedControlProps<T extends string> {
 }
 export { type ShareParams } from '@mnwui/bridge';
 export { type SheetDetent } from '@mnwui/bridge';
+export { type ShellHandlers } from '@mnwui/bridge/testing';
 export { type ShellInfo } from '@mnwui/bridge';
 export { type ShellLanguage } from '@mnwui/bridge';
 export function Skeleton({ width, height, circle }: SkeletonProps): import("react").JSX.Element;
@@ -353,10 +362,11 @@ export function getAccessToken(options?: {
 export function invalidateQueries(keyPrefix: QueryKey): Promise<void>;
 export { isNative } from '@mnwui/bridge';
 export const mark: (name: string, data?: Json) => void;
+export { native } from '@mnwui/bridge';
 export function query<T>(key: QueryKey, fn: () => Promise<T>, { offline, ...options }?: QueryOptions): QuerySpec<T>;
 export const queryClient: QueryClient;
 export { shell } from '@mnwui/bridge';
-export function startApp({ screens, bundleVersion, wrapper, writes }: AppConfig): Promise<void>;
+export function startApp({ screens, bundleVersion, wrapper, writes, browser, browserAccessToken }: AppConfig): Promise<void>;
 export { supports } from '@mnwui/bridge';
 export function useAppState<T>(key: string, initial: T): [
   T,
@@ -367,6 +377,7 @@ export function useLoaderData<T = any>(): DataOf<T>;
 export const useLocale: () => Locale;
 export { useMutation } from '@tanstack/react-query';
 export const useNative: () => NativeApi;
+export function useNativeEvent<T extends keyof NativeEvents>(topic: T, listener: (payload: NativeEvents[T]) => void): void;
 export const useNavigation: () => Navigation;
 export const useOnline: () => boolean;
 export { useQuery } from '@tanstack/react-query';
@@ -385,6 +396,7 @@ export function useWaitingWrites<P>(write: Write<P>): WaitingWrite<P>[];
 
 // Not exported, but part of the above
 type DataOf<T> = T extends (...args: any[]) => infer R ? Resolved<Awaited<R>> : T;
+type Field<T> = T extends QuerySpec<infer D> ? D : T;
 function ListRoot({ plain, className, children, ...rest }: ListProps): import("react").JSX.Element;
 interface Range {
   value: number;
@@ -396,7 +408,7 @@ interface Range {
   disabled?: boolean;
 }
 type Resolved<T> = T extends QuerySpec<infer D> ? D : T extends object ? {
-  [K in keyof T]: T[K] extends QuerySpec<infer D> ? D : T[K];
+  [K in keyof T]: Field<T[K]>;
 } : T;
 function Row({ children, subtitle, detail, leading, accessory, to, onPress, destructive, disabled, actions }: ListRowProps): import("react").JSX.Element;
 function Section({ header, footer, onMove, children }: ListSectionProps): import("react").JSX.Element;

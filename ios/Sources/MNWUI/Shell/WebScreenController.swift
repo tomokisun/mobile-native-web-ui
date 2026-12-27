@@ -47,8 +47,12 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     /// WebView, so this shows through from below until the page is drawn again.
     private var lastLook: UIView?
     private var lastLookStyle = UIUserInterfaceStyle.unspecified
+    /// The page's own background in light and dark, kept while the screen has no WebView.
+    private var pageBackgrounds: [UIUserInterfaceStyle: UIColor] = [:]
     private var isOffScreen = false
     private var isConfirming = false
+    /// The finger is on something in the page that moves sideways.
+    private(set) var isPanning = false
     private var spinnerTask: Task<Void, Never>?
 
     var options: ScreenOptions { dynamicOptions.map(staticOptions.merging) ?? staticOptions }
@@ -152,6 +156,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         guard isOpen, phase != .loading, phase != .ready else { return }
         let restoring = phase == .hibernated
         phase = .loading
+        isPanning = false
         didLoaderFail = false
         handle.missedSessionChange = false
         generation += 1
@@ -455,7 +460,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     // MARK: Bridge
 
     func handleCall(_ method: String, _ params: [String: Any]) async throws -> [String: Any]? {
-        try await shell.modules.dispatch(method, params, from: handle)
+        try await shell.dispatch(method, params, from: handle)
     }
 
     func handleEvent(_ event: WebEvent) {
@@ -464,10 +469,16 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             spinnerTask?.cancel()
             spinner.stopAnimating()
             onFallback?()
+        case .screenBackground(let background):
+            pageBackgrounds[background.dark ? .dark : .light] = UIColor(hex: background.color)
+            if isViewLoaded { applyBackground() }
         case .screenState(let next):
             state = next
         case .screenFailed(let error):
             fail("component_error", error.message, error)
+        case .screenPan(let pan):
+            isPanning = pan.active
+            (navigationController as? StackController)?.applyGuard()
         default:
             break
         }
@@ -481,7 +492,10 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     /// Sends an event now, or as soon as the screen is drawn.
     func deliver(_ event: NativeEvent) {
-        if phase == .ready, let webView { return webView.bridge.send(event) }
+        var isAwaited = false
+        // The loader may be waiting for this very data.
+        if case .storeQueryChanged = event { isAwaited = phase == .loading }
+        if phase == .ready || isAwaited, let webView { return webView.bridge.send(event) }
         if case .sessionChanged = event { handle.missedSessionChange = true }
         handle.pendingEvents.append(event)
     }
@@ -544,11 +558,13 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         return item
     }
 
+    /// Without a colour in the options, the area behind the bars continues the page.
     private func applyBackground() {
         let light = options.backgroundColor.flatMap(UIColor.init(hex:))
         let dark = options.backgroundColorDark.flatMap(UIColor.init(hex:))
-        view.backgroundColor = light == nil && dark == nil ? .systemBackground : UIColor { traits in
-            (traits.userInterfaceStyle == .dark ? dark ?? light : light ?? dark) ?? .systemBackground
+        let page = pageBackgrounds
+        view.backgroundColor = UIColor { traits in
+            (traits.userInterfaceStyle == .dark ? dark ?? light : light ?? dark) ?? page[traits.userInterfaceStyle] ?? .systemBackground
         }
     }
 

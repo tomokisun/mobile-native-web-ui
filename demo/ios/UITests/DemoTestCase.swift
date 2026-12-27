@@ -16,6 +16,7 @@ class DemoTestCase: XCTestCase {
         if let run = testRun, run.totalFailureCount > 0 { print("measured: \(name) began \(run.startDate.map { "\($0)" } ?? "?")") }
         if let run = testRun, run.totalFailureCount > 0, app?.state == .runningForeground {
             print("=== screen at failure of \(name)\n\(app.debugDescription.prefix(9000))")
+            print("the page got: \(debug("touches").map { String(decoding: $0, as: UTF8.self) } ?? "no answer")")
             let picture = XCUIScreen.main.screenshot().image
             let size = CGSize(width: 240, height: 240 * picture.size.height / picture.size.width)
             let format = UIGraphicsImageRendererFormat()
@@ -60,21 +61,52 @@ class DemoTestCase: XCTestCase {
 
     // MARK: Asserting
 
-    func expect(_ element: XCUIElement, timeout: TimeInterval = 10, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element.waitForExistence(timeout: timeout), "\(message) not found: \(element)", file: file, line: line)
+    /// How long an answer may take. A simulator that has booted within the last quarter of an hour stands still for up to
+    /// a minute at a time. Answers that took long are in the log, so that a slow app is still noticed.
+    static let patience: TimeInterval = 90
+
+    private func timed(_ file: StaticString, _ line: UInt, _ waiting: () -> Bool) -> Bool {
+        let began = Date()
+        let isDone = waiting()
+        let seconds = Int(Date().timeIntervalSince(began))
+        let place = "\(file)".split(separator: "/").last ?? ""
+        if isDone, seconds >= 10 { print("measured: \(name) waited \(seconds) s at \(place):\(line)") }
+        return isDone
     }
 
-    func expectGone(_ element: XCUIElement, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element.waitForNonExistence(timeout: timeout), "still present: \(element)", file: file, line: line)
+    func expect(_ element: XCUIElement, timeout: TimeInterval = DemoTestCase.patience, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
+        let isThere = timed(file, line) { element.waitForExistence(timeout: timeout) }
+        XCTAssertTrue(isThere, "\(message) not found: \(element)", file: file, line: line)
     }
 
-    func eventually(timeout: TimeInterval = 10, _ message: String, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+    func expectGone(_ element: XCUIElement, timeout: TimeInterval = DemoTestCase.patience, file: StaticString = #filePath, line: UInt = #line) {
+        let isGone = timed(file, line) { element.waitForNonExistence(timeout: timeout) }
+        XCTAssertTrue(isGone, "still present: \(element)", file: file, line: line)
+    }
+
+    /// A busy simulator sometimes misses the first press.
+    func goHome() {
+        for _ in 1...3 {
+            XCUIDevice.shared.press(.home)
+            let deadline = Date().addingTimeInterval(Self.patience / 3)
+            while Date() < deadline {
+                if app.state != .runningForeground { return }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
         }
-        XCTFail(message, file: file, line: line)
+        XCTFail("the app stays in front")
+    }
+
+    func eventually(timeout: TimeInterval = DemoTestCase.patience, _ message: String, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) {
+        let isTrue = timed(file, line) {
+            let deadline = Date().addingTimeInterval(timeout)
+            while Date() < deadline {
+                if condition() { return true }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
+            return false
+        }
+        XCTAssertTrue(isTrue, message, file: file, line: line)
     }
 
     // MARK: Acting
@@ -83,21 +115,26 @@ class DemoTestCase: XCTestCase {
     func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let target = element(label)
         expect(target, file: file, line: line)
+        waitUntilStill(file: file, line: line)
         for _ in 0..<8 where !isUncovered(target) { scrollDown() }
         XCTAssertTrue(target.isHittable, "not hittable: \(label)", file: file, line: line)
         target.tap()
     }
 
-    /// Taps a field and waits for its keyboard. UIKit drops touches while a screen slides in, and XCUITest does not
-    /// always wait for that on a slow machine.
+    /// UIKit drops touches while a screen slides in, and XCUITest does not always wait for that on a slow machine.
+    private func waitUntilStill(file: StaticString, line: UInt) {
+        eventually("the screen is still moving", file: file, line: line) {
+            // An app that does not answer is left to the test itself.
+            self.debug("state").flatMap { try? JSONDecoder().decode(ShellState.self, from: $0) }?.moving != true
+        }
+    }
+
+    /// Taps a field and waits for its keyboard.
     func focus(_ field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         expect(field, file: file, line: line)
-        eventually("the screen is still moving") { (try? self.shellState().moving) == false }
-        debug("watch-touches")
+        waitUntilStill(file: file, line: line)
         field.tap()
-        guard !app.keyboards.firstMatch.waitForExistence(timeout: 15) else { return }
-        let touches = debug("touches").map { String(decoding: $0, as: UTF8.self) } ?? "no answer"
-        XCTFail("no keyboard after a tap, the page got: \(touches)", file: file, line: line)
+        expect(app.keyboards.firstMatch, "after a tap on a field:", file: file, line: line)
     }
 
     /// Where the tab bar or the keyboard starts.
