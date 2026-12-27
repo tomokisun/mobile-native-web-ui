@@ -41,7 +41,7 @@ run() {
 }
 
 # What the app says about itself.
-app_log() { xcrun simctl spawn "$UDID" log show --last 2h --style compact --predicate 'process == "MNWUIDemo" AND eventMessage BEGINSWITH "demo:"' | grep 'demo:' | sed 's/^.*\([0-9][0-9]:[0-9][0-9]:[0-9][0-9]\.[0-9]*\).*demo:/\1 demo:/' | tail -900; }
+app_log() { xcrun simctl spawn "$UDID" log show --last 2h --style compact --predicate 'process == "MNWUIDemo" AND eventMessage BEGINSWITH "demo:"' | grep 'demo:' | sed 's/^.*\([0-9][0-9]:[0-9][0-9]:[0-9][0-9]\.[0-9]*\).*demo:/\1 demo:/'; }
 
 # record <theme>: goes through the transitions and judges every frame
 record() {

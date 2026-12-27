@@ -62,7 +62,7 @@ final class StateTests: DemoTestCase {
         openLab("ライフサイクル")
         expect(element("復帰 0回"))
         XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: Self.patience))
         app.activate()
         expect(element("背面 1回"))
         expect(element("復帰 1回"))
@@ -77,12 +77,12 @@ final class StateTests: DemoTestCase {
         focus(memo)
         app.typeText("keep")
         XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: Self.patience))
         // The system saves the scene a moment after the app has left the screen.
         RunLoop.current.run(until: Date().addingTimeInterval(8))
         app.terminate()
         launch(reset: false)
-        expect(bar("トートバッグ 1"), timeout: 20)
+        expect(bar("トートバッグ 1"))
         eventually("input was lost") { memo.exists && memo.value as? String == "keep" }
         goBack()
         expect(bar("商品"))
