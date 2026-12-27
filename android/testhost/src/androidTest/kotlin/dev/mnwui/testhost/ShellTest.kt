@@ -330,8 +330,15 @@ class ShellTest {
         )
         waitFor("a spare") { status().warmSpareWebViews > 0 }
         val before = status().screens.size
-        press("アイテム 27")
-        waitFor("a screen drawn ahead") { renders("/items/27") == 1 }
+        // A slow emulator can take longer to draw it than the second the screen is kept.
+        var pressedAt = 0L
+        waitFor("a screen drawn ahead") {
+            if (SystemClock.uptimeMillis() - pressedAt > 2_000) {
+                press("アイテム 27")
+                pressedAt = SystemClock.uptimeMillis()
+            }
+            renders("/items/27") == 1
+        }
         assertEquals(before, status().screens.size)
         // Nothing opens it, so another link gets its own screen later.
         SystemClock.sleep(1_500)
