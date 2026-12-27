@@ -194,7 +194,7 @@ export function installBrowserShell({ routeFor, accessToken, tabs = [], locales 
       pickImage: async ({ multiple }) => ({ images: await pickFiles(multiple ?? false) }),
       getPosition: () => new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(
         ({ coords, timestamp }) => resolve({ latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy, timestamp }),
-        (error) => reject(new Error(error.message)),
+        (error) => reject(new BridgeError(error.code === error.PERMISSION_DENIED ? 'permission_denied' : 'location_failed', error.message)),
       )),
       authenticate: ({ reason }) => ({ success: confirm(reason) }),
       getPermission: () => ({ status: 'granted' }),

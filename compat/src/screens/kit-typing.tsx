@@ -35,7 +35,7 @@ function Typing() {
         <Button type="submit">保存</Button>
       </form>
       <TextField label="メッセージ" value={message} onChange={setMessage} />
-      <Button onMouseDown={(event) => event.preventDefault()} onClick={() => { setMessages([...messages, message]); setMessage(''); }}>送信</Button>
+      <Button onMouseDown={(event) => event.preventDefault()} onPress={() => { setMessages([...messages, message]); setMessage(''); }}>送信</Button>
       <p id="messages">{messages.join('|')}</p>
     </>
   );

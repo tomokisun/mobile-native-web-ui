@@ -178,26 +178,26 @@ public struct ScreenOptions: JSONModel {
 }
 
 /// Everything the shell keeps to rebuild a screen after hibernation or a process kill.
-public struct ScreenState: JSONModel {
-    public var scrollY: Double
+struct ScreenState: JSONModel {
+    var scrollY: Double
     /// Values written through `useScreenState`.
-    public var values: [String: Any]
+    var values: [String: Any]
     /// Form controls keyed by `name` or `id`.
-    public var fields: [String: Any]
+    var fields: [String: Any]
 
-    public init(scrollY: Double, values: [String: Any], fields: [String: Any]) {
+    init(scrollY: Double, values: [String: Any], fields: [String: Any]) {
         self.scrollY = scrollY
         self.values = values
         self.fields = fields
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         scrollY = try JSONField.value(json, "scrollY")
         values = try JSONField.value(json, "values")
         fields = try JSONField.value(json, "fields")
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["scrollY"] = scrollY
         json["values"] = values
@@ -206,18 +206,18 @@ public struct ScreenState: JSONModel {
     }
 }
 
-public struct RenderParams: JSONModel {
-    public var screenId: String
-    public var url: String
-    public var presentation: Presentation
+struct RenderParams: JSONModel {
+    var screenId: String
+    var url: String
+    var presentation: Presentation
     /// Present when the screen is being restored.
-    public var state: ScreenState?
+    var state: ScreenState?
     /// Shared state at render time, so the first frame needs no round trip.
-    public var store: [String: Any]
+    var store: [String: Any]
     /// As in `app.network`. Absent when the shell does not know.
-    public var online: Bool?
+    var online: Bool?
 
-    public init(screenId: String, url: String, presentation: Presentation, state: ScreenState? = nil, store: [String: Any], online: Bool? = nil) {
+    init(screenId: String, url: String, presentation: Presentation, state: ScreenState? = nil, store: [String: Any], online: Bool? = nil) {
         self.screenId = screenId
         self.url = url
         self.presentation = presentation
@@ -226,7 +226,7 @@ public struct RenderParams: JSONModel {
         self.online = online
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         screenId = try JSONField.value(json, "screenId")
         url = try JSONField.value(json, "url")
         presentation = try JSONField.model(json, "presentation", Presentation.self)
@@ -235,7 +235,7 @@ public struct RenderParams: JSONModel {
         online = try JSONField.valueIfPresent(json, "online")
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["screenId"] = screenId
         json["url"] = url
@@ -248,22 +248,22 @@ public struct RenderParams: JSONModel {
 }
 
 /// iOS only: the page's own background, drawn behind the bars too.
-public struct ScreenBackground: JSONModel {
+struct ScreenBackground: JSONModel {
     /// `#rrggbb`
-    public var color: String
-    public var dark: Bool
+    var color: String
+    var dark: Bool
 
-    public init(color: String, dark: Bool) {
+    init(color: String, dark: Bool) {
         self.color = color
         self.dark = dark
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         color = try JSONField.value(json, "color")
         dark = try JSONField.value(json, "dark")
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["color"] = color
         json["dark"] = dark
@@ -271,19 +271,19 @@ public struct ScreenBackground: JSONModel {
     }
 }
 
-public enum FrameSource: String, CaseIterable, Sendable, JSONEnum {
+enum FrameSource: String, CaseIterable, Sendable, JSONEnum {
     case raf
     case timeout
 }
 
-public struct RenderResult: JSONModel {
-    public var url: String
-    public var receivedAt: Double
-    public var committedAt: Double
-    public var readyAt: Double
-    public var frameVia: FrameSource
+struct RenderResult: JSONModel {
+    var url: String
+    var receivedAt: Double
+    var committedAt: Double
+    var readyAt: Double
+    var frameVia: FrameSource
 
-    public init(url: String, receivedAt: Double, committedAt: Double, readyAt: Double, frameVia: FrameSource) {
+    init(url: String, receivedAt: Double, committedAt: Double, readyAt: Double, frameVia: FrameSource) {
         self.url = url
         self.receivedAt = receivedAt
         self.committedAt = committedAt
@@ -291,7 +291,7 @@ public struct RenderResult: JSONModel {
         self.frameVia = frameVia
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         url = try JSONField.value(json, "url")
         receivedAt = try JSONField.value(json, "receivedAt")
         committedAt = try JSONField.value(json, "committedAt")
@@ -299,7 +299,7 @@ public struct RenderResult: JSONModel {
         frameVia = try JSONField.model(json, "frameVia", FrameSource.self)
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["url"] = url
         json["receivedAt"] = receivedAt
@@ -1450,18 +1450,18 @@ public struct BadgeParams: JSONModel {
     }
 }
 
-public struct ConfirmBackResult: JSONModel {
-    public var allow: Bool
+struct ConfirmBackResult: JSONModel {
+    var allow: Bool
 
-    public init(allow: Bool) {
+    init(allow: Bool) {
         self.allow = allow
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         allow = try JSONField.value(json, "allow")
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["allow"] = allow
         return json
@@ -1637,21 +1637,21 @@ public struct QueryChangedPayload: JSONModel {
     }
 }
 
-public struct RuntimeReadyPayload: JSONModel {
-    public var at: Double
-    public var bundleVersion: String
+struct RuntimeReadyPayload: JSONModel {
+    var at: Double
+    var bundleVersion: String
 
-    public init(at: Double, bundleVersion: String) {
+    init(at: Double, bundleVersion: String) {
         self.at = at
         self.bundleVersion = bundleVersion
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         at = try JSONField.value(json, "at")
         bundleVersion = try JSONField.value(json, "bundleVersion")
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["at"] = at
         json["bundleVersion"] = bundleVersion
@@ -1659,25 +1659,25 @@ public struct RuntimeReadyPayload: JSONModel {
     }
 }
 
-public struct RuntimeErrorPayload: JSONModel {
+struct RuntimeErrorPayload: JSONModel {
     /// The class of the error, such as `TypeError`.
-    public var name: String?
-    public var message: String
-    public var stack: String?
+    var name: String?
+    var message: String
+    var stack: String?
 
-    public init(name: String? = nil, message: String, stack: String? = nil) {
+    init(name: String? = nil, message: String, stack: String? = nil) {
         self.name = name
         self.message = message
         self.stack = stack
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         name = try JSONField.valueIfPresent(json, "name")
         message = try JSONField.value(json, "message")
         stack = try JSONField.valueIfPresent(json, "stack")
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         if let name { json["name"] = name }
         json["message"] = message
@@ -1686,24 +1686,24 @@ public struct RuntimeErrorPayload: JSONModel {
     }
 }
 
-public struct MarkPayload: JSONModel {
-    public var name: String
-    public var at: Double
-    public var data: Any?
+struct MarkPayload: JSONModel {
+    var name: String
+    var at: Double
+    var data: Any?
 
-    public init(name: String, at: Double, data: Any? = nil) {
+    init(name: String, at: Double, data: Any? = nil) {
         self.name = name
         self.at = at
         self.data = data
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         name = try JSONField.value(json, "name")
         at = try JSONField.value(json, "at")
         data = json["data"]
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["name"] = name
         json["at"] = at
@@ -1712,44 +1712,44 @@ public struct MarkPayload: JSONModel {
     }
 }
 
-public struct PanPayload: JSONModel {
-    public var active: Bool
+struct PanPayload: JSONModel {
+    var active: Bool
 
-    public init(active: Bool) {
+    init(active: Bool) {
         self.active = active
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         active = try JSONField.value(json, "active")
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["active"] = active
         return json
     }
 }
 
-public struct TypingPayload: JSONModel {
+struct TypingPayload: JSONModel {
     /// The field is in a bar at the bottom of a page that scrolls.
-    public var movesPage: Bool
+    var movesPage: Bool
 
-    public init(movesPage: Bool) {
+    init(movesPage: Bool) {
         self.movesPage = movesPage
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         movesPage = try JSONField.value(json, "movesPage")
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["movesPage"] = movesPage
         return json
     }
 }
 
-public enum PlatformName: String, CaseIterable, Sendable, JSONEnum {
+enum PlatformName: String, CaseIterable, Sendable, JSONEnum {
     case ios
     case android
     case browser
@@ -1800,17 +1800,17 @@ public struct ShellLanguage: JSONModel {
 }
 
 /// Injected as `window.__MNWUI_SHELL__` before any page script runs.
-public struct ShellInfo: JSONModel {
-    public var platform: PlatformName
-    public var sdkVersion: String
-    public var appVersion: String
-    public var osVersion: String
+struct ShellInfo: JSONModel {
+    var platform: PlatformName
+    var sdkVersion: String
+    var appVersion: String
+    var osVersion: String
     /// Capability versions, for example `ui.datePicker: 1`.
-    public var capabilities: [String: Any]
+    var capabilities: [String: Any]
     /// Absent when the manifest has no `locales`.
-    public var language: ShellLanguage?
+    var language: ShellLanguage?
 
-    public init(platform: PlatformName, sdkVersion: String, appVersion: String, osVersion: String, capabilities: [String: Any], language: ShellLanguage? = nil) {
+    init(platform: PlatformName, sdkVersion: String, appVersion: String, osVersion: String, capabilities: [String: Any], language: ShellLanguage? = nil) {
         self.platform = platform
         self.sdkVersion = sdkVersion
         self.appVersion = appVersion
@@ -1819,7 +1819,7 @@ public struct ShellInfo: JSONModel {
         self.language = language
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         platform = try JSONField.model(json, "platform", PlatformName.self)
         sdkVersion = try JSONField.value(json, "sdkVersion")
         appVersion = try JSONField.value(json, "appVersion")
@@ -1828,7 +1828,7 @@ public struct ShellInfo: JSONModel {
         language = try JSONField.modelIfPresent(json, "language", ShellLanguage.self)
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["platform"] = platform.jsonValue
         json["sdkVersion"] = sdkVersion
@@ -2126,41 +2126,41 @@ public struct Manifest: JSONModel {
 }
 
 /// What `mnwui-release` publishes. A shell takes the first release it is eligible for.
-public struct ReleaseFeed: JSONModel {
-    public var releases: [SignedRelease]
+struct ReleaseFeed: JSONModel {
+    var releases: [SignedRelease]
 
-    public init(releases: [SignedRelease]) {
+    init(releases: [SignedRelease]) {
         self.releases = releases
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         releases = try JSONField.array(json, "releases", SignedRelease.self)
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["releases"] = releases.map(\.jsonValue)
         return json
     }
 }
 
-public struct SignedRelease: JSONModel {
+struct SignedRelease: JSONModel {
     /// Base64 of the UTF-8 JSON of a `Release`.
-    public var payload: String
+    var payload: String
     /// Base64 of DER ECDSA (P-256, SHA-256) signatures over the decoded payload, one per key. A shell needs the one of its key.
-    public var signatures: [String]
+    var signatures: [String]
 
-    public init(payload: String, signatures: [String]) {
+    init(payload: String, signatures: [String]) {
         self.payload = payload
         self.signatures = signatures
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         payload = try JSONField.value(json, "payload")
         signatures = try JSONField.value(json, "signatures")
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["payload"] = payload
         json["signatures"] = signatures
@@ -2168,17 +2168,17 @@ public struct SignedRelease: JSONModel {
     }
 }
 
-public struct Release: JSONModel {
-    public var version: Int
-    public var bundleVersion: String
-    public var minShellVersion: String
+struct Release: JSONModel {
+    var version: Int
+    var bundleVersion: String
+    var minShellVersion: String
     /// Epoch milliseconds. Only releases newer than the running bundle are installed.
-    public var createdAt: Double
+    var createdAt: Double
     /// Share of devices that get the release, 0 to 1.
-    public var rollout: Double
-    public var files: [ReleaseFile]
+    var rollout: Double
+    var files: [ReleaseFile]
 
-    public init(version: Int, bundleVersion: String, minShellVersion: String, createdAt: Double, rollout: Double, files: [ReleaseFile]) {
+    init(version: Int, bundleVersion: String, minShellVersion: String, createdAt: Double, rollout: Double, files: [ReleaseFile]) {
         self.version = version
         self.bundleVersion = bundleVersion
         self.minShellVersion = minShellVersion
@@ -2187,7 +2187,7 @@ public struct Release: JSONModel {
         self.files = files
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         version = try JSONField.value(json, "version")
         bundleVersion = try JSONField.value(json, "bundleVersion")
         minShellVersion = try JSONField.value(json, "minShellVersion")
@@ -2196,7 +2196,7 @@ public struct Release: JSONModel {
         files = try JSONField.array(json, "files", ReleaseFile.self)
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["version"] = version
         json["bundleVersion"] = bundleVersion
@@ -2209,29 +2209,29 @@ public struct Release: JSONModel {
 }
 
 /// Served as `files/<sha256>` next to the feed, compressed with raw deflate.
-public struct ReleaseFile: JSONModel {
-    public var path: String
+struct ReleaseFile: JSONModel {
+    var path: String
     /// Hash and size of the uncompressed file.
-    public var sha256: String
-    public var size: Int
+    var sha256: String
+    var size: Int
     /// Smaller downloads for shells that have an earlier version of the file.
-    public var deltas: [ReleaseDelta]?
+    var deltas: [ReleaseDelta]?
 
-    public init(path: String, sha256: String, size: Int, deltas: [ReleaseDelta]? = nil) {
+    init(path: String, sha256: String, size: Int, deltas: [ReleaseDelta]? = nil) {
         self.path = path
         self.sha256 = sha256
         self.size = size
         self.deltas = deltas
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         path = try JSONField.value(json, "path")
         sha256 = try JSONField.value(json, "sha256")
         size = try JSONField.value(json, "size")
         deltas = try JSONField.arrayIfPresent(json, "deltas", ReleaseDelta.self)
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["path"] = path
         json["sha256"] = sha256
@@ -2242,23 +2242,23 @@ public struct ReleaseFile: JSONModel {
 }
 
 /// Served as `deltas/<base>-<sha256 of the file>`, compressed with raw deflate.
-public struct ReleaseDelta: JSONModel {
+struct ReleaseDelta: JSONModel {
     /// Where the earlier bundle has the file.
-    public var path: String
+    var path: String
     /// First 16 digits of the SHA-256 of the earlier file.
-    public var base: String
+    var base: String
 
-    public init(path: String, base: String) {
+    init(path: String, base: String) {
         self.path = path
         self.base = base
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         path = try JSONField.value(json, "path")
         base = try JSONField.value(json, "base")
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["path"] = path
         json["base"] = base
@@ -2645,7 +2645,7 @@ public enum NativeEvent {
 }
 
 /// Web → native events.
-public enum WebEvent {
+enum WebEvent {
     /// React, the SDK and the app's shared chunks are evaluated; the WebView can take a screen.
     case runtimeReady(RuntimeReadyPayload)
     case runtimeError(RuntimeErrorPayload)
@@ -2668,7 +2668,7 @@ public enum WebEvent {
     case devManifest(Manifest)
 
     /// `nil` for topics this shell does not know.
-    public init?(topic: String, payload: [String: Any]) throws {
+    init?(topic: String, payload: [String: Any]) throws {
         switch topic {
         case "runtime.ready": self = .runtimeReady(try RuntimeReadyPayload(json: payload))
         case "runtime.error": self = .runtimeError(try RuntimeErrorPayload(json: payload))

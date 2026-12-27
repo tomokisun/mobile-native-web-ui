@@ -21,9 +21,31 @@ export type WebHandlers = { [K in keyof WebModules]: { [F in keyof WebModules[K]
 export type NativeTopic = keyof NativeEvents;
 export type WebTopic = keyof WebEvents;
 
+/** The codes a screen can meet. Native code of the app may add its own. */
+export type BridgeErrorCode =
+  /** The parameters make no sense, for example a tab that does not exist. */
+  | 'bad_params'
+  /** The shell has no such method. `supports()` tells beforehand. */
+  | 'not_found'
+  /** This device, or this app as it is configured, cannot do it. */
+  | 'unavailable'
+  /** The user refused a permission. Only the settings can change that. */
+  | 'permission_denied'
+  | 'location_failed'
+  | 'storage_failed'
+  /** `ShellConfiguration.session` is not set. */
+  | 'no_session'
+  /** Only the screen in front may do this. */
+  | 'not_visible'
+  | 'timeout'
+  /** The page runs without a shell. */
+  | 'no_shell'
+  /** Anything else that native code threw. */
+  | 'native_error';
+
 export class BridgeError extends Error {
-  readonly code: string;
-  constructor(code: string, message: string, options?: ErrorOptions) {
+  readonly code: BridgeErrorCode | (string & {});
+  constructor(code: BridgeErrorCode | (string & {}), message: string, options?: ErrorOptions) {
     super(message, options);
     this.name = 'BridgeError';
     this.code = code;

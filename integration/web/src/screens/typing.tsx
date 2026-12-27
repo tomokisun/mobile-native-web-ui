@@ -23,7 +23,7 @@ export default defineScreen({
           <List.Row onPress={() => void nav.push('/items/1')}>次へ</List.Row>
           <List.Row detail={<span id="sent">{sent.join('|')}</span>}>送ったもの</List.Row>
         </List.Section>
-        <Button onMouseDown={(event) => event.preventDefault()} onClick={() => { setSent([...sent, message]); setMessage(''); }}>送信</Button>
+        <Button onMouseDown={(event) => event.preventDefault()} onPress={() => { setSent([...sent, message]); setMessage(''); }}>送信</Button>
       </List>
     );
   },

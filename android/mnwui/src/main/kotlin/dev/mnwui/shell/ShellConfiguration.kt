@@ -9,6 +9,9 @@ import dev.mnwui.contract.NativeModuleSet
 import dev.mnwui.contract.ScreenHandle
 import dev.mnwui.push.PushProvider
 import dev.mnwui.telemetry.TelemetryConfiguration
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Issues access tokens and runs the app's login flow. */
 interface SessionProvider {
@@ -40,7 +43,7 @@ class UpdateConfiguration(
     /** The key printed by `mnwui-release keygen`. */
     val publicKey: String,
     /** Checks run after launch and when the app returns to the foreground, at most this often. */
-    val checkIntervalMs: Long = 3_600_000,
+    val checkInterval: Duration = 1.hours,
 )
 
 class ShellConfiguration(
@@ -53,7 +56,7 @@ class ShellConfiguration(
     /** Resolves relative URLs of `external` routes. */
     val externalBaseUrl: String? = null,
     /** The push starts after this long even if the screen has not reported ready. */
-    val readyTimeoutMs: Long = 150,
+    val readyTimeout: Duration = 150.milliseconds,
     /** Screens from the top of each stack that keep their WebView. */
     val liveWindow: Int = 2,
     /** WebViews waiting with the runtime evaluated. */

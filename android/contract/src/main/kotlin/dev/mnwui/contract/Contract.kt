@@ -175,6 +175,7 @@ data class ScreenOptions(
 }
 
 /** Everything the shell keeps to rebuild a screen after hibernation or a process kill. */
+@InternalMnwuiApi
 data class ScreenState(
     val scrollY: Double,
     /** Values written through `useScreenState`. */
@@ -202,6 +203,7 @@ data class ScreenState(
     }
 }
 
+@InternalMnwuiApi
 data class RenderParams(
     val screenId: String,
     val url: String,
@@ -240,6 +242,7 @@ data class RenderParams(
 }
 
 /** iOS only: the page's own background, drawn behind the bars too. */
+@InternalMnwuiApi
 data class ScreenBackground(
     /** `#rrggbb` */
     val color: String,
@@ -263,6 +266,7 @@ data class ScreenBackground(
     }
 }
 
+@InternalMnwuiApi
 enum class FrameSource(val wire: String) {
     Raf("raf"),
     Timeout("timeout"),;
@@ -273,6 +277,7 @@ enum class FrameSource(val wire: String) {
     }
 }
 
+@InternalMnwuiApi
 data class RenderResult(
     val url: String,
     val receivedAt: Double,
@@ -1501,6 +1506,7 @@ data class BadgeParams(
     }
 }
 
+@InternalMnwuiApi
 data class ConfirmBackResult(
     val allow: Boolean,
 ) {
@@ -1693,6 +1699,7 @@ data class QueryChangedPayload(
     }
 }
 
+@InternalMnwuiApi
 data class RuntimeReadyPayload(
     val at: Double,
     val bundleVersion: String,
@@ -1715,6 +1722,7 @@ data class RuntimeReadyPayload(
     }
 }
 
+@InternalMnwuiApi
 data class RuntimeErrorPayload(
     /** The class of the error, such as `TypeError`. */
     val name: String? = null,
@@ -1741,6 +1749,7 @@ data class RuntimeErrorPayload(
     }
 }
 
+@InternalMnwuiApi
 data class MarkPayload(
     val name: String,
     val at: Double,
@@ -1766,6 +1775,7 @@ data class MarkPayload(
     }
 }
 
+@InternalMnwuiApi
 data class PanPayload(
     val active: Boolean,
 ) {
@@ -1785,6 +1795,7 @@ data class PanPayload(
     }
 }
 
+@InternalMnwuiApi
 data class TypingPayload(
     /** The field is in a bar at the bottom of a page that scrolls. */
     val movesPage: Boolean,
@@ -1805,6 +1816,7 @@ data class TypingPayload(
     }
 }
 
+@InternalMnwuiApi
 enum class PlatformName(val wire: String) {
     Ios("ios"),
     Android("android"),
@@ -1863,6 +1875,7 @@ data class ShellLanguage(
 }
 
 /** Injected as `window.__MNWUI_SHELL__` before any page script runs. */
+@InternalMnwuiApi
 data class ShellInfo(
     val platform: PlatformName,
     val sdkVersion: String,
@@ -2166,6 +2179,7 @@ data class Manifest(
 }
 
 /** What `mnwui-release` publishes. A shell takes the first release it is eligible for. */
+@InternalMnwuiApi
 data class ReleaseFeed(
     val releases: List<SignedRelease>,
 ) {
@@ -2185,6 +2199,7 @@ data class ReleaseFeed(
     }
 }
 
+@InternalMnwuiApi
 data class SignedRelease(
     /** Base64 of the UTF-8 JSON of a `Release`. */
     val payload: String,
@@ -2209,6 +2224,7 @@ data class SignedRelease(
     }
 }
 
+@InternalMnwuiApi
 data class Release(
     val version: Int,
     val bundleVersion: String,
@@ -2246,6 +2262,7 @@ data class Release(
 }
 
 /** Served as `files/<sha256>` next to the feed, compressed with raw deflate. */
+@InternalMnwuiApi
 data class ReleaseFile(
     val path: String,
     /** Hash and size of the uncompressed file. */
@@ -2277,6 +2294,7 @@ data class ReleaseFile(
 }
 
 /** Served as `deltas/<base>-<sha256 of the file>`, compressed with raw deflate. */
+@InternalMnwuiApi
 data class ReleaseDelta(
     /** Where the earlier bundle has the file. */
     val path: String,
@@ -2480,6 +2498,7 @@ class NativeModuleSet(
 }
 
 /** Native → web calls on `screen`. */
+@InternalMnwuiApi
 class WebScreenModuleCalls(private val bridge: WebCaller) {
     suspend fun render(params: RenderParams): RenderResult =
         RenderResult.fromJson(bridge.call("screen", "render", params.toJson()))
@@ -2524,6 +2543,7 @@ sealed class NativeEvent(val topic: String, val payload: JSONObject) {
 }
 
 /** Web → native events. */
+@InternalMnwuiApi
 sealed class WebEvent {
     /** React, the SDK and the app's shared chunks are evaluated; the WebView can take a screen. */
     class RuntimeReady(val value: dev.mnwui.contract.RuntimeReadyPayload) : WebEvent()

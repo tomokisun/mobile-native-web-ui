@@ -22,7 +22,7 @@ function Article() {
   return (
     <div className="page">
       <p className="body selectable">{article.body}</p>
-      <Button variant="tinted" disabled={like.isPending} onClick={() => like.mutate()}>いいね {article.likes}</Button>
+      <Button variant="tinted" disabled={like.isPending} onPress={() => like.mutate()}>いいね {article.likes}</Button>
     </div>
   );
 }

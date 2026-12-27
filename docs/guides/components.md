@@ -64,7 +64,7 @@
 ## 何もないとき
 
 ```tsx
-<EmptyState title="見つかりません" message="別の言葉で探してください" action={<Button onClick={clear}>消す</Button>} />
+<EmptyState title="見つかりません" message="別の言葉で探してください" action={<Button onPress={clear}>消す</Button>} />
 ```
 
 ## 色を合わせる

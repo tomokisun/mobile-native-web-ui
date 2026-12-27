@@ -209,6 +209,25 @@ function tag(node: ts.Node, name: string): string | undefined {
   return found && (ts.getTextOfJSDocComment(found.comment) ?? '');
 }
 
+/** The types an app never meets: only the shells read or write them. */
+export function shellOnly(c: Contract): Set<string> {
+  const byName = new Map(c.types.map((type) => [type.name, type]));
+  const met = new Set<string>();
+  const meet = (name: string | undefined): void => {
+    const type = name === undefined ? undefined : byName.get(name);
+    if (!type || met.has(type.name)) return;
+    met.add(type.name);
+    if (type.kind === 'object') for (const field of type.fields) meetRef(field.type);
+  };
+  const meetRef = (ref: TypeRef): void => (ref.kind === 'array' ? meetRef(ref.of) : 'name' in ref ? meet(ref.name) : undefined);
+  for (const { params, result } of c.nativeModules.flatMap((module) => module.methods)) { meet(params); meet(result); }
+  for (const { payload } of c.nativeEvents) meet(payload);
+  // `ShellConfiguration.manifest` and `Shell.language`.
+  meet('Manifest');
+  meet('ShellLanguage');
+  return new Set([...byName.keys()].filter((name) => !met.has(name)));
+}
+
 /** Always an identifier: `tab-root` becomes `tabRoot` and `2d` becomes `_2d`. */
 export const camel = (s: string) => s.replace(/[^A-Za-z0-9_]+(.?)/g, (_, c: string) => c.toUpperCase()).replace(/^(?=\d|$)/, '_');
 export const pascal = (s: string) => { const c = camel(s); return c[0].toUpperCase() + c.slice(1); };

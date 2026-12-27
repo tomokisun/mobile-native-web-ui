@@ -95,13 +95,14 @@ export function SearchField({ value, onChange, placeholder, onSubmit, className,
   );
 }
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> {
+  onPress?: () => void;
   variant?: 'filled' | 'tinted' | 'plain';
   destructive?: boolean;
 }
 
-export function Button({ variant = 'filled', destructive, className, ...rest }: ButtonProps) {
-  return <button type="button" {...rest} className={cx('mnwui-button', `mnwui-button-${variant}`, destructive && 'mnwui-destructive', className)} />;
+export function Button({ variant = 'filled', destructive, onPress, className, ...rest }: ButtonProps) {
+  return <button type="button" {...rest} onClick={onPress && (() => onPress())} className={cx('mnwui-button', `mnwui-button-${variant}`, destructive && 'mnwui-destructive', className)} />;
 }
 
 export interface EmptyStateProps {
