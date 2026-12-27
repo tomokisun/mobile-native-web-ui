@@ -82,6 +82,9 @@ abstract class DemoTest {
         extras.forEach { (key, value) -> intent.putExtra(key, value) }
         context.startActivity(intent)
         assertTrue("app did not start", device.wait(Until.hasObject(By.pkg(APP)), 20_000))
+        // The first launch on a new emulator takes three times as long, which is not for the tests to wait for.
+        if (!isWarm) device.wait(Until.hasObject(By.clazz("android.widget.Button").inWebView()), 30_000)
+        isWarm = true
     }
 
     // Finding. WebView content appears as text or content description depending on the element.
@@ -318,5 +321,6 @@ abstract class DemoTest {
     companion object {
         const val APP = "com.example.mnwui.demo"
         private var keyboardIntroduced = false
+        private var isWarm = false
     }
 }
