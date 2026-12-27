@@ -119,9 +119,14 @@ final class KitTests: DemoTestCase {
 
     /// Where the action of an open row is. The actions of the other rows wait beyond the right edge.
     private func shownAction() throws -> CGRect? {
+        let edge = app.frame.maxX
         func find(_ node: XCUIElementSnapshot) -> CGRect? {
-            if node.elementType == .button, node.label == "削除", node.frame.midX < app.frame.maxX { return node.frame }
-            return node.children.lazy.compactMap(find).first
+            if node.elementType == .button, node.label == "削除", node.frame.midX < edge { return node.frame }
+            // Not `lazy.compactMap(find).first`: that searches each branch with a match twice, on every level.
+            for child in node.children {
+                if let frame = find(child) { return frame }
+            }
+            return nil
         }
         return try find(app.webViews.firstMatch.snapshot())
     }
