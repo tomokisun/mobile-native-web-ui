@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { evaluate, parseResults, requiredItems } from './coverage.mjs';
 
@@ -13,6 +13,17 @@ test('reads the items each platform must automate from the real table', () => {
   assert.deepEqual(ids('web'), ['DEV01', 'DEV02', 'DEV03']);
   assert.ok(!ids('ios').some((id) => id.startsWith('DVC')));
   for (const p of ['ios', 'android']) assert.equal(new Set(ids(p)).size, ids(p).length);
+});
+
+// The long jobs are skipped when only the table changes, so a new item without a test has to fail here.
+test('finds a test for every item of the real table', () => {
+  const sources = { ios: 'ios/UITests/*.swift', android: 'android/uitests/src/**/*.kt', web: 'web/tests/*.ts' };
+  for (const [platform, pattern] of Object.entries(sources)) {
+    const files = globSync(pattern, { cwd: new URL('..', import.meta.url) });
+    const code = files.map((file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')).join('\n');
+    const names = [...code.matchAll(/(?:func test|fun |test\(')((?:A11Y|[A-Z]{3})\d{2}[^(']*)/g)].map(([, name]) => ({ name, outcome: 'passed' }));
+    assert.deepEqual(evaluate(requiredItems(table, platform), names).filter((row) => row.status === 'missing'), []);
+  }
 });
 
 test('parses JUnit outcomes', () => {

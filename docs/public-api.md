@@ -300,7 +300,7 @@ class MainActivity : ComponentActivity() {
 
 シェルが出す文言(エラー画面、再試行、キャンセル)は端末の言語に合わせて日本語か英語になります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。
 
-強調色は、ネイティブの部品はiOSの `tintColor` とAndroidのテーマ、Webの部品は `mnwui({ theme: { color: '#0a7d4f' } })` で変えます([色を合わせる](guides/components.md#色を合わせる))。1つずつ変えるときはCSSの変数を使います。`--mnwui-tint` の上の文字は `--mnwui-on-tint`、Androidの `tinted` のボタンと選択中の項目は `--mnwui-tonal` と `--mnwui-on-tonal` です。
+強調色は、ネイティブの部品はiOSの `tintColor` とAndroidのテーマ、Webの部品は `mnwui({ theme: { color: '#0a7d4f' } })` で変えます([色を合わせる](guides/components.md#色を合わせる))。 CSSで細かく変えるときは `--mnwui-tint`、その上の文字の `--mnwui-on-tint`、Androidの `tinted` のボタンと選択中の項目の `--mnwui-tonal` `--mnwui-on-tonal` です。
 
 | `Shell` | 役割 |
 |---|---|

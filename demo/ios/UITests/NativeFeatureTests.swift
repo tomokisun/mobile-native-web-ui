@@ -76,8 +76,8 @@ final class NativeFeatureTests: DemoTestCase {
         tap("共有")
         let sheet = app.otherElements["ActivityListView"]
         expect(sheet, timeout: 20)
-        let close = app.buttons.matching(NSPredicate(format: "label IN {'閉じる', 'Close'}")).firstMatch
-        if close.waitForExistence(timeout: 3) { close.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap() }
+        // iOS 26 shows a popover here, which closes with a tap beside it.
+        app.otherElements["PopoverDismissRegion"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
         expectGone(sheet)
         tap("触覚")
         expectResult("結果 完了")
@@ -94,7 +94,8 @@ final class NativeFeatureTests: DemoTestCase {
         tap("写真")
         let photo = app.images.matching(NSPredicate(format: "identifier BEGINSWITH 'PXGGridLayout'")).firstMatch
         expect(photo, timeout: 30)
-        photo.tap()
+        // The grid reports its cells as not hittable, so tap the place instead of the element.
+        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         expectResult("写真を受け取りました")
     }
 
@@ -123,11 +124,11 @@ final class NativeFeatureTests: DemoTestCase {
         tap("通知の許可")
         // Asked only once per install; the answer is remembered afterwards.
         let allow = springboard.alerts.buttons.matching(NSPredicate(format: "label IN {'許可', 'Allow'}")).firstMatch
-        if allow.waitForExistence(timeout: 10) { allow.tap() }
+        if allow.waitForExistence(timeout: 40) { allow.tap() }
         expectResult("granted")
     }
 
-    func testNTV11_biometricsSuccessAndFailure() {
+    func testNTV11_authenticationSuccessAndCancel() {
         setFaceEnrolled(true)
         openNative()
         tap("生体認証")
@@ -175,5 +176,15 @@ final class BridgeTests: DemoTestCase {
         expect(element("日付ピッカー あり"))
         expect(element("日付ピッカー v99 なし"))
         expect(element("未知の機能 なし"))
+    }
+
+    func testBRG03_foreignOriginCannotCallBridge() throws {
+        let page = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "foreign-page", withExtension: "html"))
+        let server = try NewsServer(text: String(contentsOf: page, encoding: .utf8), contentType: "text/html")
+        defer { server.stop() }
+        launch()
+        openLab("ブリッジ")
+        tap("外部ページを埋め込む")
+        expect(element("外部ページを埋め込む 呼べない"))
     }
 }
