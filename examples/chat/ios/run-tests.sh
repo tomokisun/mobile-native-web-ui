@@ -20,7 +20,14 @@ run build-for-testing || { grep "error:" results/test.log | sort -u; tail -20 re
 xcrun simctl bootstatus "$UDID" > /dev/null
 export TEST_RUNNER_PICTURES="$PWD/results/pictures"
 STATUS=0
-run test-without-building ${ITERATIONS:+-test-iterations $ITERATIONS} ${ONLY:+$(printf -- '-only-testing:ChatUITests/ChatTests/%s ' $ONLY)} || STATUS=1
+if [ -n "${ONLY:-}" ]; then
+  run test-without-building ${ITERATIONS:+-test-iterations $ITERATIONS} $(printf -- '-only-testing:ChatUITests/ChatTests/%s ' $ONLY) || STATUS=1
+else
+  # First, because a simulator stops keeping the screens of an app once it was ended in front after they came back.
+  RESTORED=ChatUITests/ChatTests/testReturnsToTheSamePlaceAfterTheEndOfTheApp
+  run test-without-building "-only-testing:$RESTORED" || STATUS=1
+  run test-without-building "-skip-testing:$RESTORED" || STATUS=1
+fi
 
 grep -E "error:|Test Case.*(passed|failed)|Executed" results/test.log | awk '!seen[$0]++'
 echo "::group::Screens at failure"; sed -n '/^=== screen at failure/,/^=== end of screen/p' results/test.log; echo "::endgroup::"
