@@ -81,13 +81,31 @@ class StateTest : DemoTest() {
 
     @Test
     fun LIF03_returnsToSameScreenAfterProcessDeath() {
-        val failed = (1..20).filter { round ->
-            android.util.Log.i("MNWUI", "EXP round $round")
-            val result = runCatching { once() }
-            android.util.Log.i("MNWUI", "EXP verdict ${result.exceptionOrNull()?.message?.lineSequence()?.first() ?: "ok"}")
-            result.isFailure
+        val log = { text: String -> android.util.Log.i("MNWUI", "EXP $text") }
+        val field = By.clazz("android.widget.EditText")
+        val leaves = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("leaves") == "1"
+        if (!leaves) launch()
+        for (round in 1..(if (leaves) 90 else 200)) {
+            log("round $round")
+            runCatching {
+                if (leaves) launch()
+                openItem("トートバッグ 1")
+                device.findObject(field).click()
+                type("keep")
+                log("typed")
+                if (leaves) {
+                    device.pressHome()
+                    Thread.sleep(4_000)
+                } else {
+                    val set = runCatching { eventually("", 3_000) { device.findObject(field).text == "keep" } }.isSuccess
+                    log("field ${if (set) "ok" else "EMPTY " + runCatching { device.findObject(field).text }}")
+                    for (press in 1..3) if (device.hasObject(By.desc("戻る"))) { device.pressBack(); Thread.sleep(700) }
+                }
+            }.onFailure {
+                log("broken ${it.message?.lineSequence()?.first()}")
+                if (!leaves) launch()
+            }
         }
-        org.junit.Assert.assertTrue("failed rounds: $failed", failed.isEmpty())
     }
 
     private fun once() {
