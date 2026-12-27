@@ -757,6 +757,25 @@ class ShellTest {
     }
 
     @Test
+    fun screenIsDrawnWhenTheRendererEndsWhileItsPageLoads() {
+        onMain { activity ->
+            activity.shell.debug!!.simulateMemoryWarning()
+            val others = findAll(activity.shell.view) { it is WebView }
+            activity.shell.open(Uri.parse("app:///items/5"))
+            fun killTheNextPage() {
+                val page = findAll(activity.shell.view) { it is WebView && it !in others }.firstOrNull() as WebView?
+                if (page == null) activity.shell.view.post(::killTheNextPage) else page.webViewRenderProcess!!.terminate()
+            }
+            killTheNextPage()
+        }
+        // The page of a screen names its route here, and one that is still loading has no screen.
+        waitFor("a crash of the new page") { onMain { activity -> activity.metrics.any { it.name == "webview.terminated" && "url" !in it.fields } } }
+        waitVisible("/items/5")
+        Espresso.pressBack()
+        waitVisible("/")
+    }
+
+    @Test
     fun leavingTheAppReportsWhatHappenedWithoutPersonalData() {
         open("/items/secret-7")
         waitVisible("/items/secret-7")
