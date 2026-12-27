@@ -1,1 +1,1 @@
-row heights that follow Dynamic Type
+rows of one line at larger text
