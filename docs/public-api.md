@@ -104,14 +104,14 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `leftButtons` `rightButtons` | ナビバーのボタン。`id` は必須。ほかに `title` `systemIcon` `androidIcon` `accessibilityLabel` `style`(`plain` `prominent` `destructive`) `disabled` `menu` |
 | `pullToRefresh` | 引っ張って更新。`onRefresh` がなければ、loaderのクエリを取り直す |
 | `bounces` | 端での跳ね返り |
-| `backgroundColor` `backgroundColorDark` | WebViewの後ろの色。`#rrggbb` |
+| `backgroundColor` `backgroundColorDark` | WebViewの後ろの色。`#rrggbb`。iOSでは省くと、ページを描いたときの `body` の背景色 |
 | `sheetDetents` `sheetGrabber` | シートの高さ(`medium` `large`)とつまみ |
 
 iOS 26では、画面のどこを右へスワイプしても前の画面に戻ります。`<input type="range">` と、右へ戻せる横スクロールの上では戻りません。自作のスライダーや地図のように指で横に動かす部品には `data-mnwui-pan-x` 属性を付けてください。左端からのスワイプはいつでも効きます。
 
 画面の下端に固定する欄は `position: sticky; bottom: var(--mnwui-bottom-inset)` と書きます。`bottom: 0` では、スクロールの途中でホームインジケータやジェスチャーバーに重なります。
 
-`systemIcon` はSF Symbolsの名前です。Androidでは主なものを同梱のアイコンに置き換え、`androidIcon` を書くとアプリのdrawableを使います。
+`systemIcon` はSF Symbolsの名前です。タブでは、`selectedSystemIcon` がなければ塗りつぶしの記号(`.fill`)があるときそれを使います。Androidでは主なものを同梱のアイコンに置き換え、`androidIcon` を書くとアプリのdrawableを使います。
 
 ### ネイティブの機能
 
@@ -365,7 +365,7 @@ class MainActivity : ComponentActivity() {
 
 シェルが出す文言(エラー画面、WebViewの更新の案内、再試行、キャンセルなど)は22言語分あります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。[多言語と右から左の表示](guides/languages.md#シェルの文言)に例があります。
 
-色は `mnwui({ theme: { color: '#0a7d4f' } })` で、Webの部品とネイティブのバーをまとめて変えます([色を合わせる](guides/components.md#色を合わせる))。
+色は `mnwui({ theme: { color: '#0a7d4f' } })` で、Webの部品とネイティブのバーをまとめて変えます([色を合わせる](guides/components.md#色を合わせる))。CSSで細かく変えるときは `--mnwui-tint`、その上の文字の `--mnwui-on-tint`、Androidの `tinted` のボタンと選択中の項目の `--mnwui-tonal` `--mnwui-on-tonal` です。
 
 | `Shell` | 役割 |
 |---|---|
