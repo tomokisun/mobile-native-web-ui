@@ -96,7 +96,10 @@ public struct ShellConfiguration {
     public var telemetry: TelemetryConfiguration?
     /// The shell's own words in a language, given as a tag such as `en` or `zh-Hant`.
     public var strings: (_ locale: String) -> ShellStrings = ShellStrings.standard(for:)
+    /// Comes before the colour of the web's theme.
     public var tintColor: UIColor?
+    /// Colours the bars like the web, when `mnwui({ theme })` is set.
+    public var followsWebTheme = true
 
     public init(webDirectory: URL) {
         self.webDirectory = webDirectory
