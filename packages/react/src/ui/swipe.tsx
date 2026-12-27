@@ -22,6 +22,9 @@ const GLIDE = 120;
 const FULL = 0.6;
 const SETTLE = 300;
 
+/** The click of a touch comes at most this long after the finger is up. */
+const CLICK_DELAY = 500;
+
 /** The one open row. Any touch outside it closes it, and does nothing else. */
 let opened: Swipe | undefined;
 
@@ -80,6 +83,8 @@ class Swipe {
     if (!this.start) return;
     this.start = undefined;
     if (!this.dragging) return;
+    this.dragging = false;
+    setTimeout(swallowClick(), CLICK_DELAY);
     if (cancelled) return this.close();
     if (this.full) {
       this.place(-this.item.offsetWidth, true);
@@ -88,13 +93,12 @@ class Swipe {
     else this.close();
   }
 
-  /** Swallows the click that ends a swipe or only closes the row. */
+  /** A click on an open row, next to its actions, only closes it. */
   click(event: MouseEvent): void {
-    if (!this.dragging && (this.x === 0 || this.strip.contains(event.target as Node))) return;
+    if (this.x === 0 || this.strip.contains(event.target as Node)) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!this.dragging) this.close();
-    this.dragging = false;
+    this.close();
   }
 
   open(): void {
@@ -163,13 +167,30 @@ function forgetOpened(): void {
 
 const closeOpened = () => opened?.close();
 
+/**
+ * Keeps the page from getting the click of the touch that is on the screen or has just left it. After a finger
+ * that rested before it moved, WebKit clicks where it came down. When a swipe has removed that row by then,
+ * the next one lies there and would open. A new touch has a click of its own.
+ */
+function swallowClick(): () => void {
+  const stop = () => { removeEventListener('click', swallow, true); removeEventListener('pointerdown', stop, true); };
+  const swallow = (click: Event) => {
+    // One that an action makes with `element.click()`.
+    if (!click.isTrusted) return;
+    click.preventDefault();
+    click.stopPropagation();
+    stop();
+  };
+  addEventListener('click', swallow, true);
+  addEventListener('pointerdown', stop, true);
+  return stop;
+}
+
 function closeFromOutside(event: globalThis.PointerEvent): void {
   if (!opened || opened.item.contains(event.target as Node)) return;
   opened.close();
-  const swallow = (click: Event) => { click.preventDefault(); click.stopPropagation(); };
-  addEventListener('click', swallow, { capture: true, once: true });
-  // No click follows when the touch turns into a scroll.
-  const done = () => setTimeout(() => removeEventListener('click', swallow, true));
+  const stop = swallowClick();
+  const done = () => setTimeout(stop, CLICK_DELAY);
   for (const type of ['pointerup', 'pointercancel']) addEventListener(type, done, { capture: true, once: true });
 }
 
