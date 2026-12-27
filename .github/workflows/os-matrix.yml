@@ -47,20 +47,20 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 8
       matrix:
         include:
-          - { api: 29, target: default, webview: latest, variant: none }
-          - { api: 29, target: default, webview: latest, variant: both }
-          - { api: 29, target: default, webview: latest, variant: apart }
-          - { api: 29, target: default, webview: latest, variant: steps }
-          - { api: 36, target: google_apis, webview: factory, variant: loop }
-          - { api: 36, target: google_apis, webview: factory, variant: steps }
-          - { api: 30, target: default, webview: '1333730', variant: both }
-          - { api: 30, target: default, webview: '1333730', variant: apart }
-          - { api: 30, target: default, webview: '1333730', variant: steps }
-          - { api: 34, target: google_apis, webview: factory, variant: apart }
-          - { api: 33, target: google_apis, webview: factory, variant: apart }
+          - { api: 36, target: google_apis, webview: factory, variant: none }
+          - { api: '37.0', target: google_apis, webview: factory, variant: none }
+          - { api: 35, target: google_apis, webview: factory, variant: none }
+          - { api: 30, target: default, webview: '1333730', variant: none }
+          - { api: 36, target: google_apis, webview: factory, variant: role }
+          - { api: '37.0', target: google_apis, webview: factory, variant: role }
+          - { api: 35, target: google_apis, webview: factory, variant: role }
+          - { api: 30, target: default, webview: '1333730', variant: role }
+          - { api: 34, target: google_apis, webview: factory, variant: role }
+          - { api: 33, target: google_apis, webview: factory, variant: role }
+          - { api: 29, target: default, webview: latest, variant: role }
     name: Android ${{ matrix.api }} (${{ matrix.variant }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
