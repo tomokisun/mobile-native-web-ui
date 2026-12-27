@@ -26,7 +26,22 @@ result=OK
 if [ -z "${ONLY:-}" ] && [ "$api" -lt 35 ]; then
   ONLY=ShellTest#goingBackTwiceKeepsTheScrollPosition timeout 300 bash android/testhost/run-tests.sh >> run.log 2>&1 || result=NG
 fi
-run_tests() { timeout 1500 bash android/testhost/run-tests.sh >> run.log 2>&1; }
+limit=${LIMIT:-1500}
+# Which test does not end, and what its threads wait for. A killed run leaves neither in its log.
+what_hangs() {
+  sleep $((limit - 30)) || return
+  echo; echo "The tests take longer than $limit s. The last ones:"
+  adb logcat -d -s TestRunner:I | tail -6
+  adb shell 'su 0 debuggerd -j $(pidof dev.mnwui.testhost)' | grep -aE -A25 '^"(main|Instr: )'
+}
+run_tests() {
+  what_hangs >> run.log 2>&1 &
+  local watcher=$! code
+  timeout "$limit" bash android/testhost/run-tests.sh >> run.log 2>&1
+  code=$?
+  pkill -P $watcher; kill $watcher 2> /dev/null
+  return $code
+}
 # Snapshots of Chromium contain its developers' own checks, and a failed one ends the app. The WebViews on phones have none.
 failed_in_chromium() { grep -aA1 '^java.lang.AssertionError$' run.log | grep -q 'at WV\.'; }
 if ! run_tests; then
