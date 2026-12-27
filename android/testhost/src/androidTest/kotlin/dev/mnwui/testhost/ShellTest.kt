@@ -16,6 +16,7 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -91,6 +92,7 @@ class ShellTest {
 
     @After
     fun stop() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
         // The device would keep it for the next test.
         if (startedByTap == null) runCatching { onMain { it.shell.setLocale(null) } }
         startedByTap?.let { activity -> InstrumentationRegistry.getInstrumentation().runOnMainSync(activity::finish) }
@@ -428,6 +430,51 @@ class ShellTest {
         assertEquals(2, status().screens.size)
     }
 
+    /** Covered screens stay in the window, where they would still get the keys. */
+    @Test
+    fun aKeyboardStaysOnTheScreenInView() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.setInTouchMode(false)
+        fun focus(label: String) {
+            onMain { webView(it).requestFocus() }
+            js("[...document.querySelectorAll('button')].find((b) => b.textContent.includes('$label')).focus()")
+        }
+        fun focused() = js("return document.activeElement.textContent") as String?
+        val seen = mutableListOf<String>()
+        fun note() { seen += onMain { "${it.currentFocus?.javaClass?.simpleName} touch ${it.shell.view.isInTouchMode}" } }
+        fun assertFocusIsOnThePage(where: String) = try {
+            waitFor("focus on $where", 10_000) { onMain { it.currentFocus === webView(it) } }
+        } catch (error: AssertionError) {
+            note()
+            throw AssertionError("$where: $seen", error)
+        }
+
+        focus("アイテム 3")
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        waitVisible("/items/3")
+        assertFocusIsOnThePage("the pushed screen")
+        assertTrue(onMain { toolbar(it).children.any { view -> ViewCompat.isAccessibilityHeading(view) } })
+        Espresso.pressBack()
+        waitVisible("/")
+        assertFocusIsOnThePage("the screen below")
+        assertEquals("アイテム 3", focused())
+
+        focus("選ぶ")
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        waitVisible("/pick")
+        assertFocusIsOnThePage("the sheet")
+        val main = onMain { it.shell.view.getChildAt(1) }
+        repeat(8) {
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+            note()
+            assertTrue("tab $it went behind the sheet: $seen", !onMain { main.hasFocus() })
+        }
+        Espresso.pressBack()
+        waitVisible("/")
+        assertFocusIsOnThePage("the screen behind the sheet")
+        assertTrue("${focused()}", focused()!!.startsWith("選ぶ"))
+    }
+
     /** The screen that slides away lies over the one that comes back. */
     @Test
     fun aTapRightAfterGoingBackReachesTheScreenBelow() {
@@ -686,6 +733,38 @@ class ShellTest {
         screenshot("keyboard")
         onMain { WindowInsetsControllerCompat(it.window, webView(it)).hide(ime) }
         expect("the tab bar is back") { keyboard() == 0 && below() == before && tabBarShown() }
+    }
+
+    /** The focus goes on to the page that comes into view, and the keyboard must not. */
+    @Test
+    fun theKeyboardClosesWithItsScreen() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("settings put secure show_ime_with_hard_keyboard 1").close()
+        val ime = WindowInsetsCompat.Type.ime()
+        fun isOpen() = onMain { ViewCompat.getRootWindowInsets(it.shell.view)?.isVisible(ime) == true }
+        fun type(field: String) {
+            js("$field.focus()")
+            onMain { activity ->
+                webView(activity).requestFocus()
+                WindowInsetsControllerCompat(activity.window, webView(activity)).show(ime)
+            }
+            waitFor("the keyboard for $field", 15_000) { isOpen() }
+        }
+        // Espresso's back would close the keyboard instead of the screen.
+        fun back() = onMain { it.onBackPressedDispatcher.onBackPressed() }
+
+        open("/items/5")
+        waitVisible("/items/5")
+        type("document.querySelector('[name=memo]')")
+        back()
+        waitVisible("/")
+        waitFor("no keyboard on the screen below", 15_000) { !isOpen() }
+
+        open("/pick")
+        waitVisible("/pick")
+        type("document.body.appendChild(document.createElement('input'))")
+        back()
+        waitVisible("/")
+        waitFor("no keyboard behind the sheet", 15_000) { !isOpen() }
     }
 
     @Test
