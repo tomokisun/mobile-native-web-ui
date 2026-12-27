@@ -68,12 +68,15 @@ for want in "$@"; do
   time xcrun simctl bootstatus "$udid" -b > /dev/null
   python3 push-server.py "$udid" dev.mnwui.TestHost &
   push=$!
+  # xcodebuild can wait for good after a test that hung, and then nobody would see its log.
+  (sleep "${LIMIT:-2100}" && echo "The tests take longer than ${LIMIT:-2100} s" && pkill -x xcodebuild) &
+  watcher=$!
   xcodebuild test-without-building -project TestHost.xcodeproj -scheme TestHost -destination "id=$udid" \
     -derivedDataPath DerivedData -parallel-testing-enabled NO -test-timeouts-enabled YES -maximum-test-execution-time-allowance 300 \
     ${select[@]+"${select[@]}"} 2>&1 | tee "$log" | grep --line-buffered -E "^Test Case.*(passed|failed)|exceeded execution time"
   # Of xcodebuild, not of grep.
   if [ "${PIPESTATUS[0]}" = 0 ]; then result=OK; else result=NG; status=1; fi
-  kill $push
+  pkill -P $watcher; kill $push $watcher
   xcrun simctl delete "$udid"
   echo "::endgroup::"
   # A test that ends the app is only in the list at the end.
