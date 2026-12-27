@@ -21,7 +21,7 @@ final class ShellScanner: ScannerModule {
         let input = try AVCaptureDeviceInput(device: camera)
         let formats = params.formats.flatMap { $0.isEmpty ? nil : $0 } ?? CodeFormat.allCases
         let code = await shell.present(otherwise: ScannedCode?.none) { answer in
-            let scanner = ScannerController(input: input, formats: formats, cancel: self.shell.configuration.strings.cancel) { answer.send($0) }
+            let scanner = ScannerController(input: input, formats: formats, cancel: self.shell.strings.cancel) { answer.send($0) }
             scanner.modalPresentationStyle = .fullScreen
             return (scanner, nil)
         }

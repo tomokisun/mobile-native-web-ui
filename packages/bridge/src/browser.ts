@@ -1,7 +1,8 @@
 import { receive } from './bridge.ts';
-import type { AccessToken, BarButton, Json, NativeEvents, PendingWrite, QueryEntry, ScreenOptions, StoreSetParams } from './contract.ts';
+import type { AccessToken, BarButton, Json, Manifest, NativeEvents, PendingWrite, QueryEntry, ScreenOptions, StoreSetParams } from './contract.ts';
 import { BridgeError, type NativeTopic } from './envelope.ts';
 import { contractCapabilities } from './generated/capabilities.ts';
+import { pickLanguage, translateOptions } from './locales.ts';
 import { installHandlers, type ShellHandlers } from './testing.ts';
 
 export interface BrowserShellOptions {
@@ -10,11 +11,14 @@ export interface BrowserShellOptions {
   accessToken?: () => AccessToken | Promise<AccessToken>;
   /** For the app's own modules. */
   handlers?: ShellHandlers;
+  /** The languages of the manifest. */
+  locales?: Manifest['locales'];
 }
 
 const send = <T extends NativeTopic>(topic: T, payload: NativeEvents[T]) => void receive({ v: 1, kind: 'event', topic, payload });
 const STORE = 'mnwui.store';
 const RESULT = 'mnwui.result';
+const LOCALE = 'mnwui.locale';
 const QUERIES = 'mnwui.queries';
 const OUTBOX = 'mnwui.outbox';
 
@@ -23,9 +27,11 @@ const OUTBOX = 'mnwui.outbox';
  * tested without a device. Every navigation is a page load: one screen, one JS context,
  * as in the app.
  */
-export function installBrowserShell({ optionsFor, accessToken, handlers = {} }: BrowserShellOptions = {}): { store: Record<string, Json> } {
+export function installBrowserShell({ optionsFor, accessToken, locales = [], handlers = {} }: BrowserShellOptions = {}): { store: Record<string, Json> } {
   const store = readJson<Record<string, Json>>(localStorage, STORE) ?? {};
-  let current: ScreenOptions = optionsFor?.(location.pathname) ?? {};
+  const language = pickLanguage(locales.map(({ tag }) => tag), [...navigator.languages], localStorage.getItem(LOCALE) ?? undefined);
+  const strings = locales.find(({ tag }) => tag === language?.locale)?.strings ?? {};
+  let current = translateOptions(optionsFor?.(location.pathname) ?? {}, (title) => (strings[title] as string | undefined) ?? title);
   let guarded = false;
   const bar = createBar();
   const draw = () => drawBar(bar, current, back);
@@ -104,7 +110,7 @@ export function installBrowserShell({ optionsFor, accessToken, handlers = {} }: 
       actionSheet: choose,
       menu: choose,
       datePicker: ({ title, value }) => {
-        const text = prompt(title ?? '日付', new Date(value ?? Date.now()).toISOString());
+        const text = prompt(title ?? '', new Date(value ?? Date.now()).toISOString());
         const time = text ? Date.parse(text) : NaN;
         return Number.isNaN(time) ? {} : { value: time };
       },
@@ -162,9 +168,19 @@ export function installBrowserShell({ optionsFor, accessToken, handlers = {} }: 
       requestPermission: () => ({ status: 'granted' }),
     },
     notifications: { register: () => { throw new BridgeError('unavailable', 'a browser has no push notifications'); } },
-    app: { openExternal: ({ url }) => void window.open(url, '_blank', 'noopener') },
+    app: {
+      openExternal: ({ url }) => void window.open(url, '_blank', 'noopener'),
+      setLocale: ({ locale }) => {
+        if (locale === undefined) localStorage.removeItem(LOCALE);
+        else if (locales.some(({ tag }) => tag === locale)) localStorage.setItem(LOCALE, locale);
+        else throw new BridgeError('bad_params', `${locale} is not in the manifest`);
+        // The server may have answered in the last language.
+        localStorage.removeItem(QUERIES);
+        location.reload();
+      },
+    },
     ...handlers,
-  }, { capabilities: { ...contractCapabilities, ...capabilitiesOf(handlers) } });
+  }, { language, capabilities: { ...contractCapabilities, ...capabilitiesOf(handlers) } });
   return { store };
 }
 

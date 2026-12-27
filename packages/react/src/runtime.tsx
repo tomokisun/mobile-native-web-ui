@@ -1,6 +1,6 @@
 import {
   BridgeError, devClient, emit, handle, hasTransport, matchRoute, native, now, on, shell,
-  type FrameSource, type RenderParams, type RenderResult, type ScreenState,
+  type FrameSource, type Manifest, type RenderParams, type RenderResult, type ScreenState,
 } from '@mnwui/bridge';
 import type { ShellHandlers } from '@mnwui/bridge/testing';
 import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
@@ -69,11 +69,18 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writ
   let store = {};
   if (!hasTransport()) {
     const { installBrowserShell } = await import('@mnwui/bridge/browser');
+    // Only the shells read the manifest otherwise. Tests and other servers may have none.
+    const manifest: Partial<Manifest> = await fetch('/mnwui.json').then((response) => response.json()).catch(() => ({}));
     ({ store } = installBrowserShell({
-      optionsFor: (path) => matchRoute(screens, path)?.route.options, handlers: (await browser?.())?.default,
+      locales: manifest.locales, optionsFor: (path) => matchRoute(screens, path)?.route.options, handlers: (await browser?.())?.default,
     }));
   }
   document.documentElement.dataset.platform = shell().platform;
+  const { language } = shell();
+  if (language) {
+    document.documentElement.lang = language.locale;
+    document.documentElement.dir = language.direction;
+  }
   if (shell().platform === 'ios') startBelowTheBars();
   startWrites(writes);
   devClient()?.start({ keep: () => runtime.keep(), update: () => runtime.update(), setOptions: (options) => void native.screen.setOptions(options), emit });

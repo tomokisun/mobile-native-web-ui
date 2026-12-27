@@ -83,6 +83,7 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `useWaitingWrites(write)` | サーバーにまだ届いていない書き込み。`params` `createdAt` `error` `retry()` `discard()`。省くとすべて |
 | `useAppState(key, initial)` | 全画面で共有する状態。正はネイティブが持つ |
 | `useNativeEvent(topic, fn)` | アプリ独自のモジュールが送るイベント |
+| `useLocale()` | アプリの言語と向き、`setLocale`。[多言語と右から左の表示](guides/languages.md)を参照 |
 | `useNative()` | `alert` `actionSheet` `menu` `datePicker` `toast` `haptics` `share` `pickImage` `getPosition` `authenticate` `getPermission` `requestPermission` `notifications` `storage` `login` `logout` `openExternal` `openSettings` `supports` |
 
 `nav.push()` と `nav.present()` は、開いた画面が閉じたときに、その結果で解決します。
@@ -196,6 +197,7 @@ scannerは、iOSでは `NSCameraUsageDescription` が要ります。Androidで�
 | `authFetch(input, init)` | アクセストークンを付けた `fetch`。401なら1回だけ取り直す |
 | `getAccessToken({ forceRefresh })` | アクセストークン。ログアウト中は `undefined` |
 | `appState.get` `appState.set` `appState.subscribe` | Reactの外から使う `useAppState`。`null` を入れると消える |
+| `format.date` `format.number` `format.relativeTime` | アプリの言語と端末の地域に合わせた日付、数、「5分前」 |
 | `mark(name, data)` | 計測イベントを送る |
 | `shell()` `isNative()` | シェルの版やOSの情報、ネイティブの中で動いているか |
 
@@ -267,6 +269,8 @@ shareStore('cart', useCart, ['items']);
 `new` と `add` は `--title` でアプリの名前、`--id` でBundle IDと `applicationId` を決めます。
 
 `check` と同じ検査はViteプラグインにも入っていて、開発サーバーとビルドで警告します。`mnwui({ check: false })` で止まります。1か所だけ止めるときは、その行か1つ上の行に `// mnwui-ignore` と書きます。`mnwui({ jsxInJs: true })` は `.js` ファイルの中のJSXを通します。
+
+対応する言語とタイトルの翻訳は `mnwui({ locales })` に書きます。[多言語と右から左の表示](guides/languages.md)を参照してください。
 
 ### 復元
 
@@ -341,7 +345,7 @@ class MainActivity : ComponentActivity() {
 | `onMetric` | なし | 計測イベントの受け取り |
 | `telemetry` | なし | 本番の性能とエラーの集計と送信。[運用ガイド](monitoring.md)に設定と届く項目がある |
 
-シェルが出す文言(エラー画面、再試行、キャンセル)は端末の言語に合わせて日本語か英語になります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。
+シェルが出す文言(エラー画面、再試行、キャンセルなど)は22言語分あります。変えるときは、iOSは `strings`、Androidは `mnwui_` で始まる文字列リソースを上書きします。[多言語と右から左の表示](guides/languages.md#シェルの文言)に例があります。
 
 強調色は、ネイティブの部品はiOSの `tintColor` とAndroidのテーマ、Webの部品は `mnwui({ theme: { color: '#0a7d4f' } })` で変えます([色を合わせる](guides/components.md#色を合わせる))。
 
@@ -353,6 +357,9 @@ class MainActivity : ComponentActivity() {
 | `status` | 画面のURLと開き方と状態、生存中・予備・休眠の数 |
 | `store` | 共有状態の読み書き |
 | `send(event, screen)` | アプリ独自のイベントを1画面か全画面に送る |
+| `language` `setLocale(tag)` | アプリの言語と、その変更 |
+| `context`(Androidのみ) | アプリの言語のリソースを持つActivityの `Context` |
+| `strings`(iOSのみ) | シェルが出す文言。アプリの言語のもの |
 | `sessionChanged(loggedIn)` | ネイティブ側で起きたログイン・ログアウトを全画面に知らせる |
 | `checkForUpdates()` | Webバンドルの更新をいま確かめる |
 | `debug.killVisibleWebView()` | 表示中のWebViewのプロセスを落とす(開発ビルドのみ) |

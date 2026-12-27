@@ -13,23 +13,27 @@ final class WebEnvironment {
     var showDialog: (PageDialog) async -> PageDialog.Reply = { _ in PageDialog.Reply(isConfirmed: false, text: "") }
     /// Set before the first WebView is made.
     var capabilities = ContractCapabilities.versions
-    private lazy var handshake = makeHandshake()
+    /// Pages loaded before a change are in the old language, and must not be used again.
+    private(set) var languageVersion = 0
+    var language: ShellLanguage? { didSet { languageVersion += 1 } }
 
-    init(webDirectory: URL, devServer: URL?, metrics: Metrics) {
+    init(webDirectory: URL, devServer: URL?, language: ShellLanguage?, metrics: Metrics) {
         origin = devServer.map(WebOrigin.init(url:)) ?? .bundle
         assets = AssetSchemeHandler(root: webDirectory)
         isDevServer = devServer != nil
         if isDevServer { assets.filesOrigin = "\(WebOrigin.scheme)://app" }
         self.metrics = metrics
+        self.language = language
     }
 
-    private func makeHandshake() -> WKUserScript {
+    private var handshake: WKUserScript {
         let info = ShellInfo(
             platform: .ios,
             sdkVersion: Shell.version,
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0",
             osVersion: UIDevice.current.systemVersion,
-            capabilities: capabilities
+            capabilities: capabilities,
+            language: language
         )
         let json = (try? JSONSerialization.data(withJSONObject: info.json)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
         return WKUserScript(source: "window.__MNWUI_SHELL__ = \(json);", injectionTime: .atDocumentStart, forMainFrameOnly: true)
