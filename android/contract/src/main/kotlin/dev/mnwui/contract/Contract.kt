@@ -1797,11 +1797,14 @@ data class PanPayload(
 
 @InternalMnwuiApi
 data class TypingPayload(
-    /** The field is in a bar at the bottom of a page that scrolls. */
+    /** The field is in a bar, and so in sight wherever the page is. */
+    val inBar: Boolean,
+    /** The bar is at the bottom of a page that scrolls. The page moves with it when the keyboard does. */
     val movesPage: Boolean,
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
+        json.put("inBar", inBar)
         json.put("movesPage", movesPage)
         return json
     }
@@ -1810,6 +1813,7 @@ data class TypingPayload(
         fun fromJson(value: Any): TypingPayload {
             val json = JsonField.record(value)
             return TypingPayload(
+                inBar = JsonField.read(json, "inBar", JsonField::boolean),
                 movesPage = JsonField.read(json, "movesPage", JsonField::boolean),
             )
         }
@@ -2560,7 +2564,7 @@ sealed class WebEvent {
     class ScreenPan(val value: dev.mnwui.contract.PanPayload) : WebEvent()
     /** The code of the screen focused a text field, for which the page may not open the keyboard itself. */
     class ScreenKeyboard : WebEvent()
-    /** The user goes to a text field. Whether the page moves with its bar when the keyboard does. iOS only. */
+    /** The user goes to a text field. iOS only. */
     class ScreenTyping(val value: dev.mnwui.contract.TypingPayload) : WebEvent()
     class AppMark(val value: dev.mnwui.contract.MarkPayload) : WebEvent()
     /** The routes as they are now. Only pages of a dev server send it, and only shells that load one listen. */

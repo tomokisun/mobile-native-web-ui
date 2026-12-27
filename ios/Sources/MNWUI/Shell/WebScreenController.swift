@@ -45,8 +45,12 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     private let pageView = UIView()
     private lazy var pageFillsView = pageView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
     private lazy var pageEndsAtKeyboard = pageView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
-    /// The user types in a bar at the bottom of the page.
-    private var movesWithKeyboard = false
+    /// The text field the user went to last.
+    private var typing = TypingPayload(inBar: false, movesPage: false)
+    /// Where the page is, and how long it stays there when WebKit scrolls to a field in a bar.
+    private var pagePosition: CGFloat = 0
+    private var staysUntil = ContinuousClock.now
+    private var isPlacing = false
     /// How far the keyboard has moved the page.
     private var keyboardShift: CGFloat = 0
     private var beforeLayout: (width: CGFloat, end: CGFloat, offset: CGFloat)?
@@ -201,13 +205,37 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         guard pageEndsAtKeyboard.isActive, let scrollView = webView?.webView.scrollView else { return }
         // A finger that drags the keyboard away moves the page itself.
         if scrollView.isTracking { keyboardShift = 0 }
-        guard !scrollView.isTracking, distance > 0 ? movesWithKeyboard : keyboardShift > 0 else { return }
+        guard !scrollView.isTracking, distance > 0 ? typing.movesPage : keyboardShift > 0 else { return }
         let shift = max(distance, -keyboardShift)
         keyboardShift += shift
         heldScroll = nil
         startsAtTop = false
-        let top = -scrollView.adjustedContentInset.top
-        scrollView.contentOffset.y = max(top, min(offset + shift, scrollView.contentSize.height - pageEnd))
+        if distance > 0 { stay(for: .seconds(1)) }
+        place(scrollView, at: offset + shift)
+    }
+
+    private func stay(for time: Duration) {
+        guard typing.inBar else { return staysUntil = ContinuousClock.now }
+        staysUntil = max(staysUntil, ContinuousClock.now + time)
+    }
+
+    private func place(_ scrollView: UIScrollView, at position: CGFloat) {
+        isPlacing = true
+        defer { isPlacing = false }
+        scrollView.contentOffset.y = max(-scrollView.adjustedContentInset.top, min(position, scrollView.contentSize.height - pageEnd))
+        pagePosition = scrollView.contentOffset.y
+    }
+
+    /// WebKit scrolls to the middle of the screen when the keyboard comes, also to a field in a bar. It is the
+    /// one that scrolls in an animation of UIKit; the page and a finger do not. Undone within that
+    /// animation, nothing of it is seen.
+    private func undoScrollToField(_ scrollView: UIScrollView) {
+        guard !isPlacing else { return }
+        if UIView.inheritedAnimationDuration > 0, ContinuousClock.now < staysUntil, pageEndsAtKeyboard.isActive, !scrollView.isTracking {
+            place(scrollView, at: pagePosition)
+        } else {
+            pagePosition = scrollView.contentOffset.y
+        }
     }
 
     // MARK: Drawing
@@ -253,7 +281,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     private func adopt(_ taken: ScreenWebView) {
         webView = taken
-        movesWithKeyboard = false
+        typing = TypingPayload(inBar: false, movesPage: false)
         keyboardShift = 0
         startsAtTop = (state?.scrollY ?? 0) <= 0
         taken.screen = self
@@ -404,7 +432,10 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     }
 
     func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) { keepPosition() }
-    func scrollViewDidScroll(_ scrollView: UIScrollView) { keepPosition() }
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        undoScrollToField(scrollView)
+        keepPosition()
+    }
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         startsAtTop = false
         heldScroll = nil
@@ -540,10 +571,13 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         case .screenState(let next):
             state = next
         case .screenKeyboard:
+            stay(for: .seconds(2))
             // WebKit opens the keyboard for a field the user touched, or once the page is the first responder.
             if shell.visibleScreen === self { webView?.webView.becomeFirstResponder() }
-        case .screenTyping(let typing):
-            movesWithKeyboard = typing.movesPage
+        case .screenTyping(let next):
+            typing = next
+            pagePosition = webView?.webView.scrollView.contentOffset.y ?? 0
+            stay(for: .seconds(2))
         case .screenFailed(let error):
             fail("component_error", error.message, error)
         case .screenPan(let pan):

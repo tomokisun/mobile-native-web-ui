@@ -635,7 +635,9 @@ export interface PanPayload {
 }
 
 export interface TypingPayload {
-  /** The field is in a bar at the bottom of a page that scrolls. */
+  /** The field is in a bar, and so in sight wherever the page is. */
+  inBar: boolean;
+  /** The bar is at the bottom of a page that scrolls. The page moves with it when the keyboard does. */
   movesPage: boolean;
 }
 
@@ -655,7 +657,7 @@ export interface WebEvents {
   'screen.pan': PanPayload;
   /** The code of the screen focused a text field, for which the page may not open the keyboard itself. */
   'screen.keyboard': EmptyPayload;
-  /** The user goes to a text field. Whether the page moves with its bar when the keyboard does. iOS only. */
+  /** The user goes to a text field. iOS only. */
   'screen.typing': TypingPayload;
   'app.mark': MarkPayload;
   /** The routes as they are now. Only pages of a dev server send it, and only shells that load one listen. */

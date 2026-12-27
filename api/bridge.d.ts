@@ -568,6 +568,7 @@ export interface Transport {
   post(envelope: Envelope): void;
 }
 export interface TypingPayload {
+  inBar: boolean;
   movesPage: boolean;
 }
 export interface UiModule {

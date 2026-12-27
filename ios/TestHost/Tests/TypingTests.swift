@@ -110,4 +110,52 @@ final class TypingTests: XCTestCase {
         input.insertText("次")
         try await wait("next message") { try await value("message") == "次" }
     }
+
+    /// WebKit scrolls to the field too, and what that does to the page is only seen in between.
+    func testThePageMovesInTheAnimationOfTheKeyboard() async throws {
+        try await open("/composer")
+        let scrollView = page.scrollView
+        _ = try await js("scrollTo(0, 500)")
+        try await wait("scrolled") { abs(scrollView.contentOffset.y + scrollView.adjustedContentInset.top - 500) < 1 }
+        let start = scrollView.contentOffset.y
+        let height = scrollView.bounds.height - scrollView.adjustedContentInset.bottom
+
+        let opening = try await positions(of: scrollView) { _ = try await focus("message") }
+        let end = scrollView.contentOffset.y
+        XCTAssertEqual(end - start, height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom, accuracy: 1)
+        XCTAssertGreaterThan(end - start, 100)
+        XCTAssertTrue(zip(opening, opening.dropFirst()).allSatisfy { $1 > $0 - 1 }, "from \(start) to \(end): \(opening)")
+        XCTAssertLessThanOrEqual(opening.max()!, end + 1)
+        let gap = try await js("return document.documentElement.clientHeight - document.querySelector('#bar').getBoundingClientRect().bottom") as? Double
+        XCTAssertEqual(try XCTUnwrap(gap), 0, accuracy: 1)
+
+        let closing = try await positions(of: scrollView) {
+            _ = try await js("document.activeElement.blur()")
+            try await wait("closed") { !isKeyboardShown }
+        }
+        XCTAssertEqual(scrollView.contentOffset.y, start, accuracy: 1)
+        XCTAssertTrue(zip(closing, closing.dropFirst()).allSatisfy { $1 < $0 + 1 }, "from \(end) to \(start): \(closing)")
+        XCTAssertGreaterThanOrEqual(closing.min()!, start - 1)
+    }
+
+    /// Where the page is seen in every frame.
+    private func positions(of scrollView: UIScrollView, during action: () async throws -> Void) async throws -> [CGFloat] {
+        let frames = Frames(scrollView.layer)
+        let link = CADisplayLink(target: frames, selector: #selector(Frames.next))
+        link.add(to: .main, forMode: .common)
+        defer { link.invalidate() }
+        try await action()
+        try await Task.sleep(for: .milliseconds(500))
+        return frames.positions
+    }
+}
+
+@MainActor
+private final class Frames: NSObject {
+    private let layer: CALayer
+    private(set) var positions: [CGFloat] = []
+
+    init(_ layer: CALayer) { self.layer = layer }
+
+    @objc func next() { positions.append((layer.presentation() ?? layer).bounds.minY) }
 }
