@@ -12,7 +12,9 @@ import { startAuth } from './auth.ts';
 import { reportBackground } from './background.ts';
 import { followHomeIndicator } from './bottomInset.ts';
 import { ScreenContext, type LoaderData, type ScreenContextValue } from './context.ts';
+import { startContrast } from './contrast.ts';
 import { captureFields, rememberSecrets, restoreFields } from './fields.ts';
+import { startFocusReturn } from './focusReturn.ts';
 import { startOnline } from './online.ts';
 import { reportPans } from './pan.ts';
 import { onPrefetch } from './prefetch.ts';
@@ -20,6 +22,7 @@ import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec }
 import { startResults } from './results.ts';
 import type { ScreenDefinition, ScreenEntry } from './screen.ts';
 import { startScreenHandlers } from './screenHandlers.ts';
+import { startTextSize } from './textSize.ts';
 import { startRipples } from './ui/ripple.ts';
 import { startWrites, type Write } from './writes.ts';
 
@@ -68,6 +71,8 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writ
   startStoreSync();
   startQuerySync();
   startAuth();
+  startFocusReturn();
+  startContrast();
   onPrefetch((url) => runtime.prefetch(url));
   startOnline();
   // iOS applies :active only when the document listens for touches.
@@ -92,6 +97,7 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writ
     startBelowTheBars();
     reportPans();
     followHomeIndicator();
+    startTextSize();
     // ui.css follows the look of the system.
     if (parseInt(shell().osVersion) >= 26) document.documentElement.dataset.ios26 = '';
   }

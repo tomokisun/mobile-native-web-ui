@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -26,6 +27,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.children
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import com.google.android.material.appbar.AppBarLayout
@@ -95,6 +97,9 @@ internal class ScreenLayout(context: Context, private val colors: ShellColors?) 
         content.addView(body, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         content.addView(title, FrameLayout.LayoutParams(MATCH_PARENT, 0))
         addView(content, LayoutParams(MATCH_PARENT, 0, 1f))
+        // The title lies over the page, and TalkBack would read it somewhere in between.
+        body.id = View.generateViewId()
+        title.accessibilityTraversalBefore = body.id
         toolbar.setNavigationOnClickListener { onNavigate() }
         ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets -> applyInsets(insets) }
     }
@@ -136,7 +141,10 @@ internal class ScreenLayout(context: Context, private val colors: ShellColors?) 
         title.translationY = -minOf(y, topInset).toFloat()
         title.isVisible = topInset > 0 && !collapsed
         val shown = if (collapsed) options.title else null
-        if (toolbar.title?.toString() != shown) toolbar.title = shown
+        if (toolbar.title?.toString() != shown) {
+            toolbar.title = shown
+            toolbar.children.filter { it is TextView && it !is Button }.forEach { ViewCompat.setAccessibilityHeading(it, true) }
+        }
         lift(y > topInset)
     }
 
