@@ -84,6 +84,13 @@
   }
 }
 
+/*
+ * Text grows with the size the user asks for, and what surrounds it more slowly. WebKit drops the
+ * fraction of a line height, so these end a little above the whole one of Dynamic Type.
+ */
+[data-ios26] :is(.mnwui-section-header, .mnwui-row, .mnwui-row-subtitle, .mnwui-button) { line-height: calc(1.125em + 3.35px); }
+[data-ios26] :is(.mnwui-row, .mnwui-button) { padding-block: calc(13.13px + .061em); }
+
 /* The page takes the list's background, so the list itself is only as tall as its rows. */
 body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-background); }
 .mnwui-list { padding: 8px 0 32px; background: var(--mnwui-background); color: var(--mnwui-label); }
@@ -102,10 +109,10 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 [data-ios26] .mnwui-list:not(.mnwui-list-plain) { padding-top: 35px; }
 [data-ios26][data-large-title] .mnwui-list:not(.mnwui-list-plain) { padding-top: 0; }
 [data-ios26] .mnwui-section { margin-bottom: 35px; }
-[data-ios26] .mnwui-section-header { margin-top: -8px; padding-block: 0 9.33px; font-size: 1em; font-weight: 600; line-height: calc(22 / 17); }
-[data-ios26][data-large-title] .mnwui-section:first-child .mnwui-section-header { margin-top: 0; padding-top: 9px; }
+[data-ios26] .mnwui-section-header { margin-top: -8px; padding-block: 0 calc(7px + .12em); font-size: 1em; font-weight: 600; }
+[data-ios26][data-large-title] .mnwui-section:first-child .mnwui-section-header { margin-top: 0; padding-top: 9.33px; }
 [data-ios26] .mnwui-section:has(> .mnwui-section-footer) + .mnwui-section > .mnwui-section-header { margin-top: -21px; }
-[data-ios26] .mnwui-section-footer { margin-bottom: -13px; padding-block: 7px 0; font-size: calc(13em / 17); line-height: calc(18 / 13); }
+[data-ios26] .mnwui-section-footer { margin-bottom: -13.5px; padding-block: calc(6.7px + .05em) 0; font-size: calc(.86em - 1.6px); line-height: calc(1.06em + 4.3px); }
 
 /*
  * Until the screen has arrived, Chromium neither lays out nor paints rows out of view. Any longer,
@@ -124,23 +131,22 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 [data-platform='android'] .mnwui-row-subtitle { margin: 0; font-size: .875em; line-height: calc(20 / 14); letter-spacing: .25px; }
 [data-platform='android'] .mnwui-row-detail { font-size: .6875em; font-weight: 500; line-height: calc(16 / 11); }
 [data-ios26] .mnwui-list { text-autospace: normal; }
-[data-ios26] .mnwui-row { padding-block: 14px; line-height: calc(22 / 17); }
 [data-ios26] .mnwui-row-item + .mnwui-row-item .mnwui-row::before { inset-inline-end: var(--mnwui-gutter); transform: none; }
 /* The line is the last point of the row above. A swipable row clips it there. */
 [data-ios26] .mnwui-row-item + .mnwui-row-item:not(.mnwui-swipable) .mnwui-row::before { top: -1px; }
 [data-ios26] .mnwui-row:has(.mnwui-row-subtitle) { min-height: 72.33px; }
-[data-ios26] .mnwui-row-subtitle { font-size: calc(15em / 17); line-height: calc(20 / 15); color: var(--mnwui-subtitle); }
+[data-ios26] .mnwui-row-subtitle { margin-top: .133em; font-size: calc(15em / 17); color: var(--mnwui-subtitle); }
 /* As in native rows, the detail goes under the title when the user asks for very large text. */
 [data-ios26] .mnwui-group { container: mnwui-group / inline-size; }
 @container mnwui-group (width < 14em) {
-  [data-ios26] .mnwui-row:has(> .mnwui-row-detail):not(:has(> .mnwui-row-leading)) { display: grid; grid-template-columns: 1fr auto; row-gap: 2px; }
+  [data-ios26] .mnwui-row:has(> .mnwui-row-detail):not(:has(> .mnwui-row-leading)) { display: grid; grid-template-columns: 1fr auto; row-gap: .13em; }
   [data-ios26] .mnwui-row:not(:has(> .mnwui-row-leading)) > .mnwui-row-detail { grid-area: 2 / 1; }
   [data-ios26] .mnwui-row > .mnwui-row-detail ~ * { grid-area: 1 / 2 / span 2; }
 }
 .mnwui-row.mnwui-destructive { color: var(--mnwui-destructive); }
 .mnwui-chevron { flex: none; width: 8px; height: 8px; border: solid var(--mnwui-secondary); border-width: 2px 2px 0 0; opacity: .5; transform: rotate(45deg); }
 [data-platform='android'] .mnwui-chevron { display: none; }
-[data-ios26] .mnwui-chevron { width: .5em; height: .5em; margin-inline-end: 4px; border-width: .13em .13em 0 0; }
+[data-ios26] .mnwui-chevron { width: .48em; height: .48em; margin-inline: -2.4px .26em; border-width: .13em .13em 0 0; }
 /* As in a native list, the row stays marked until the screen it opened closes, and then fades. */
 :root:not([data-platform='android']) .mnwui-pressable { transition: background .35s; }
 :root:not([data-platform='android']) .mnwui-pressable:is(:active, [data-opened]) { background: var(--mnwui-pressed); transition: none; }
@@ -172,7 +178,8 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 .mnwui-segmented::before { content: ''; position: absolute; inset: 2px auto 2px 2px; width: calc((100% - 4px) / var(--count)); border-radius: 7px; background: var(--mnwui-segment); box-shadow: 0 3px 8px rgb(0 0 0 / 12%); transform: translateX(calc(100% * var(--index))); transition: transform .25s cubic-bezier(.3, .7, .3, 1); }
 .mnwui-segment { position: relative; display: grid; place-items: center; min-height: 32px; font-size: .8em; font-weight: 500; }
 .mnwui-segment input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
-[data-ios26] .mnwui-segmented { margin-block: .5px; border-radius: 16px; }
+/* The margins give back what the row's padding gains with the text: the segments do not grow. */
+[data-ios26] .mnwui-segmented { margin-block: calc(1.87px - .061em) calc(.87px - .061em); border-radius: 16px; }
 [data-ios26] .mnwui-segmented::before { border-radius: 14px; box-shadow: none; }
 /* Native segments keep their size when the user asks for larger text. */
 [data-ios26] .mnwui-segment { min-height: 28px; font-size: 13px; line-height: 18px; }
@@ -199,7 +206,7 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 .mnwui-button-tinted.mnwui-destructive, .mnwui-button-plain.mnwui-destructive { color: var(--mnwui-destructive); }
 :root:not([data-platform='android']) .mnwui-button:active { opacity: .6; }
 .mnwui-button:disabled { opacity: .4; }
-[data-ios26] .mnwui-button { border-radius: 100px; padding-block: 14px; font-weight: 400; line-height: calc(22 / 17); }
+[data-ios26] .mnwui-button { border-radius: 100px; font-weight: 400; }
 [data-ios26] .mnwui-button-tinted { background: var(--mnwui-tonal); }
 [data-ios26] .mnwui-button:active { opacity: .75; }
 /* A plain button is as tall as its text; ::before makes the 44px that a finger needs. */
