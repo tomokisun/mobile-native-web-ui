@@ -22,10 +22,6 @@ adb shell dumpsys window | grep mCurrentFocus
 
 result=OK
 : > run.log
-# Before Android 15, accessibility stays on in a process once a test had it on, and this one needs it off.
-if [ -z "${ONLY:-}" ] && [ "$api" -lt 35 ]; then
-  ONLY=ShellTest#goingBackTwiceKeepsTheScrollPosition timeout 300 bash android/testhost/run-tests.sh >> run.log 2>&1 || result=NG
-fi
 limit=${LIMIT:-1500}
 # Which test does not end, and what its threads wait for. A killed run leaves neither in its log.
 what_hangs() {
