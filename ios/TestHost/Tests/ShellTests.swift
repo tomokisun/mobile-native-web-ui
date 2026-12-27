@@ -815,6 +815,24 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(memo, "kept")
     }
 
+    /// iOS ends several processes at once, also the one of a spare that is still loading.
+    func testCoveredScreenComesBackWhenItsSpareDiesToo() async throws {
+        try await start()
+        try await tap("アイテム 5")
+        try await waitVisible("/items/5")
+        let home = try XCTUnwrap(stack.viewControllers.first as? WebScreenController)
+        let old = try XCTUnwrap(home.webView)
+        shell.pool.drain()
+        shell.pool.replenish()
+        let loading = try XCTUnwrap(SceneDelegate.shared.window?.subviews.first).subviews.compactMap { $0 as? WKWebView }
+        XCTAssertFalse(loading.isEmpty)
+        for webView in [old.webView] + loading { webView.perform(NSSelectorFromString("_killWebContentProcess")) }
+        try await wait("a new page") { home.phase == .failed || home.webView.map { $0 !== old } == true && home.phase == .ready }
+        XCTAssertEqual(home.phase, .ready)
+        stack.popViewController(animated: true)
+        try await waitVisible("/")
+    }
+
     func testReloadedPageComesBackWithItsState() async throws {
         try await start()
         try await tap("アイテム 5")

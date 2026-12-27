@@ -39,8 +39,14 @@ final class SparePool {
             replenish()
             return (spare, true)
         }
-        let spare = spares.isEmpty ? make() : spares.removeFirst()
+        var spare = spares.isEmpty ? make() : spares.removeFirst()
         await spare.waitUntilWarm()
+        // iOS ends several processes at once, so a screen that lost its own may get one that ends as well.
+        if spare.state != .warm, spare.failure == nil {
+            spare.dispose()
+            spare = make()
+            await spare.waitUntilWarm()
+        }
         // Not earlier: launching two processes at once slows down the one a screen waits for.
         replenish()
         guard spare.state == .warm else {
