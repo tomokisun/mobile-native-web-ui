@@ -1,10 +1,7 @@
-import { mark, useScreenState } from '@mnwui/react';
+import { useScreenState } from '@mnwui/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { Conversation, Shown } from './conversation.ts';
 
-// PROBE
-const probe = (why: string) => mark('chat.layout', JSON.stringify({ why, y: Math.round(scrollY), page: page().scrollHeight, inner: innerHeight, client: page().clientHeight, vh: Math.round(visualViewport!.height), vtop: Math.round(visualViewport!.offsetTop) }));
-// PROBE END
 /** This close to the end still counts as reading the newest message. */
 const NEAR_END = 60;
 /** A finger that moves the page further up than this takes it away from the end. */
@@ -43,7 +40,7 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
     followedAt.current = performance.now();
     toEnd();
   }, []);
-  /** Puts right what iOS made of it, once the page is still: it adds its own scroll to a field that gets the keyboard. */
+  /** Once the page is still, because iOS scrolls too when a field gets the keyboard. */
   const settle = useCallback(() => {
     if (atEnd.current && !isTouched.current && Math.abs(distanceToEnd()) > 1) toEnd();
   }, []);
@@ -106,9 +103,8 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
       const keyboard = window.innerHeight - height - offsetTop;
       const homeIndicator = height > page().clientHeight ? window.innerHeight - page().clientHeight : 0;
       page().style.setProperty('--below', `${Math.max(0, keyboard, homeIndicator)}px`);
-      probe('resize');
       follow();
-      whenStill(() => { probe('still'); settle(); setTimeout(probe, 500, 'settled'); });
+      whenStill(settle);
     };
     const sizes = new ResizeObserver(follow);
     sizes.observe(document.body);
