@@ -19,6 +19,9 @@ struct DebugCommands {
         case "watch-touches": _ = await evaluate(Self.watchTouches)
         case "result": return await evaluate("document.querySelector('[role=status]')?.textContent ?? ''")
         case "touches": return await evaluate("window.demoTouches.join(' ')")
+        case "window-touches":
+            defer { TouchLogWindow.seen = [] }
+            return TouchLogWindow.seen.joined(separator: " ")
         default: return nil
         }
         return "ok"
