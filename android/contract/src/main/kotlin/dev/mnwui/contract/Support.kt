@@ -17,8 +17,22 @@ interface WebCaller {
     suspend fun call(module: String, method: String, params: JSONObject): JSONObject
 }
 
+/**
+ * A module an app or a library adds to the bridge. Write its TypeScript contract, let `mnwui-codegen`
+ * turn it into an interface, and list an implementation in `ShellConfiguration.extensions`. The
+ * interface already contains everything below.
+ */
+interface NativeExtension {
+    /** `scanner` in `native.scanner.scan()`. */
+    val extensionName: String
+
+    /** Capability version of every method. */
+    val extensionVersions: Map<String, Int>
+    suspend fun dispatch(method: String, params: JSONObject, screen: ScreenHandle): JSONObject?
+}
+
 /** Field access shared by the generated types. */
-internal object JsonField {
+object JsonField {
     private fun invalid(key: String): Nothing = throw BridgeException("bad_params", "missing or invalid field: $key")
 
     private fun present(json: JSONObject, key: String): Any? = json.opt(key).takeUnless { it == null || it == JSONObject.NULL }

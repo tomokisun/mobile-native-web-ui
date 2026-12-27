@@ -2430,6 +2430,8 @@ sealed class NativeEvent(val topic: String, val payload: JSONObject) {
     class StoreQueriesInvalidated(val value: dev.mnwui.contract.QueryInvalidateParams) : NativeEvent("store.queriesInvalidated", value.toJson())
     /** Writes were added, sent, refused or removed, or the screen that was sending is gone. */
     class OutboxChanged : NativeEvent("outbox.changed", JSONObject())
+    /** An event of the app itself. */
+    class Custom(topic: String, payload: JSONObject) : NativeEvent(topic, payload)
 }
 
 /** Web → native events. */

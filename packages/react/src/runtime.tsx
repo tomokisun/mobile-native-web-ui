@@ -2,6 +2,7 @@ import {
   BridgeError, devClient, emit, handle, hasTransport, matchRoute, native, now, on, shell,
   type FrameSource, type Manifest, type RenderParams, type RenderResult, type ScreenState,
 } from '@mnwui/bridge';
+import type { ShellHandlers } from '@mnwui/bridge/testing';
 import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { Component, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -24,6 +25,8 @@ export interface AppConfig {
   bundleVersion?: string;
   /** Providers shared by every screen. */
   wrapper?: (props: { children: ReactNode }) => ReactNode;
+  /** Stands in for the app's own native modules when a screen runs in a plain browser: `() => import('./native.browser')`. */
+  browser?: () => Promise<{ default: ShellHandlers }>;
   /** Everything made with `defineWrite`. Any screen may be the one that sends what waits. */
   writes?: Write[];
 }
@@ -45,7 +48,7 @@ function startBelowTheBars(): void {
   if (viewport) viewport.content = viewport.content.replace(/,?\s*viewport-fit=cover/, '');
 }
 
-export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writes = [] }: AppConfig): Promise<void> {
+export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writes = [], browser }: AppConfig): Promise<void> {
   // The dev client shows these errors itself.
   const root = createRoot(document.getElementById('root')!, devClient() && { onCaughtError() {} });
   const runtime = new Runtime(root, screens, wrapper);
@@ -70,7 +73,9 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writ
     const { installBrowserShell } = await import('@mnwui/bridge/browser');
     // Only the shells read the manifest otherwise. Tests and other servers may have none.
     const manifest: Partial<Manifest> = await fetch('/mnwui.json').then((response) => response.json()).catch(() => ({}));
-    ({ store } = installBrowserShell({ locales: manifest.locales, optionsFor: (path) => matchRoute(screens, path)?.route.options }));
+    ({ store } = installBrowserShell({
+      locales: manifest.locales, optionsFor: (path) => matchRoute(screens, path)?.route.options, handlers: (await browser?.())?.default,
+    }));
   }
   document.documentElement.dataset.platform = shell().platform;
   const { language } = shell();

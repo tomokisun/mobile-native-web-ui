@@ -1,9 +1,9 @@
 import { BridgeError, type QueryEntry, type RenderParams } from '@mnwui/bridge';
 import { installTestShell, type ShellHandlers, type TestShell } from '@mnwui/bridge/testing';
-import { act, useEffect } from 'react';
+import { act, useEffect, useState } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
-  Link, List, defineScreen, query, queryClient, startApp, useAppState, useLoaderData, useNavigation, useRoute, useScreenLifecycle, useScreenOptions,
+  Link, List, defineScreen, native, query, queryClient, startApp, useAppState, useLoaderData, useNativeEvent, useNavigation, useRoute, useScreenLifecycle, useScreenOptions,
   useQuery, useScreenState, type ScreenDefinition,
 } from '../src/index.ts';
 
@@ -59,6 +59,22 @@ it('draws shared data without fetching and follows updates from other screens', 
   await act(async () => shell.send('store.queryChanged', { hash: entry.hash, updatedAt: entry.updatedAt }));
   await vi.waitFor(() => expect(text()).toBe('newer'));
   expect(shell.calls.some((c) => c.method === 'store.setQuery')).toBe(false);
+});
+
+it('calls and hears the modules an app adds', async () => {
+  const shell = await start(defineScreen({
+    route: '/items/:id',
+    component: function Item() {
+      const [found, setFound] = useState('');
+      useNativeEvent('everything.changed', ({ name }) => setFound(name));
+      return <button onClick={async () => setFound((await native.everything.make()).name)}>{found}</button>;
+    },
+  }), { everything: { make: () => ({ name: 'made' }) } });
+  await render(shell);
+  await act(async () => document.querySelector('button')!.click());
+  expect(text()).toBe('made');
+  await act(async () => shell.send('everything.changed', { name: 'sent' }));
+  expect(text()).toBe('sent');
 });
 
 it('is ready with its first frame, however late, unless it is hidden', async () => {
