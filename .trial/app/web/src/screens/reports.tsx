@@ -1,8 +1,10 @@
-import { Button, EmptyState, List, VirtualRows, defineScreen, useInfiniteQuery, useLoaderData, useNavigation, useOnline, useScreenOptions, useWaitingWrites } from '@mnwui/react';
+import { Button, EmptyState, List, VirtualRows, defineScreen, query, useInfiniteQuery, useLoaderData, useNavigation, useOnline, useScreenOptions, useWaitingWrites } from '@mnwui/react';
 import { addReport, api } from '../api';
 import { isLoggedIn, useSession } from '../session';
 
-const loader = () => isLoggedIn();
+const loader = async () => (await isLoggedIn()
+  ? { loggedIn: true, first: query(['reports', 'first'], () => api.list(0), { offline: true }) }
+  : { loggedIn: false, first: undefined });
 
 export default defineScreen({
   route: '/',
@@ -13,21 +15,23 @@ export default defineScreen({
 });
 
 function Reports() {
-  const { loggedIn, login } = useSession(useLoaderData<typeof loader>());
+  const { loggedIn, login } = useSession(useLoaderData<typeof loader>().loggedIn);
   if (!loggedIn) return <EmptyState title="ログインしてください" action={<Button onClick={() => void login()}>ログイン</Button>} />;
   return <ReportList />;
 }
 
 function ReportList() {
   const nav = useNavigation();
+  const { first } = useLoaderData<typeof loader>();
   const online = useOnline();
   const waiting = useWaitingWrites(addReport);
   const { data, fetchNextPage, hasNextPage, error } = useInfiniteQuery({
-    queryKey: ['reports'],
+    queryKey: ['reports', 'all'],
     queryFn: ({ pageParam }) => api.list(pageParam),
     initialPageParam: 0,
     getNextPageParam: (last) => last.next,
-    meta: { offline: true },
+    initialData: first && { pages: [first], pageParams: [0] },
+    initialDataUpdatedAt: 0,
   });
   useScreenOptions({ rightButtons: [{ id: 'add', systemIcon: 'plus', accessibilityLabel: '追加', onPress: () => void nav.present('/reports/new') }] });
   const items = data?.pages.flatMap((p) => p.items) ?? [];

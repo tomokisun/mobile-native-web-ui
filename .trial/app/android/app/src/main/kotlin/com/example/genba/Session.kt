@@ -5,7 +5,9 @@ import android.content.Context
 import dev.mnwui.contract.AccessToken
 import dev.mnwui.shell.SessionProvider
 
+/** Hands the web screens their access token. Replace the body of `login` with your own login. */
 class Session(context: Context) : SessionProvider {
+    // Only this app can read the file.
     private val preferences = context.applicationContext.getSharedPreferences("session", Context.MODE_PRIVATE)
     private var token: String?
         get() = preferences.getString("token", null)
