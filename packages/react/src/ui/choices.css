@@ -17,7 +17,7 @@
 .mnwui-radio::after { border-color: var(--mnwui-tint); }
 
 [data-platform='android'] .mnwui-check { width: 20px; height: 20px; border-width: 2px; border-radius: 2px; }
-[data-platform='android'] .mnwui-check::after { width: 7px; height: 12px; border-color: var(--mnwui-on-tint, var(--mnwui-background)); }
+[data-platform='android'] .mnwui-check::after { width: 6.4px; height: 11px; margin-top: -3px; border-color: var(--mnwui-on-tint, var(--mnwui-background)); }
 [data-platform='android'] :indeterminate + .mnwui-check::after { width: 10px; height: 0; }
 [data-platform='android'] .mnwui-checkbox input { inset: -14px; width: calc(100% + 28px); height: calc(100% + 28px); }
 /* Compose keeps 2px around the mark, and 16px between them and the text. */

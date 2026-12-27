@@ -29,4 +29,4 @@
 /* At rest the label is the size of the text and in the middle. Its own height is the measure, so it stays there at any text size. */
 [data-platform='android'] .mnwui-field:has(:placeholder-shown:not(:focus)) .mnwui-field-label { transform: translateY(70%) scale(1.333); }
 [data-platform='android'] .mnwui-field :not(:focus)::placeholder { color: transparent; }
-[data-platform='android'] .mnwui-field-note { padding: 4px 16px 0; font-size: .75em; line-height: calc(16 / 12); letter-spacing: .4px; }
+[data-platform='android'] .mnwui-field-note { padding: 5.5px 16px 0; font-size: .75em; line-height: 1.35; letter-spacing: .4px; }

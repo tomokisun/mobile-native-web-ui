@@ -3,7 +3,7 @@
 .mnwui-slider::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; margin-top: -12px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 .5px rgb(0 0 0 / 4%), 0 3px 8px rgb(0 0 0 / 15%), 0 1px 3px rgb(0 0 0 / 10%); }
 .mnwui-slider:disabled { opacity: .4; }
 
-[data-platform='android'] .mnwui-slider { --thumb: 4px; height: 48px; }
+[data-platform='android'] .mnwui-slider { --thumb: 4px; height: 48px; margin: 0; }
 [data-platform='android'] .mnwui-slider::-webkit-slider-runnable-track { height: 16px; border-radius: 8px; background: radial-gradient(circle at calc(100% - 10px) 50%, var(--mnwui-tint) 1.75px, transparent 2.25px), linear-gradient(to right, var(--mnwui-tint) calc(var(--at) - 8px), transparent 0 calc(var(--at) + 8px), var(--mnwui-tonal, var(--mnwui-segment)) 0); }
 [data-platform='android'] .mnwui-slider::-webkit-slider-thumb { width: 4px; height: 44px; margin-top: -14px; border-radius: 2px; background: var(--mnwui-tint); box-shadow: none; }
 
