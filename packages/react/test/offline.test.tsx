@@ -3,7 +3,7 @@ import { installTestShell, type ShellHandlers, type TestShell } from '@mnwui/bri
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
-  WriteRefused, defineScreen, defineWrite, query, queryClient, startApp, useLoaderData, useOnline, useQuery, useWaitingWrites,
+  WriteRefused, defineScreen, defineWrite, query, queryClient, startApp, useInfiniteQuery, useLoaderData, useOnline, useQuery, useWaitingWrites,
   type ScreenDefinition, type Write,
 } from '../src/index.ts';
 
@@ -62,9 +62,62 @@ it('asks the shell to save only the queries marked for it', async () => {
     },
   });
   await render(shell);
-  const saved = () => Object.fromEntries(shell.calls.filter((c) => c.method === 'store.setQuery').map((c) => [c.params.hash, c.params.offline]));
-  await act(() => vi.waitFor(() => expect(saved()).toEqual({ [hash]: true, '["other"]': undefined, '["hook"]': true })));
-  expect(shell.calls.filter((c) => c.method === 'store.getQuery').map((c) => c.params.offline)).toEqual([true, undefined]);
+  const marks = (method: string) => Object.fromEntries(shell.calls.filter((c) => c.method === method).map((c) => [c.params.hash, c.params.offline]));
+  const expected = { [hash]: true, '["other"]': undefined, '["hook"]': true };
+  await act(() => vi.waitFor(() => expect(marks('store.setQuery')).toEqual(expected)));
+  expect(marks('store.getQuery')).toEqual(expected);
+});
+
+it('gives useQuery and useInfiniteQuery their saved data too', async () => {
+  let online = false;
+  const saved: Record<string, unknown> = { '["news"]': 'saved', '["old"]': 'outdated', '["list"]': { pages: ['a', 'b'], pageParams: [0, 1] } };
+  const get = async <T,>(value: T) => { if (!online) throw new TypeError('Failed to fetch'); return value; };
+  const shell = await start({
+    component: function Hooks() {
+      const news = useQuery({ queryKey: ['news'], queryFn: () => get('new'), meta: { offline: true } });
+      const old = useQuery({ queryKey: ['old'], queryFn: () => get('new'), meta: { offline: true } });
+      const plain = useQuery({ queryKey: ['plain'], queryFn: () => get('new') });
+      const list = useInfiniteQuery({
+        queryKey: ['list'], queryFn: ({ pageParam }) => get(`page${pageParam}`), initialPageParam: 0,
+        getNextPageParam: (_, pages) => pages.length, meta: { offline: true },
+      });
+      return <p>{[news.data, old.data, plain.data, list.data?.pages].join()}</p>;
+    },
+  }, { store: { getQuery: ({ hash }) => ({ entry: hash in saved ? { hash, data: JSON.stringify(saved[hash]), updatedAt: hash === '["old"]' ? 0 : 1000 } : undefined }) } });
+  // The device believes in a connection that does not work.
+  await render(shell, { online: true });
+  await act(() => vi.waitFor(() => expect(text()).toBe('saved,outdated,,a,b'), 2000));
+  await act(() => vi.waitFor(() => expect(queryClient.isFetching()).toBe(0), 3000));
+  expect(text()).toBe('saved,outdated,,a,b');
+
+  online = true;
+  await act(() => queryClient.refetchQueries());
+  await vi.waitFor(() => expect(text()).toBe('new,new,new,page0,page1'));
+});
+
+it('fetches all saved pages again, not only the first', async () => {
+  const entry = { hash: '["list"]', data: JSON.stringify({ pages: ['a', 'b'], pageParams: [0, 1] }), updatedAt: 1000 };
+  const seen: string[] = [];
+  const shell = await start({
+    component: function List() {
+      const { data } = useInfiniteQuery({
+        queryKey: ['list'], queryFn: async ({ pageParam }) => { await new Promise((resolve) => setTimeout(resolve, 50)); return `page${pageParam}`; },
+        initialPageParam: 0, getNextPageParam: (_, pages) => pages.length, meta: { offline: true },
+      });
+      if (data) seen.push(data.pages.join());
+      return null;
+    },
+  }, { store: { getQuery: () => ({ entry }) } });
+  await render(shell);
+  await act(() => vi.waitFor(() => expect(seen.at(-1)).toBe('page0,page1')));
+  expect(new Set(seen)).toEqual(new Set(['a,b', 'page0,page1']));
+});
+
+it('gives the data of a query that is only there sometimes', async () => {
+  const loader = () => ({ news: text() ? undefined : query(['news'], async () => 'n') });
+  const shell = await start({ loader, component: function Maybe() { const { news } = useLoaderData<typeof loader>(); return <p>{news?.toUpperCase()}</p>; } });
+  await render(shell);
+  expect(text()).toBe('N');
 });
 
 it('opens with old saved data and fetches it again when the connection is back', async () => {
