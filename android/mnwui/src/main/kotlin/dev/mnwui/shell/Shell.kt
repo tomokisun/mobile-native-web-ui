@@ -42,6 +42,7 @@ import dev.mnwui.contract.AppState
 import dev.mnwui.contract.AppStatePayload
 import dev.mnwui.contract.BridgeException
 import dev.mnwui.contract.DeepLinkPayload
+import dev.mnwui.contract.InternalMnwuiApi
 import dev.mnwui.contract.Manifest
 import dev.mnwui.contract.NativeEvent
 import dev.mnwui.contract.NativeModuleSet
@@ -118,6 +119,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         private fun rooted(path: String) = "/" + path.trimStart('/', '\\')
 
         /** `myapp://items/1` and `https://example.com/items/1` both open `/items/1`. */
+        @InternalMnwuiApi
         fun routeFrom(url: Uri): String {
             val web = url.scheme == "https" || url.scheme == "http"
             val host = if (web || url.encodedAuthority.isNullOrEmpty()) "" else "/${url.encodedAuthority}"
@@ -283,7 +285,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     }
 
     private fun checkForUpdatesIfDue() {
-        val interval = configuration.updates?.checkIntervalMs ?: return
+        val interval = configuration.updates?.checkInterval?.inWholeMilliseconds ?: return
         val checkedAt = updates?.checkedAt
         if (checkedAt == null || SystemClock.elapsedRealtime() - checkedAt >= interval) scope.launch { runCatching { checkForUpdates() } }
     }
@@ -451,7 +453,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             screen = ahead ?: makeScreen(params.url, presentation, opener?.id)
             (screen as? WebScreen)?.load()
             val below = topStack.top as? WebScreen
-            val inTime = (screen as? WebScreen)?.awaitSettled(configuration.readyTimeoutMs) ?: true
+            val inTime = (screen as? WebScreen)?.awaitSettled(configuration.readyTimeout.inWholeMilliseconds) ?: true
             // The user may have left the opener while its next screen was being drawn.
             if (opener is Screen && (opener.isLeaving || opener.id !in screens)) {
                 onClosed(listOf(screen))
@@ -673,7 +675,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             screens[screen.id] = screen
             if (next is WebScreen) {
                 next.load()
-                next.awaitSettled(configuration.readyTimeoutMs)
+                next.awaitSettled(configuration.readyTimeout.inWholeMilliseconds)
             }
             // The user may have left while the next screen was being drawn.
             if (stack.top !== screen || screen.isLeaving || screens[screen.id] !== screen) {
@@ -737,7 +739,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         }
         tabChange = scope.launch {
             screen.setWantsLive(true)
-            if (screen.awaitSettled(configuration.readyTimeoutMs)) screen.awaitDrawn()
+            if (screen.awaitSettled(configuration.readyTimeout.inWholeMilliseconds)) screen.awaitDrawn()
             selected = index
             showSelectedTab()
         }

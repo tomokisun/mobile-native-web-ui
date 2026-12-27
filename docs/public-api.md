@@ -362,7 +362,7 @@ class MainActivity : ComponentActivity() {
 | `manifest` | `mnwui.json` | ルートとタブの差し替え |
 | `devServer` | なし | Vite開発サーバーのURL。配布用のビルドでは無視する |
 | `externalBaseURL`(Androidは `externalBaseUrl`) | なし | `external` のルートを開くときの前半のURL。`/help` なら `https://example.com` を補う |
-| `readyTimeout`(Androidは `readyTimeoutMs`) | 150ms | readyを待つ上限 |
+| `readyTimeout` | 150ms | readyを待つ上限 |
 | `liveWindow` | 2 | 各スタックで生かしておく画面数 |
 | `spareCount` | 1 | 待機させる予備WebViewの数 |
 | `updates` | なし | Webバンドルの更新の配信元と公開鍵(後述) |

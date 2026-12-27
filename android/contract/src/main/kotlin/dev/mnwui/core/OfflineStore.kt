@@ -1,5 +1,6 @@
 package dev.mnwui.core
 
+import dev.mnwui.contract.InternalMnwuiApi
 import dev.mnwui.contract.NextWrite
 import dev.mnwui.contract.PendingWrite
 import dev.mnwui.contract.QueryEntry
@@ -15,6 +16,7 @@ import java.nio.file.StandardCopyOption
  * What the app keeps on the device for use without a connection: saved query data and writes that wait.
  * Everything in here belongs to one user. It reads and writes files, so use it from one background thread.
  */
+@InternalMnwuiApi
 class OfflineStore(private val directory: File) {
     val queries = SavedQueries(File(directory, "queries"))
     val outbox = Outbox(File(directory, "outbox"))
@@ -51,6 +53,7 @@ class OfflineStore(private val directory: File) {
 }
 
 /** Query data that outlives the app. One file per query: when it was fetched, its hash and its data, a line each. */
+@InternalMnwuiApi
 class SavedQueries(private val directory: File) {
     fun read(hash: String): QueryEntry? {
         val (updatedAt, saved, data) = fileOf(hash).readParts() ?: return null
@@ -98,6 +101,7 @@ class SavedQueries(private val directory: File) {
 }
 
 /** Writes that wait for the server, oldest first, a file each. Only one screen at a time gets to send. */
+@InternalMnwuiApi
 class Outbox(private val directory: File, private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
     private class Entry(val file: File, val write: PendingWrite)
     private class Sending(val id: String, val by: Any, val until: Long)

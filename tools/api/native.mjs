@@ -159,7 +159,7 @@ export function kotlin(source) {
       const code = source.slice(from, to);
       if (/^(class|interface|object)$/.test(kind)) {
         const at = lines.length;
-        const constructor = /\b(internal|private)\s+constructor\s*\(/.exec(head);
+        const constructor = /(?<!\w)(internal|private|@Internal\w*)\s+constructor\s*\(/.exec(head);
         let shown = code;
         if (constructor) {
           // Nobody outside can call it, but its properties can be read.

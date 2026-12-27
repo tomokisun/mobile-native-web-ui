@@ -1,4 +1,4 @@
-import { camel, pascal, type Contract, type Event, type Extension, type Field, type Module, type TypeRef } from './model.ts';
+import { camel, pascal, shellOnly, type Contract, type Event, type Extension, type Field, type Module, type TypeRef } from './model.ts';
 
 const RESERVED = new Set([
   'as', 'break', 'class', 'continue', 'do', 'else', 'false', 'for', 'fun', 'if', 'in', 'interface', 'is', 'null', 'object', 'package',
@@ -9,6 +9,9 @@ const ident = (s: string) => (RESERVED.has(s) ? `\`${s}\`` : s);
 const plain = (line: string) => line.replace(/\/\*/g, '/&#42;').replace(/\*\//g, '&#42;/');
 const doc = (lines: string[], pad: string) =>
   lines.length === 0 ? '' : lines.length === 1 ? `${pad}/** ${plain(lines[0])} */\n` : `${pad}/**\n${lines.map((l) => `${pad} * ${plain(l)}\n`).join('')}${pad} */\n`;
+
+/** The shell is another module, so `internal` would hide it from there too. */
+const internal = (code: string) => code.replace(/^(?=(data|enum|sealed) class )/m, '@InternalMnwuiApi\n');
 
 function typeName(t: TypeRef): string {
   switch (t.kind) {
@@ -78,7 +81,7 @@ ${events.map((e) => `            "${e.topic}" -> ${pascal(e.topic)}(${e.empty ? 
 const head = (header: string, pkg: string, imports: string[]) =>
   `${header.split('\n').map((l) => `// ${l}`).join('\n')}\n\npackage ${pkg}\n\n${imports.map((name) => `import ${name}`).join('\n')}`;
 
-const typesOf = (c: Pick<Contract, 'types'>) => c.types.map((t) => {
+const typesOf = (c: Pick<Contract, 'types'>, hidden = new Set<string>()) => c.types.map((t) => {
     if (t.kind === 'enum') {
       return `${doc(t.doc, '')}enum class ${t.name}(val wire: String) {
 ${t.values.map((v) => `    ${pascal(v)}("${v}"),`).join('\n')};
@@ -107,7 +110,7 @@ ${t.fields.map((f) => `                ${ident(f.name)} = ${read(f)},`).join('\n
         }
     }
 }`;
-});
+}).map((code, i) => (hidden.has(c.types[i].name) ? internal(code) : code));
 
 const methodsOf = (m: Module) => m.methods.map((x) =>
   `${doc(x.doc, '    ')}    suspend fun ${ident(x.name)}(${[x.params && `params: ${x.params}`, 'screen: ScreenHandle'].filter(Boolean).join(', ')})${x.result ? `: ${x.result}` : ''}`).join('\n');
@@ -170,6 +173,7 @@ ${c.nativeModules.map((m) => handlers(m, `this.${m.key}.`, (name) => `${m.key}.$
 }`;
 
   const webCalls = c.webModules.map((m) => `/** Native → web calls on \`${m.key}\`. */
+@InternalMnwuiApi
 class ${m.name}Calls(private val bridge: WebCaller) {
 ${m.methods.map((x) => {
     const call = `bridge.call("${m.key}", "${x.name}", ${x.params ? 'params.toJson()' : 'JSONObject()'})`;
@@ -187,9 +191,9 @@ ${c.nativeModules.flatMap((m) => m.methods.map((x) => `        "${m.key}.${x.nam
 
   return [
     head(header, 'dev.mnwui.contract', ['org.json.JSONArray', 'org.json.JSONObject']),
-    ...typesOf(c), ...interfaces, dispatch, ...webCalls,
+    ...typesOf(c, shellOnly(c)), ...interfaces, dispatch, ...webCalls,
     eventClass('NativeEvent', 'Native → web events.', c.nativeEvents, 'encode'),
-    eventClass('WebEvent', 'Web → native events.', c.webEvents, 'decode'),
+    internal(eventClass('WebEvent', 'Web → native events.', c.webEvents, 'decode')),
     capabilities,
   ].join('\n\n') + '\n';
 }

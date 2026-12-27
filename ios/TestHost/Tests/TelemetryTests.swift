@@ -112,7 +112,7 @@ final class TelemetryTests: XCTestCase {
         let exporter = OtlpExporter(endpoint: URL(string: "https://collector.invalid/otlp")!, headers: ["api-key": "k"], configuration: configuration)
         let first = try report()
         CollectorStub.logStatus = 503
-        do { try await exporter.send(first); XCTFail("no error") } catch { XCTAssertEqual((error as? BridgeError)?.code, "http_503") }
+        do { try await exporter.send(first); XCTFail("no error") } catch { XCTAssertEqual((error as? URLError)?.code, .badServerResponse) }
         CollectorStub.logStatus = 200
         try await exporter.send(first)
         CollectorStub.logStatus = 401

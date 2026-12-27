@@ -3,6 +3,12 @@ package dev.mnwui.contract
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** Marks what the modules of the SDK share with each other. Apps cannot use it, and it changes without notice. */
+@RequiresOptIn("This belongs to the inside of the SDK.")
+@Retention(AnnotationRetention.BINARY)
+@Target(AnnotationTarget.CLASS, AnnotationTarget.CONSTRUCTOR, AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY)
+annotation class InternalMnwuiApi
+
 /** A failure that crosses the bridge with a machine-readable code. */
 class BridgeException(val code: String, override val message: String) : Exception(message)
 
@@ -13,6 +19,7 @@ interface ScreenHandle {
 }
 
 /** Sends a native → web call and returns the result object (empty when there is none). */
+@InternalMnwuiApi
 interface WebCaller {
     suspend fun call(module: String, method: String, params: JSONObject): JSONObject
 }
