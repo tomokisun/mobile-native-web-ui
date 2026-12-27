@@ -34,9 +34,9 @@ class OldWebViewTest {
                 assertTrue(failure, failure.startsWith("webview_too_old: "))
                 assertEquals(ScreenPhase.Failed, activity.shell.status.screens.first().phase)
                 val texts = texts(activity.shell.view)
-                assertTrue("$texts", activity.getString(dev.mnwui.R.string.mnwui_webview_title) in texts)
+                assertTrue("$texts", activity.shell.context.getString(dev.mnwui.R.string.mnwui_webview_title) in texts)
                 // There may be no store on the device, which must not end the app either.
-                buttons(activity.shell.view).last { it.text == activity.getString(dev.mnwui.R.string.mnwui_webview_update) }.performClick()
+                buttons(activity.shell.view).last { it.text == activity.shell.context.getString(dev.mnwui.R.string.mnwui_webview_update) }.performClick()
             }
         }
     }
