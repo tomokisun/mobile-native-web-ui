@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addMobile } from './add.ts';
 import { checkProject, formatReport } from './check.ts';
+import { defaultNames } from './native.ts';
 import { newApp } from './new.ts';
 
 const USAGE = `使い方
@@ -30,7 +31,7 @@ function main(): void {
   if (command === 'new') {
     if (!folder) throw new Error('フォルダの名前を指定してください。例: mnwui new my-app');
     const dir = show(newApp(folder, names));
-    console.log(`${dir} を作りました。\n\nWeb      cd ${dir}/web && npm install && npm run dev\n${NATIVE(dir)}\n\niOSとAndroidを動かす前に、web で npm run build を実行します。`);
+    console.log(`${dir} を作りました。\nアプリのIDは ${names.id ?? defaultNames(basename(root)).id} です。変えるときは、消してから --id を付けて作り直します。\n\nWeb      cd ${dir}/web && npm install && npm run dev\n${NATIVE(dir)}\n\niOSとAndroidを動かす前に、web で npm run build を実行します。`);
   } else if (command === 'add') {
     const { version } = JSON.parse(readFileSync(join(import.meta.dirname, '../package.json'), 'utf8')) as { version: string };
     const { dir, notes } = addMobile(root, version, names);
@@ -47,6 +48,8 @@ function main(): void {
 }
 
 try { main(); } catch (error) {
-  console.error(error instanceof Error ? error.message : error);
+  const { code, message } = error as NodeJS.ErrnoException;
+  const option = code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION' && /'([^']+)'/.exec(message)?.[1];
+  console.error(option ? `「${option}」という設定はありません\n\n${USAGE}` : error instanceof Error ? message : error);
   process.exitCode = 1;
 }

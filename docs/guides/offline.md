@@ -11,7 +11,23 @@ const loader = ({ params }: LoaderArgs) =>
   query(['article', params.id], () => api.getArticle(params.id), { offline: true });
 ```
 
-アプリを終了しても残り、次に開いたときは残したデータをすぐに表示して、裏で取り直します。取り直せなければ、表示はそのままです。`useQuery()` では `meta: { offline: true }` と書きます。
+アプリを終了しても残り、次に開いたときは残したデータをすぐに表示して、裏で取り直します。取り直せなければ、表示はそのままです。
+
+残したデータを読むのは `loader` の `query()` だけです。コンポーネントの中の `useQuery()` と `useInfiniteQuery()` は、起動し直すと残したデータを使いません。続きを読み込む一覧では、最初のページを `loader` で取って渡します。
+
+```tsx
+const loader = () => query(['articles', 'first'], () => api.listArticles(0), { offline: true });
+
+const first = useLoaderData<typeof loader>();
+const articles = useInfiniteQuery({
+  queryKey: ['articles', 'all'],
+  queryFn: ({ pageParam }) => api.listArticles(pageParam),
+  initialData: { pages: [first], pageParams: [0] },
+  initialDataUpdatedAt: 0,   // 表示したあとで取り直す
+  initialPageParam: 0,
+  getNextPageParam: (last) => last.next,
+});
+```
 
 - 印を付けたクエリだけを残します。端末に残したくないデータには付けないでください。
 - `invalidateQueries()` で古いとみなしたデータは、新しいデータを3秒待っても取れないときだけ表示します。
