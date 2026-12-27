@@ -1,13 +1,14 @@
 {
-  "question": "最初の画面ができるまで空のシェルを描かないと、起動が縮むか。quiet は、描くが、起動中のくるくるだけを出さない版",
+  "question": "最初の画面を描くとき、予備の用意と、中身のない1フレーム目が邪魔をしているか。late は予備を最初の画面が見えてから用意する。early はHTMLが届いた時点で1フレーム目を描いておく",
   "primary": "launch.shown",
-  "rounds": 12,
-  "shards": 2,
-  "traces": 2,
+  "rounds": 11,
+  "shards": 3,
+  "traces": 1,
   "variants": [
-    { "name": "now", "ref": "857951f541d70d4c0761fb8441a6b908c839ae4c" },
-    { "name": "hold", "ref": "f0fd55d21962a7838626f84cb8527ffc4c1ddc63" },
-    { "name": "quiet", "ref": "f0fd55d21962a7838626f84cb8527ffc4c1ddc63", "patch": "patches/draw-shell.patch" },
-    { "name": "bare", "ref": "f0fd55d21962a7838626f84cb8527ffc4c1ddc63", "patch": "patches/bare-webview.patch" }
+    { "name": "hold", "ref": "c96b7ea8caf1e05bf1b6ec83433580361ff65e0c" },
+    { "name": "quiet", "ref": "c96b7ea8caf1e05bf1b6ec83433580361ff65e0c", "patch": "patches/draw-shell.patch" },
+    { "name": "late", "ref": "c96b7ea8caf1e05bf1b6ec83433580361ff65e0c", "patch": "patches/late-spare.patch" },
+    { "name": "early", "ref": "c96b7ea8caf1e05bf1b6ec83433580361ff65e0c", "patch": "patches/early-frame.patch" },
+    { "name": "both", "ref": "c96b7ea8caf1e05bf1b6ec83433580361ff65e0c", "patch": "patches/early-frame-late-spare.patch" }
   ]
 }
