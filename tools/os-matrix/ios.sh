@@ -52,6 +52,8 @@ for want in "$@"; do
   if [ -z "${id:-}" ]; then
     time xcodebuild -downloadPlatform iOS -buildVersion "$want" 2>&1 | tr '\r' '\n' | tail -1
     read -r id version <<< "$(runtime "$want")"
+    # Or every process loads its libraries one by one: the first boot took 16 minutes, and WebKit's processes 90 seconds.
+    time xcrun simctl runtime dyld_shared_cache update --all > results/cache.log 2>&1 || tail -5 results/cache.log
   fi
   if [ -z "${id:-}" ]; then
     echo "::endgroup::"; echo "::error::iOS $want is not available"; xcrun simctl list runtimes
@@ -74,9 +76,10 @@ for want in "$@"; do
   kill $push
   xcrun simctl delete "$udid"
   echo "::endgroup::"
-  failed=$(grep -oE "Test Case '.*' failed" "$log" | sed -E "s/.*\.([A-Za-z]+ [A-Za-z0-9_]+)\]' failed/\1/" | sort -u | paste -sd, -)
+  # A test that ends the app is only in the list at the end.
+  failed=$(sed -n '/^Failing tests:/,/^$/s/^[[:space:]][[:space:]]*//p' "$log" | sort -u | paste -sd, -)
   echo "iOS $version on ${type##*.}: $result ${failed}"
-  grep -E "error:|Executed|\*\* TEST" "$log" | sort -u | head -60
+  grep -E "error:|Fatal error|Executed|\*\* TEST" "$log" | sort -u | head -60
   if [ "$result" = NG ]; then grep -A16 "timed out:" "$log" | head -80; echo "::group::log tail"; tail -40 "$log"; echo "::endgroup::"; fi
   echo "| $version | ${type##*.} | $result | ${failed} |" >> "$summary"
 done

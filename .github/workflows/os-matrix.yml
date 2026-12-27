@@ -49,11 +49,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-26, versions: '17.0 18.6' }
-          - { runner: xcode-27, versions: latest }
-    name: iOS ${{ matrix.versions }}
+          - { runner: macos-26, version: '17.0' }
+          - { runner: macos-26, version: '18.6' }
+          - { runner: xcode-27, version: latest }
+    name: iOS ${{ matrix.version }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -64,11 +65,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: builds
-      - run: bash tools/os-matrix/ios.sh ${{ matrix.versions }}
+      - run: bash tools/os-matrix/ios.sh ${{ matrix.version }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ios-${{ matrix.runner }}
+          name: ios-${{ matrix.version }}
           path: ios/TestHost/results
 
   android:
