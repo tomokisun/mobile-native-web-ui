@@ -139,6 +139,7 @@ class Swipe {
 
   private measure(): void {
     if (this.x !== 0) return;
+    this.strip.style.transition = 'none';
     this.strip.style.width = '';
     this.width = this.strip.offsetWidth;
   }
@@ -150,10 +151,12 @@ class Swipe {
 
   private place(x: number, animated: boolean): void {
     this.x = x;
-    this.body.style.transition = animated ? `transform ${SETTLE}ms cubic-bezier(.2, .8, .2, 1)` : 'none';
+    const settle = `${SETTLE}ms cubic-bezier(.2, .8, .2, 1)`;
+    this.body.style.transition = animated ? `transform ${settle}` : 'none';
     this.body.style.transform = x ? `translateX(${x * this.side}px)` : '';
-    // Past their own width the actions stretch along.
-    this.strip.style.width = -x > this.width ? `${-x}px` : '';
+    // Past their own width the actions stretch along, and shrink as fast as the row goes back.
+    this.strip.style.transition = animated ? `width ${settle}` : 'none';
+    if (this.width) this.strip.style.width = `${Math.max(-x, this.width)}px`;
     // Tells the shell that a drag towards the end closes the row and does not go back.
     this.body.toggleAttribute('data-mnwui-pan-x', x !== 0);
   }

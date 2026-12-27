@@ -19,6 +19,8 @@ adb logcat -G 32M
 run() {
   adb logcat -c
   ./gradlew :uitests:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.$2" > "results/$1.log" 2>&1 || STATUS=1
+  # Without this, adb would wait for an emulator that crashed until the job is cut off, with no log of the tests.
+  adb get-state > /dev/null 2>&1 || { tail -40 "results/$1.log"; echo "The emulator went away during $1"; exit 1; }
   find uitests/build/outputs/androidTest-results -name '*.xml' -exec cp {} "results/$1.xml" \;
   adb logcat -d > "results/$1-logcat.txt"
   python3 - "results/$1.xml" "results/$1-logcat.txt" <<'PY' || tail -40 "results/$1.log"
