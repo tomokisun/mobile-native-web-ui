@@ -266,7 +266,7 @@ internal class WebScreen(
     // endregion
     // region Bridge
 
-    override suspend fun onCall(method: String, params: JSONObject): JSONObject? = shell.modules.dispatch(method, params, this)
+    override suspend fun onCall(method: String, params: JSONObject): JSONObject? = shell.dispatch(method, params, this)
 
     override fun onEvent(event: WebEvent) {
         when (event) {
@@ -287,7 +287,9 @@ internal class WebScreen(
 
     override fun deliver(event: NativeEvent) {
         val current = webView
-        if (phase == ScreenPhase.Ready && current != null) return current.bridge.send(event)
+        // The loader may be waiting for this very data.
+        val isAwaited = event is NativeEvent.StoreQueryChanged && phase == ScreenPhase.Loading
+        if ((phase == ScreenPhase.Ready || isAwaited) && current != null) return current.bridge.send(event)
         if (event is NativeEvent.SessionChanged) missedSessionChange = true
         pendingEvents += event
     }

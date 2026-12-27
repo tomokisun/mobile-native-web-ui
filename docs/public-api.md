@@ -10,9 +10,10 @@ SDKを使うアプリが触れる面を1枚にまとめたものです。アプ�
 | `packages/react` | `@mnwui/react`。画面の定義、フック、UIキット、ランタイム |
 | `packages/vite` | `@mnwui/vite`。画面を集めて `mnwui.json`(ルートマニフェスト)を作るViteプラグイン |
 | `packages/adapters` | `@mnwui/adapters`。React Router、TanStack Router、wouter、Next.jsのコードを画面で動かす部品と、ストアの共有 |
+| `packages/extras` | `@mnwui/extras`。クリップボード、ファイル、画面の点灯維持、コードの読み取り、連絡先、カレンダー |
 | `packages/cli` | `@mnwui/cli`。新しいアプリの作成、既存のReactアプリへの追加、動かない書き方の検査 |
 | `packages/release` | `mnwui-release`。Webバンドルの署名、段階配信、ロールバックをするCLI |
-| `packages/codegen` | `contract.ts` からSwift・Kotlinを生成 |
+| `packages/codegen` | `@mnwui/codegen`。`contract.ts` とアプリ独自の契約からSwift・Kotlinを生成 |
 | `ios` | Swift Package `MNWUI`(iOS 17以降) |
 | `android` | Gradleプロジェクト。`:mnwui`(minSdk 29)と、Android SDKなしでテストできる `:contract` |
 | `demo` | 全機能を使うデモアプリ |
@@ -55,7 +56,7 @@ export default defineScreen({
   route: '/items/:id',
   presentation: 'push',          // push | modal | sheet | tab-root | external
   options: { title: '商品詳細' },
-  preload: true,                 // 予備のWebViewでチャンクを先に評価する
+  preload: true,                 // 予備のWebViewでチャンクを先に評価し、リンクに指が触れた時点でloaderと描画を始める。開かれないこともあるので、描いただけで何かを変える画面には付けない
   native: 'itemDetail',          // この名前のネイティブ画面があるシェルでは、そちらで開く
   loader,
   component: ItemDetail,
@@ -81,6 +82,7 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 | `useOnline()` | 接続があるか。`false` なら確実に圏外 |
 | `useWaitingWrites(write)` | サーバーにまだ届いていない書き込み。`params` `createdAt` `error` `retry()` `discard()`。省くとすべて |
 | `useAppState(key, initial)` | 全画面で共有する状態。正はネイティブが持つ |
+| `useNativeEvent(topic, fn)` | アプリ独自のモジュールが送るイベント |
 | `useLocale()` | アプリの言語と向き、`setLocale`。[多言語と右から左の表示](guides/languages.md)を参照 |
 | `useNative()` | `alert` `actionSheet` `menu` `datePicker` `toast` `haptics` `share` `pickImage` `getPosition` `authenticate` `getPermission` `requestPermission` `notifications` `storage` `login` `logout` `openExternal` `openSettings` `supports` |
 
@@ -133,6 +135,8 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 
 失敗したときは `BridgeError` を投げます。`code` で理由を見分けます。
 
+ここにない機能は、アプリのSwiftとKotlinで書いて `native.<モジュール>.<メソッド>()` で呼べます。手順は[アプリ独自のネイティブ機能](native-modules.md)にあります。
+
 ### プッシュ通知
 
 組み込み方は[導入ガイド](getting-started.md#プッシュ通知)にあります。
@@ -147,6 +151,38 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 - バックグラウンドのAndroidでFirebaseが表示した通知は、タップ時に `title` と `body` を持ちません。画面で使う値は `data` に入れてください。
 - FCMの `data` の値は文字列だけです。APNsでは数値やオブジェクトも届きます。
 - タイトルも本文もない通知は、Androidでアプリを開いている間だけ `onNotification` に届きます。それ以外の裏での処理はアプリ側で実装します。
+
+### 追加の機能
+
+使うアプリだけが入れる機能です。本体に含めないので、使わないアプリに権限の説明や容量は増えません。
+
+| import | 関数 | 結果 |
+|---|---|---|
+| `@mnwui/extras/device` | `clipboard.read()` `clipboard.write(text)` | 文字列。文字がなければ `undefined` |
+| | `pickFiles({ types, multiple })` | `{ url, name, type, size }` の配列。`url` はアプリを再起動するまで有効 |
+| | `saveFile(name, content)` `shareFile(name, content)` | 保存または共有したか。`content` は文字列、`Blob`、`{ url }`。Androidの共有は、実際に共有したかが分からず常に `true` |
+| | `useKeepAwake(enabled)` | この画面が見えているあいだ、画面を消灯させない |
+| `@mnwui/extras/scanner` | `scanCode(formats)` | `{ text, format }`。QRコードと主なバーコードを読む |
+| `@mnwui/extras/organizer` | `pickContact(field)` | `{ name, value }`。`field` は `phone` `email`。連絡先の権限は要らない |
+| | `addCalendarEvent({ title, start, end, allDay, location, notes })` | 保存したか。Androidは分からないので `undefined`。カレンダーの権限は要らない |
+
+`npm install @mnwui/extras` のあと、使うものをネイティブ側にも足します。
+
+| | iOSのproduct | Androidの依存 | シェルに渡す関数 |
+|---|---|---|---|
+| device | `MNWUIDevice` | `io.github.tomokisun:mnwui-device` | `deviceExtensions(shell)` |
+| scanner | `MNWUIScanner` | `io.github.tomokisun:mnwui-scanner` | `scannerExtensions(shell)` |
+| organizer | `MNWUIOrganizer` | `io.github.tomokisun:mnwui-organizer` | `organizerExtensions(shell)` |
+
+```swift
+configuration.extensions = { deviceExtensions($0) + scannerExtensions($0) }
+```
+
+```kotlin
+ShellConfiguration(extensions = { deviceExtensions(it) + scannerExtensions(it) })
+```
+
+scannerは、iOSでは `NSCameraUsageDescription` が要ります。AndroidではGoogle Play開発者サービスの画面を使うので権限は要らず、サービスのない端末では `unavailable` になります。ブラウザで画面を開くときの代わりは `startApp({ screens, bundleVersion, browser: () => import('@mnwui/extras/browser') })` で入ります。
 
 ### データ
 
@@ -242,7 +278,7 @@ shareStore('cart', useCart, ['items']);
 
 ### ブラウザとテスト
 
-ネイティブのシェルがなければブラウザ用シェルが動き、`npx vite` だけで画面を確認できます。単体テストでは `@mnwui/bridge/testing` の `installTestShell()` を使います。
+ネイティブのシェルがなければブラウザ用シェルが動き、`npx vite` だけで画面を確認できます。アプリ独自のモジュールの代わりは `startApp({ browser })` に渡します。単体テストでは `@mnwui/bridge/testing` の `installTestShell()` を使います。
 
 ## iOS
 
@@ -304,7 +340,8 @@ class MainActivity : ComponentActivity() {
 | `push`(Androidのみ) | なし | 通知の受け取り元。Firebaseなら `mnwui-fcm` の `FcmPush()` |
 | `showsNotificationsInForeground` | `true` | アプリを開いている間に届いた通知も表示する |
 | `nativeScreens` | 空 | `native` の名前からネイティブ画面を作る関数 |
-| `configureModules` | なし | ブリッジのモジュールの差し替え |
+| `configureModules` | なし | SDKのモジュールの差し替え |
+| `extensions` | なし | [アプリ独自のモジュール](native-modules.md) |
 | `onMetric` | なし | 計測イベントの受け取り |
 | `telemetry` | なし | 本番の性能とエラーの集計と送信。[運用ガイド](monitoring.md)に設定と届く項目がある |
 
@@ -319,8 +356,10 @@ class MainActivity : ComponentActivity() {
 | `close(screen, result)` | ネイティブの画面を閉じ、開いた画面に結果を渡す |
 | `status` | 画面のURLと開き方と状態、生存中・予備・休眠の数 |
 | `store` | 共有状態の読み書き |
+| `send(event, screen)` | アプリ独自のイベントを1画面か全画面に送る |
 | `language` `setLocale(tag)` | アプリの言語と、その変更 |
 | `context`(Androidのみ) | アプリの言語のリソースを持つActivityの `Context` |
+| `strings`(iOSのみ) | シェルが出す文言。アプリの言語のもの |
 | `sessionChanged(loggedIn)` | ネイティブ側で起きたログイン・ログアウトを全画面に知らせる |
 | `checkForUpdates()` | Webバンドルの更新をいま確かめる |
 | `debug.killVisibleWebView()` | 表示中のWebViewのプロセスを落とす(開発ビルドのみ) |
@@ -359,7 +398,7 @@ Androidの通知のアイコンは `mnwui_push` というdrawable、チャンネ
 | 名前 | 値 | 起きたこと |
 |---|---|---|
 | `launch.firstReady` | `ms`, `ok` | 起動から最初の画面が描けた。`ok` が偽なら、エラー画面か60秒の時間切れ |
-| `push` | `presentation`, `via`(`ready` か `timeout`), `spareHit` と各時刻 | 画面を開いた |
+| `push` | `presentation`, `via`(`ready` か `timeout`), `spareHit`、`ahead`(指が触れている間に描き始めていた)と各時刻 | 画面を開いた |
 | `stack` | `depth`, `live`, `spares` | 積んだ画面と生きているWebViewの数が変わった |
 | `webview.warm` | `wv`, `ms`, `reused` | 予備のWebViewが使えるようになった。`reused` は、閉じた画面のWebViewを使い回したもの(iOSのみ) |
 | `webview.terminated` | `wv` | WebViewのプロセスが終了した |

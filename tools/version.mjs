@@ -22,6 +22,7 @@ const PLACES = {
   'packages/adapters/package.json': [OWN, NPM_DEPENDENCY],
   'packages/cli/package.json': [OWN, NPM_DEPENDENCY],
   'packages/codegen/package.json': [OWN],
+  'packages/extras/package.json': [OWN, NPM_DEPENDENCY],
   'packages/react/package.json': [OWN, NPM_DEPENDENCY],
   'packages/release/package.json': [OWN, NPM_DEPENDENCY],
   'packages/vite/package.json': [OWN, NPM_DEPENDENCY],

@@ -25,12 +25,16 @@ public final class Shell: NSObject {
     let offline: Offline
     let connectivity = Connectivity()
     private(set) var modules: NativeModuleSet!
+    private var extensions: ExtensionSet!
     private(set) var routes: RouteTable
     private weak var window: UIWindow?
     private let tabController: UITabBarController?
     private var stacks: [StackController] = []
     private var savedModals: [[SavedStacks.Screen]] = []
     private var screens: [String: ScreenHandle] = [:]
+    /// Drawn for the link under the finger, and not opened yet.
+    private var prepared: WebScreenController?
+    private var preparedExpiry: Task<Void, Never>?
     private var rewarm: Task<Void, Never>?
     /// The tab that is being drawn before it is shown.
     private var nextTab: Int?
@@ -81,6 +85,8 @@ public final class Shell: NSObject {
         connectivity.onChange = { [weak self] in self?.networkChanged(online: $0) }
         modules = NativeModuleSet(shell: self)
         configuration.configureModules?(&modules)
+        extensions = ExtensionSet(configuration.extensions?(self) ?? [])
+        environment.capabilities.merge(extensions.capabilities) { $1 }
         environment.openExternal = { [weak self] url in Task { try? await self?.openExternal(url) } }
         store.broadcast = { [weak self] event, origin in self?.broadcast(event, except: origin) }
 
@@ -220,7 +226,7 @@ public final class Shell: NSObject {
     // MARK: Language
 
     /// The shell's own words in the language of the app.
-    var strings: ShellStrings { configuration.strings(language?.locale ?? Locale.preferredLanguages.first ?? "en") }
+    public var strings: ShellStrings { configuration.strings(language?.locale ?? Locale.preferredLanguages.first ?? "en") }
 
     var semanticContentAttribute: UISemanticContentAttribute {
         switch language?.direction {
@@ -338,6 +344,57 @@ public final class Shell: NSObject {
         )
     }
 
+    // MARK: For the app's own modules
+
+    /// Sends one of the app's events to a screen, or to every screen that has a WebView.
+    public func send(_ event: NativeEvent, to screen: ScreenHandle? = nil) {
+        guard let screen else { return broadcast(event, except: nil) }
+        (screens[screen.id]?.viewController as? WebScreenController)?.deliver(event)
+    }
+
+    /// Presents a controller of the app over whatever is on screen, once nothing else comes or goes.
+    public func present(_ controller: UIViewController) async {
+        await presentationsSettle()
+        let presenter = topViewController
+        if let popover = controller.popoverPresentationController, popover.sourceView == nil, popover.barButtonItem == nil {
+            popover.sourceView = presenter.view
+            popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
+        }
+        presenter.present(controller, animated: true)
+    }
+
+    /// Presents a controller and waits until its delegate answers. A controller that goes away without
+    /// an answer, for example because a deep link closed it, gives `otherwise`.
+    /// - Parameter make: Returns the controller and its delegate, which is kept for as long as the controller.
+    public func present<Value>(otherwise: Value, _ make: @escaping (Answer<Value>) -> (UIViewController, AnyObject?)) async -> Value {
+        await presentationsSettle()
+        return await withCheckedContinuation { continuation in
+            let (controller, delegate) = make(Answer(continuation, otherwise: otherwise))
+            if let delegate { controller.hold(delegate) }
+            Task { await present(controller) }
+        }
+    }
+
+    /// Stores data and returns the URL the web can load it from until the app restarts.
+    public func publishFile(_ data: Data, extension ext: String) throws -> String {
+        try environment.assets.publish(data, extension: ext)
+    }
+
+    /// Copies a file and returns the URL the web can load it from until the app restarts.
+    public func publishFile(copying file: URL) throws -> String {
+        try environment.assets.publish(copying: file)
+    }
+
+    /// The file behind a URL from `publishFile` or `pickImage`.
+    public func publishedFile(_ url: String) -> URL? {
+        environment.assets.publishedFile(url)
+    }
+
+    func dispatch(_ method: String, _ params: [String: Any], from screen: ScreenHandle) async throws -> [String: Any]? {
+        guard let target = extensions.find(method) else { return try await modules.dispatch(method, params, from: screen) }
+        return try await target.module.dispatch(target.method, params, from: screen)
+    }
+
     // MARK: Opening
 
     func open(_ params: OpenParams, from opener: ScreenHandle?, forcePresent: Bool) async throws -> OpenResult {
@@ -347,9 +404,7 @@ public final class Shell: NSObject {
             try await openExternal(url)
             return OpenResult()
         }
-        // A URL without a route opens too, and shows the error screen the user can go back from.
-        var presentation = params.presentation ?? routes.match(params.url)?.route.presentation ?? .push
-        if forcePresent, presentation == .push || presentation == .tabRoot { presentation = .modal }
+        let presentation = presentation(of: params, forcePresent: forcePresent)
 
         if presentation == .external {
             guard let url = URL(string: Self.rooted(params.url), relativeTo: configuration.externalBaseURL), url.scheme != nil else {
@@ -367,14 +422,16 @@ public final class Shell: NSObject {
         let stack = openerStack ?? topStack
         guard !stack.isOpening else { return OpenResult() }
         // The second tap of two fast ones: the first screen is already sliding in.
-        if let opener, stack.transitionCoordinator != nil, stack.topViewController !== opener.viewController { return OpenResult() }
+        if let opener, opener.viewController !== topStack.topViewController,
+           stack.transitionCoordinator != nil || params.tappedAt ?? received < stack.openedAt { return OpenResult() }
         stack.isOpening = true
         defer { stack.isOpening = false }
 
         let covered = topStack.topViewController as? WebScreenController
-        let controller = makeScreen(url: params.url, presentation: presentation, openerID: opener?.id)
+        let ahead = takePrepared(url: params.url, presentation: presentation, openerID: opener?.id)
+        let controller = ahead ?? makeScreen(url: params.url, presentation: presentation, openerID: opener?.id)
         let screen = controller as? WebScreenController
-        let hit = pool.warmCount > 0
+        let hit = ahead != nil || pool.warmCount > 0
         screen?.load()
         covered?.prepareToBeCovered()
         let inTime = await screen?.waitUntilSettled(timeout: configuration.readyTimeout) ?? true
@@ -392,11 +449,53 @@ public final class Shell: NSObject {
         // Without an opener the screen goes where the user is by now, which may no longer be the modal it started from.
         default: (openerStack ?? topStack).pushViewController(controller, animated: true)
         }
+        stack.openedAt = startedAt
         metrics.mark("push", [
-            "presentation": presentation.rawValue, "via": inTime ? "ready" : "timeout", "spareHit": hit,
+            "presentation": presentation.rawValue, "via": inTime ? "ready" : "timeout", "spareHit": hit, "ahead": ahead != nil,
             "tapToPush": params.tappedAt.map { startedAt - $0 } ?? -1, "nativeToPush": startedAt - received,
         ], screen: controller.screenHandle)
         return OpenResult(screenId: controller.screenHandle?.id)
+    }
+
+    private func presentation(of params: OpenParams, forcePresent: Bool) -> Presentation {
+        // A URL without a route opens too, and shows the error screen the user can go back from.
+        let presentation = params.presentation ?? routes.match(params.url)?.route.presentation ?? .push
+        return forcePresent && (presentation == .push || presentation == .tabRoot) ? .modal : presentation
+    }
+
+    /// A finger is on a link. Draws the screen behind it, so that it can slide in as soon as the finger is up.
+    func prepare(_ params: OpenParams, from opener: ScreenHandle) {
+        let presentation = presentation(of: params, forcePresent: false)
+        guard let route = routes.match(params.url)?.route, route.preload == true, route.native == nil,
+              presentation != .external, presentation != .tabRoot, pool.warmCount > 0,
+              let stack = opener.viewController?.navigationController as? StackController,
+              !stack.isOpening, stack.transitionCoordinator == nil, stack.topViewController === opener.viewController else { return }
+        dropPrepared()
+        prepared = makeScreen(url: params.url, presentation: presentation, openerID: opener.id) as? WebScreenController
+        prepared?.load()
+        preparedExpiry = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { self?.dropPrepared() }
+        }
+    }
+
+    private func takePrepared(url: String, presentation: Presentation, openerID: String?) -> WebScreenController? {
+        guard let screen = prepared else { return nil }
+        guard screen.handle.url == url, screen.handle.presentation == presentation, screen.handle.openerID == openerID, screen.phase != .failed else {
+            dropPrepared()
+            return nil
+        }
+        preparedExpiry?.cancel()
+        prepared = nil
+        return screen
+    }
+
+    private func dropPrepared() {
+        preparedExpiry?.cancel()
+        guard let screen = prepared else { return }
+        prepared = nil
+        screens[screen.handle.id] = nil
+        screen.close()
     }
 
     private func makeScreen(url: String, presentation: Presentation, openerID: String?, id: String = UUID().uuidString, state: ScreenState? = nil) -> UIViewController {
@@ -621,7 +720,10 @@ public final class Shell: NSObject {
     // MARK: Events
 
     func broadcast(_ event: NativeEvent, except origin: ScreenHandle?) {
-        for screen in allStacks.flatMap(\.screens) where screen.webView != nil && screen.handle !== origin { screen.deliver(event) }
+        // Screens that are being opened are not on a stack yet.
+        for screen in screens.values.compactMap({ $0.viewController as? WebScreenController }) where screen.webView != nil && screen.handle !== origin {
+            screen.deliver(event)
+        }
     }
 
     private func networkChanged(online: Bool) {
