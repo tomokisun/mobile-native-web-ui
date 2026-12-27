@@ -84,8 +84,11 @@ class StateTest : DemoTest() {
         launch()
         openItem("トートバッグ 1")
         device.findObject(By.clazz("android.widget.EditText")).click()
+        android.util.Log.i("MNWUI", "EXP test types")
         type("keep")
+        android.util.Log.i("MNWUI", "EXP test home")
         device.pressHome()
+        android.util.Log.i("MNWUI", "EXP test left")
         Thread.sleep(2_000)
         // Ends a cached process the way Android does to free memory; the task keeps its saved state.
         eventually("the process is still running", 30_000) {

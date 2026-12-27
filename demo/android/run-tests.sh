@@ -42,7 +42,11 @@ PY
 
 # ONLY="package.Class#test" runs just that, REPEAT times.
 if [ -n "${ONLY:-}" ]; then
-  for round in $(seq "${REPEAT:-1}"); do run "only-$round" "class=$ONLY"; done
+  for round in $(seq "${REPEAT:-1}"); do
+    [ $((round % 2)) = 0 ] && adb shell 'for i in 1 2 3 4 5 6; do (setsid timeout 90 sh -c "while :; do :; done" >/dev/null 2>&1 </dev/null &) ; done'
+    run "only-$round" "class=$ONLY"
+    grep -E 'EXP ' "results/only-$round-logcat.txt" | sed -E 's/^[0-9-]+ //; s/ +[0-9]+ +[0-9]+ / /' | cut -c1-260
+  done
   exit $STATUS
 fi
 

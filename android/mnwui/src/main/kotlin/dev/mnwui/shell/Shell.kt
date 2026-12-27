@@ -871,6 +871,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     }
 
     private fun report(state: AppState) {
+        android.util.Log.i("MNWUI", "EXP app $state")
         broadcast(NativeEvent.AppState(AppStatePayload(state)), null)
         // The process can end at any time from now on.
         if (state == AppState.Background) metrics.telemetry?.flush()
@@ -902,7 +903,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     /** Android crashes apps whose saved state is too large, so then only the stacks themselves are kept. */
     private fun saveState(): String =
-        saveState(withContents = true).takeIf { it.length <= MAX_SAVED_CHARS } ?: saveState(withContents = false)
+        (saveState(withContents = true).takeIf { it.length <= MAX_SAVED_CHARS } ?: saveState(withContents = false))
+            .also { android.util.Log.i("MNWUI", "EXP save $it") }
 
     private fun saveState(withContents: Boolean): String = JSONObject().put("tab", selected)
         .put("stacks", JSONArray(stacks.map { saveStack(it, withContents) }))
