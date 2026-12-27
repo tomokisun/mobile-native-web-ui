@@ -1,0 +1,36 @@
+From 72b487f643384ad13b69e66ace4dc765d846dc91 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 23:24:39 +0000
+Subject: [PATCH 3/3] Bench: does VirtualRows open faster when it draws once
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011aD9AKxcdxRaEve1aeozP6
+---
+ bench/experiment.json | 12 +++++-------
+ 1 file changed, 5 insertions(+), 7 deletions(-)
+
+diff --git a/bench/experiment.json b/bench/experiment.json
+index f752d1aa..be05db35 100644
+--- a/bench/experiment.json
++++ b/bench/experiment.json
+@@ -1,12 +1,10 @@
+ {
+-  "question": "見えない行の描画を省くのを画面が開き終わるまでにすると、開く速さを保ったまま白抜けがなくなるか",
+-  "primary": "fling.blankRate",
++  "question": "VirtualRowsの最初の描き直しを省くと、1,000行の一覧が速く開くか",
++  "primary": "render.rows",
+   "rounds": 10,
+-  "shards": { "android": 2 },
+-  "sections": ["push", "list", "scroll", "fling", "restore"],
++  "sections": ["list"],
+   "variants": [
+-    { "name": "now", "ref": "0b606e3" },
+-    { "name": "opening", "ref": "1f7f590" },
+-    { "name": "plain", "ref": "0b606e3", "patch": "patches/android-no-content-visibility.patch" }
++    { "name": "now", "ref": "7074e1a" },
++    { "name": "once", "ref": "70c4ab5" }
+   ]
+ }
+-- 
+2.43.0
+

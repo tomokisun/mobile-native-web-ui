@@ -1,0 +1,33 @@
+From dac71b2769fded4972b0517c300ac8307ccd2dee Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 22:33:37 +0000
+Subject: [PATCH 2/2] iOS: hold the scroll position until a busy page has drawn
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011aD9AKxcdxRaEve1aeozP6
+---
+ ios/Sources/MNWUI/Shell/WebScreenController.swift | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/ios/Sources/MNWUI/Shell/WebScreenController.swift b/ios/Sources/MNWUI/Shell/WebScreenController.swift
+index 597ceae2..b4016fe9 100644
+--- a/ios/Sources/MNWUI/Shell/WebScreenController.swift
++++ b/ios/Sources/MNWUI/Shell/WebScreenController.swift
+@@ -299,7 +299,14 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
+         steadyChecks = 0
+         holdScroll()
+         holding?.cancel()
++        let page = webView?.webView
+         holding = Task { [weak self] in
++            // A page that is still busy scrolls to its old position when it gets to it.
++            _ = try? await page?.callAsyncJavaScript(
++                "await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))", contentWorld: .defaultClient
++            )
++            guard !Task.isCancelled else { return }
++            self?.steadyChecks = 0
+             // The page may have become shorter for good, so this ends.
+             for _ in 0..<50 {
+                 try? await Task.sleep(for: .milliseconds(100))
+-- 
+2.43.0
+
