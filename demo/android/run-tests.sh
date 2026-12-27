@@ -12,6 +12,8 @@ SERVER=$!
 trap 'kill $SERVER' EXIT
 adb reverse tcp:8790 tcp:8790
 adb emu geo fix 139.7671 35.6812
+# The default buffer forgets the first tests of a run before their log is read.
+adb logcat -G 32M
 
 # run <name> <runner argument>
 run() {

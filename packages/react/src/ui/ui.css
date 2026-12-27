@@ -71,11 +71,10 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 .mnwui-list-plain .mnwui-group { border-radius: 0; }
 
 /*
- * Chromium neither lays out nor paints rows out of view. A restored page needs their real heights
- * to scroll to where it was, and Chromium remembers them from then on.
+ * Until the screen has arrived, Chromium neither lays out nor paints rows out of view. Any longer,
+ * and a list that is flicked shows no rows until Chromium has caught up.
  */
-[data-platform='android'] .mnwui-row-item { contain-intrinsic-block-size: auto var(--mnwui-row-height); }
-[data-platform='android']:not([data-restoring]) .mnwui-row-item { content-visibility: auto; }
+[data-platform='android'][data-opening] .mnwui-row-item { content-visibility: auto; contain-intrinsic-block-size: auto var(--mnwui-row-height); }
 .mnwui-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--mnwui-row-height); padding: 10px var(--mnwui-gutter); border: 0; background: none; color: inherit; text-align: start; }
 .mnwui-row-item + .mnwui-row-item .mnwui-row::before { content: ''; position: absolute; inset: 0 0 auto var(--mnwui-gutter); height: 1px; transform: scaleY(.5); transform-origin: top; background: var(--mnwui-separator); }
 .mnwui-row-leading { display: flex; flex: none; }
