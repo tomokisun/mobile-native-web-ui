@@ -103,6 +103,7 @@ class Runtime {
   private rendered = false;
   /** Set while a change waits to be reported. */
   private settle?: ReturnType<typeof setTimeout>;
+  private isActive = true;
   private readonly dev = devClient();
   private params?: RenderParams;
   /** Set while the page shows an error of the dev client. */
@@ -218,7 +219,10 @@ class Runtime {
     addEventListener('scroll', () => this.stateChanged(), { passive: true });
     addEventListener('input', () => this.stateChanged(), { passive: true });
     // The shell saves its screens soon after this, and the app can be ended at any time from then on.
-    on('app.state', (event) => { if (event.state !== 'active') this.reportState(); });
+    on('app.state', (event) => {
+      this.isActive = event.state === 'active';
+      if (!this.isActive) this.reportState();
+    });
     return result;
   }
 
@@ -293,6 +297,8 @@ class Runtime {
   private stateChanged(): void {
     clearTimeout(this.settle);
     this.settle = setTimeout(() => this.reportState(), STATE_SETTLE);
+    // The keyboard hands over its last text after the app was left. Then there is no time to let it settle.
+    if (!this.isActive) this.reportState();
   }
 
   private reportState(): void {

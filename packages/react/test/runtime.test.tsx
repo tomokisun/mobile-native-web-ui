@@ -199,13 +199,18 @@ it('reports the last input at once when the app is left', async () => {
   shell.send('app.state', { state: 'inactive' });
   expect(states()).toHaveLength(0);
 
+  shell.send('app.state', { state: 'active' });
   const memo = document.querySelector<HTMLInputElement>('[name=memo]')!;
-  memo.value = 'keep';
-  memo.dispatchEvent(new Event('input', { bubbles: true }));
+  const type = (value: string) => { memo.value = value; memo.dispatchEvent(new Event('input', { bubbles: true })); };
+  type('keep');
+  expect(states()).toHaveLength(0);
   shell.send('app.state', { state: 'inactive' });
   expect(states().map((e) => e.payload)).toMatchObject([{ fields: { memo: 'keep' } }]);
+  // The keyboard hands over its last text once the app is already left.
+  type('keep this');
+  expect(states().map((e) => e.payload)).toMatchObject([{ fields: { memo: 'keep' } }, { fields: { memo: 'keep this' } }]);
   shell.send('app.state', { state: 'background' });
-  expect(states()).toHaveLength(1);
+  expect(states()).toHaveLength(2);
 });
 
 it('gives the loader the saved values of a restored screen', async () => {
