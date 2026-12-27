@@ -76,6 +76,7 @@ import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -582,8 +583,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         stack.isActive = true
     }
 
-    /** A page may navigate as soon as it is drawn, before its own push has started or ended. */
-    internal suspend fun waitUntilPlaced(screen: Screen) {
+    /** A page may navigate as soon as it is drawn, before its own push has started or ended. Its calls go on in the order they came. */
+    internal suspend fun waitUntilPlaced(screen: Screen) = screen.placing.withLock {
         while (screen.stack == null && screens[screen.id] === screen) delay(16)
         screen.stack?.awaitOpened(screen)
     }

@@ -556,8 +556,19 @@ public final class Shell: NSObject {
         }
     }
 
-    /// A page may navigate as soon as it is drawn, before its own push has started.
+    /// A page may navigate as soon as it is drawn, before its own push has started. Its calls go on in the order they came.
     func waitUntilPlaced(_ screen: ScreenHandle) async {
+        let before = screen.placing
+        let turn = Task {
+            await before?.value
+            await placed(screen)
+        }
+        screen.placing = turn
+        await turn.value
+        if screen.placing == turn { screen.placing = nil }
+    }
+
+    private func placed(_ screen: ScreenHandle) async {
         guard screens[screen.id] === screen, screen.viewController?.navigationController == nil else { return }
         while screens[screen.id] === screen, screen.viewController?.navigationController == nil {
             try? await Task.sleep(for: .milliseconds(16))
