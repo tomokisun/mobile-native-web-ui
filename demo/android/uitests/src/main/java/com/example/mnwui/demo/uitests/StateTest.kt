@@ -81,6 +81,16 @@ class StateTest : DemoTest() {
 
     @Test
     fun LIF03_returnsToSameScreenAfterProcessDeath() {
+        val failed = (1..20).filter { round ->
+            android.util.Log.i("MNWUI", "EXP round $round")
+            val result = runCatching { once() }
+            android.util.Log.i("MNWUI", "EXP verdict ${result.exceptionOrNull()?.message?.lineSequence()?.first() ?: "ok"}")
+            result.isFailure
+        }
+        org.junit.Assert.assertTrue("failed rounds: $failed", failed.isEmpty())
+    }
+
+    private fun once() {
         launch()
         openItem("トートバッグ 1")
         device.findObject(By.clazz("android.widget.EditText")).click()

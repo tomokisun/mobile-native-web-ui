@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        old: [true, false]
+        load: [0, 3]
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -52,7 +52,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Build the web bundle
-        run: sed -i 's/^const OLD = false/const OLD = ${{ matrix.old }}/' packages/react/src/runtime.tsx && npm ci && npm run build -w @mnwui/demo-web && node demo/tools/make-releases.mjs
+        run: sed -i 's/^const OLD = false/const OLD = true/' packages/react/src/runtime.tsx && npm ci && npm run build -w @mnwui/demo-web && node demo/tools/make-releases.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -79,12 +79,12 @@ jobs:
           profile: pixel_6
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: ONLY=com.example.mnwui.demo.uitests.StateTest#LIF03_returnsToSameScreenAfterProcessDeath REPEAT=16 bash demo/android/run-tests.sh
+          script: LOAD=${{ matrix.load }} ONLY=com.example.mnwui.demo.uitests.StateTest#LIF03_returnsToSameScreenAfterProcessDeath REPEAT=1 bash demo/android/run-tests.sh
       - name: Check every item
         if: always()
         run: node demo/tools/coverage.mjs android demo/android/results/*.xml
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: demo-android-${{ matrix.old }}
+          name: demo-android-${{ matrix.load }}
           path: demo/android/results

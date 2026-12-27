@@ -904,7 +904,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     /** Android crashes apps whose saved state is too large, so then only the stacks themselves are kept. */
     private fun saveState(): String =
         (saveState(withContents = true).takeIf { it.length <= MAX_SAVED_CHARS } ?: saveState(withContents = false))
-            .also { android.util.Log.i("MNWUI", "EXP save $it") }
+            .also { json -> android.util.Log.i("MNWUI", "EXP save ${json.length} " + allStacks.flatMap { it.entries }.map { "${it.url} ${(it as? WebScreen)?.state?.toJson()}" }) }
 
     private fun saveState(withContents: Boolean): String = JSONObject().put("tab", selected)
         .put("stacks", JSONArray(stacks.map { saveStack(it, withContents) }))
@@ -920,6 +920,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     private fun restoreStack(saved: JSONArray): List<Screen> = List(saved.length()) { index ->
         val entry = saved.getJSONObject(index)
+        android.util.Log.i("MNWUI", "EXP restore ${entry.optString("url")} ${entry.optJSONObject("state")}")
         makeScreen(
             entry.getString("url"), Presentation.fromJson(entry.getString("presentation")), entry.optString("opener").ifEmpty { null },
             entry.getString("id"), entry.optJSONObject("state")?.let(ScreenState::fromJson),
