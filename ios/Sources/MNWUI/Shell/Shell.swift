@@ -558,14 +558,12 @@ public final class Shell: NSObject {
 
     /// A page may navigate as soon as it is drawn, before its own push has started. Its calls go on in the order they came.
     func waitUntilPlaced(_ screen: ScreenHandle) async {
-        let before = screen.placing
-        let turn = Task {
-            await before?.value
-            await placed(screen)
-        }
-        screen.placing = turn
-        await turn.value
-        if screen.placing == turn { screen.placing = nil }
+        if screen.isPlacing { await withCheckedContinuation { screen.placing.append($0) } }
+        screen.isPlacing = true
+        await placed(screen)
+        // The next call can only run once this one waits again, and by then the shell knows what it does.
+        // Tasks that await each other are woken in any order.
+        if screen.placing.isEmpty { screen.isPlacing = false } else { screen.placing.removeFirst().resume() }
     }
 
     private func placed(_ screen: ScreenHandle) async {
