@@ -2640,6 +2640,8 @@ public enum WebEvent {
     case screenState(ScreenState)
     /// A finger is on something that moves sideways, so swiping there must not go back. iOS only.
     case screenPan(PanPayload)
+    /// The code of the screen focused a text field, for which the page may not open the keyboard itself.
+    case screenKeyboard
     case appMark(MarkPayload)
     /// The routes as they are now. Only pages of a dev server send it, and only shells that load one listen.
     case devManifest(Manifest)
@@ -2655,6 +2657,7 @@ public enum WebEvent {
         case "screen.failed": self = .screenFailed(try RuntimeErrorPayload(json: payload))
         case "screen.state": self = .screenState(try ScreenState(json: payload))
         case "screen.pan": self = .screenPan(try PanPayload(json: payload))
+        case "screen.keyboard": self = .screenKeyboard
         case "app.mark": self = .appMark(try MarkPayload(json: payload))
         case "dev.manifest": self = .devManifest(try Manifest(json: payload))
         default: return nil

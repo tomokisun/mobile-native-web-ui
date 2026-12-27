@@ -225,7 +225,7 @@ scannerは、iOSでは `NSCameraUsageDescription` が要ります。Androidで�
 | `SegmentedControl` | `value` `options` `onChange` `label` |
 | `SearchField` | `value` `onChange` `placeholder` `onSubmit` |
 | `EmptyState` | `title` `message` `icon` `action` |
-| `TextField` | `label` `value` `onChange` `error` `help` `multiline`(文字に合わせて伸びる) `inputRef` と、`input` の属性。`List` の行としても単独でも使う |
+| `TextField` | `label` `value` `onChange` `error` `help` `multiline`(文字に合わせて伸びる) `inputRef` と、`input` の属性。`List` の行としても単独でも使う。改行キーは `enterKeyHint` で変える |
 | `Checkbox` | `label` `checked` `onChange` `indeterminate` `name` `disabled` |
 | `CheckboxRow` | 行全体がチェックボックスになる `List` の行。`subtitle` と `Checkbox` のprops(`label` の代わりに中身) |
 | `RadioGroup` | `label` `value` `options` `onChange` `name`。`List.Section` の中に置く |

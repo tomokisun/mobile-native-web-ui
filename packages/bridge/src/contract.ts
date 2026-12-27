@@ -648,6 +648,8 @@ export interface WebEvents {
   'screen.state': ScreenState;
   /** A finger is on something that moves sideways, so swiping there must not go back. iOS only. */
   'screen.pan': PanPayload;
+  /** The code of the screen focused a text field, for which the page may not open the keyboard itself. */
+  'screen.keyboard': EmptyPayload;
   'app.mark': MarkPayload;
   /** The routes as they are now. Only pages of a dev server send it, and only shells that load one listen. */
   'dev.manifest': Manifest;

@@ -474,6 +474,9 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             if isViewLoaded { applyBackground() }
         case .screenState(let next):
             state = next
+        case .screenKeyboard:
+            // WebKit opens the keyboard for a field the user touched, or once the page is the first responder.
+            if shell.visibleScreen === self { webView?.webView.becomeFirstResponder() }
         case .screenFailed(let error):
             fail("component_error", error.message, error)
         case .screenPan(let pan):

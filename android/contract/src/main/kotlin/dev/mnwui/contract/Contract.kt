@@ -2518,6 +2518,8 @@ sealed class WebEvent {
     class ScreenState(val value: dev.mnwui.contract.ScreenState) : WebEvent()
     /** A finger is on something that moves sideways, so swiping there must not go back. iOS only. */
     class ScreenPan(val value: dev.mnwui.contract.PanPayload) : WebEvent()
+    /** The code of the screen focused a text field, for which the page may not open the keyboard itself. */
+    class ScreenKeyboard : WebEvent()
     class AppMark(val value: dev.mnwui.contract.MarkPayload) : WebEvent()
     /** The routes as they are now. Only pages of a dev server send it, and only shells that load one listen. */
     class DevManifest(val value: dev.mnwui.contract.Manifest) : WebEvent()
@@ -2533,6 +2535,7 @@ sealed class WebEvent {
             "screen.failed" -> ScreenFailed(dev.mnwui.contract.RuntimeErrorPayload.fromJson(payload))
             "screen.state" -> ScreenState(dev.mnwui.contract.ScreenState.fromJson(payload))
             "screen.pan" -> ScreenPan(dev.mnwui.contract.PanPayload.fromJson(payload))
+            "screen.keyboard" -> ScreenKeyboard()
             "app.mark" -> AppMark(dev.mnwui.contract.MarkPayload.fromJson(payload))
             "dev.manifest" -> DevManifest(dev.mnwui.contract.Manifest.fromJson(payload))
             else -> null
