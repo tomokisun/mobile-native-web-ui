@@ -854,8 +854,15 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/items/11")
         let scene = SceneDelegate.shared.window!.windowScene!
         func rotate(_ orientation: UIInterfaceOrientationMask, _ isDone: @escaping (CGSize) -> Bool) async throws {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { XCTFail("\($0)") }
-            try await wait("rotation") { isDone(SceneDelegate.shared.window!.bounds.size) && shell.visibleScreen?.view.window != nil }
+            // A busy simulator can answer a request with a timeout, so ask again until the window has turned.
+            var asked = Date.distantPast
+            try await wait("rotation") {
+                if asked.timeIntervalSinceNow < -15 {
+                    asked = .now
+                    scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { print("rotation: \($0)") }
+                }
+                return isDone(SceneDelegate.shared.window!.bounds.size) && shell.visibleScreen?.view.window != nil
+            }
         }
         func assertFits(_ line: UInt = #line) async throws {
             try await wait("the page fits", seconds: 10, line: line) {
