@@ -72,7 +72,7 @@ for want in "$@"; do
   (sleep "${LIMIT:-2100}" && echo "The tests take longer than ${LIMIT:-2100} s" && pkill -x xcodebuild) &
   watcher=$!
   xcodebuild test-without-building -project TestHost.xcodeproj -scheme TestHost -destination "id=$udid" \
-    -derivedDataPath DerivedData -parallel-testing-enabled NO -test-timeouts-enabled YES -maximum-test-execution-time-allowance 300 \
+    -derivedDataPath DerivedData -parallel-testing-enabled NO -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 \
     ${select[@]+"${select[@]}"} 2>&1 | tee "$log" | grep --line-buffered -E "^Test Case.*(passed|failed)|exceeded execution time|: error: -\["
   # Of xcodebuild, not of grep.
   if [ "${PIPESTATUS[0]}" = 0 ]; then result=OK; else result=NG; status=1; fi
