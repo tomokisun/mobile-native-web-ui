@@ -73,10 +73,10 @@ for want in "$@"; do
   watcher=$!
   xcodebuild test-without-building -project TestHost.xcodeproj -scheme TestHost -destination "id=$udid" \
     -derivedDataPath DerivedData -parallel-testing-enabled NO -test-timeouts-enabled YES -maximum-test-execution-time-allowance 300 \
-    ${select[@]+"${select[@]}"} 2>&1 | tee "$log" | grep --line-buffered -E "^Test Case.*(passed|failed)|exceeded execution time"
+    ${select[@]+"${select[@]}"} 2>&1 | tee "$log" | grep --line-buffered -E "^Test Case.*(passed|failed)|exceeded execution time|: error: -\["
   # Of xcodebuild, not of grep.
   if [ "${PIPESTATUS[0]}" = 0 ]; then result=OK; else result=NG; status=1; fi
-  pkill -P $watcher; kill $push $watcher
+  pkill -P $watcher; kill $push $watcher 2> /dev/null
   xcrun simctl delete "$udid"
   echo "::endgroup::"
   # A test that ends the app is only in the list at the end.
