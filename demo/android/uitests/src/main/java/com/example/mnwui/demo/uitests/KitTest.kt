@@ -9,8 +9,6 @@ import androidx.test.uiautomator.UiObject2
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 
 class KitTest : DemoTest() {
@@ -55,12 +53,14 @@ class KitTest : DemoTest() {
         launch()
         openLab("行の操作")
         val first = expect("メール2")
+        val top = first.visibleBounds.top
         assertNull(shownAction())
         dragRow(first, -width / 3)
         val action = awaitStill("the action") { shownAction() }
         device.click(action.centerX(), action.centerY())
         expect("メール2を削除")
         eventually("the row stayed") { find("メール2", 0) == null }
+        eventually("the next row is not where the removed one was") { find("メール3", 0)!!.visibleBounds.top == top }
 
         dragRow(expect("メール3"), -width * 7 / 10)
         expect("メール3を削除")
@@ -92,24 +92,13 @@ class KitTest : DemoTest() {
     }
 
     @Test
-    fun KIT08_rowActionsAreInTheTree() {
+    fun KIT08_rowActionsAreInTheTree() = ScreenReader.use(device) { reader ->
         launch()
         openLab("行の操作")
         expect("メール1")
-        eventually("the actions are not in the tree") { actions().size >= 10 }
-        // What TalkBack does without any swipe: it moves to the action, and a double tap runs it.
-        val action = actions().first()
-        assertTrue("the action cannot get the focus", action.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS))
-        assertTrue("the action cannot be pressed", action.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-        if (find("メール1を削除", 10_000) == null) {
-            // Tells an action that cannot be pressed from a page where no press arrives.
-            action.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-            val focused = find("メール1を削除", 1_000) == null && shownAction() != null
-            actions().first().performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            val afterFocus = find("メール1を削除", 5_000) != null
-            actions("メール5").first().performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            fail("the press did nothing; focus opens the row: $focused, a press then works: $afterFocus, a row can be pressed: ${find("メール5を開く", 5_000) != null}")
-        }
+        eventually("the actions are not in the tree") { reader.buttons("削除").size >= 10 }
+        reader.press("削除")
+        expect("メール1を削除")
         tap("順番")
         assertEquals("android.widget.Button", expect("並べ替え: メール2").className)
     }
@@ -133,16 +122,10 @@ class KitTest : DemoTest() {
         device.swipe(arrayOf(from, to, to), 40)
     }
 
-    private fun actions(name: String = "削除"): List<AccessibilityNodeInfo> {
+    private fun actions(): List<AccessibilityNodeInfo> {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         automation.clearCache()
-        val found = mutableListOf<AccessibilityNodeInfo>()
-        fun visit(node: AccessibilityNodeInfo) {
-            if (node.className == "android.widget.Button" && (node.text ?: node.contentDescription)?.toString() == name) found += node
-            for (index in 0 until node.childCount) node.getChild(index)?.let(::visit)
-        }
-        automation.rootInActiveWindow?.let(::visit)
-        return found
+        return automation.rootInActiveWindow?.buttons("削除").orEmpty()
     }
 
     /** Where the action of an open row is. The actions of the other rows wait beyond the right edge. */
