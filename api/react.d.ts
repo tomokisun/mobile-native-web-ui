@@ -122,6 +122,9 @@ export interface LoaderArgs {
   params: Record<string, string>;
   query: URLSearchParams;
 }
+export interface Locale extends ShellLanguage {
+  setLocale(locale?: string): Promise<void>;
+}
 export { type ManifestRoute } from '@mnwui/bridge';
 export { type MenuItem } from '@mnwui/bridge';
 export interface MenuOptions {
@@ -247,6 +250,7 @@ export interface SegmentedControlProps<T extends string> {
 export { type ShareParams } from '@mnwui/bridge';
 export { type SheetDetent } from '@mnwui/bridge';
 export { type ShellInfo } from '@mnwui/bridge';
+export { type ShellLanguage } from '@mnwui/bridge';
 export function Skeleton({ width, height, circle }: SkeletonProps): import("react").JSX.Element;
 export interface SkeletonProps {
   width?: number | string;
@@ -338,6 +342,11 @@ export const appState: {
 export function authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
 export function defineScreen<L extends Loader>(definition: ScreenDefinition<L>): ScreenDefinition<L>;
 export function defineWrite<P, R = unknown>(definition: WriteDefinition<P, R>): Write<P>;
+export const format: {
+  date: (value: Date | number, options?: Intl.DateTimeFormatOptions) => string;
+  number: (value: number, options?: Intl.NumberFormatOptions) => string;
+  relativeTime: (value: Date | number, now?: Date | number) => string;
+};
 export function getAccessToken(options?: {
   forceRefresh?: boolean;
 }): Promise<string | undefined>;
@@ -355,6 +364,7 @@ export function useAppState<T>(key: string, initial: T): [
 ];
 export { useInfiniteQuery } from '@tanstack/react-query';
 export function useLoaderData<T = any>(): DataOf<T>;
+export const useLocale: () => Locale;
 export { useMutation } from '@tanstack/react-query';
 export const useNative: () => NativeApi;
 export const useNavigation: () => Navigation;

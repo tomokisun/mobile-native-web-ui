@@ -50,10 +50,12 @@ public struct ShellMetric
   public let configuration: ShellConfiguration
   public let store = SharedStore()
   public let rootViewController: UIViewController
+  public private(set) var language: ShellLanguage?
   public init(configuration: ShellConfiguration, restoring activity: NSUserActivity? = nil)
   public func start(in window: UIWindow)
   public var stateRestorationActivity: NSUserActivity { get }
   @discardableResult public func checkForUpdates() async throws -> UpdateResult
+  public func setLocale(_ tag: String?) throws
   public func open(_ url: URL)
   @discardableResult public func open(_ url: String, from screen: ScreenHandle?) async throws -> OpenResult
   public func close(_ screen: ScreenHandle, result: Any? = nil)
@@ -82,8 +84,9 @@ public struct ShellStrings
   public var retry: String
   public var cancel: String
   public var done: String
-  public init(errorTitle: String, errorMessage: String, retry: String, cancel: String, done: String)
-  public static var standard: ShellStrings { get }
+  public var close: String
+  public init(errorTitle: String, errorMessage: String, retry: String, cancel: String, done: String, close: String)
+  public static func standard(for locale: String) -> ShellStrings
 @MainActor public struct NativeScreenContext
   public let screen: ScreenHandle
   public let params: [String: String]
@@ -108,7 +111,7 @@ public struct ShellConfiguration
   public var configureModules: (@MainActor (inout NativeModuleSet) -> Void)?
   public var onMetric: ((ShellMetric) -> Void)?
   public var telemetry: TelemetryConfiguration?
-  public var strings = ShellStrings.standard
+  public var strings: (_ locale: String) -> ShellStrings
   public var tintColor: UIColor?
   public init(webDirectory: URL)
 

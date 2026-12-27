@@ -21,10 +21,13 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     const val VERSION = "0.1.0"
     fun prewarm(context: Context)
     fun routeFrom(url: Uri): String
-  val store = SharedStore()
+  val store: SharedStore
   val view = FrameLayout(activity)
+  val language: ShellLanguage?
+  val context: Context
   fun start()
   suspend fun checkForUpdates(): UpdateResult
+  fun setLocale(tag: String?)
   fun open(url: Uri)
   suspend fun open(url: String, from: ScreenHandle?): OpenResult
   fun close(screen: ScreenHandle, result: Any? = null)

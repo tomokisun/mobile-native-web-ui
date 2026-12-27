@@ -23,6 +23,7 @@ export interface AlertParams {
 export interface AppModule {
   openExternal(params: OpenUrlParams): void;
   openSettings(): void;
+  setLocale(params: SetLocaleParams): void;
 }
 export type AppState = 'active' | 'inactive' | 'background';
 export interface AppStatePayload {
@@ -160,7 +161,12 @@ export interface Manifest {
   builtAt?: number;
   tabs: ManifestTab[];
   routes: ManifestRoute[];
+  locales?: ManifestLocale[];
   theme?: ManifestTheme;
+}
+export interface ManifestLocale {
+  tag: string;
+  strings: Record<string, Json>;
 }
 export interface ManifestRoute {
   pattern: string;
@@ -448,6 +454,9 @@ export interface SessionModule {
 export interface SessionResult {
   loggedIn: boolean;
 }
+export interface SetLocaleParams {
+  locale?: string;
+}
 export interface ShareParams {
   title?: string;
   text?: string;
@@ -463,6 +472,14 @@ export interface ShellInfo {
   appVersion: string;
   osVersion: string;
   capabilities: Record<string, Json>;
+  language?: ShellLanguage;
+}
+export interface ShellLanguage {
+  locale: string;
+  direction: TextDirection;
+  formatLocale: string;
+  locales: string[];
+  chosen?: string;
 }
 export interface SignedRelease {
   payload: string;
@@ -503,6 +520,7 @@ export interface StoreValue {
 export interface SwitchTabParams {
   id: string;
 }
+export type TextDirection = 'ltr' | 'rtl';
 export interface ThemeAndroid {
   light: ThemeAndroidColors;
   dark: ThemeAndroidColors;
@@ -617,11 +635,13 @@ export const contractCapabilities: {
   readonly 'device.requestPermission': 1;
   readonly 'app.openExternal': 1;
   readonly 'app.openSettings': 1;
+  readonly 'app.setLocale': 1;
   readonly 'notifications.register': 1;
   readonly 'notifications.setBadge': 1;
   readonly 'notifications.clear': 1;
 };
 export const devClient: () => DevClient | undefined;
+export function directionOf(tag: string): TextDirection;
 export function emit<T extends WebTopic>(topic: T, payload: WebEvents[T]): void;
 export function handle<M extends keyof WebModules, F extends keyof WebModules[M] & string>(module: M, method: F, handler: Client<WebModules>[M][F]): void;
 export const hasTransport: () => boolean;
@@ -636,9 +656,14 @@ export function matchRoute<R extends {
 export const native: NativeClient;
 export const now: () => number;
 export function on<T extends NativeTopic>(topic: T, listener: (payload: NativeEvents[T]) => void): () => void;
+export function pickLanguage(locales: string[], preferred: string[], chosen?: string, clock?: string): ShellLanguage | undefined;
 export function receive(envelope: Envelope): Promise<ResultEnvelope | undefined>;
 export const shell: () => ShellInfo;
 export function supports(capability: Capability | (string & {}), version?: number): boolean;
+export function translateOptions(options: ScreenOptions, t: Translate): ScreenOptions;
+
+// Not exported, but part of the above
+type Translate = (text: string) => string;
 
 // ---- @mnwui/bridge/contract ----
 
@@ -649,8 +674,9 @@ export function supports(capability: Capability | (string & {}), version?: numbe
 export interface BrowserShellOptions {
   optionsFor?: (path: string) => ScreenOptions | undefined;
   accessToken?: () => AccessToken | Promise<AccessToken>;
+  locales?: Manifest['locales'];
 }
-export function installBrowserShell({ optionsFor, accessToken }?: BrowserShellOptions): {
+export function installBrowserShell({ optionsFor, accessToken, locales }?: BrowserShellOptions): {
   store: Record<string, Json>;
 };
 

@@ -37,6 +37,13 @@ class BundleUpdater(
 // android/contract/src/main/kotlin/dev/mnwui/core/ByteRange.kt
 fun partOf(range: String, length: Long): LongRange?
 
+// android/contract/src/main/kotlin/dev/mnwui/core/Languages.kt
+object Languages
+  fun directionOf(tag: String): TextDirection
+  fun pick(locales: List<String>, preferred: List<String>, chosen: String?, clock: String?): ShellLanguage?
+  fun bestMatch(locales: List<String>, tag: String): String?
+fun Manifest.translated(tag: String?): Manifest
+
 // android/contract/src/main/kotlin/dev/mnwui/core/OfflineStore.kt
 class OfflineStore(directory: File)
   val queries = SavedQueries(File(directory, "queries"))

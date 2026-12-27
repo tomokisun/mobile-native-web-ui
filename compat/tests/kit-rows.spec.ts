@@ -62,6 +62,27 @@ for (const platform of ['ios', 'android']) {
       await expect(log(page)).toHaveText('最後の操作: なし');
     });
 
+    test('from right to left a row is swiped to the right', async ({ page }) => {
+      await page.evaluate(() => { document.documentElement.dir = 'rtl'; });
+      const mail = row(page, 'メール2');
+      const pull = async (dx: number) => {
+        const { x, y, height } = (await mail.boundingBox())!;
+        await page.mouse.move(x + 60, y + height / 2);
+        await page.mouse.down();
+        await page.mouse.move(x + 60 + dx, y + height / 2, { steps: 12 });
+        await page.mouse.up();
+      };
+      await pull(-50);
+      expect(await shift(mail)).toBe(0);
+      await pull(100);
+      const actions = await mail.locator('.mnwui-actions').evaluate((el) => (el as HTMLElement).offsetWidth);
+      await expect.poll(() => shift(mail)).toBe(actions);
+      await expect(mail.getByRole('button', { name: '削除' })).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await mail.getByRole('button', { name: '削除' }).click();
+      await expect(mail).toHaveCount(0);
+    });
+
     test('opening a row closes the other one', async ({ page }) => {
       await drag(page, row(page, 'メール2'), -100);
       await drag(page, row(page, 'メール3'), -100);

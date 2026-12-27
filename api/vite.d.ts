@@ -8,6 +8,7 @@ export interface MnwuiOptions {
   screensDir?: string;
   tabs?: ManifestTab[];
   routes?: ManifestRoute[];
+  locales?: Record<string, Record<string, string>>;
   theme?: Theme;
   bundleVersion?: string;
   minShellVersion?: string;
