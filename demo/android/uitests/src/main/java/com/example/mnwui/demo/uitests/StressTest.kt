@@ -138,7 +138,12 @@ class StressTest : DemoTest() {
     fun STR08_processDiesDuringPush() {
         launch()
         repeat(3) {
-            expect("トートバッグ 1", 20_000).visibleBounds.press()
+            val row = expect("トートバッグ 1", 20_000).visibleBounds
+            eventually("no spare", 20_000) { state().spares > 0 }
+            row.press()
+            // A tap dies with a page that has not handled it yet. The push begins when it takes the spare.
+            val end = System.currentTimeMillis() + 5_000
+            while (state().run { spares > 0 && depth == 1 } && System.currentTimeMillis() < end) Thread.sleep(5)
             debug("kill-renderer")
             expectTitle("トートバッグ 1", 20_000)
             expect("お気に入り", 20_000)
