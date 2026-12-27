@@ -8,6 +8,7 @@ import { browserCode, serveDevTools } from './dev/server.ts';
 import { readScreenMeta } from './screenMeta.ts';
 import { manifestTheme, themeCss, type Theme } from './theme.ts';
 import { untranslated } from './translations.ts';
+import { exportsDefault, tabsWithoutScreen } from './unreachable.ts';
 
 export type { Theme };
 
@@ -85,10 +86,10 @@ export function mnwui(options: MnwuiOptions = {}): Plugin[] {
   const dir = () => resolve(config.root, options.screensDir ?? 'src/screens');
   const isScreenFile = (file: string) => resolve(file).startsWith(dir() + sep) && /\.[jt]sx?$/.test(file);
 
+  const screenFiles = () => (existsSync(dir()) ? readdirSync(dir(), { recursive: true, encoding: 'utf8' }).map((f) => join(dir(), f)).filter(isScreenFile).sort() : []);
+
   function scan(): Screen[] {
-    if (!existsSync(dir())) return [];
-    const files = readdirSync(dir(), { recursive: true, encoding: 'utf8' }).map((f) => join(dir(), f)).filter(isScreenFile).sort();
-    const screens = files.flatMap((file) => {
+    const screens = screenFiles().flatMap((file) => {
       const meta = readScreenMeta(readFileSync(file, 'utf8'), relative(config.root, file));
       return meta ? [{ file, meta }] : [];
     });
@@ -99,6 +100,19 @@ export function mnwui(options: MnwuiOptions = {}): Plugin[] {
       seen.set(meta.pattern, file);
     }
     return screens;
+  }
+
+  /** Mistakes that would only show as a screen that is not there. */
+  function unreachable(screens: Screen[]): string[] {
+    const folder = relative(config.root, dir());
+    const known = new Set(screens.map((s) => s.file));
+    const all = [...screens.map((s) => s.meta), ...routes];
+    return [
+      ...(all.length === 0 ? [`${folder} に画面がありません。\`export default defineScreen({ route: '/', component })\` を書いたファイルを置いてください`] : []),
+      ...screenFiles().filter((file) => !known.has(file) && exportsDefault(readFileSync(file, 'utf8'), file))
+        .map((file) => `${relative(config.root, file)} は画面になりません。画面にするには \`defineScreen({ route, component })\` を default export してください。部品なら ${folder} の外に置いてください`),
+      ...(all.length === 0 ? [] : tabsWithoutScreen(tabs, all).map(({ title, url }) => `タブ「${title}」の \`${url}\` を開く画面がありません。\`tabs\` の \`url\` と画面の \`route\` を確かめてください`)),
+    ];
   }
 
   const manifest = (): Manifest => ({
@@ -163,6 +177,7 @@ export function mnwui(options: MnwuiOptions = {}): Plugin[] {
       if (id !== RESOLVED) return undefined;
       served = undefined;
       const screens = scan();
+      if (options.check !== false) for (const message of unreachable(screens)) this.warn(message);
       const rows = screens.map(({ file, meta }) =>
         `  { ...${JSON.stringify(meta)}, load: () => import(${JSON.stringify(file)}) },`);
       const code = `export const bundleVersion = ${JSON.stringify(bundleVersion)};\nexport const screens = [\n${rows.join('\n')}\n];\n`;

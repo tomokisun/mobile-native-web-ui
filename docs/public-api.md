@@ -235,7 +235,7 @@ shareStore('cart', useCart, ['items']);
 
 `new` と `add` は `--title` でアプリの名前、`--id` でBundle IDと `applicationId` を決めます。
 
-`check` と同じ検査はViteプラグインにも入っていて、開発サーバーとビルドで警告します。`mnwui({ check: false })` で止まります。1か所だけ止めるときは、その行か1つ上の行に `// mnwui-ignore` と書きます。`mnwui({ jsxInJs: true })` は `.js` ファイルの中のJSXを通します。
+`check` と同じ検査はViteプラグインにも入っていて、開発サーバーとビルドで警告します。画面を開けない書き間違い(`src/screens/` で `defineScreen` を使わずに default export したファイル、画面のないタブ、画面が1つもないこと)も警告します。`mnwui({ check: false })` で止まります。1か所だけ止めるときは、その行か1つ上の行に `// mnwui-ignore` と書きます。`mnwui({ jsxInJs: true })` は `.js` ファイルの中のJSXを通します。
 
 対応する言語とタイトルの翻訳は `mnwui({ locales })` に書きます。[多言語と右から左の表示](guides/languages.md)を参照してください。
 
