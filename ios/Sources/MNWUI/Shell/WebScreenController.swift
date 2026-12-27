@@ -41,10 +41,9 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     private var readyWaiters: [CheckedContinuation<Void, Never>] = []
 
     private let snapshotView = UIImageView()
-    /// Holds the WebView.
-    private let pageView = UIView()
-    private lazy var pageFillsView = pageView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
-    private lazy var pageEndsAtKeyboard = pageView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+    /// Where the WebView ends: at the keyboard while the screen is in view.
+    private var pageBottom: NSLayoutConstraint?
+    private var followsKeyboard = false
     /// The text field the user went to last.
     private var typing = TypingPayload(inBar: false, movesPage: false)
     /// Where the page is, and how long it stays there when WebKit scrolls to a field in a bar.
@@ -95,17 +94,11 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         snapshotView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         snapshotView.contentMode = .top
         view.addSubview(snapshotView)
-        pageView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(pageView)
         view.keyboardLayoutGuide.usesBottomSafeArea = false
         spinner.hidesWhenStopped = true
         spinner.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(spinner)
         NSLayoutConstraint.activate([
-            pageView.topAnchor.constraint(equalTo: view.topAnchor),
-            pageView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            pageView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            pageFillsView,
             spinner.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
             spinner.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor),
         ])
@@ -175,9 +168,9 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     /// or, once the page scrolls, anywhere above. A page that ends at the keyboard has none of this, and
     /// follows a finger that drags the keyboard away. The keyboard of another screen is not for this one.
     private func followKeyboard(_ follows: Bool) {
-        guard follows != pageEndsAtKeyboard.isActive else { return }
-        NSLayoutConstraint.deactivate([follows ? pageFillsView : pageEndsAtKeyboard])
-        NSLayoutConstraint.activate([follows ? pageEndsAtKeyboard : pageFillsView])
+        guard follows != followsKeyboard else { return }
+        followsKeyboard = follows
+        constrainPageBottom()
         // The screen left with its keyboard open.
         if !follows, keyboardShift > 0, let scrollView = webView?.webView.scrollView {
             scrollView.contentOffset.y = max(-scrollView.adjustedContentInset.top, scrollView.contentOffset.y - keyboardShift)
@@ -185,24 +178,34 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         keyboardShift = 0
     }
 
+    private func constrainPageBottom() {
+        pageBottom?.isActive = false
+        pageBottom = nil
+        guard let content = webView?.webView, content.superview === view else { return }
+        pageBottom = content.bottomAnchor.constraint(equalTo: followsKeyboard ? view.keyboardLayoutGuide.topAnchor : view.bottomAnchor)
+        pageBottom?.isActive = true
+    }
+
     /// Where the part of the page ends that no bar and no keyboard covers.
-    private var pageEnd: CGFloat { min(pageView.frame.maxY, view.bounds.maxY - view.safeAreaInsets.bottom) }
+    private var pageEnd: CGFloat {
+        min(webView?.webView.frame.maxY ?? .infinity, view.bounds.maxY - view.safeAreaInsets.bottom)
+    }
 
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
-        beforeLayout = webView.map { (pageView.frame.width, pageEnd, $0.webView.scrollView.contentOffset.y) }
+        beforeLayout = webView.map { ($0.webView.frame.width, pageEnd, $0.webView.scrollView.contentOffset.y) }
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard let before = beforeLayout, before.width == pageView.frame.width, abs(before.end - pageEnd) > 0.5 else { return }
+        guard let before = beforeLayout, before.width == webView?.webView.frame.width, abs(before.end - pageEnd) > 0.5 else { return }
         moveWithKeyboard(before.end - pageEnd, from: before.offset)
     }
 
     /// Moves the page as far as the keyboard moves the bar in which the user types, so that the lines above
     /// the bar stay there. UIKit lays the view out in the animation of the keyboard, which this is then part of.
     private func moveWithKeyboard(_ distance: CGFloat, from offset: CGFloat) {
-        guard pageEndsAtKeyboard.isActive, let scrollView = webView?.webView.scrollView else { return }
+        guard followsKeyboard, let scrollView = webView?.webView.scrollView else { return }
         // A finger that drags the keyboard away moves the page itself.
         if scrollView.isTracking { keyboardShift = 0 }
         guard !scrollView.isTracking, distance > 0 ? typing.movesPage : keyboardShift > 0 else { return }
@@ -231,7 +234,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     /// animation, nothing of it is seen.
     private func undoScrollToField(_ scrollView: UIScrollView) {
         guard !isPlacing else { return }
-        if UIView.inheritedAnimationDuration > 0, ContinuousClock.now < staysUntil, pageEndsAtKeyboard.isActive, !scrollView.isTracking {
+        if UIView.inheritedAnimationDuration > 0, ContinuousClock.now < staysUntil, followsKeyboard, !scrollView.isTracking {
             place(scrollView, at: pagePosition)
         } else {
             pagePosition = scrollView.contentOffset.y
@@ -357,19 +360,24 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     /// WebKit stops drawing a page that leaves the window and takes a while to start again, so the
     /// WebView stays parked until this view is in the window too.
     private func installWebView() {
-        guard let webView, webView.webView.superview !== pageView else { return }
+        guard let webView, webView.webView.superview !== view else { return }
         let content = webView.webView
         guard view.window != nil else {
             if content.window == nil { shell.pool.park(webView) }
             setContentScrollView(content.scrollView)
             return
         }
-        // Its constraints apply later, and WebKit would lay the page out twice.
-        if !pageEndsAtKeyboard.isActive { pageView.frame = view.bounds }
-        content.frame = pageView.bounds
-        content.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        // The constraints apply later, and WebKit would lay the page out twice.
+        content.frame = view.bounds
+        content.translatesAutoresizingMaskIntoConstraints = false
         content.scrollView.scrollsToTop = true
-        pageView.addSubview(content)
+        view.insertSubview(content, aboveSubview: snapshotView)
+        NSLayoutConstraint.activate([
+            content.topAnchor.constraint(equalTo: view.topAnchor),
+            content.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        ])
+        constrainPageBottom()
         // Drives large title collapse, scroll edge effects and tap-to-top.
         setContentScrollView(content.scrollView)
         content.scrollView.delegate = self
@@ -496,6 +504,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         removeLastLook()
         guard let current = webView else { return }
         webView = nil
+        pageBottom = nil
         shell.offline.release(handle.id)
         current.webView.scrollView.delegate = nil
         shell.pool.release(current)
