@@ -21,24 +21,26 @@ found = [r for r in found if want == "latest" or (r["version"] + ".").startswith
 if found: print(found[-1]["identifier"], found[-1]["version"])' "$1"
 }
 
-# The first iPhone the runtime supports: an old one, since those are what old versions run on.
+# The first Pro the runtime supports: an old one, since those are what old versions run on. Not just the first iPhone,
+# because iOS 27 lists its phones in changing order, and the iPhone Duo puts its bars at the side, where two tests don't look.
 device() {
   xcrun simctl list runtimes available -j | python3 -c '
-import json, sys
+import json, re, sys
 r = next(r for r in json.load(sys.stdin)["runtimes"] if r["identifier"] == sys.argv[1] and r["version"] == sys.argv[2])
-phones = [d for d in r["supportedDeviceTypes"] if d["productFamily"] == "iPhone" and "SE" not in d["name"]]
+phones = [d for d in r["supportedDeviceTypes"] if re.fullmatch(r"iPhone \d+ Pro", d["name"])]
 print(phones[0]["identifier"])' "$@"
 }
 
 # After its first boot a simulator launches some 250 processes. Until they are done, iOS 27 can stand still
 # for over a minute at a time, app and page alike, and that is longer than a test waits.
 settle() {
-  local from=$SECONDS quiet=0 idle
+  local from=$SECONDS quiet=0 idle all=""
   while [ $quiet -lt 3 ] && [ $((SECONDS - from)) -lt 600 ]; do
     idle=$(top -l 2 -s 5 -n 0 | awk '/^CPU usage/ { idle = $7 } END { print int(idle) }')
+    all+=" ${idle:-?}"
     if [ "${idle:-0}" -ge 50 ]; then quiet=$((quiet + 1)); else quiet=0; fi
   done
-  echo "Waited $((SECONDS - from)) s for the simulator to settle, load$(uptime | sed 's/.*averages*//')"
+  echo "Waited $((SECONDS - from)) s for the simulator to settle, load$(uptime | sed 's/.*averages*//'), idle %:$all"
 }
 
 (which xcodegen || brew install xcodegen) > /dev/null
