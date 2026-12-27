@@ -10,13 +10,15 @@ final class NotificationTests: XCTestCase {
     private func push(title: String, url: String) throws {
         var request = URLRequest(url: URL(string: "http://127.0.0.1:8790")!)
         request.httpMethod = "POST"
+        // `simctl push` once took 90 seconds on a simulator that stood still.
+        request.timeoutInterval = 180
         request.httpBody = try JSONSerialization.data(withJSONObject: ["aps": ["alert": ["title": title, "body": "本文"]], "url": url, "order": 7] as [String: Any])
         let sent = expectation(description: "simctl push")
         URLSession.shared.dataTask(with: request) { data, response, error in
             XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200, "\(error as Any) \(data.map { String(decoding: $0, as: UTF8.self) } ?? "")")
             sent.fulfill()
         }.resume()
-        wait(for: [sent], timeout: 60)
+        wait(for: [sent], timeout: 190)
     }
 
     private func expectText(_ parts: String..., line: UInt = #line) {

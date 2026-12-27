@@ -3,6 +3,9 @@
 <resources>
     <string name="mnwui_error_title">Laden nicht möglich</string>
     <string name="mnwui_error_message">Überprüfe deine Verbindung und versuche es erneut.</string>
+    <string name="mnwui_webview_title">Update erforderlich</string>
+    <string name="mnwui_webview_message">Aktualisiere Android System WebView und öffne die App dann erneut.</string>
+    <string name="mnwui_webview_update">Aktualisieren</string>
     <string name="mnwui_retry">Erneut versuchen</string>
     <string name="mnwui_cancel">Abbrechen</string>
     <string name="mnwui_close">Schließen</string>

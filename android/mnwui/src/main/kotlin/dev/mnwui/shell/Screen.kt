@@ -8,6 +8,7 @@ import dev.mnwui.contract.NativeEvent
 import dev.mnwui.contract.Presentation
 import dev.mnwui.contract.ScreenHandle
 import dev.mnwui.contract.ScreenOptions
+import kotlinx.coroutines.sync.Mutex
 import org.json.JSONObject
 
 /** One entry on a native stack. */
@@ -24,6 +25,8 @@ internal abstract class Screen(
 ) : ScreenHandle, MetricSource {
     val layout = ScreenLayout(context, colors)
     var stack: ScreenStack? = null
+    /** Held by the first of the page's calls that wait for the screen to be on its stack. */
+    val placing = Mutex()
     var result: Any? = null
 
     /** Set once the closing animation starts. */
