@@ -3,6 +3,9 @@
 <resources>
     <string name="mnwui_error_title">بارگیری نشد</string>
     <string name="mnwui_error_message">اتصال خود را بررسی کنید و دوباره امتحان کنید.</string>
+    <string name="mnwui_webview_title">به‌روزرسانی لازم است</string>
+    <string name="mnwui_webview_message">Android System WebView را به‌روزرسانی کنید و سپس برنامه را دوباره باز کنید.</string>
+    <string name="mnwui_webview_update">به‌روزرسانی</string>
     <string name="mnwui_retry">تلاش دوباره</string>
     <string name="mnwui_cancel">لغو</string>
     <string name="mnwui_close">بستن</string>

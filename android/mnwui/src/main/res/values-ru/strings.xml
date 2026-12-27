@@ -3,6 +3,9 @@
 <resources>
     <string name="mnwui_error_title">Не удалось загрузить</string>
     <string name="mnwui_error_message">Проверьте подключение и повторите попытку.</string>
+    <string name="mnwui_webview_title">Требуется обновление</string>
+    <string name="mnwui_webview_message">Обновите Android System WebView и снова откройте приложение.</string>
+    <string name="mnwui_webview_update">Обновить</string>
     <string name="mnwui_retry">Повторить</string>
     <string name="mnwui_cancel">Отмена</string>
     <string name="mnwui_close">Закрыть</string>

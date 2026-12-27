@@ -3,6 +3,9 @@
 <resources>
     <string name="mnwui_error_title">Не вдалося завантажити</string>
     <string name="mnwui_error_message">Перевірте з’єднання та спробуйте ще раз.</string>
+    <string name="mnwui_webview_title">Потрібне оновлення</string>
+    <string name="mnwui_webview_message">Оновіть Android System WebView і знову відкрийте застосунок.</string>
+    <string name="mnwui_webview_update">Оновити</string>
     <string name="mnwui_retry">Спробувати ще раз</string>
     <string name="mnwui_cancel">Скасувати</string>
     <string name="mnwui_close">Закрити</string>

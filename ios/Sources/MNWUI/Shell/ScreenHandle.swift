@@ -15,6 +15,8 @@ public final class ScreenHandle {
     let openerID: String?
     var result: Any?
     var guarded = false
+    /// The last of the page's calls that wait for the screen to be on its stack.
+    var placing: Task<Void, Never>?
     /// Events for a hibernated screen wait here until it is drawn again.
     var pendingEvents: [NativeEvent] = []
     /// The page began to load before the last login or logout, so its data may be another user's.

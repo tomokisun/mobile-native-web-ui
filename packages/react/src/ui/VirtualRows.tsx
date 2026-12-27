@@ -124,13 +124,6 @@ class Layout {
   }
 }
 
-/** The rows, without the elements the Android shell adds for a moment while a screen reader is on. */
-function* rowsBetween(above: Element, below: Element): Generator<Element> {
-  for (let row = above.nextElementSibling; row && row !== below; row = row.nextElementSibling) {
-    if (!row.hasAttribute('data-mnwui-passing')) yield row;
-  }
-}
-
 /** Rows of a `List` or `List.Section`, of which only those near the window are in the page. */
 export function VirtualRows<T>({ items, keyOf, children, estimate = 56, onEndReached, name = 'rows' }: VirtualRowsProps<T>) {
   const screen = useContext(ScreenContext);
@@ -174,13 +167,12 @@ export function VirtualRows<T>({ items, keyOf, children, estimate = 56, onEndRea
     look();
     let changed = false;
     let index = start;
-    for (const row of rowsBetween(above.current!, below.current!)) {
+    for (let row = above.current!.nextElementSibling; row && row !== below.current; row = row.nextElementSibling, index++) {
       const { height } = row.getBoundingClientRect();
       resizes.known.set(row, height);
       if (layout.measured(index, height)) changed = true;
       row.setAttribute('aria-posinset', String(index + 1));
       row.setAttribute('aria-setsize', String(keys.length));
-      index++;
     }
     if (index !== end) throw new Error('VirtualRows: each item has to draw exactly one element');
     if (changed) layout.place();
@@ -217,7 +209,7 @@ export function VirtualRows<T>({ items, keyOf, children, estimate = 56, onEndRea
   }, [layout]);
 
   useEffect(() => {
-    for (const row of rowsBetween(above.current!, below.current!)) {
+    for (let row = above.current!.nextElementSibling; row && row !== below.current; row = row.nextElementSibling) {
       if (resizes.seen.has(row)) continue;
       resizes.seen.add(row);
       resizes.observer.observe(row);
