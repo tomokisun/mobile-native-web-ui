@@ -249,7 +249,16 @@ shareStore('cart', useCart, ['items']);
 
 ### ブラウザとテスト
 
-ネイティブのシェルがなければブラウザ用シェルが動き、`npx vite` だけで画面を確認できます。単体テストでは `@mnwui/bridge/testing` の `installTestShell()` を使います。
+ネイティブのシェルがなければブラウザ用シェルが動き、`npx vite` だけで画面を確認できます。タブは画面の下端に並びます。ログインが必要なAPIを試すときは、`login()` の後に `authFetch` が付けるトークンを渡します。`import.meta.env.DEV` の外に書くと、配布するバンドルにトークンが入ります。
+
+```tsx
+void startApp({
+  screens, bundleVersion,
+  browserAccessToken: import.meta.env.DEV ? () => ({ token: import.meta.env.VITE_DEV_TOKEN }) : undefined,
+});
+```
+
+単体テストでは `@mnwui/bridge/testing` の `installTestShell()` を使います。
 
 ## iOS
 
