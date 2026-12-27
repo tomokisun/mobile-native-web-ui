@@ -1,5 +1,6 @@
 import { Children, isValidElement, useContext, useId, useMemo, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { useLatest, useNavigation } from '../hooks.ts';
+import { prefetch } from '../prefetch.ts';
 import { cx } from './cx.ts';
 import { InList } from './ListItem.tsx';
 import { ReorderContext, ReorderHandle } from './reorder.tsx';
@@ -84,7 +85,17 @@ function Row({ children, subtitle, detail, leading, accessory, to, onPress, dest
   );
   const className = cx('mnwui-row', destructive && 'mnwui-destructive');
   const row = press
-    ? <button type="button" className={cx(className, 'mnwui-pressable')} disabled={disabled} onClick={press}>{content}</button>
+    ? (
+      <button
+        type="button"
+        className={cx(className, 'mnwui-pressable')}
+        disabled={disabled}
+        onPointerDown={to === undefined ? undefined : () => prefetch(to)}
+        onClick={press}
+      >
+        {content}
+      </button>
+    )
     : <div className={className}>{content}</div>;
   if (movable) return <div role="listitem" className="mnwui-row-item mnwui-movable">{row}<ReorderHandle title={children} /></div>;
   if (actions?.length) return <SwipeRow actions={actions}>{row}</SwipeRow>;

@@ -53,7 +53,8 @@ function applyShared(key: QueryKey, data: string, updatedAt: number): void {
 export async function ensureQuery(spec: QuerySpec): Promise<void> {
   if (queryClient.getQueryData(spec.queryKey) !== undefined) return;
   const { entry } = (await native.store.getQuery({ hash: hashKey(spec.queryKey), offline: spec.meta?.offline }).catch(() => undefined)) ?? {};
-  if (!entry) return void await queryClient.fetchQuery(spec);
+  // Another WebView may have asked first, and its answer is as good.
+  if (!entry) return void await Promise.race([queryClient.fetchQuery(spec), arrival(hashKey(spec.queryKey))]);
   if (entry.updatedAt === 0 && onlineManager.isOnline()) {
     await Promise.race([
       queryClient.fetchQuery(spec).catch(() => {}),
@@ -62,6 +63,19 @@ export async function ensureQuery(spec: QuerySpec): Promise<void> {
     if (queryClient.getQueryData(spec.queryKey) !== undefined) return;
   }
   applyShared(spec.queryKey, entry.data, entry.updatedAt);
+}
+
+/** Resolves once this WebView's cache has data for the query. */
+function arrival(hash: string): Promise<void> {
+  const cache = queryClient.getQueryCache();
+  return new Promise((resolve) => {
+    const unsubscribe = cache.subscribe(({ query }) => {
+      if (query.queryHash !== hash) return;
+      if (query.state.data !== undefined) resolve();
+      else if (query.state.status !== 'error') return;
+      unsubscribe();
+    });
+  });
 }
 
 /** Marks matching queries stale in every WebView and drops them from the shared cache. */
