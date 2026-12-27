@@ -18,6 +18,7 @@ import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -54,6 +55,7 @@ import dev.mnwui.contract.ScreenState
 import dev.mnwui.contract.SessionResult
 import dev.mnwui.contract.ShellLanguage
 import dev.mnwui.contract.TextDirection
+import dev.mnwui.core.ExtensionSet
 import dev.mnwui.core.RouteTable
 import dev.mnwui.core.SharedStore
 import dev.mnwui.core.UpdateResult
@@ -66,6 +68,7 @@ import dev.mnwui.push.PushNotifications
 import dev.mnwui.web.SparePool
 import dev.mnwui.web.WebEnvironment
 import dev.mnwui.web.isDebuggable
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -75,6 +78,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 
 /**
@@ -89,6 +93,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         /** Strings travel as UTF-16 and all of an app's transactions share 1 MB. */
         private const val MAX_SAVED_CHARS = 200_000
         private const val REWARM_MS = 10_000L
+        private const val PREPARED_MS = 1_000L
         private const val UNMATCHED = "unmatched"
         private const val FIRST_SCREEN_MS = 60_000L
         private const val SYSTEM_RECREATES_MS = 1_000L
@@ -147,6 +152,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     internal val connectivity = Connectivity(activity, ::networkChanged)
     private val onWritesChanged = { broadcast(NativeEvent.OutboxChanged(), null) }
     internal val modules: NativeModuleSet = defaultModules(this).also(configuration.configureModules)
+    private val extensions = ExtensionSet(configuration.extensions(this))
 
     private val launchedAt = Metrics.now()
     internal var routes = RouteTable(manifest.routes)
@@ -158,6 +164,9 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private val isRestored: Boolean
     private var isKeyboardShown = false
     private var rewarm: Job? = null
+    /** Drawn for the link under the finger, and not opened yet. */
+    private var prepared: WebScreen? = null
+    private var preparedExpiry: Job? = null
     private var tabChange: Job? = null
     private val trimCallbacks = TrimCallbacks()
 
@@ -183,6 +192,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         metrics.telemetry = configuration.telemetry.takeIf { configuration.devServer == null }?.let { startTelemetry(activity, it, manifest.bundleVersion) }
         if (updates?.updater?.takeReverted() == true) metrics.mark("update.reverted")
         activity.enableEdgeToEdge()
+        environment.capabilities = extensions.capabilities
         store.broadcast = ::broadcast
         offline.listeners += onWritesChanged
         language?.let {
@@ -358,6 +368,42 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     val debug: ShellDebug? = if (activity.isDebuggable) ShellDebug(this) else null
 
     // endregion
+    // region For the app's own modules
+
+    /** Sends one of the app's events to a screen, or to every screen that has a WebView. */
+    fun send(event: NativeEvent, to: ScreenHandle? = null) {
+        if (to == null) broadcast(event, null) else screens[to.id]?.deliver(event)
+    }
+
+    /** Keeps the display on while no other screen covers this one. */
+    fun keepAwake(screen: ScreenHandle, enabled: Boolean) {
+        screens[screen.id]?.keepsAwake = enabled
+    }
+
+    /** Starts another activity, or asks for a permission, and waits for its result. */
+    suspend fun <I, O> launch(contract: ActivityResultContract<I, O>, input: I): O {
+        val result = CompletableDeferred<O>()
+        val launcher = activity.activityResultRegistry.register(UUID.randomUUID().toString(), contract) { result.complete(it) }
+        try {
+            launcher.launch(input)
+            return result.await()
+        } finally {
+            launcher.unregister()
+        }
+    }
+
+    /** An empty place for a file the web can load from [urlOf] until the app restarts. */
+    fun newFile(extension: String): File = environment.newFile(extension)
+
+    fun urlOf(file: File): String = environment.urlOf(file)
+
+    /** The file behind a URL from [urlOf] or `pickImage`. */
+    fun fileOf(url: String): File? = environment.fileOf(url)
+
+    internal suspend fun dispatch(method: String, params: JSONObject, screen: ScreenHandle): JSONObject? =
+        extensions.dispatch(method, params, screen) { modules.dispatch(method, params, screen) }
+
+    // endregion
     // region Opening
 
     internal suspend fun open(params: OpenParams, opener: ScreenHandle?, forcePresent: Boolean): OpenResult {
@@ -366,9 +412,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             openExternal(Uri.parse(params.url))
             return OpenResult()
         }
-        // A URL without a route opens too, and shows the error screen the user can go back from.
-        var presentation = params.presentation ?: routes.match(params.url)?.route?.presentation ?: Presentation.Push
-        if (forcePresent && (presentation == Presentation.Push || presentation == Presentation.TabRoot)) presentation = Presentation.Modal
+        val presentation = presentationOf(params, forcePresent)
 
         if (presentation == Presentation.External) {
             val base = configuration.externalBaseUrl ?: throw BridgeException("bad_params", "externalBaseUrl is needed to open ${params.url}")
@@ -391,11 +435,14 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             return open(params, current, forcePresent)
         }
         if (stack.isOpening) return OpenResult()
+        // The second tap of two fast ones can get here after the first screen has arrived.
+        if (opener != null && opener !== topStack.top && (params.tappedAt ?: received) < stack.openedAt) return OpenResult()
         stack.isOpening = true
         val screen: Screen
         try {
-            val hit = pool.warmCount > 0
-            screen = makeScreen(params.url, presentation, opener?.id)
+            val ahead = takePrepared(params.url, presentation, opener)
+            val hit = ahead != null || pool.warmCount > 0
+            screen = ahead ?: makeScreen(params.url, presentation, opener?.id)
             (screen as? WebScreen)?.load()
             val below = topStack.top as? WebScreen
             val inTime = (screen as? WebScreen)?.awaitSettled(configuration.readyTimeoutMs) ?: true
@@ -407,7 +454,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             val startedAt = Metrics.now()
             metrics.mark(
                 "push",
-                "presentation" to presentation.wire, "via" to if (inTime) "ready" else "timeout", "spareHit" to hit,
+                "presentation" to presentation.wire, "via" to if (inTime) "ready" else "timeout", "spareHit" to hit, "ahead" to (ahead != null),
                 "tapToPush" to (params.tappedAt?.let { startedAt - it } ?: -1.0), "nativeToPush" to startedAt - received,
                 source = screen,
             )
@@ -418,6 +465,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
                 while (opener == null && modals.any { it.isClosing }) delay(16)
                 (if (opener == null) topStack else stack).push(screen)
             }
+            stack.openedAt = Metrics.now()
             // Drawing it blocks the main thread, so not while the user waits for the next screen.
             below?.saveSnapshot()
         } finally {
@@ -425,6 +473,47 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             replenishSpares()
         }
         return OpenResult(screen.id)
+    }
+
+    private fun presentationOf(params: OpenParams, forcePresent: Boolean): Presentation {
+        // A URL without a route opens too, and shows the error screen the user can go back from.
+        val presentation = params.presentation ?: routes.match(params.url)?.route?.presentation ?: Presentation.Push
+        return if (forcePresent && (presentation == Presentation.Push || presentation == Presentation.TabRoot)) Presentation.Modal else presentation
+    }
+
+    /** A finger is on a link. Draws the screen behind it, so that it can slide in as soon as the finger is up. */
+    internal fun prepare(params: OpenParams, opener: Screen) {
+        val route = routes.match(params.url)?.route ?: return
+        val presentation = presentationOf(params, forcePresent = false)
+        if (route.preload != true || route.native != null || presentation == Presentation.External || presentation == Presentation.TabRoot) return
+        if (pool.warmCount == 0 || opener.isLeaving || opener.stack?.top !== opener || opener.stack?.isOpening != false) return
+        dropPrepared()
+        prepared = (makeScreen(params.url, presentation, opener.id) as? WebScreen)?.also(WebScreen::load)
+        preparedExpiry = scope.launch {
+            delay(PREPARED_MS)
+            dropPrepared()
+            replenishSpares()
+        }
+    }
+
+    private fun takePrepared(url: String, presentation: Presentation, opener: ScreenHandle?): WebScreen? {
+        val screen = prepared ?: return null
+        if (screen.url != url || screen.presentation != presentation || screen.openerId != opener?.id || screen.phase == ScreenPhase.Failed) {
+            dropPrepared()
+            return null
+        }
+        preparedExpiry?.cancel()
+        prepared = null
+        return screen
+    }
+
+    private fun dropPrepared() {
+        preparedExpiry?.cancel()
+        prepared?.let {
+            screens.remove(it.id)
+            it.close()
+        }
+        prepared = null
     }
 
     private fun makeScreen(
@@ -466,7 +555,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     internal fun replenishSpares() {
         // Closing the shell ends draws in progress, and those come here too.
         if (activity.lifecycle.currentState == Lifecycle.State.DESTROYED) return
-        if (allStacks.none { it.isOpening }) pool.replenish()
+        if (prepared == null && allStacks.none { it.isOpening }) pool.replenish()
     }
 
     internal fun webScreen(id: String): WebScreen? = screens[id] as? WebScreen
@@ -755,7 +844,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     // region Activity
 
     private fun broadcast(event: NativeEvent, origin: ScreenHandle?) {
-        allStacks.flatMap { it.entries }.forEach { if (it is WebScreen && it.webView != null && it !== origin) it.deliver(event) }
+        // Screens that are being opened are not on a stack yet.
+        screens.values.toList().forEach { if (it is WebScreen && it.webView != null && it !== origin) it.deliver(event) }
     }
 
     private fun networkChanged(online: Boolean) {

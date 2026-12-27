@@ -1,13 +1,16 @@
 import { receive } from './bridge.ts';
 import type { AccessToken, BarButton, Json, Manifest, NativeEvents, PendingWrite, QueryEntry, ScreenOptions, StoreSetParams } from './contract.ts';
 import { BridgeError, type NativeTopic } from './envelope.ts';
+import { contractCapabilities } from './generated/capabilities.ts';
 import { pickLanguage, translateOptions } from './locales.ts';
-import { installHandlers } from './testing.ts';
+import { installHandlers, type ShellHandlers } from './testing.ts';
 
 export interface BrowserShellOptions {
   /** Static options for a path, normally from the route table. */
   optionsFor?: (path: string) => ScreenOptions | undefined;
   accessToken?: () => AccessToken | Promise<AccessToken>;
+  /** For the app's own modules. */
+  handlers?: ShellHandlers;
   /** The languages of the manifest. */
   locales?: Manifest['locales'];
 }
@@ -24,7 +27,7 @@ const OUTBOX = 'mnwui.outbox';
  * tested without a device. Every navigation is a page load: one screen, one JS context,
  * as in the app.
  */
-export function installBrowserShell({ optionsFor, accessToken, locales = [] }: BrowserShellOptions = {}): { store: Record<string, Json> } {
+export function installBrowserShell({ optionsFor, accessToken, locales = [], handlers = {} }: BrowserShellOptions = {}): { store: Record<string, Json> } {
   const store = readJson<Record<string, Json>>(localStorage, STORE) ?? {};
   const language = pickLanguage(locales.map(({ tag }) => tag), [...navigator.languages], localStorage.getItem(LOCALE) ?? undefined);
   const strings = locales.find(({ tag }) => tag === language?.locale)?.strings ?? {};
@@ -94,6 +97,7 @@ export function installBrowserShell({ optionsFor, accessToken, locales = [] }: B
       present: ({ url }) => open(url),
       replace: ({ url }) => { location.replace(url); return {}; },
       pop: ({ result }) => close(result),
+      prepare: () => {},
       dismiss: ({ result }) => close(result),
       popToRoot: () => void open('/'),
       setResult: ({ result }) => setResult(result),
@@ -179,9 +183,14 @@ export function installBrowserShell({ optionsFor, accessToken, locales = [] }: B
         location.reload();
       },
     },
-  }, { language }, (topic) => { if (topic === 'screen.ready') setTimeout(appear); });
+    ...handlers,
+  }, { language, capabilities: { ...contractCapabilities, ...capabilitiesOf(handlers) } }, (topic) => { if (topic === 'screen.ready') setTimeout(appear); });
   return { store };
 }
+
+const capabilitiesOf = (handlers: ShellHandlers) => Object.fromEntries(
+  Object.entries(handlers).flatMap(([module, methods]) => Object.keys(methods).map((method) => [`${module}.${method}`, 1])),
+);
 
 function choose({ title, items }: { title?: string; items: { id: string; title: string; disabled?: boolean }[] }) {
   const enabled = items.filter((i) => !i.disabled);

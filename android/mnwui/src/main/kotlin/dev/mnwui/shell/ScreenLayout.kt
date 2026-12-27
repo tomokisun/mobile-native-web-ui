@@ -13,6 +13,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -114,6 +115,12 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
         measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
         return body.measuredHeight - body.paddingTop - body.paddingBottom
     }
+
+    /** Set while the screen slides away. The screen it uncovers gets the taps. */
+    var letsTouchesThrough = false
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+        if (letsTouchesThrough && event.actionMasked == MotionEvent.ACTION_DOWN) false else super.dispatchTouchEvent(event)
 
     /** Follows the web's scroll position, in pixels. */
     fun onScroll(y: Int) {

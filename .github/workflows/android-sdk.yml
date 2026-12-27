@@ -52,7 +52,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build and run JVM tests
         working-directory: android
-        run: ./gradlew :contract:test :mnwui:lintDebug :mnwui-fcm:lintDebug :testhost:assembleDebug :testhost:assembleDebugAndroidTest
+        run: ./gradlew :contract:test :mnwui:lintDebug :mnwui-fcm:lintDebug :device:lintDebug :scanner:lintDebug :organizer:lintDebug :testhost:assembleDebug :testhost:assembleDebugAndroidTest
       - name: Test on an emulator
         uses: ./.github/actions/android-emulator
         with:

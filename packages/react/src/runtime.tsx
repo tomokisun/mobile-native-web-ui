@@ -2,6 +2,7 @@ import {
   BridgeError, devClient, emit, handle, hasTransport, matchRoute, native, now, on, shell,
   type FrameSource, type Manifest, type RenderParams, type RenderResult, type ScreenState,
 } from '@mnwui/bridge';
+import type { ShellHandlers } from '@mnwui/bridge/testing';
 import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { Component, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -13,6 +14,7 @@ import { ScreenContext, type LoaderData, type ScreenContextValue } from './conte
 import { captureFields, rememberSecrets, restoreFields } from './fields.ts';
 import { startOnline } from './online.ts';
 import { reportPans } from './pan.ts';
+import { onPrefetch } from './prefetch.ts';
 import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec } from './query.ts';
 import { startResults } from './results.ts';
 import type { ScreenDefinition, ScreenEntry } from './screen.ts';
@@ -25,6 +27,8 @@ export interface AppConfig {
   bundleVersion?: string;
   /** Providers shared by every screen. */
   wrapper?: (props: { children: ReactNode }) => ReactNode;
+  /** Stands in for the app's own native modules when a screen runs in a plain browser: `() => import('./native.browser')`. */
+  browser?: () => Promise<{ default: ShellHandlers }>;
   /** Everything made with `defineWrite`. Any screen may be the one that sends what waits. */
   writes?: Write[];
 }
@@ -46,7 +50,7 @@ function startBelowTheBars(): void {
   if (viewport) viewport.content = viewport.content.replace(/,?\s*viewport-fit=cover/, '');
 }
 
-export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writes = [] }: AppConfig): Promise<void> {
+export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writes = [], browser }: AppConfig): Promise<void> {
   // The dev client shows these errors itself.
   const root = createRoot(document.getElementById('root')!, devClient() && { onCaughtError() {} });
   const runtime = new Runtime(root, screens, wrapper);
@@ -57,6 +61,7 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writ
   startStoreSync();
   startQuerySync();
   startAuth();
+  onPrefetch((url) => runtime.prefetch(url));
   startOnline();
   // iOS applies :active only when the document listens for touches.
   document.addEventListener('touchstart', () => {}, { passive: true });
@@ -70,7 +75,9 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writ
     const { installBrowserShell } = await import('@mnwui/bridge/browser');
     // Only the shells read the manifest otherwise. Tests and other servers may have none.
     const manifest: Partial<Manifest> = await fetch('/mnwui.json').then((response) => response.json()).catch(() => ({}));
-    ({ store } = installBrowserShell({ locales: manifest.locales, optionsFor: (path) => matchRoute(screens, path)?.route.options }));
+    ({ store } = installBrowserShell({
+      locales: manifest.locales, optionsFor: (path) => matchRoute(screens, path)?.route.options, handlers: (await browser?.())?.default,
+    }));
   }
   document.documentElement.dataset.platform = shell().platform;
   const { language } = shell();
@@ -186,12 +193,12 @@ class Runtime {
       stateChanged: () => this.stateChanged(),
     };
     const { dataset } = document.documentElement;
-    // Until the page is where it was, ui.css lays out the rows out of view too.
-    if (this.context.state.scrollY > 0) dataset.restoring = '';
+    // A page that goes back to where it was needs the heights of all its rows at once.
+    if (this.context.state.scrollY === 0) dataset.opening = '';
     try {
       this.commit(screen);
     } catch (error) {
-      delete dataset.restoring;
+      delete dataset.opening;
       flushSync(() => this.root.render(null));
       // The reply only carries the message.
       reportError((error as BridgeError).cause);
@@ -205,7 +212,7 @@ class Runtime {
       window.scrollTo(0, state.scrollY);
     }
     const frameVia = await presentedFrame();
-    delete dataset.restoring;
+    on('screen.focus', () => { delete dataset.opening; });
     const result: RenderResult = { url, receivedAt, committedAt, readyAt: now(), frameVia };
     emit('screen.ready', result);
     addEventListener('scroll', () => this.stateChanged(), { passive: true });
@@ -213,6 +220,17 @@ class Runtime {
     // The shell saves its screens soon after this, and the app can be ended at any time from then on.
     on('app.state', (event) => { if (event.state !== 'active') this.reportState(); });
     return result;
+  }
+
+  /** Queries land in the shared cache. The screen that opens next reports a failure, if it fails there too. */
+  prefetch(url: string): boolean {
+    const { origin, pathname, searchParams } = new URL(url, 'https://mnwui.invalid');
+    const match = origin === 'https://mnwui.invalid' ? matchRoute(this.screens, pathname) : undefined;
+    if (!match?.route.preload) return false;
+    void match.route.load()
+      .then(async ({ default: screen }) => load(await screen.loader?.({ url, params: match.params, query: searchParams })))
+      .catch(() => {});
+    return true;
   }
 
   /** Loads the code and the data of a screen. */

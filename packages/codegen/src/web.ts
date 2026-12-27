@@ -13,3 +13,19 @@ ${methods}
 export type Capability = keyof typeof contractCapabilities;
 `;
 }
+
+/** What extensions may refer to, so generating one needs no SDK sources. */
+export function generateNames(c: Contract, header: string): string {
+  const types = c.types.map((t) => `    ${t.name}: '${t.kind}',`).join('\n');
+  return `${header.split('\n').map((l) => `// ${l}`).join('\n')}
+import type { SdkNames } from '../model.ts';
+
+export const sdk: SdkNames = {
+  modules: [${c.nativeModules.map((m) => `'${m.key}'`).join(', ')}],
+  types: {
+    EmptyPayload: 'object',
+${types}
+  },
+};
+`;
+}

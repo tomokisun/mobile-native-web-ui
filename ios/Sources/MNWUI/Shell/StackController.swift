@@ -9,6 +9,8 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
     var isOpening = false
     /// True while the top screen is being replaced; screens opened meanwhile wait for the new one.
     var isReplacing = false
+    /// When the last screen opened from here slid in.
+    var openedAt = 0.0
 
     init(screens: [UIViewController], shell: Shell) {
         self.shell = shell

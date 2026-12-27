@@ -290,7 +290,7 @@ public struct OpenParams: JSONModel {
     public var url: String
     /// Overrides the presentation in the route manifest.
     public var presentation: Presentation?
-    /// Epoch milliseconds of the tap, for the tap-to-push metric.
+    /// Epoch milliseconds of the tap. Tells the second of two fast taps, and how long the push took.
     public var tappedAt: Double?
 
     public init(url: String, presentation: Presentation? = nil, tappedAt: Double? = nil) {
@@ -2229,6 +2229,9 @@ public protocol NavigationModule: AnyObject {
     func push(_ params: OpenParams, from screen: ScreenHandle) async throws -> OpenResult
     /// Opens a URL modally; `presentation` defaults to `modal` unless the manifest says `sheet`.
     func present(_ params: OpenParams, from screen: ScreenHandle) async throws -> OpenResult
+    /// A finger is on a link to this URL. The shell may draw the screen ahead of `push`, for routes with
+    /// `preload` only, and throws it away when `push` does not follow within a second.
+    func prepare(_ params: OpenParams, from screen: ScreenHandle) async throws
     /// Swaps the current screen without animation.
     func replace(_ params: ReplaceParams, from screen: ScreenHandle) async throws -> OpenResult
     /// Goes back one screen. Closes the modal when called on its first screen.
@@ -2371,6 +2374,9 @@ public struct NativeModuleSet {
             return try await self.navigation.push(OpenParams(json: params), from: screen).json
         case "navigation.present":
             return try await self.navigation.present(OpenParams(json: params), from: screen).json
+        case "navigation.prepare":
+            try await self.navigation.prepare(OpenParams(json: params), from: screen)
+            return nil
         case "navigation.replace":
             return try await self.navigation.replace(ReplaceParams(json: params), from: screen).json
         case "navigation.pop":
@@ -2545,6 +2551,8 @@ public enum NativeEvent {
     case storeQueriesInvalidated(QueryInvalidateParams)
     /// Writes were added, sent, refused or removed, or the screen that was sending is gone.
     case outboxChanged
+    /// An event of the app itself.
+    case custom(topic: String, payload: [String: Any])
 
     public var topic: String {
         switch self {
@@ -2565,6 +2573,7 @@ public enum NativeEvent {
         case .storeQueryChanged: return "store.queryChanged"
         case .storeQueriesInvalidated: return "store.queriesInvalidated"
         case .outboxChanged: return "outbox.changed"
+        case .custom(let topic, _): return topic
         }
     }
 
@@ -2587,6 +2596,7 @@ public enum NativeEvent {
         case .storeQueryChanged(let payload): return payload.json
         case .storeQueriesInvalidated(let payload): return payload.json
         case .outboxChanged: return [:]
+        case .custom(_, let payload): return payload
         }
     }
 }
@@ -2631,6 +2641,7 @@ public enum ContractCapabilities {
     public static let versions: [String: Int] = [
         "navigation.push": 1,
         "navigation.present": 1,
+        "navigation.prepare": 1,
         "navigation.replace": 1,
         "navigation.pop": 1,
         "navigation.popToRoot": 1,

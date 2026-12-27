@@ -100,7 +100,7 @@ export interface OpenParams {
   url: string;
   /** Overrides the presentation in the route manifest. */
   presentation?: Presentation;
-  /** Epoch milliseconds of the tap, for the tap-to-push metric. */
+  /** Epoch milliseconds of the tap. Tells the second of two fast taps, and how long the push took. */
   tappedAt?: number;
 }
 
@@ -137,6 +137,11 @@ export interface NavigationModule {
   push(params: OpenParams): OpenResult;
   /** Opens a URL modally; `presentation` defaults to `modal` unless the manifest says `sheet`. */
   present(params: OpenParams): OpenResult;
+  /**
+   * A finger is on a link to this URL. The shell may draw the screen ahead of `push`, for routes with
+   * `preload` only, and throws it away when `push` does not follow within a second.
+   */
+  prepare(params: OpenParams): void;
   /** Swaps the current screen without animation. */
   replace(params: ReplaceParams): OpenResult;
   /** Goes back one screen. Closes the modal when called on its first screen. */

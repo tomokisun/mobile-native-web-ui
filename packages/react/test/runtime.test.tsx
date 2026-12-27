@@ -1,9 +1,9 @@
-import { BridgeError, type RenderParams } from '@mnwui/bridge';
+import { BridgeError, type QueryEntry, type RenderParams } from '@mnwui/bridge';
 import { installTestShell, type ShellHandlers, type TestShell } from '@mnwui/bridge/testing';
-import { act, useEffect } from 'react';
+import { act, useEffect, useState } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
-  Link, List, defineScreen, query, queryClient, startApp, useAppState, useLoaderData, useNavigation, useRoute, useScreenLifecycle, useScreenOptions,
+  Link, List, defineScreen, native, query, queryClient, startApp, useAppState, useLoaderData, useNativeEvent, useNavigation, useRoute, useScreenLifecycle, useScreenOptions,
   useQuery, useScreenState, type ScreenDefinition,
 } from '../src/index.ts';
 
@@ -59,6 +59,22 @@ it('draws shared data without fetching and follows updates from other screens', 
   await act(async () => shell.send('store.queryChanged', { hash: entry.hash, updatedAt: entry.updatedAt }));
   await vi.waitFor(() => expect(text()).toBe('newer'));
   expect(shell.calls.some((c) => c.method === 'store.setQuery')).toBe(false);
+});
+
+it('calls and hears the modules an app adds', async () => {
+  const shell = await start(defineScreen({
+    route: '/items/:id',
+    component: function Item() {
+      const [found, setFound] = useState('');
+      useNativeEvent('everything.changed', ({ name }) => setFound(name));
+      return <button onClick={async () => setFound((await native.everything.make()).name)}>{found}</button>;
+    },
+  }), { everything: { make: () => ({ name: 'made' }) } });
+  await render(shell);
+  await act(async () => document.querySelector('button')!.click());
+  expect(text()).toBe('made');
+  await act(async () => shell.send('everything.changed', { name: 'sent' }));
+  expect(text()).toBe('sent');
 });
 
 it('is ready with its first frame, however late, unless it is hidden', async () => {
@@ -201,16 +217,19 @@ it('gives the loader the saved values of a restored screen', async () => {
   expect(loader).toHaveBeenLastCalledWith(expect.objectContaining({ restored: { oldest: 40 } }));
 });
 
-it('lays every row out while it restores the scroll position', async () => {
+it('leaves rows out of view for later only while a screen opens at its top', async () => {
   const { dataset } = document.documentElement;
   let whileRendering: string | undefined;
-  const screen = defineScreen({ route: '/items/:id', component: () => { whileRendering = dataset.restoring; return <p>row</p>; } });
-  await render(await start(screen));
-  expect(whileRendering).toBeUndefined();
+  const screen = defineScreen({ route: '/items/:id', component: () => { whileRendering = dataset.opening; return <p>row</p>; } });
+  const shell = await start(screen);
+  await render(shell);
+  expect(whileRendering).toBe('');
+  expect(dataset.opening).toBe('');
+  shell.send('screen.focus', {});
+  expect(dataset.opening).toBeUndefined();
 
   await render(await start(screen), { state: { scrollY: 300, values: {}, fields: {} } });
-  expect(whileRendering).toBe('');
-  expect(dataset.restoring).toBeUndefined();
+  expect(whileRendering).toBeUndefined();
 });
 
 it('delivers bar buttons, the back guard and refresh to the latest handlers', async () => {
@@ -334,4 +353,53 @@ it('replaces a screen that redirects before it is on the stack', async () => {
   isOnStack = true;
   shell.send('screen.appear', {});
   await vi.waitFor(() => expect(replace).toHaveBeenCalledTimes(2));
+});
+
+it('starts the loader of a preloaded route when a link to it is touched', async () => {
+  const fetcher = vi.fn(async () => 'detail');
+  const detail = defineScreen({ route: '/items/:id', loader: ({ params }) => query(['item', params.id], fetcher), component: () => null });
+  const plain = defineScreen({ route: '/plain', loader: () => query(['plain'], fetcher), component: () => null });
+  const home = defineScreen({
+    route: '/', component: () => <><List><List.Row to="/items/3">row</List.Row></List><Link to="/plain">plain</Link><Link to="https://example.com/items/4">web</Link></>,
+  });
+  document.body.innerHTML = '<div id="root"></div>';
+  const shell = installTestShell({}, { platform: 'ios' });
+  await startApp({ screens: [entry(home), { ...entry(detail), preload: true }, entry(plain)] });
+  await render(shell, { url: '/' });
+
+  for (const link of document.querySelectorAll('a, button')) link.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  await vi.waitFor(() => expect(shell.calls.find((c) => c.method === 'store.setQuery')?.params).toMatchObject({ hash: '["item","3"]' }));
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it('asks the shell to draw the screen while a finger stays on its link', async () => {
+  const detail = defineScreen({ route: '/items/:id', component: () => null });
+  const home = defineScreen({ route: '/', component: () => <Link to="/items/3" presentation="sheet">3</Link> });
+  document.body.innerHTML = '<div id="root"></div>';
+  const shell = installTestShell({}, { platform: 'ios' });
+  await startApp({ screens: [entry(home), { ...entry(detail), preload: true }] });
+  await render(shell, { url: '/' });
+  const link = document.querySelector('a')!;
+  const prepared = () => shell.calls.filter((c) => c.method === 'navigation.prepare').map((c) => c.params);
+
+  link.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  dispatchEvent(new PointerEvent('pointercancel'));
+  await new Promise((resolve) => { setTimeout(resolve, 80); });
+  expect(prepared()).toEqual([]);
+
+  link.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  await vi.waitFor(() => expect(prepared()).toEqual([{ url: '/items/3', presentation: 'sheet' }]));
+});
+
+it('takes data that another screen fetched meanwhile', async () => {
+  let entry: QueryEntry | undefined;
+  const shell = await start(defineScreen({
+    route: '/items/:id', loader: () => query(['b'], () => new Promise<string>(() => {})), component: () => <p>{useLoaderData<string>()}</p>,
+  }), { store: { getQuery: () => ({ entry }) } });
+  const done = render(shell);
+  await vi.waitFor(() => expect(queryClient.isFetching()).toBe(1));
+  entry = { hash: '["b"]', data: '"theirs"', updatedAt: Date.now() };
+  await act(async () => shell.send('store.queryChanged', { hash: '["b"]', updatedAt: Date.now() }));
+  await done;
+  expect(text()).toBe('theirs');
 });
