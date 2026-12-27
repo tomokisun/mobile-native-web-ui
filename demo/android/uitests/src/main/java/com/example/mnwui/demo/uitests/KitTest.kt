@@ -57,15 +57,14 @@ class KitTest : DemoTest() {
         val first = expect("メール2")
         assertNull(shownAction())
         dragRow(first, -width / 3)
-        eventually("the action did not appear") { shownAction() != null }
-        val action = shownAction()!!
+        val action = awaitStill("the action") { shownAction() }
         device.click(action.centerX(), action.centerY())
         expect("メール2を削除")
         eventually("the row stayed") { find("メール2", 0) == null }
 
         dragRow(expect("メール3"), -width * 7 / 10)
         expect("メール3を削除")
-        awaitStill("メール4")
+        awaitStill("メール4") { find("メール4", 0)?.visibleBounds }
         tap("メール4")
         expect("メール4を開く")
     }
@@ -103,21 +102,27 @@ class KitTest : DemoTest() {
         assertTrue("the action cannot get the focus", action.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS))
         assertTrue("the action cannot be pressed", action.performAction(AccessibilityNodeInfo.ACTION_CLICK))
         if (find("メール1を削除", 10_000) == null) {
-            val again = actions().first().performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            fail("the press did nothing; a second one: $again, ${find("メール1を削除", 10_000) != null}")
+            // Tells an action that cannot be pressed from a page where no press arrives.
+            action.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            val focused = find("メール1を削除", 1_000) == null && shownAction() != null
+            actions().first().performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            val afterFocus = find("メール1を削除", 5_000) != null
+            actions("メール5").first().performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            fail("the press did nothing; focus opens the row: $focused, a press then works: $afterFocus, a row can be pressed: ${find("メール5を開く", 5_000) != null}")
         }
         tap("順番")
         assertEquals("android.widget.Button", expect("並べ替え: メール2").className)
     }
 
-    /** Rows below a removed one slide up for a moment. */
-    private fun awaitStill(label: String) {
-        var last = expect(label).visibleBounds
-        eventually("$label keeps moving") {
+    /** Let-go rows and rows below a removed one slide for a moment. */
+    private fun awaitStill(name: String, bounds: () -> Rect?): Rect {
+        var last: Rect? = null
+        eventually("$name does not come to rest") {
             Thread.sleep(300)
-            val now = expect(label).visibleBounds
-            (now == last).also { last = now }
+            val now = bounds()
+            (now != null && now == last).also { last = now }
         }
+        return last!!
     }
 
     private fun dragRow(label: UiObject2, dx: Int, dy: Int = 0) = drag(Point(width * 17 / 20, label.visibleCenter.y), dx, dy)
@@ -128,12 +133,12 @@ class KitTest : DemoTest() {
         device.swipe(arrayOf(from, to, to), 40)
     }
 
-    private fun actions(): List<AccessibilityNodeInfo> {
+    private fun actions(name: String = "削除"): List<AccessibilityNodeInfo> {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         automation.clearCache()
         val found = mutableListOf<AccessibilityNodeInfo>()
         fun visit(node: AccessibilityNodeInfo) {
-            if (node.className == "android.widget.Button" && (node.text ?: node.contentDescription)?.toString() == "削除") found += node
+            if (node.className == "android.widget.Button" && (node.text ?: node.contentDescription)?.toString() == name) found += node
             for (index in 0 until node.childCount) node.getChild(index)?.let(::visit)
         }
         automation.rootInActiveWindow?.let(::visit)

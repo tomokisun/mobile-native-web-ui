@@ -43,8 +43,13 @@ final class KitTests: DemoTestCase {
         expect(mail)
         XCTAssertNil(try shownAction())
         drag(row("メール2"), from: 0.8, by: CGVector(dx: -110, dy: 0))
-        eventually("the action did not appear") { (try? self.shownAction()) != nil }
-        let action = try XCTUnwrap(shownAction())
+        var action = CGRect.null
+        eventually("the action does not come to rest") {
+            Thread.sleep(forTimeInterval: 0.3)
+            guard let now = try? self.shownAction() else { return false }
+            defer { action = now }
+            return now == action
+        }
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: action.midX, dy: action.midY)).tap()
         expect(element("メール2を削除"))
         expectGone(mail)
