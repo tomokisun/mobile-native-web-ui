@@ -26,7 +26,18 @@ result=OK
 if [ -z "${ONLY:-}" ] && [ "$api" -lt 35 ]; then
   ONLY=ShellTest#goingBackTwiceKeepsTheScrollPosition timeout 300 bash android/testhost/run-tests.sh >> run.log 2>&1 || result=NG
 fi
-timeout 1500 bash android/testhost/run-tests.sh >> run.log 2>&1 || result=NG
+run_tests() { timeout 1500 bash android/testhost/run-tests.sh >> run.log 2>&1; }
+# Snapshots of Chromium contain its developers' own checks, and a failed one ends the app. The WebViews on phones have none.
+failed_in_chromium() { grep -aA1 '^java.lang.AssertionError$' run.log | grep -q 'at WV\.'; }
+if ! run_tests; then
+  if [ "$1" != factory ] && failed_in_chromium; then
+    echo "A check inside Chromium failed, so the tests run once more"
+    grep -aA6 '^java.lang.AssertionError$' run.log
+    run_tests || result=NG
+  else
+    result=NG
+  fi
+fi
 tail -150 run.log
 [ $result = OK ] || adb shell dumpsys window | grep mCurrentFocus
 failed=$(grep -aoE '^[0-9]+\) [A-Za-z0-9_]+\(' run.log | sed -E 's/^[0-9]+\) (.*)\(/\1/' | sort -u | paste -sd, -)
