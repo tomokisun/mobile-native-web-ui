@@ -17,6 +17,7 @@ import java.io.File
 import java.io.IOException
 import java.net.InetSocketAddress
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.seconds
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -67,7 +68,7 @@ class TelemetryTest {
         var now = 0.0
         val sent = mutableListOf<TelemetryReport>()
         val telemetry = Telemetry(
-            TelemetryConfiguration(send = { if (isOnline) sent += it else throw IOException("offline") }, attributes = mapOf("tier" to "beta"), intervalMs = 1_000),
+            TelemetryConfiguration(send = { if (isOnline) sent += it else throw IOException("offline") }, attributes = mapOf("tier" to "beta"), interval = 1.seconds),
             mapOf("os.name" to "test"), this, { now }, {},
         )
         fun warn() = telemetry.record("app.memoryWarning", now, emptyMap())

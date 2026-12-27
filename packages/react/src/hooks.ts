@@ -1,6 +1,6 @@
-import { BridgeError, native, now, on, type AppState, type BarButton, type Json, type NativeEvents, type NotificationPayload, type OpenParams, type Presentation, type ScreenOptions, type ShareParams } from '@mnwui/bridge';
+import { BridgeError, native, now, on, type AppState, type BarButton, type Json, type NativeEvents, type NotificationPayload, type OpenParams, type Presentation, type ScreenOptions } from '@mnwui/bridge';
 import { useQueries } from '@tanstack/react-query';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DependencyList } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useScreenContext, type Route } from './context.ts';
 import { appeared, opened } from './results.ts';
 import type { QuerySpec } from './query.ts';
@@ -30,7 +30,6 @@ export interface Navigation {
   switchTab(id: string): Promise<void>;
   /** Shows a count or a short text on a tab. `0`, `''` and `null` remove it. */
   setTabBadge(id: string, badge: number | string | null): Promise<void>;
-  share(content: string | ShareParams): Promise<boolean>;
 }
 
 const tappedAt = () => {
@@ -59,8 +58,6 @@ const navigation: Navigation = {
   setResult: (result) => native.navigation.setResult({ result }),
   switchTab: (id) => native.navigation.switchTab({ id }),
   setTabBadge: (id, badge) => native.navigation.setTabBadge({ id, text: badge ? String(badge) : undefined }),
-  share: async (content) =>
-    (await native.device.share(typeof content === 'string' ? (/^https?:/.test(content) ? { url: content } : { text: content }) : content)).completed,
 };
 
 export const useNavigation = (): Navigation => navigation;
@@ -102,8 +99,8 @@ export interface DynamicScreenOptions extends Omit<ScreenOptions, 'leftButtons' 
   onRefresh?: () => void | Promise<void>;
 }
 
-/** Overrides the static options while the screen is mounted. `deps` is optional; handlers are always current. */
-export function useScreenOptions(options: DynamicScreenOptions, _deps?: DependencyList): void {
+/** Overrides the static options while the screen is mounted. Handlers are always current. */
+export function useScreenOptions(options: DynamicScreenOptions): void {
   const { onBack, onRefresh, leftButtons, rightButtons, ...rest } = options;
   const owner = useRef({}).current;
 

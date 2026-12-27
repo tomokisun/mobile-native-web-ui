@@ -166,10 +166,11 @@ export default defineScreen({
 function ItemDetail() {
   const item = useLoaderData();
   const nav = useNavigation();
+  const native = useNative();
   useScreenOptions({
     title: item.name,
-    rightButtons: [{ id: 'share', systemIcon: 'square.and.arrow.up', onPress: () => nav.share(item.url) }],
-  }, [item.name]);
+    rightButtons: [{ id: 'share', systemIcon: 'square.and.arrow.up', onPress: () => native.share({ url: item.url }) }],
+  });
 
   return (
     <List>

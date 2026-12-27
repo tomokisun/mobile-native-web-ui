@@ -4,7 +4,7 @@ import UIKit
 
 /// Owns the native stacks, the WebViews behind them and the bridge modules.
 @MainActor
-public final class Shell: NSObject {
+public final class Shell {
     /// Compared with `minShellVersion` in the manifest.
     public nonisolated static let version = "0.1.0"
 
@@ -38,6 +38,7 @@ public final class Shell: NSObject {
     private var rewarm: Task<Void, Never>?
     /// The tab that is being drawn before it is shown.
     private var nextTab: Int?
+    private lazy var tabDelegate = TabDelegate(shell: self)
     private weak var focused: WebScreenController?
     private let launchedAt = Metrics.now()
     private let updater: BundleUpdater?
@@ -77,7 +78,6 @@ public final class Shell: NSObject {
         tabController = controller
         let container = controller ?? UIViewController()
         rootViewController = container
-        super.init()
 
         let ui = ShellUI(shell: self)
         environment.showDialog = { await ui.show($0) }
@@ -108,7 +108,7 @@ public final class Shell: NSObject {
                 stack.tabBarItem.accessibilityIdentifier = tab.id
             }
             controller.viewControllers = stacks
-            controller.delegate = self
+            controller.delegate = tabDelegate
             if let saved, tabs.indices.contains(saved.tab) { controller.selectedIndex = saved.tab }
         } else {
             container.addChild(stacks[0])
@@ -854,8 +854,22 @@ public final class Shell: NSObject {
     }
 }
 
-extension Shell: UITabBarControllerDelegate {
-    public func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
+/// On its own, so that apps do not see the calls of UIKit on `Shell`.
+private final class TabDelegate: NSObject, UITabBarControllerDelegate {
+    private unowned let shell: Shell
+    init(shell: Shell) { self.shell = shell }
+
+    func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
+        shell.shouldSelect(viewController, in: tabBarController)
+    }
+
+    func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
+        shell.applyLiveWindow()
+    }
+}
+
+extension Shell {
+    fileprivate func shouldSelect(_ viewController: UIViewController, in tabBarController: UITabBarController) -> Bool {
         // Tapping the current tab at its root scrolls to the top; UIKit already pops deeper stacks.
         if viewController === tabBarController.selectedViewController, let stack = viewController as? StackController,
            stack.viewControllers.count == 1, let scrollView = stack.screens.first?.webView?.webView.scrollView {
@@ -868,10 +882,6 @@ extension Shell: UITabBarControllerDelegate {
         }
         nextTab = nil
         return true
-    }
-
-    public func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
-        applyLiveWindow()
     }
 }
 

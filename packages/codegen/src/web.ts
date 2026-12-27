@@ -1,4 +1,4 @@
-import type { Contract } from './model.ts';
+import { shellOnly, type Contract } from './model.ts';
 
 /** Method names and capability versions the web side needs at runtime. */
 export function generateWeb(c: Contract, header: string): string {
@@ -16,7 +16,8 @@ export type Capability = keyof typeof contractCapabilities;
 
 /** What extensions may refer to, so generating one needs no SDK sources. */
 export function generateNames(c: Contract, header: string): string {
-  const types = c.types.map((t) => `    ${t.name}: '${t.kind}',`).join('\n');
+  const hidden = shellOnly(c);
+  const types = c.types.filter((t) => !hidden.has(t.name)).map((t) => `    ${t.name}: '${t.kind}',`).join('\n');
   return `${header.split('\n').map((l) => `// ${l}`).join('\n')}
 import type { SdkNames } from '../model.ts';
 
