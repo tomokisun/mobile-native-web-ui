@@ -17,9 +17,9 @@ final class ComposerTests: XCTestCase {
     /// The distance from a line of the page to the field.
     private func distance(_ line: XCUIElement) -> CGFloat { field.frame.minY - line.frame.maxY }
 
-    /// A line in the middle of what is in view.
+    /// A line that stays in view when the page moves up with the field.
     private func lineInView() -> XCUIElement {
-        let number = (1...60).first { let line = app.staticTexts["\($0)行目"]; return line.exists && line.frame.minY > app.frame.height * 0.4 }
+        let number = (1...60).first { let line = app.staticTexts["\($0)行目"]; return line.exists && line.frame.minY > app.frame.height * 0.6 }
         return app.staticTexts["\(number ?? 1)行目"]
     }
 
@@ -31,7 +31,8 @@ final class ComposerTests: XCTestCase {
 
     private func assertAboveKeyboard(_ when: String) {
         XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY + 1, "behind the keyboard \(when)")
-        XCTAssertGreaterThan(field.frame.maxY, keyboard.frame.minY - 40, "too high \(when)")
+        // The suggestions above the keys are not part of the element.
+        XCTAssertGreaterThan(field.frame.maxY, keyboard.frame.minY - 90, "too high \(when)")
     }
 
     private func assertAtBottom(_ when: String) {
@@ -71,7 +72,10 @@ final class ComposerTests: XCTestCase {
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 20))
         sleep(1)
         assertAtBottom("after a drag")
+        let line = lineInView()
+        let before = distance(line)
         openKeyboard()
         assertAboveKeyboard("again")
+        XCTAssertEqual(distance(line), before, accuracy: 3, "the page does not move with the field again")
     }
 }

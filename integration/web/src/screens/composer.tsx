@@ -9,7 +9,7 @@ export default defineScreen({
     const [text, setText] = useState('');
     return (
       <main>
-        {Array.from({ length: 60 }, (_, i) => <p key={i}>{i + 1}行目</p>)}
+        {Array.from({ length: 60 }, (_, i) => <p key={i}>{`${i + 1}行目`}</p>)}
         <div id="bar" style={{ position: 'sticky', bottom: 'var(--mnwui-bottom-inset)', background: 'Canvas' }}>
           <TextField label="メッセージ" name="message" value={text} onChange={setText} />
         </div>
