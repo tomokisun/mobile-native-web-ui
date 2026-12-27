@@ -21,6 +21,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.view.ViewCompat
+import androidx.core.view.ViewGroupCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
@@ -224,6 +225,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             main.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             fillTabBar(it)
         }
+        // Before Android 11 a view gets the insets its sibling has left over: a screen on top of another heard of no system bars.
+        ViewGroupCompat.installCompatInsetsDispatch(view)
         // Runs before the screens get the same insets.
         ViewCompat.setOnApplyWindowInsetsListener(main) { _, insets ->
             isKeyboardShown = insets.isVisible(WindowInsetsCompat.Type.ime())

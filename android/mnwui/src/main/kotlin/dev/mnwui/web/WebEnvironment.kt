@@ -73,6 +73,8 @@ internal class WebEnvironment(
      * https://developer.android.com/develop/ui/views/layout/webapps/understand-window-insets
      */
     val pagesKnowInsets: Boolean by lazy {
+        // On Android 10 the WebView gets the insets too, but its pages hear of none.
+        if (Build.VERSION.SDK_INT < 30) return@lazy false
         val version = WebViewCompat.getCurrentWebViewPackage(context)?.versionName
         (version?.substringBefore('.')?.toIntOrNull() ?: 0) >= 144
     }

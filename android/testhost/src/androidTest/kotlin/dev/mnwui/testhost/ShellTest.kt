@@ -1273,6 +1273,17 @@ class ShellTest {
     }
 
     @Test
+    fun screenOnTopOfAnotherKeepsItsBarBelowTheStatusBar() {
+        open("/items/5")
+        waitVisible("/items/5")
+        val (bar, limit) = onMain { activity ->
+            val insets = ViewCompat.getRootWindowInsets(activity.shell.view)!!.getInsets(WindowInsetsCompat.Type.statusBars())
+            IntArray(2).also(toolbar(activity)::getLocationInWindow)[1] to insets.top
+        }
+        assertTrue("the bar starts at $bar, the status bar ends at $limit", limit > 0 && bar >= limit)
+    }
+
+    @Test
     fun barAtTheBottomStaysAboveTheSystemBar() {
         open("/bottom")
         waitVisible("/bottom")
