@@ -30,6 +30,17 @@ phones = [d for d in r["supportedDeviceTypes"] if d["productFamily"] == "iPhone"
 print(phones[0]["identifier"])' "$@"
 }
 
+# After its first boot a simulator launches some 250 processes. Until they are done, iOS 27 can stand still
+# for over a minute at a time, app and page alike, and that is longer than a test waits.
+settle() {
+  local from=$SECONDS quiet=0 idle
+  while [ $quiet -lt 3 ] && [ $((SECONDS - from)) -lt 600 ]; do
+    idle=$(top -l 2 -s 5 -n 0 | awk '/^CPU usage/ { idle = $7 } END { print int(idle) }')
+    if [ "${idle:-0}" -ge 50 ]; then quiet=$((quiet + 1)); else quiet=0; fi
+  done
+  echo "Waited $((SECONDS - from)) s for the simulator to settle, load$(uptime | sed 's/.*averages*//')"
+}
+
 (which xcodegen || brew install xcodegen) > /dev/null
 xcodegen > /dev/null
 xcodebuild build-for-testing -project TestHost.xcodeproj -scheme TestHost -destination 'generic/platform=iOS Simulator' \
@@ -66,6 +77,7 @@ for want in "$@"; do
   log="results/$version.log"
   # A simulator that is still booting stalls WebKit's processes for seconds.
   time xcrun simctl bootstatus "$udid" -b > /dev/null
+  settle
   python3 push-server.py "$udid" dev.mnwui.TestHost &
   push=$!
   # xcodebuild can wait for good after a test that hung, and then nobody would see its log.
