@@ -2505,6 +2505,8 @@ public enum NativeEvent {
     case storeQueriesInvalidated(QueryInvalidateParams)
     /// Writes were added, sent, refused or removed, or the screen that was sending is gone.
     case outboxChanged
+    /// An event of the app itself.
+    case custom(topic: String, payload: [String: Any])
 
     public var topic: String {
         switch self {
@@ -2525,6 +2527,7 @@ public enum NativeEvent {
         case .storeQueryChanged: return "store.queryChanged"
         case .storeQueriesInvalidated: return "store.queriesInvalidated"
         case .outboxChanged: return "outbox.changed"
+        case .custom(let topic, _): return topic
         }
     }
 
@@ -2547,6 +2550,7 @@ public enum NativeEvent {
         case .storeQueryChanged(let payload): return payload.json
         case .storeQueriesInvalidated(let payload): return payload.json
         case .outboxChanged: return [:]
+        case .custom(_, let payload): return payload
         }
     }
 }
