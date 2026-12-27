@@ -151,8 +151,14 @@ class NativeFeatureTest : DemoTest() {
             openNative()
             tap("生体認証")
             assertTrue("no system prompt", device.wait(Until.hasObject(By.text("本人確認")), 10_000))
-            device.executeShellCommand("input text 1111")
-            device.pressEnter()
+            eventually("the prompt takes no input") { keyboardShown() }
+            // Digits that arrive before the field is ready are lost.
+            repeat(3) {
+                if (!device.hasObject(By.text("本人確認"))) return@repeat
+                device.executeShellCommand("input text 1111")
+                device.pressEnter()
+                device.wait(Until.gone(By.text("本人確認")), 4_000)
+            }
             expectContaining("結果 true")
             tap("生体認証")
             assertTrue("no system prompt", device.wait(Until.hasObject(By.text("本人確認")), 10_000))
