@@ -762,7 +762,7 @@ final class ShellTests: XCTestCase {
         try await tap("アイテム 5")
         try await waitVisible("/items/5")
         _ = try await js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true }))")
-        try await Task.sleep(for: .milliseconds(500))
+        try await wait("state") { shell.visibleScreen?.state?.fields["memo"] as? String == "kept" }
         let old = shell.visibleScreen?.webView?.id
         shell.debug.killVisibleWebView()
         try await wait("a new WebView") { shell.visibleScreen?.webView.map { $0.id != old } == true }
@@ -776,7 +776,7 @@ final class ShellTests: XCTestCase {
         try await tap("アイテム 5")
         try await waitVisible("/items/5")
         _ = try await js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true }))")
-        try await Task.sleep(for: .milliseconds(500))
+        try await wait("state") { shell.visibleScreen?.state?.fields["memo"] as? String == "kept" }
         shell.visibleScreen?.webView?.webView.evaluateJavaScript("location.reload()", completionHandler: nil)
         try await wait("recovery") { SceneDelegate.shared.metrics.contains { $0.name == "screen.recover" } }
         try await waitVisible("/items/5")
