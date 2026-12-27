@@ -1,26 +1,34 @@
 import { receive } from './bridge.ts';
-import type { AccessToken, BarButton, Json, NativeEvents, ScreenOptions, StoreSetParams } from './contract.ts';
+import type { AccessToken, BarButton, Json, Manifest, NativeEvents, PendingWrite, QueryEntry, ScreenOptions, StoreSetParams } from './contract.ts';
 import { BridgeError, type NativeTopic } from './envelope.ts';
+import { pickLanguage, translateOptions } from './locales.ts';
 import { installHandlers } from './testing.ts';
 
 export interface BrowserShellOptions {
   /** Static options for a path, normally from the route table. */
   optionsFor?: (path: string) => ScreenOptions | undefined;
   accessToken?: () => AccessToken | Promise<AccessToken>;
+  /** The languages of the manifest. */
+  locales?: Manifest['locales'];
 }
 
 const send = <T extends NativeTopic>(topic: T, payload: NativeEvents[T]) => void receive({ v: 1, kind: 'event', topic, payload });
 const STORE = 'mnwui.store';
 const RESULT = 'mnwui.result';
+const LOCALE = 'mnwui.locale';
+const QUERIES = 'mnwui.queries';
+const OUTBOX = 'mnwui.outbox';
 
 /**
  * Stands in for the native shell in a plain browser, so screens can be developed and
  * tested without a device. Every navigation is a page load: one screen, one JS context,
  * as in the app.
  */
-export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOptions = {}): { store: Record<string, Json> } {
+export function installBrowserShell({ optionsFor, accessToken, locales = [] }: BrowserShellOptions = {}): { store: Record<string, Json> } {
   const store = readJson<Record<string, Json>>(localStorage, STORE) ?? {};
-  let current: ScreenOptions = optionsFor?.(location.pathname) ?? {};
+  const language = pickLanguage(locales.map(({ tag }) => tag), [...navigator.languages], localStorage.getItem(LOCALE) ?? undefined);
+  const strings = locales.find(({ tag }) => tag === language?.locale)?.strings ?? {};
+  let current = translateOptions(optionsFor?.(location.pathname) ?? {}, (title) => (strings[title] as string | undefined) ?? title);
   let guarded = false;
   const bar = createBar();
   const draw = () => drawBar(bar, current, back);
@@ -60,6 +68,23 @@ export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOpt
   });
   document.addEventListener('visibilitychange', () => send('app.state', { state: document.hidden ? 'background' : 'active' }));
 
+  for (const type of ['online', 'offline']) addEventListener(type, () => send('app.network', { online: navigator.onLine }));
+
+  const saved = () => readJson<Record<string, QueryEntry>>(localStorage, QUERIES) ?? {};
+  const waiting = () => readJson<PendingWrite[]>(localStorage, OUTBOX) ?? [];
+  const setWaiting = (writes: PendingWrite[]) => {
+    localStorage.setItem(OUTBOX, JSON.stringify(writes));
+    setTimeout(() => send('outbox.changed', {}));
+  };
+  const setError = (id: string, error?: string) => setWaiting(waiting().map((write) => (write.id === id ? { ...write, error } : write)));
+  const removeWrite = (id: string) => setWaiting(waiting().filter((write) => write.id !== id));
+  /** The next user must not see anything of the last one. */
+  const sessionChanged = (loggedIn: boolean) => {
+    localStorage.removeItem(QUERIES);
+    setWaiting([]);
+    send('session.changed', { loggedIn });
+  };
+
   installHandlers({
     navigation: {
       push: ({ url }) => open(url),
@@ -82,7 +107,7 @@ export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOpt
       actionSheet: choose,
       menu: choose,
       datePicker: ({ title, value }) => {
-        const text = prompt(title ?? '日付', new Date(value ?? Date.now()).toISOString());
+        const text = prompt(title ?? '', new Date(value ?? Date.now()).toISOString());
         const time = text ? Date.parse(text) : NaN;
         return Number.isNaN(time) ? {} : { value: time };
       },
@@ -90,8 +115,8 @@ export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOpt
     },
     session: {
       getAccessToken: () => accessToken?.() ?? {},
-      login: () => { send('session.changed', { loggedIn: true }); return { loggedIn: true }; },
-      logout: () => send('session.changed', { loggedIn: false }),
+      login: () => { sessionChanged(true); return { loggedIn: true }; },
+      logout: () => sessionChanged(false),
     },
     store: {
       get: ({ key }) => ({ value: store[key] ?? null }),
@@ -99,7 +124,25 @@ export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOpt
         if (value === null) delete store[key]; else store[key] = value;
         localStorage.setItem(STORE, JSON.stringify(store));
       },
-      getQuery: () => ({}),
+      getQuery: ({ hash, offline }) => ({ entry: offline ? saved()[hash] : undefined }),
+      setQuery: (entry) => { if (entry.offline) localStorage.setItem(QUERIES, JSON.stringify({ ...saved(), [entry.hash]: entry })); },
+      invalidateQueries: ({ keyPrefix }) => {
+        const open = keyPrefix.slice(0, -1);
+        const entries = Object.entries(saved()).map(([hash, entry]) =>
+          [hash, open === '[' || hash === keyPrefix || hash.startsWith(`${open},`) ? { ...entry, updatedAt: 0 } : entry]);
+        localStorage.setItem(QUERIES, JSON.stringify(Object.fromEntries(entries)));
+      },
+    },
+    outbox: {
+      add: (write) => setWaiting([...waiting(), write]),
+      list: () => ({ writes: waiting() }),
+      take: () => ({ write: waiting().find((write) => write.error === undefined) }),
+      finish: ({ id, outcome, error }) => {
+        if (outcome === 'sent') removeWrite(id);
+        else if (outcome === 'refused') setError(id, error ?? '');
+      },
+      retry: ({ id }) => setError(id),
+      remove: ({ id }) => removeWrite(id),
     },
     storage: {
       get: ({ key }) => ({ value: localStorage.getItem(`mnwui.storage.${key}`) ?? undefined }),
@@ -122,8 +165,18 @@ export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOpt
       requestPermission: () => ({ status: 'granted' }),
     },
     notifications: { register: () => { throw new BridgeError('unavailable', 'a browser has no push notifications'); } },
-    app: { openExternal: ({ url }) => void window.open(url, '_blank', 'noopener') },
-  });
+    app: {
+      openExternal: ({ url }) => void window.open(url, '_blank', 'noopener'),
+      setLocale: ({ locale }) => {
+        if (locale === undefined) localStorage.removeItem(LOCALE);
+        else if (locales.some(({ tag }) => tag === locale)) localStorage.setItem(LOCALE, locale);
+        else throw new BridgeError('bad_params', `${locale} is not in the manifest`);
+        // The server may have answered in the last language.
+        localStorage.removeItem(QUERIES);
+        location.reload();
+      },
+    },
+  }, { language });
   return { store };
 }
 

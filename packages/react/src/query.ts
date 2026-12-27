@@ -1,17 +1,28 @@
 import { native, on } from '@mnwui/bridge';
-import { QueryClient, hashKey, type QueryKey } from '@tanstack/react-query';
+import { QueryClient, hashKey, onlineManager, type QueryKey } from '@tanstack/react-query';
 
 /** What a loader returns for server data: a key shared by all WebViews and how to fetch it. */
 export interface QuerySpec<T = unknown> {
   queryKey: QueryKey;
   queryFn: () => Promise<T>;
   staleTime?: number;
+  meta?: { offline?: boolean };
 }
+
+export interface QueryOptions {
+  /** How long the data counts as fresh, in milliseconds. */
+  staleTime?: number;
+  /** Saves the data on the device, so that the screen opens without a connection, also after the app was closed. */
+  offline?: boolean;
+}
+
+/** How long a screen waits for data it knows to be out of date before it shows the saved copy. */
+const SAVED_DELAY = 3_000;
 
 const specs = new WeakSet<object>();
 
-export function query<T>(key: QueryKey, fn: () => Promise<T>, options: { staleTime?: number } = {}): QuerySpec<T> {
-  const spec: QuerySpec<T> = { queryKey: key, queryFn: fn, ...options };
+export function query<T>(key: QueryKey, fn: () => Promise<T>, { offline, ...options }: QueryOptions = {}): QuerySpec<T> {
+  const spec: QuerySpec<T> = { queryKey: key, queryFn: fn, ...options, ...(offline && { meta: { offline } }) };
   specs.add(spec);
   return spec;
 }
@@ -20,8 +31,8 @@ export const isQuerySpec = (value: unknown): value is QuerySpec => typeof value 
 
 export const queryClient = new QueryClient({
   defaultOptions: {
-    // The shell owns connectivity errors; custom schemes make navigator.onLine unreliable.
-    queries: { staleTime: 30_000, networkMode: 'always', retry: 1, retryDelay: 500, refetchOnWindowFocus: false },
+    // The shell owns connectivity errors, and a server can answer while the device counts as offline.
+    queries: { staleTime: 30_000, networkMode: 'always', retry: 1, retryDelay: 500, refetchOnWindowFocus: false, refetchOnReconnect: true },
     mutations: { networkMode: 'always' },
   },
 });
@@ -37,13 +48,20 @@ function applyShared(key: QueryKey, data: string, updatedAt: number): void {
 /**
  * Resolves once the query has data: from this WebView, then the shared native cache, then
  * the network. Stale shared data is good enough for the first frame; the mounted observer
- * refetches it.
+ * refetches it. Saved data that was invalidated only stands in when the network does not answer.
  */
 export async function ensureQuery(spec: QuerySpec): Promise<void> {
   if (queryClient.getQueryData(spec.queryKey) !== undefined) return;
-  const { entry } = (await native.store.getQuery({ hash: hashKey(spec.queryKey) }).catch(() => undefined)) ?? {};
-  if (entry) return applyShared(spec.queryKey, entry.data, entry.updatedAt);
-  await queryClient.fetchQuery(spec);
+  const { entry } = (await native.store.getQuery({ hash: hashKey(spec.queryKey), offline: spec.meta?.offline }).catch(() => undefined)) ?? {};
+  if (!entry) return void await queryClient.fetchQuery(spec);
+  if (entry.updatedAt === 0 && onlineManager.isOnline()) {
+    await Promise.race([
+      queryClient.fetchQuery(spec).catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, SAVED_DELAY)),
+    ]);
+    if (queryClient.getQueryData(spec.queryKey) !== undefined) return;
+  }
+  applyShared(spec.queryKey, entry.data, entry.updatedAt);
 }
 
 /** Marks matching queries stale in every WebView and drops them from the shared cache. */
@@ -57,9 +75,9 @@ export function startQuerySync(): void {
   const cache = queryClient.getQueryCache();
   cache.subscribe((event) => {
     if (applyingShared || event.type !== 'updated' || event.action.type !== 'success') return;
-    const { queryHash: hash, state } = event.query;
+    const { queryHash: hash, state, meta } = event.query;
     const data = JSON.stringify(state.data);
-    if (data !== undefined) void native.store.setQuery({ hash, data, updatedAt: state.dataUpdatedAt }).catch(() => {});
+    if (data !== undefined) void native.store.setQuery({ hash, data, updatedAt: state.dataUpdatedAt, offline: meta?.offline === true || undefined }).catch(() => {});
   });
   on('store.queryChanged', async ({ hash, updatedAt }) => {
     const known = cache.get(hash);

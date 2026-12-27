@@ -33,11 +33,11 @@ internal class PageUi(private val shell: Shell) : WebChromeClient() {
         show(message, result, null, android.R.string.cancel) { result.confirm() }
 
     override fun onJsPrompt(view: WebView, url: String, message: String, defaultValue: String?, result: JsPromptResult): Boolean {
-        val input = EditText(shell.activity).apply {
+        val input = EditText(shell.context).apply {
             setText(defaultValue)
             setSelection(text.length)
         }
-        val field = FrameLayout(shell.activity).apply {
+        val field = FrameLayout(shell.context).apply {
             val margin = (20 * resources.displayMetrics.density).toInt()
             setPadding(margin, 0, margin, 0)
             addView(input)
@@ -55,7 +55,7 @@ internal class PageUi(private val shell: Shell) : WebChromeClient() {
                 action()
             }
         }
-        MaterialAlertDialogBuilder(shell.activity).setMessage(message).setView(content)
+        MaterialAlertDialogBuilder(shell.context).setMessage(message).setView(content)
             .setPositiveButton(android.R.string.ok) { _, _ -> answer(confirm) }
             .apply { if (cancel != null) setNegativeButton(cancel) { _, _ -> answer(result::cancel) } }
             .setOnDismissListener { answer(result::cancel) }
