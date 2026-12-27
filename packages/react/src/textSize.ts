@@ -17,7 +17,8 @@ export function startTextSize(): void {
     root.style.fontSize = size > 0 && size !== 1 ? `${own * size}px` : '';
   };
   document.body.append(probe);
-  // It grows as soon as the user picks another size.
-  new ResizeObserver(apply).observe(probe);
+  // It grows as soon as the user picks another size. Inside the callback a change that resizes the rest
+  // of the page raises an error.
+  new ResizeObserver(() => void setTimeout(apply)).observe(probe);
   apply();
 }
