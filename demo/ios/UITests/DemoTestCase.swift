@@ -83,16 +83,24 @@ class DemoTestCase: XCTestCase {
     func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let target = element(label)
         expect(target, file: file, line: line)
+        waitUntilStill(file: file, line: line)
         for _ in 0..<8 where !isUncovered(target) { scrollDown() }
         XCTAssertTrue(target.isHittable, "not hittable: \(label)", file: file, line: line)
         target.tap()
     }
 
-    /// Taps a field and waits for its keyboard. UIKit drops touches while a screen slides in, and XCUITest does not
-    /// always wait for that on a slow machine.
+    /// UIKit drops touches while a screen slides in, and XCUITest does not always wait for that on a slow machine.
+    private func waitUntilStill(file: StaticString, line: UInt) {
+        eventually("the screen is still moving", file: file, line: line) {
+            // An app that does not answer is left to the test itself.
+            self.debug("state").flatMap { try? JSONDecoder().decode(ShellState.self, from: $0) }?.moving != true
+        }
+    }
+
+    /// Taps a field and waits for its keyboard.
     func focus(_ field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         expect(field, file: file, line: line)
-        eventually("the screen is still moving") { (try? self.shellState().moving) == false }
+        waitUntilStill(file: file, line: line)
         debug("watch-touches")
         field.tap()
         guard !app.keyboards.firstMatch.waitForExistence(timeout: 15) else { return }

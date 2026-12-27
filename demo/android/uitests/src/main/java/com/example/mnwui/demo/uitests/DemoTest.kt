@@ -5,6 +5,9 @@ import android.content.Intent
 import android.graphics.Point
 import android.net.Uri
 import android.graphics.Rect
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -180,11 +183,27 @@ abstract class DemoTest {
         fail("not found while scrolling: $label")
     }
 
+    /**
+     * `click()` lifts the finger only after the app has taken it down. On a busy machine that can take longer
+     * than a long press, which moves the focus to a row and opens nothing.
+     */
+    private fun press(target: UiObject2) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val (x, y) = target.visibleCenter.run { x.toFloat() to y.toFloat() }
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            automation.injectInputEvent(event, action == MotionEvent.ACTION_UP)
+            event.recycle()
+        }
+    }
+
     protected fun tap(label: String) {
         repeat(8) {
             val target = find(label, if (it == 0) 10_000 else 500)
             // The page may redraw between finding a row and pressing it.
-            if (runCatching { target!!.visibleBounds.height() > 8 && target.click().let { true } }.getOrDefault(false)) return
+            if (runCatching { target!!.visibleBounds.height() > 8 && press(target).let { true } }.getOrDefault(false)) return
             scroll(Direction.DOWN, 0.4f)
         }
         fail("could not tap: $label")
@@ -205,7 +224,7 @@ abstract class DemoTest {
         repeat(3) {
             val target = native(text, where = where)
             assertNotNull("no native control: $text", target)
-            if (runCatching { target!!.click() }.isSuccess) return
+            if (runCatching { press(target!!) }.isSuccess) return
         }
         fail("could not tap: $text")
     }
@@ -223,7 +242,7 @@ abstract class DemoTest {
     protected fun tapUp() {
         val up = device.wait(Until.findObject(By.desc(Pattern.compile("戻る|Navigate up|Back|上へ移動"))), 5_000)
         assertNotNull("no up button", up)
-        up.click()
+        press(up)
     }
 
     /** Edge swipe through the system back gesture. A held drag that returns to the edge cancels it. */
