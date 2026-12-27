@@ -45,21 +45,17 @@ internal class ScreenWebView(
     companion object {
         private var nextId = 0
         /**
-         * The new child goes before the last one, so that `:first-child` and `:last-child` styles stay.
-         * `VirtualRows` knows it by the attribute, and does not take it for a row.
+         * A new role makes Chromium look again at everything below. A child that comes and goes in every element
+         * does less in old WebViews, and leaves the rows of a list empty that grows at the same time.
          */
-        private const val TOUCH_PARENTS = """(() => {
+        private const val TOUCH_ROOT = """(() => {
             const root = document.getElementById('root');
-            const parents = [root, ...root.querySelectorAll('*:not(svg, svg *, select, select *):has(> *)')].slice(0, 1000);
-            const children = parents.map((parent) => {
-                const child = document.createElement('span');
-                child.dataset.mnwuiPassing = '';
-                child.textContent = '.';
-                child.style.cssText = 'position:absolute;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
-                parent.insertBefore(child, parent.lastElementChild);
-                return child;
-            });
-            setTimeout(() => children.forEach((child) => child.remove()), 150);
+            const role = root.getAttribute('role');
+            root.setAttribute('role', role === 'main' ? 'region' : 'main');
+            setTimeout(() => {
+                if (role === null) root.removeAttribute('role');
+                else root.setAttribute('role', role);
+            }, 150);
         })()"""
     }
 
@@ -128,11 +124,11 @@ internal class ScreenWebView(
     /**
      * Chromium remembers the children of a node once it was read, until it reports a change of
      * that node. Now and then it reads a node before its children are there and drops the report,
-     * so TalkBack finds nothing in it: mostly `#root`, but also a list further down. A child that comes and goes makes it report again. The
-     * later times are for a tree that was not complete before: once in many runs two were too few.
+     * so TalkBack finds nothing in it: mostly `#root`, but also a list further down. The later
+     * times are for a tree that was not complete before: once in many runs two were too few.
      */
     private fun rebuildAccessibilityTree() {
-        for (delay in listOf(500L, 2_500L, 6_000L)) webView.postDelayed({ if (state == State.Claimed) webView.evaluateJavascript(TOUCH_PARENTS, null) }, delay)
+        for (delay in listOf(500L, 2_500L, 6_000L)) webView.postDelayed({ if (state == State.Claimed) webView.evaluateJavascript(TOUCH_ROOT, null) }, delay)
     }
 
     /** Room above the content, in CSS pixels. Returns once the page has it, or has died. */
