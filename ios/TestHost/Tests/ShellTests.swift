@@ -665,6 +665,9 @@ final class ShellTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(6_000))
 
         keepBusy(home)
+        // Since iOS 18 one tab fades into the other, and half way neither page is dark enough to count.
+        UIView.setAnimationsEnabled(false)
+        defer { UIView.setAnimationsEnabled(true) }
         try await shell.selectTab(id: shell.manifest.tabs[0].id)
         XCTAssertEqual(shell.status.visibleURL, "/")
         try await expectText()
