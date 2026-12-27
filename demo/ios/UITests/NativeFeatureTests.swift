@@ -11,12 +11,12 @@ final class NativeFeatureTests: DemoTestCase {
     }
 
     private func expectResult(_ value: String, file: StaticString = #filePath, line: UInt = #line) {
-        expect(text(containing: value), timeout: 15, file: file, line: line)
+        expect(text(containing: value), file: file, line: line)
     }
 
     private func answerSystemAlert(_ labels: [String]) {
         let button = springboard.alerts.buttons.matching(NSPredicate(format: "label IN %@", labels)).firstMatch
-        expect(button, timeout: 15)
+        expect(button)
         button.tap()
     }
 
@@ -75,7 +75,7 @@ final class NativeFeatureTests: DemoTestCase {
         openNative()
         tap("共有")
         let sheet = app.otherElements["ActivityListView"]
-        expect(sheet, timeout: 20)
+        expect(sheet)
         // iOS 26 shows a popover here, which closes with a tap beside it.
         app.otherElements["PopoverDismissRegion"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
         expectGone(sheet)
@@ -93,7 +93,7 @@ final class NativeFeatureTests: DemoTestCase {
         openNative()
         tap("写真")
         let photo = app.images.matching(NSPredicate(format: "identifier BEGINSWITH 'PXGGridLayout'")).firstMatch
-        expect(photo, timeout: 30)
+        expect(photo)
         // The grid reports its cells as not hittable, so tap the place instead of the element.
         photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         expectResult("写真を受け取りました")
@@ -138,7 +138,7 @@ final class NativeFeatureTests: DemoTestCase {
         tap("生体認証")
         postBiometry(match: false)
         let cancel = springboard.buttons.matching(NSPredicate(format: "label IN {'キャンセル', 'Cancel'}")).firstMatch
-        expect(cancel, timeout: 15)
+        expect(cancel)
         cancel.tap()
         expectResult("結果 false")
     }

@@ -80,7 +80,7 @@ final class StateTests: DemoTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(8))
         app.terminate()
         launch(reset: false)
-        expect(bar("トートバッグ 1"), timeout: 20)
+        expect(bar("トートバッグ 1"))
         eventually("input was lost") { memo.exists && memo.value as? String == "keep" }
         goBack()
         expect(bar("商品"))
