@@ -69,7 +69,7 @@
   --mnwui-tertiary: rgb(60 60 67 / 30%);
   --mnwui-subtitle: rgb(0 0 0 / 50%);
   --mnwui-separator: rgb(0 0 0 / 9%);
-  --mnwui-row-height: 52.33px;
+  --mnwui-row-height: min(1.167em + 32.5px, 61px);
   --mnwui-group-radius: 26px;
 }
 @media (prefers-color-scheme: dark) {
@@ -112,7 +112,7 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 [data-ios26] .mnwui-section-header { margin-top: -8px; padding-block: 0 calc(7px + .12em); font-size: 1em; font-weight: 600; }
 [data-ios26][data-large-title] .mnwui-section:first-child .mnwui-section-header { margin-top: 0; padding-top: 9.33px; }
 [data-ios26] .mnwui-section:has(> .mnwui-section-footer) + .mnwui-section > .mnwui-section-header { margin-top: -21px; }
-[data-ios26] .mnwui-section-footer { margin-bottom: -13.5px; padding-block: calc(6.7px + .05em) 0; font-size: calc(.86em - 1.6px); line-height: calc(1.06em + 4.3px); }
+[data-ios26] .mnwui-section-footer { margin-bottom: -13.5px; padding-block: calc(6.7px + .05em) 0; font-size: calc(.86em - 1.6px); line-height: calc(1.06em + 4.8px); }
 
 /*
  * Until the screen has arrived, Chromium neither lays out nor paints rows out of view. Any longer,
