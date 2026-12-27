@@ -1,7 +1,9 @@
 package com.example.mnwui.demo.uitests
 
 import android.graphics.Bitmap
+import android.util.Base64
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.ByteArrayOutputStream
 import kotlin.math.abs
 
 /** Reads pixels of the screen. Rectangles use 0..1 of the screen. */
@@ -26,6 +28,14 @@ class Pixels(private val bitmap: Bitmap = capture()) {
     }
 
     companion object {
+        /** A small picture for the log, where recordings and screenshots cannot be opened. */
+        fun dataUrl(): String {
+            val screen = capture()
+            val bytes = ByteArrayOutputStream()
+            Bitmap.createScaledBitmap(screen, 240, 240 * screen.height / screen.width, true).compress(Bitmap.CompressFormat.JPEG, 50, bytes)
+            return "data:image/jpeg;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+        }
+
         fun capture(): Bitmap =
             InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
     }

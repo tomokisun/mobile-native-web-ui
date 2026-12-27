@@ -15,6 +15,8 @@ export class NativeShell {
   readonly calls: { method: string; params: any }[] = [];
   readonly events: { topic: string; payload: any }[] = [];
   readonly errors: string[] = [];
+  /** The last state a screen reported, which the native shell keeps to open it again. */
+  state: unknown;
   private readonly store: Record<string, unknown> = {};
   private readonly context: BrowserContext;
   private readonly origin: string;
@@ -28,7 +30,7 @@ export class NativeShell {
   get top(): Page { return this.stack.at(-1)!; }
 
   /** Opens a screen over the current one, as `push` does. */
-  async open(url: string, replaced?: Page): Promise<Page> {
+  async open(url: string, { replaced, state }: { replaced?: Page; state?: unknown } = {}): Promise<Page> {
     const page = await this.context.newPage();
     const ready = Promise.withResolvers<void>();
     let drawn = Promise.withResolvers<Envelope>();
@@ -36,7 +38,7 @@ export class NativeShell {
     const draw = async () => {
       drawn = Promise.withResolvers<Envelope>();
       const screenId = `s${++this.nextId}`;
-      await this.post(page, { v: 1, kind: 'call', id: screenId, module: 'screen', method: 'render', params: { screenId, url, presentation: 'push', store: this.store } });
+      await this.post(page, { v: 1, kind: 'call', id: screenId, module: 'screen', method: 'render', params: { screenId, url, presentation: 'push', store: this.store, state } });
       const result = await drawn.promise;
       if (!result.ok) throw new Error(`${url}: ${result.error!.code} ${result.error!.message}`);
     };
@@ -55,6 +57,7 @@ export class NativeShell {
           if (isDrawn) void draw();
           else ready.resolve();
         }
+        if (envelope.topic === 'screen.state') this.state = envelope.payload;
         if (envelope.topic === 'runtime.error' || envelope.topic === 'screen.failed') this.errors.push(envelope.payload.message);
         return;
       }
@@ -108,7 +111,7 @@ export class NativeShell {
         return {};
       case 'navigation.replace':
         if (this.top !== page) throw new Error('not_visible');
-        await this.open(params.url, page);
+        await this.open(params.url, { replaced: page });
         return { screenId: `s${this.nextId}` };
       case 'store.set':
         this.store[params.key] = params.value;
