@@ -8,6 +8,12 @@ final class PanTests: XCTestCase {
     /// How often iOS began to go back since the launch.
     private var begun: String { app.staticTexts["gestures"].firstMatch.label }
 
+    /// The page and iOS decide together what a finger does, which takes a busy simulator longer than the drag.
+    private func waitUntilBegun(_ expected: String, line: UInt = #line) {
+        let label = app.staticTexts.matching(NSPredicate(format: "identifier == 'gestures' AND label == %@", expected)).firstMatch
+        XCTAssertTrue(label.waitForExistence(timeout: 15), "\(begun) instead of \(expected)", line: line)
+    }
+
     override func setUp() { continueAfterFailure = false }
 
     private func launch(_ path: String) {
@@ -47,7 +53,7 @@ final class PanTests: XCTestCase {
         guard #available(iOS 26, *) else { throw XCTSkip("only iOS 26 goes back from anywhere") }
         launch("/pan")
         drag(app.buttons["余白"], from: 0.2, to: 0.95)
-        XCTAssertEqual(begun, "edge 0, content 1")
+        waitUntilBegun("edge 0, content 1")
     }
 
     /// Without the SDK the handle loses its touch, so the test above would notice.
@@ -55,6 +61,6 @@ final class PanTests: XCTestCase {
         guard #available(iOS 26, *) else { throw XCTSkip("only iOS 26 goes back from anywhere") }
         launch("/pan?raw=1")
         drag(app.buttons["つまみ"], from: 0.2, to: 0.9)
-        XCTAssertEqual(begun, "edge 0, content 1")
+        waitUntilBegun("edge 0, content 1")
     }
 }

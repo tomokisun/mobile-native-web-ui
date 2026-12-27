@@ -81,8 +81,10 @@ final class GestureLog: NSObject {
             watch(stack.interactivePopGestureRecognizer, #selector(edgeFired))
             if #available(iOS 26, *) { watch(stack.interactiveContentPopGestureRecognizer, #selector(contentFired)) }
         }
-        label.accessibilityLabel = "edge \(edge), content \(content)"
+        show()
     }
+
+    private func show() { label.accessibilityLabel = "edge \(edge), content \(content)" }
 
     private func topStack(in controller: UIViewController?) -> UINavigationController? {
         if let stack = controller as? UINavigationController { return stack }
@@ -98,8 +100,8 @@ final class GestureLog: NSObject {
         recognizer.addTarget(self, action: action)
     }
 
-    @objc private func edgeFired(_ recognizer: UIGestureRecognizer) { if recognizer.state == .began { edge += 1 } }
-    @objc private func contentFired(_ recognizer: UIGestureRecognizer) { if recognizer.state == .began { content += 1 } }
+    @objc private func edgeFired(_ recognizer: UIGestureRecognizer) { if recognizer.state == .began { edge += 1; show() } }
+    @objc private func contentFired(_ recognizer: UIGestureRecognizer) { if recognizer.state == .began { content += 1; show() } }
 }
 
 /// What an app writes for the contract in integration/web/src/native.ts.
