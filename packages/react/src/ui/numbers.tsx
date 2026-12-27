@@ -2,7 +2,7 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import { isNative, native } from '@mnwui/bridge';
 import { useLatest } from '../hooks.ts';
 import { cx } from './cx.ts';
-import { strings } from './strings.ts';
+import * as strings from './strings.ts';
 import './numbers.css';
 import './unseen.css';
 
@@ -95,8 +95,8 @@ export function Stepper({ value, onChange, min = 0, max = 100, step = 1, label, 
   );
   return (
     <span role="group" aria-label={label} className="mnwui-stepper">
-      {button(-1, strings().decrease, value <= min)}
-      {button(1, strings().increase, value >= max)}
+      {button(-1, strings.decrease(), value <= min)}
+      {button(1, strings.increase(), value >= max)}
       <output className="mnwui-unseen">{value}</output>
     </span>
   );
