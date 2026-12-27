@@ -285,6 +285,7 @@ input, textarea, select { font-size: max(16px, 1rem); } /* フォーカス時の
 - `webViewWebContentProcessDidTerminate` を実装して自動復帰する
 - `isInspectable` は開発ビルドだけ有効にする
 - キーボード上の「前へ・次へ・完了」バーは、WKWebViewのサブクラスで `inputAccessoryView` をnilにして消す(公開APIだけで済む)。キーボードはスクロールで閉じられるようにする
+- WKWebViewは、キーボードが開いてもページの高さを変えない(`interactive-widget` に対応するのはiOS 27.3から)。下端に固定した欄は、キーボードの裏か、スクロールの途中では画面の中ほどに来てしまう。そこで、WebViewの下端を `keyboardLayoutGuide` に合わせ、Androidと同じくキーボードの上だけをページにする。指でキーボードを下げるときも、ページの下端がついていく
 
 ### AndroidのWebView設定
 

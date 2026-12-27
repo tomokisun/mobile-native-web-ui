@@ -46,6 +46,8 @@
 
 開いた画面ですぐ入力してもらうときは `autoFocus` を付けます。キーボードも一緒に開きます。
 
+チャットのように欄を画面の下端に置くときは、囲む要素に `position: sticky; bottom: var(--mnwui-bottom-inset)` を付けます。キーボードが開くとその真上に移り、読んでいた行も一緒に動きます。
+
 キーボードを開いたまま押すボタンには `onMouseDown={(event) => event.preventDefault()}` を付けます。チャットの送信ボタンがその例です。
 
 住所や認証コードの自動入力には、`autoComplete` に `postal-code` や `one-time-code` などを渡します。
