@@ -96,7 +96,10 @@ final class NavigationTests: DemoTestCase {
 
     func testNAV10_sheetDismissesByDraggingDown() {
         launch()
-        app.navigationBars["商品"].buttons["絞り込み"].tap()
+        // The title comes from the manifest. The button comes from the screen, once that has rendered.
+        let filter = app.navigationBars["商品"].buttons["絞り込み"]
+        expect(filter)
+        filter.tap()
         let sheet = bar("絞り込み")
         expect(sheet)
         sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
