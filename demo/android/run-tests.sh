@@ -12,6 +12,8 @@ SERVER=$!
 trap 'kill $SERVER' EXIT
 adb reverse tcp:8790 tcp:8790
 adb emu geo fix 139.7671 35.6812
+adb logcat -G 32M
+for worker in $(seq "${LOAD:-0}"); do (exec timeout 3000 python3 -c 'while True: pass') & done
 
 # run <name> <runner argument>
 run() {
@@ -41,6 +43,7 @@ PY
 # ONLY="package.Class#test" runs just that, REPEAT times.
 if [ -n "${ONLY:-}" ]; then
   for round in $(seq "${REPEAT:-1}"); do run "only-$round" "class=$ONLY"; done
+  python3 ../tools/lost_tap.py results/only-1-logcat.txt
   exit $STATUS
 fi
 

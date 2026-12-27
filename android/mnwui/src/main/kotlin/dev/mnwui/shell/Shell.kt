@@ -386,6 +386,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         }
 
         val stack = (opener as? Screen)?.stack ?: topStack
+        Log.i("LOSTTAP", "open ${params.url} opening=${stack.isOpening} top=${opener === topStack.top} leaving=${(opener as? Screen)?.isLeaving} warm=${pool.warmCount} prepared=${prepared?.url}")
         if (stack.isOpening) return OpenResult()
         // The second tap of two fast ones can get here after the first screen has arrived.
         if (opener != null && opener !== topStack.top && (params.tappedAt ?: received) < stack.openedAt) return OpenResult()

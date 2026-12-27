@@ -46,7 +46,9 @@ internal class Bridge(private val scope: CoroutineScope) : WebViewCompat.WebMess
             "event" -> delegate?.onEvent(envelope.optString("topic"), envelope.optJSONObject("payload") ?: JSONObject())
             "result" -> pending.remove(envelope.optString("id"))?.complete(envelope)
             "call" -> scope.launch {
+                android.util.Log.i("LOSTTAP", "call ${message.data?.take(160)}")
                 val reply = answer(envelope)
+                android.util.Log.i("LOSTTAP", "reply ${reply.toString().take(160)}")
                 if (!closed) replyProxy.postMessage(reply.toString())
             }
         }

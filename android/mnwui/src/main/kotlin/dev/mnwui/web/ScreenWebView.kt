@@ -50,6 +50,7 @@ internal class ScreenWebView(
          * of a list empty that grows at the same time. It goes before the last one for the sake of `:last-child`.
          */
         private const val TOUCH_ROOT = """(() => {
+            console.log('LOSTTAP touch root');
             const root = document.getElementById('root');
             const role = root.getAttribute('role');
             const child = document.createElement('span');
@@ -59,6 +60,7 @@ internal class ScreenWebView(
             root.setAttribute('role', role === 'main' ? 'region' : 'main');
             setTimeout(() => {
                 child.remove();
+                console.log('LOSTTAP untouch root');
                 if (role === null) root.removeAttribute('role');
                 else root.setAttribute('role', role);
             }, 150);
