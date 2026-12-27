@@ -1,0 +1,59 @@
+# Temporary: finds out why the emulator dies during STR01. Goes away before this branch merges.
+name: Emulator experiment
+
+on:
+  push:
+    branches: [claude/project-thread-uagjhw]
+    paths: ['.github/experiment/**', '.github/workflows/emulator-experiment.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: alone-a, only: STR01, repeat: 14 }
+          - { name: alone-b, only: STR01, repeat: 14 }
+          - { name: long-session, only: STR01, repeat: 1, rounds: 200 }
+          - { name: full-a }
+          - { name: full-b }
+          - { name: full-c }
+          - { name: full-d }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build -w @mnwui/demo-web && node demo/tools/make-releases.mjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - working-directory: demo/android
+        run: ./gradlew :app:assembleDebug :uitests:assembleDebug
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg) > /dev/null
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ONLY: ${{ matrix.only && 'com.example.mnwui.demo.uitests.StressTest#STR01_longSessionStaysBounded' || '' }}
+          REPEAT: ${{ matrix.repeat }}
+          ROUNDS: ${{ matrix.rounds }}
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/experiment/watch.sh
