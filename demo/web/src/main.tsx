@@ -18,3 +18,7 @@ setInterval(() => {
   if (at - beat > 1250 && document.visibilityState === 'visible') ((window as unknown as { demoTouches?: string[] }).demoTouches ??= []).push(`${Math.round(at)}:away-for-${Math.round(at - beat)}`);
   beat = at;
 }, 250);
+
+document.addEventListener('selectionchange', () => {
+  ((window as unknown as { demoTouches?: string[] }).demoTouches ??= []).push(`${Math.round(performance.now())}:selection-${getSelection()?.toString().length ?? 0}`);
+});
