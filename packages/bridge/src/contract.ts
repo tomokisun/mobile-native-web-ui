@@ -681,8 +681,6 @@ export interface ManifestTab {
   systemIcon?: string;
   selectedSystemIcon?: string;
   androidIcon?: string;
-  /** Shows the first screen of the tab beside the ones opened from it, where the window is wide enough. */
-  split?: boolean;
 }
 
 export interface ManifestLocale {

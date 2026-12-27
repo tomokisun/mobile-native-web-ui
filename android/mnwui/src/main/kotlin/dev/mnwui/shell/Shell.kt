@@ -92,8 +92,6 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         /** The Material window sizes: medium width, and compact height. */
         private const val RAIL_WIDTH_DP = 600
         private const val RAIL_HEIGHT_DP = 480
-        /** The Material expanded width. */
-        private const val SPLIT_WIDTH_DP = 840
         private const val REWARM_MS = 10_000L
         private const val UNMATCHED = "unmatched"
         private const val FIRST_SCREEN_MS = 60_000L
@@ -173,15 +171,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     /** At the bottom, or a rail at the start where the window is wide or has little height to spare. */
     private var tabBar: NavigationBarView? = null
 
-    /** Tabs that show their first screen beside the others while there is room. */
-    internal var splitTabs = manifest.tabs.filter { it.split == true }.map { it.id }.toSet()
-        set(value) {
-            field = value
-            splitStacks(activity.resources.configuration)
-        }
-
     private val back = object : OnBackPressedCallback(false) {
-        private val canPreview get() = topStack.canGoBack && topStack.top?.guarded != true
+        private val canPreview get() = topStack.entries.size > 1 && topStack.top?.guarded != true
         override fun handleOnBackProgressed(backEvent: BackEventCompat) {
             if (canPreview) topStack.previewBack(backEvent)
         }
@@ -223,7 +214,6 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
         main.addView(content)
         placeTabBar(activity.resources.configuration)
-        splitStacks(activity.resources.configuration)
         // Runs before the screens get the same insets.
         ViewCompat.setOnApplyWindowInsetsListener(main) { _, insets ->
             isKeyboardShown = insets.isVisible(WindowInsetsCompat.Type.ime())
@@ -354,10 +344,10 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     val status: ShellStatus
         get() {
-            val visible = topStack.inView
+            val visible = topStack.top
             val entries = allStacks.flatMap { it.entries }
             return ShellStatus(
-                screens = entries.map { ShellStatus.Screen(it.id, it.url, it.presentation, it.phase, it in visible) },
+                screens = entries.map { ShellStatus.Screen(it.id, it.url, it.presentation, it.phase, it === visible) },
                 liveWebViews = entries.count { (it as? WebScreen)?.webView != null },
                 spareWebViews = pool.count,
                 warmSpareWebViews = pool.warmCount,
@@ -397,16 +387,9 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
         val stack = (opener as? Screen)?.stack ?: topStack
         if (stack.isOpening) return OpenResult()
-        // A row of a list with its detail beside it: the next detail takes the place of the last one.
-        val isFromList = opener != null && presentation == Presentation.Push && opener === stack.entries.first()
         stack.isOpening = true
         val screen: Screen
         try {
-            if (isFromList && stack.isSplit && stack.entries.size > 1) {
-                val detail = stack.top!!
-                if (stack.entries.size == 2 && detail.url == params.url) return OpenResult(detail.id)
-                if (detail.guarded && !detail.confirmBack()) return OpenResult()
-            }
             val hit = pool.warmCount > 0
             screen = makeScreen(params.url, presentation, opener?.id)
             (screen as? WebScreen)?.load()
@@ -429,8 +412,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             } else {
                 // Without an opener the screen goes where the user is by now, which may no longer be the modal it started from.
                 while (opener == null && modals.any { it.isClosing }) delay(16)
-                // The device may have opened or folded by now.
-                if (isFromList && stack.isSplit && stack.entries.size > 1) stack.replaceDetails(screen) else (if (opener == null) topStack else stack).push(screen)
+                (if (opener == null) topStack else stack).push(screen)
             }
             // Drawing it blocks the main thread, so not while the user waits for the next screen.
             below?.saveSnapshot()
@@ -505,7 +487,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         scope.launch {
             if (top.guarded && !top.confirmBack()) return@launch stack.cancelPreview()
             when {
-                stack.canGoBack -> stack.pop()
+                stack.entries.size > 1 -> stack.pop()
                 modal != null -> dismiss(modal)
                 // As in the platform guidance, back on another tab's root returns to the first tab.
                 else -> selectTab(0)
@@ -649,12 +631,6 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         layoutChanged()
     }
 
-    private fun splitStacks(window: Configuration) {
-        val hasRoom = window.screenWidthDp >= SPLIT_WIDTH_DP && window.screenHeightDp >= RAIL_HEIGHT_DP
-        manifest.tabs.forEachIndexed { index, tab -> stacks[index].isSplit = hasRoom && tab.id in splitTabs }
-        view.requestApplyInsets()
-    }
-
     private fun makeRail() = NavigationRailView(context).apply {
         // Its own handling leaves out the cutout, which is beside the rail when a phone is on its side.
         ViewCompat.setOnApplyWindowInsetsListener(this) { rail, insets ->
@@ -716,7 +692,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             val active = stack === currentStack || stack.modal != null
             stack.entries.asReversed().forEachIndexed { depth, screen ->
                 if (screen !is WebScreen) return@forEachIndexed
-                if (active) screen.setWantsLive(depth < configuration.liveWindow || screen in stack.inView) else if (depth > 0) screen.setWantsLive(false)
+                if (active) screen.setWantsLive(depth < configuration.liveWindow) else if (depth > 0) screen.setWantsLive(false)
             }
         }
         // TalkBack must not wander behind a modal.
@@ -737,7 +713,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         if (view.childCount == 0) return
         val stack = topStack
         modals.forEach(ModalView::lockChanged)
-        back.isEnabled = stack.canGoBack || stack.modal != null || stack.top?.guarded == true || selected != 0
+        back.isEnabled = stack.entries.size > 1 || stack.modal != null || stack.top?.guarded == true || selected != 0
     }
 
     /** Applies options that affect more than the screen itself. */
@@ -763,8 +739,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         metrics.mark("app.memoryWarning")
         broadcast(NativeEvent.AppMemoryWarning(), null)
         pool.drain()
-        val visible = topStack.inView
-        allStacks.flatMap { it.entries }.forEach { if (it is WebScreen && it !in visible) it.setWantsLive(false) }
+        val visible = topStack.top
+        allStacks.flatMap { it.entries }.forEach { if (it is WebScreen && it !== visible) it.setWantsLive(false) }
         rewarm?.cancel()
         rewarm = scope.launch {
             delay(REWARM_MS)
@@ -811,10 +787,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             if (level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) handleMemoryWarning()
         }
 
-        override fun onConfigurationChanged(newConfig: Configuration) {
-            placeTabBar(newConfig)
-            splitStacks(newConfig)
-        }
+        override fun onConfigurationChanged(newConfig: Configuration) = placeTabBar(newConfig)
 
         @Deprecated("Deprecated in Java")
         override fun onLowMemory() = handleMemoryWarning()
@@ -888,9 +861,4 @@ class ShellDebug internal constructor(private val shell: Shell) {
     }
 
     fun simulateMemoryWarning() = shell.handleMemoryWarning()
-
-    /** As if these tabs had `split` in the manifest. */
-    fun splitTabs(ids: Set<String>) {
-        shell.splitTabs = ids
-    }
 }

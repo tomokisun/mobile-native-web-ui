@@ -958,50 +958,6 @@ class ShellTest {
     }
 
     @Test
-    fun listAndDetailShareAWideDisplay() {
-        fun shown() = onMain { activity -> findAll(activity.shell.view.children.drop(1).first()) { it is WebView && it.isShown }.map { web -> IntArray(2).also(web::getLocationInWindow)[0] to web.width } }
-        fun urls() = status().screens.filter { it.url != "/settings" }.map { it.url }
-        onMain { activity -> activity.shell.debug!!.splitTabs(setOf("home")) }
-        tap("アイテム 5")
-        waitVisible("/items/5")
-        js("window.isSamePage = true; document.querySelector('[name=memo]').value = 'typed'")
-        val page = onMain { webView(it) }
-        try {
-            resizeDisplay("2208x1840") { width, height -> width > height }
-            waitVisible("/items/5")
-            screenshot("split")
-            val (list, detail) = shown().sortedBy { it.first }.also { assertEquals("$it", 2, it.size) }
-            assertTrue("$list $detail", list.first + list.second <= detail.first && list.second < detail.second)
-            assertEquals(true, js("return window.isSamePage"))
-            assertTrue("the detail keeps its WebView", onMain { webView(it) } === page)
-
-            // Another row takes the place of the detail.
-            onMain { activity ->
-                val webViews = findAll(activity.shell.view.children.drop(1).first()) { it is WebView && it.isShown }
-                (webViews.minBy { IntArray(2).also(it::getLocationInWindow)[0] } as WebView)
-                    .evaluateJavascript("[...document.querySelectorAll('button')].find((b) => b.textContent.includes('アイテム 6')).click()", null)
-            }
-            waitVisible("/items/6")
-            assertEquals(listOf("/", "/items/6"), urls())
-            // From the detail screens go on top of each other, beside the list.
-            tap("次へ")
-            waitVisible("/items/61")
-            assertEquals(listOf("/", "/items/6", "/items/61"), urls())
-            assertEquals(2, status().screens.count { it.isVisible })
-            Espresso.pressBack()
-            waitVisible("/items/6")
-            js("window.isSamePage = true; document.querySelector('[name=memo]').value = 'typed'")
-        } finally {
-            resizeDisplay("reset") { width, height -> width < height }
-        }
-        waitVisible("/items/6")
-        assertEquals("typed", js("return document.querySelector('[name=memo]').value"))
-        assertEquals(1, shown().size)
-        Espresso.pressBack()
-        waitVisible("/")
-    }
-
-    @Test
     fun sheetFitsTheUnfoldedDisplay() {
         tap("選ぶ")
         waitVisible("/pick")
