@@ -581,7 +581,8 @@ final class ShellTests: XCTestCase {
 
     func testVoiceOverScrubGoesBack() async throws {
         try await start()
-        shell.open(URL(string: "app:///items/3")!)
+        // A finger sends a count, and moves no focus in WebKit.
+        _ = try await js("[...document.querySelectorAll('button')].find((b) => b.textContent === 'アイテム 3').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))")
         try await waitVisible("/items/3")
         shell.open(URL(string: "app:///pick")!)
         try await waitVisible("/pick")
@@ -591,6 +592,9 @@ final class ShellTests: XCTestCase {
         try await waitVisible("/items/3")
         XCTAssertTrue(stack.accessibilityPerformEscape())
         try await waitVisible("/")
+        try await wait("focus on the row") { try await js("return document.activeElement.textContent") as? String == "アイテム 3" }
+        let ring = try await js("return getComputedStyle(document.activeElement).outlineStyle") as? String
+        XCTAssertEqual(ring, "none", "a tap leaves a ring")
 
         shell.open(URL(string: "app:///edit")!)
         try await waitVisible("/edit")
