@@ -82,6 +82,13 @@ export interface RenderParams {
   online?: boolean;
 }
 
+/** iOS only: the page's own background, drawn behind the bars too. */
+export interface ScreenBackground {
+  /** `#rrggbb` */
+  color: string;
+  dark: boolean;
+}
+
 export type FrameSource = 'raf' | 'timeout';
 
 export interface RenderResult {
@@ -100,7 +107,7 @@ export interface OpenParams {
   url: string;
   /** Overrides the presentation in the route manifest. */
   presentation?: Presentation;
-  /** Epoch milliseconds of the tap, for the tap-to-push metric. */
+  /** Epoch milliseconds of the tap. Tells the second of two fast taps, and how long the push took. */
   tappedAt?: number;
 }
 
@@ -122,6 +129,12 @@ export interface SwitchTabParams {
   id: string;
 }
 
+export interface TabBadgeParams {
+  id: string;
+  /** Absent removes the badge. */
+  text?: string;
+}
+
 export interface BackGuardParams {
   enabled: boolean;
 }
@@ -131,6 +144,11 @@ export interface NavigationModule {
   push(params: OpenParams): OpenResult;
   /** Opens a URL modally; `presentation` defaults to `modal` unless the manifest says `sheet`. */
   present(params: OpenParams): OpenResult;
+  /**
+   * A finger is on a link to this URL. The shell may draw the screen ahead of `push`, for routes with
+   * `preload` only, and throws it away when `push` does not follow within a second.
+   */
+  prepare(params: OpenParams): void;
   /** Swaps the current screen without animation. */
   replace(params: ReplaceParams): OpenResult;
   /** Goes back one screen. Closes the modal when called on its first screen. */
@@ -141,6 +159,8 @@ export interface NavigationModule {
   /** Stores a result that is delivered however the screen ends up closing. */
   setResult(params: CloseParams): void;
   switchTab(params: SwitchTabParams): void;
+  /** Shows a short text on the tab, such as an unread count, until it is replaced or the app ends. */
+  setTabBadge(params: TabBadgeParams): void;
   /** While enabled, the shell asks `screen.confirmBack` before leaving the screen. */
   setBackGuard(params: BackGuardParams): void;
 }
@@ -610,17 +630,24 @@ export interface MarkPayload {
   data?: Json;
 }
 
+export interface PanPayload {
+  active: boolean;
+}
+
 export interface WebEvents {
   /** React, the SDK and the app's shared chunks are evaluated; the WebView can take a screen. */
   'runtime.ready': RuntimeReadyPayload;
   'runtime.error': RuntimeErrorPayload;
   /** The screen drew its own skeleton while the loader runs; the shell hides its spinner. */
   'screen.fallback': EmptyPayload;
+  'screen.background': ScreenBackground;
   'screen.ready': RenderResult;
   /** A component threw after `screen.ready`. The shell shows its error view with a retry button. */
   'screen.failed': RuntimeErrorPayload;
   /** Sent when scrolling or input settles, so a killed process can be restored. */
   'screen.state': ScreenState;
+  /** A finger is on something that moves sideways, so swiping there must not go back. iOS only. */
+  'screen.pan': PanPayload;
   'app.mark': MarkPayload;
   /** The routes as they are now. Only pages of a dev server send it, and only shells that load one listen. */
   'dev.manifest': Manifest;

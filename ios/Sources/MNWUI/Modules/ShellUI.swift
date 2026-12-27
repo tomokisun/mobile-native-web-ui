@@ -73,11 +73,12 @@ final class ShellUI: UiModule {
     }
 
     func menu(_ params: MenuParams, from screen: ScreenHandle) async -> ChoiceResult {
+        guard !params.items.isEmpty else { return ChoiceResult() }
         guard #available(iOS 17.4, *), let anchor = params.anchor, let source = webView(of: screen) else {
             return await actionSheet(params, from: screen)
         }
-        // UIKit opens neither a menu without items nor one outside the window, and does not say so.
-        guard !params.items.isEmpty, source.window != nil else { return ChoiceResult() }
+        // UIKit does not open a menu outside the window, and does not say so.
+        guard source.window != nil else { return ChoiceResult() }
         return await withCheckedContinuation { continuation in
             let answer = Answer(continuation, otherwise: ChoiceResult())
             let button = MenuAnchor(frame: frame(anchor, in: source))

@@ -49,6 +49,27 @@ for (const platform of ['ios', 'android']) {
       await expect(log(page)).toHaveText('最後の操作: メール4を開く');
     });
 
+    test('the actions reach the edge while a row pulled too far goes back', async ({ page }) => {
+      const mail = row(page, 'メール2');
+      const actions = mail.locator('.mnwui-actions');
+      const own = await actions.evaluate((el) => (el as HTMLElement).offsetWidth);
+      await drag(page, mail, -own - 45, 0, false);
+      await actions.evaluate((el) => {
+        const seen: number[] = [];
+        const look = () => {
+          seen.push(el.closest('.mnwui-swipable')!.getBoundingClientRect().right - el.getBoundingClientRect().right);
+          requestAnimationFrame(look);
+        };
+        addEventListener('pointerup', () => requestAnimationFrame(look), { once: true });
+        Object.assign(window, { seen });
+      });
+      await page.mouse.up();
+      await expect.poll(() => shift(mail)).toBe(-own);
+      const gaps = await page.evaluate(() => (window as unknown as { seen: number[] }).seen);
+      expect(gaps.length).toBeGreaterThan(5);
+      expect(Math.max(...gaps)).toBeLessThan(1);
+    });
+
     test('a tap on the open row closes it, and a short swipe does not open it', async ({ page }) => {
       const mail = row(page, 'メール2');
       await drag(page, mail, -30);

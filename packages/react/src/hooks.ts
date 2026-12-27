@@ -1,4 +1,4 @@
-import { BridgeError, native, now, on, type AppState, type BarButton, type Json, type NotificationPayload, type OpenParams, type Presentation, type ScreenOptions, type ShareParams } from '@mnwui/bridge';
+import { BridgeError, native, now, on, type AppState, type BarButton, type Json, type NativeEvents, type NotificationPayload, type OpenParams, type Presentation, type ScreenOptions, type ShareParams } from '@mnwui/bridge';
 import { useQueries } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DependencyList } from 'react';
 import { useScreenContext, type Route } from './context.ts';
@@ -28,6 +28,8 @@ export interface Navigation {
   /** Sets the result that is delivered however the screen closes. */
   setResult(result: Json): Promise<void>;
   switchTab(id: string): Promise<void>;
+  /** Shows a count or a short text on a tab. `0`, `''` and `null` remove it. */
+  setTabBadge(id: string, badge: number | string | null): Promise<void>;
   share(content: string | ShareParams): Promise<boolean>;
 }
 
@@ -56,6 +58,7 @@ const navigation: Navigation = {
   dismiss: (result) => native.navigation.dismiss({ result }),
   setResult: (result) => native.navigation.setResult({ result }),
   switchTab: (id) => native.navigation.switchTab({ id }),
+  setTabBadge: (id, badge) => native.navigation.setTabBadge({ id, text: badge ? String(badge) : undefined }),
   share: async (content) =>
     (await native.device.share(typeof content === 'string' ? (/^https?:/.test(content) ? { url: content } : { text: content }) : content)).completed,
 };
@@ -66,7 +69,8 @@ export function useRoute<P extends Record<string, string> = Record<string, strin
   return useScreenContext().route as Route & { params: P };
 }
 
-type Resolved<T> = T extends QuerySpec<infer D> ? D : T extends object ? { [K in keyof T]: T[K] extends QuerySpec<infer D> ? D : T[K] } : T;
+type Field<T> = T extends QuerySpec<infer D> ? D : T;
+type Resolved<T> = T extends QuerySpec<infer D> ? D : T extends object ? { [K in keyof T]: Field<T[K]> } : T;
 type DataOf<T> = T extends (...args: any[]) => infer R ? Resolved<Awaited<R>> : T;
 
 /**
@@ -118,6 +122,10 @@ export function useScreenOptions(options: DynamicScreenOptions, _deps?: Dependen
   const json = JSON.stringify(wire);
   const guarded = onBack !== undefined;
 
+  const { largeTitle } = options;
+  useLayoutEffect(() => {
+    if (largeTitle !== undefined) document.documentElement.toggleAttribute('data-large-title', largeTitle);
+  }, [largeTitle]);
   // Layout effects run before `ready` is reported, so the bar is right when the push starts.
   useLayoutEffect(() => { if (json !== '{}') void native.screen.setOptions(JSON.parse(json)); }, [json]);
   useLayoutEffect(() => {
@@ -167,6 +175,12 @@ export function useScreenLifecycle(callbacks: ScreenLifecycle): void {
 export function useScreenResult<T = Json>(listener: (result: T | undefined, url: string) => void): void {
   const latest = useLatest(listener);
   useEffect(() => on('navigation.result', ({ result, url }) => latest.current(result as T | undefined, url)), [latest]);
+}
+
+/** Listens to an event an app's own native module sends, while the component is mounted. */
+export function useNativeEvent<T extends keyof NativeEvents>(topic: T, listener: (payload: NativeEvents[T]) => void): void {
+  const latest = useLatest(listener);
+  useEffect(() => on(topic, (payload) => latest.current(payload)), [topic, latest]);
 }
 
 /** State that survives hibernation and process kills. Values must be JSON. */

@@ -2,10 +2,11 @@
 // Builds the web bundles the OTA items need into demo/releases, one directory per case.
 // Run after the embedded bundle was built: updates have to be newer than it.
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { generateKeys, publish } from '../../packages/release/src/index.ts';
 
 const web = fileURLToPath(new URL('../web', import.meta.url));
@@ -33,7 +34,12 @@ const editManifest = (dist, values) => {
 release('good');
 release('wrong-key', undefined, generateKeys().privateKey);
 const tampered = join(release('tampered'), 'files');
-for (const file of readdirSync(tampered)) appendFileSync(join(tampered, file), ' ');
+// A sound archive of the right size, so that only the signed hash of the content can tell.
+for (const file of readdirSync(tampered)) {
+  const content = inflateRawSync(readFileSync(join(tampered, file)));
+  content[0] ^= 1;
+  writeFileSync(join(tampered, file), deflateRawSync(content));
+}
 release('newer-shell', (dist) => editManifest(dist, { minShellVersion: '99.0.0' }));
 release('broken', (dist) => {
   editManifest(dist, { bundleVersion: '3.0.0' });

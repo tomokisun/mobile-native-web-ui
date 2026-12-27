@@ -3,6 +3,9 @@
 <resources>
     <string name="mnwui_error_title">تعذّر التحميل</string>
     <string name="mnwui_error_message">تحقّق من اتصالك وحاول مرة أخرى.</string>
+    <string name="mnwui_webview_title">التحديث مطلوب</string>
+    <string name="mnwui_webview_message">حدّث Android System WebView، ثم افتح التطبيق مرة أخرى.</string>
+    <string name="mnwui_webview_update">تحديث</string>
     <string name="mnwui_retry">إعادة المحاولة</string>
     <string name="mnwui_cancel">إلغاء</string>
     <string name="mnwui_close">إغلاق</string>
