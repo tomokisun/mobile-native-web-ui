@@ -173,6 +173,12 @@ function closeFromOutside(event: globalThis.PointerEvent): void {
   for (const type of ['pointerup', 'pointercancel']) addEventListener(type, done, { capture: true, once: true });
 }
 
+/**
+ * Chromium tells TalkBack at most twice a second where things are. It keeps what comes in between until the
+ * page draws again, so without another frame the rows would stay where they slid from. Seen in WebView 133 and 145.
+ */
+const drawOnceMore = () => { setTimeout(() => requestAnimationFrame(() => {}), 600); };
+
 /** When the action takes the row away, the rows below it slide up instead of jumping. */
 function closeGap(item: HTMLElement): void {
   const parent = item.parentElement;
@@ -189,9 +195,11 @@ function closeGap(item: HTMLElement): void {
     if (item.isConnected) return;
     observer.disconnect();
     const moved = below.map(({ row, before }) => ({ row, by: before - top(row) }));
+    let slide: Animation | undefined;
     for (const { row, by } of moved) {
-      if (row.isConnected && by) row.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 250, easing: 'ease-out' });
+      if (row.isConnected && by) slide = row.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 250, easing: 'ease-out' });
     }
+    if (slide) slide.onfinish = drawOnceMore;
   });
   observer.observe(parent, { childList: true });
   // By then the user has said no, or the rows have moved for another reason.
