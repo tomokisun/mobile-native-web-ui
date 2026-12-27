@@ -99,8 +99,10 @@ public final class Shell: NSObject {
         }
         if let controller {
             for (stack, tab) in zip(stacks, tabs) {
+                // SwiftUI tabs draw the filled symbol. An app that names a selected one wants the two to differ.
+                let filled = tab.selectedSystemIcon == nil ? tab.systemIcon.flatMap { UIImage(systemName: "\($0).fill") } : nil
                 stack.tabBarItem = UITabBarItem(
-                    title: tab.title, image: tab.systemIcon.flatMap { UIImage(systemName: $0) },
+                    title: tab.title, image: filled ?? tab.systemIcon.flatMap { UIImage(systemName: $0) },
                     selectedImage: tab.selectedSystemIcon.flatMap { UIImage(systemName: $0) }
                 )
                 stack.tabBarItem.accessibilityIdentifier = tab.id
@@ -576,14 +578,12 @@ public final class Shell: NSObject {
 
     /// A page may navigate as soon as it is drawn, before its own push has started. Its calls go on in the order they came.
     func waitUntilPlaced(_ screen: ScreenHandle) async {
-        let before = screen.placing
-        let turn = Task {
-            await before?.value
-            await placed(screen)
-        }
-        screen.placing = turn
-        await turn.value
-        if screen.placing == turn { screen.placing = nil }
+        if screen.isPlacing { await withCheckedContinuation { screen.placing.append($0) } }
+        screen.isPlacing = true
+        await placed(screen)
+        // The next call can only run once this one waits again, and by then the shell knows what it does.
+        // Tasks that await each other are woken in any order.
+        if screen.placing.isEmpty { screen.isPlacing = false } else { screen.placing.removeFirst().resume() }
     }
 
     private func placed(_ screen: ScreenHandle) async {
