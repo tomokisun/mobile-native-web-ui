@@ -1,6 +1,5 @@
 package com.example.mnwui.demo.uitests
 
-import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -71,10 +70,10 @@ class WebFeelTest : DemoTest() {
         launch()
         openLab("文字とジェスチャー")
         val link = expect("商品1へのリンク")
-        val windows = InstrumentationRegistry.getInstrumentation().uiAutomation.windows.size
+        val windows = uiAutomation.windows.size
         longPress(link, 1_500)
         assertFalse(device.wait(Until.hasObject(selectionMenu), 1_000))
-        assertEquals("something opened", windows, InstrumentationRegistry.getInstrumentation().uiAutomation.windows.size)
+        assertEquals("something opened", windows, uiAutomation.windows.size)
         assertEquals("/lab/text", state().url)
     }
 

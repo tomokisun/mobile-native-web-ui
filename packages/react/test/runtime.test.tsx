@@ -199,13 +199,27 @@ it('reports the last input at once when the app is left', async () => {
   shell.send('app.state', { state: 'inactive' });
   expect(states()).toHaveLength(0);
 
+  shell.send('app.state', { state: 'active' });
   const memo = document.querySelector<HTMLInputElement>('[name=memo]')!;
-  memo.value = 'keep';
-  memo.dispatchEvent(new Event('input', { bubbles: true }));
+  const type = (value: string) => { memo.value = value; memo.dispatchEvent(new Event('input', { bubbles: true })); };
+  type('keep');
+  expect(states()).toHaveLength(0);
   shell.send('app.state', { state: 'inactive' });
   expect(states().map((e) => e.payload)).toMatchObject([{ fields: { memo: 'keep' } }]);
+  // The keyboard hands over its last text once the app is already left.
+  type('keep this');
+  expect(states().map((e) => e.payload)).toMatchObject([{ fields: { memo: 'keep' } }, { fields: { memo: 'keep this' } }]);
   shell.send('app.state', { state: 'background' });
-  expect(states()).toHaveLength(1);
+  expect(states()).toHaveLength(2);
+});
+
+it('gives the loader the saved values of a restored screen', async () => {
+  const loader = vi.fn(async () => null);
+  const screen = defineScreen({ route: '/items/:id', loader, component: () => null });
+  await render(await start(screen));
+  expect(loader).toHaveBeenLastCalledWith(expect.objectContaining({ restored: undefined }));
+  await render(await start(screen), { state: { scrollY: 0, values: { oldest: 40 }, fields: {} } });
+  expect(loader).toHaveBeenLastCalledWith(expect.objectContaining({ restored: { oldest: 40 } }));
 });
 
 it('leaves rows out of view for later only while a screen opens at its top', async () => {
@@ -305,6 +319,27 @@ it('lets WebKit count the bars on iOS', async () => {
   document.head.innerHTML = '<meta name="viewport" content="width=device-width, viewport-fit=cover, interactive-widget=resizes-content">';
   await start(defineScreen({ route: '/items/:id', component: () => null }));
   expect(document.querySelector<HTMLMetaElement>('meta[name=viewport]')!.content).toBe('width=device-width, interactive-widget=resizes-content');
+});
+
+it('tells iOS while a finger is on something that moves sideways', async () => {
+  const shell = await start(defineScreen({
+    route: '/items/:id',
+    component: () => <><input type="range" /><div data-mnwui-pan-x=""><b>handle</b></div><p>text</p></>,
+  }));
+  await render(shell);
+  // Every app started by the tests above listens on the same document.
+  const pans = () => shell.events.filter((event) => event.topic === 'screen.pan').map((event) => event.payload.active)
+    .filter((active, i, all) => active !== all[i - 1]);
+  const touch = (type: string, selector: string) =>
+    document.querySelector(selector)!.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { touches: [] }));
+  touch('touchstart', 'p');
+  touch('touchend', 'p');
+  expect(pans()).toEqual([]);
+  for (const selector of ['input', 'b']) {
+    touch('touchstart', selector);
+    touch('touchend', selector);
+  }
+  expect(pans()).toEqual([true, false, true, false]);
 });
 
 it('replaces a screen that redirects before it is on the stack', async () => {

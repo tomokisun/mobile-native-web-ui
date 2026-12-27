@@ -77,7 +77,7 @@ final class WebViewLifetimeTests: DemoTestCase {
         // The page hands its state to the shell once typing pauses for a moment.
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         debug("kill-visible")
-        eventually(timeout: 15, "screen did not come back with its input") { memo.exists && memo.value as? String == "keep" }
+        eventually("screen did not come back with its input") { memo.exists && memo.value as? String == "keep" }
         expect(bar("トートバッグ 1"))
         tap("カートに入れる")
         expect(element("カート 1点"))
@@ -106,7 +106,7 @@ final class WebViewLifetimeTests: DemoTestCase {
         }
         openItem("トートバッグ 1")
         swipeBack()
-        eventually(timeout: 30, "no spare for the next tab") { ((try? self.shellState())?.spares ?? 0) >= 1 }
+        eventually("no spare for the next tab") { ((try? self.shellState())?.spares ?? 0) >= 1 }
         openTab("アカウント")
         expect(bar("アカウント"))
         openTab("商品")

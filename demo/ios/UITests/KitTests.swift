@@ -54,7 +54,8 @@ final class KitTests: DemoTestCase {
         expect(element("メール2を削除"))
         expectGone(mail)
 
-        drag(row("メール3"), from: 0.9, by: CGVector(dx: -app.frame.width * 0.8, dy: 0))
+        // The finger rests before it moves. WebKit then clicks where it came down, and the next row must not open.
+        drag(row("メール3"), from: 0.9, by: CGVector(dx: -app.frame.width * 0.8, dy: 0), after: 0.4)
         expect(element("メール3を削除"))
         awaitStill(element("メール4"))
         tap("メール4")
@@ -109,12 +110,12 @@ final class KitTests: DemoTestCase {
 
     /// Drags from a place on the line of `element` and holds still at the end, so that speed adds nothing.
     /// `fraction` counts along the element, or along the screen for the short label of a row.
-    private func drag(_ element: XCUIElement, from fraction: CGFloat, by offset: CGVector) {
+    private func drag(_ element: XCUIElement, from fraction: CGFloat, by offset: CGVector, after rest: TimeInterval = 0.05) {
         let line = element.elementType == .slider || element.elementType == .button && element.label.hasPrefix("並べ替え")
             ? element.frame
             : CGRect(x: 0, y: element.frame.minY, width: app.frame.width, height: element.frame.height)
         let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: line.minX + line.width * fraction, dy: line.midY))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(offset), withVelocity: .slow, thenHoldForDuration: 0.2)
+        start.press(forDuration: rest, thenDragTo: start.withOffset(offset), withVelocity: .slow, thenHoldForDuration: 0.2)
     }
 
     /// Where the action of an open row is. The actions of the other rows wait beyond the right edge.

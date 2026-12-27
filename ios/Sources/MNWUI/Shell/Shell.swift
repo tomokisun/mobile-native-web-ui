@@ -122,9 +122,15 @@ public final class Shell: NSObject {
         #endif
     }
 
+    private var themeTint: UIColor? {
+        guard configuration.followsWebTheme, let theme = manifest.theme?.ios,
+              let light = UIColor(hex: theme.light.accent), let dark = UIColor(hex: theme.dark.accent) else { return nil }
+        return UIColor { $0.userInterfaceStyle == .dark ? dark : light }
+    }
+
     /// Warms the first WebView and draws the first screen.
     public func start(in window: UIWindow) {
-        if let tint = configuration.tintColor { window.tintColor = tint }
+        if let tint = configuration.tintColor ?? themeTint { window.tintColor = tint }
         self.window = window
         applyDirection()
         pool.start(in: window)
@@ -420,6 +426,13 @@ public final class Shell: NSObject {
 
         let openerStack = opener?.viewController?.navigationController as? StackController
         let stack = openerStack ?? topStack
+        if stack.isReplacing {
+            while stack.isReplacing { try await Task.sleep(for: .milliseconds(16)) }
+            // The new screen has the id of the one that asked. Neither is left when the user went back.
+            let current = opener.flatMap { screens[$0.id] }
+            guard opener == nil || current != nil else { return OpenResult() }
+            return try await open(params, from: current, forcePresent: forcePresent)
+        }
         guard !stack.isOpening else { return OpenResult() }
         // The second tap of two fast ones: the first screen is already sliding in.
         if let opener, opener.viewController !== topStack.topViewController,
@@ -600,7 +613,11 @@ public final class Shell: NSObject {
         }
         guard !stack.isOpening else { return OpenResult() }
         stack.isOpening = true
-        defer { stack.isOpening = false }
+        stack.isReplacing = true
+        defer {
+            stack.isOpening = false
+            stack.isReplacing = false
+        }
         // Keeping the id means the opener still gets the result of whatever ends up closing.
         let next = makeScreen(url: url, presentation: screen.presentation, openerID: screen.openerID, id: screen.id)
         screens[screen.id] = screen
@@ -626,6 +643,14 @@ public final class Shell: NSObject {
             throw BridgeError(code: "bad_params", message: "no tab \(id)")
         }
         await selectTab(index)
+    }
+
+    /// Shows a short text on a tab, such as an unread count. Nil removes it.
+    public func setTabBadge(_ text: String?, onTab id: String) throws {
+        guard let index = manifest.tabs.firstIndex(where: { $0.id == id }) else {
+            throw BridgeError(code: "bad_params", message: "no tab \(id)")
+        }
+        stacks[index].tabBarItem.badgeValue = text
     }
 
     /// Returns once the tab is on screen.
@@ -781,7 +806,7 @@ public final class Shell: NSObject {
         return rooted(host + url.path(percentEncoded: true)) + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")
     }
 
-    private static func readManifest(_ directory: URL) -> Manifest {
+    static func readManifest(_ directory: URL) -> Manifest {
         do {
             let data = try Data(contentsOf: directory.appending(path: "mnwui.json"))
             guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {

@@ -124,10 +124,10 @@ final class StressTests: DemoTestCase {
         for _ in 1...3 {
             debug("press-two-rows")
             debug("kill-visible")
-            expect(bar("トートバッグ 1"), timeout: 20)
-            expect(element("お気に入り"), timeout: 20)
+            expect(bar("トートバッグ 1"))
+            expect(element("お気に入り"))
             goBack()
-            expect(element("ノート 2"), timeout: 20)
+            expect(element("ノート 2"))
         }
     }
 
@@ -141,7 +141,7 @@ final class StressTests: DemoTestCase {
         app.typeText("draft")
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         debug("kill-visible")
-        eventually(timeout: 20, "the modal did not come back with its input") { comment.exists && comment.value as? String == "draft" }
+        eventually("the modal did not come back with its input") { comment.exists && comment.value as? String == "draft" }
         app.navigationBars["評価"].buttons["閉じる"].tap()
         expect(app.alerts.buttons["破棄"], "the guard has to survive:")
         app.alerts.buttons["破棄"].tap()

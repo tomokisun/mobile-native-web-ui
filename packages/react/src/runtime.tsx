@@ -1,6 +1,6 @@
 import {
   BridgeError, devClient, emit, handle, hasTransport, matchRoute, native, now, on, shell,
-  type FrameSource, type Manifest, type RenderParams, type RenderResult, type ScreenState,
+  type AccessToken, type FrameSource, type Manifest, type RenderParams, type RenderResult, type ScreenState,
 } from '@mnwui/bridge';
 import type { ShellHandlers } from '@mnwui/bridge/testing';
 import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
@@ -9,9 +9,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { hydrateStore, startStoreSync } from './appState.ts';
 import { startAuth } from './auth.ts';
+import { followHomeIndicator } from './bottomInset.ts';
 import { ScreenContext, type LoaderData, type ScreenContextValue } from './context.ts';
 import { captureFields, rememberSecrets, restoreFields } from './fields.ts';
 import { startOnline } from './online.ts';
+import { reportPans } from './pan.ts';
 import { onPrefetch } from './prefetch.ts';
 import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec } from './query.ts';
 import { startResults } from './results.ts';
@@ -29,6 +31,11 @@ export interface AppConfig {
   browser?: () => Promise<{ default: ShellHandlers }>;
   /** Everything made with `defineWrite`. Any screen may be the one that sends what waits. */
   writes?: Write[];
+  /**
+   * The token `authFetch` sends after `login()` in a plain browser, where no shell issues one. Give it
+   * only while `import.meta.env.DEV`, or the bundle contains it.
+   */
+  browserAccessToken?: () => AccessToken | Promise<AccessToken>;
 }
 
 /** How long a loader may run before the screen's skeleton is drawn. */
@@ -48,7 +55,7 @@ function startBelowTheBars(): void {
   if (viewport) viewport.content = viewport.content.replace(/,?\s*viewport-fit=cover/, '');
 }
 
-export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writes = [], browser }: AppConfig): Promise<void> {
+export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writes = [], browser, browserAccessToken }: AppConfig): Promise<void> {
   // The dev client shows these errors itself.
   const root = createRoot(document.getElementById('root')!, devClient() && { onCaughtError() {} });
   const runtime = new Runtime(root, screens, wrapper);
@@ -74,7 +81,8 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writ
     // Only the shells read the manifest otherwise. Tests and other servers may have none.
     const manifest: Partial<Manifest> = await fetch('/mnwui.json').then((response) => response.json()).catch(() => ({}));
     ({ store } = installBrowserShell({
-      locales: manifest.locales, optionsFor: (path) => matchRoute(screens, path)?.route.options, handlers: (await browser?.())?.default,
+      locales: manifest.locales, tabs: manifest.tabs, accessToken: browserAccessToken, routeFor: (path) => matchRoute(screens, path)?.route,
+      handlers: (await browser?.())?.default,
     }));
   }
   document.documentElement.dataset.platform = shell().platform;
@@ -83,7 +91,7 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writ
     document.documentElement.lang = language.locale;
     document.documentElement.dir = language.direction;
   }
-  if (shell().platform === 'ios') startBelowTheBars();
+  if (shell().platform === 'ios') { startBelowTheBars(); reportPans(); followHomeIndicator(); }
   startWrites(writes);
   devClient()?.start({ keep: () => runtime.keep(), update: () => runtime.update(), setOptions: (options) => void native.screen.setOptions(options), emit });
   emit('runtime.ready', { at: now(), bundleVersion });
@@ -101,6 +109,7 @@ class Runtime {
   private rendered = false;
   /** Set while a change waits to be reported. */
   private settle?: ReturnType<typeof setTimeout>;
+  private isActive = true;
   private readonly dev = devClient();
   private params?: RenderParams;
   /** Set while the page shows an error of the dev client. */
@@ -152,7 +161,7 @@ class Runtime {
       if (!this.rendered) {
         await this.draw(this.params);
       } else {
-        const { match, screen, data } = await this.prepare(this.params.url);
+        const { match, screen, data } = await this.prepare(this.params);
         this.context = { ...this.context!, data, options: match.route.options ?? {} };
         const wasBroken = this.broken;
         if (wasBroken) this.attempt += 1;
@@ -181,7 +190,7 @@ class Runtime {
     const receivedAt = now();
     hydrateStore(store);
     onlineManager.setOnline(online ?? true);
-    const { match, screen, data, query } = await this.prepare(url);
+    const { match, screen, data, query } = await this.prepare({ url, state });
 
     this.context = {
       route: { screenId, url, pattern: match.route.pattern, params: match.params, query },
@@ -216,7 +225,10 @@ class Runtime {
     addEventListener('scroll', () => this.stateChanged(), { passive: true });
     addEventListener('input', () => this.stateChanged(), { passive: true });
     // The shell saves its screens soon after this, and the app can be ended at any time from then on.
-    on('app.state', (event) => { if (event.state !== 'active') this.reportState(); });
+    on('app.state', (event) => {
+      this.isActive = event.state === 'active';
+      if (!this.isActive) this.reportState();
+    });
     return result;
   }
 
@@ -232,7 +244,7 @@ class Runtime {
   }
 
   /** Loads the code and the data of a screen. */
-  private async prepare(url: string) {
+  private async prepare({ url, state }: Pick<RenderParams, 'url' | 'state'>) {
     const { pathname, searchParams: query } = new URL(url, 'https://mnwui.invalid');
     const match = matchRoute(this.screens, pathname);
     if (!match) throw new BridgeError('route_not_found', url);
@@ -246,7 +258,7 @@ class Runtime {
     }, FALLBACK_DELAY);
     let data: LoaderData;
     try {
-      data = await load(await screen.loader?.({ url, params: match.params, query }));
+      data = await load(await screen.loader?.({ url, params: match.params, query, restored: state?.values }));
     } catch (error) {
       if (Skeleton) flushSync(() => this.root.render(null));
       throw new BridgeError('loader_failed', error instanceof Error ? error.message : String(error), { cause: error });
@@ -291,6 +303,8 @@ class Runtime {
   private stateChanged(): void {
     clearTimeout(this.settle);
     this.settle = setTimeout(() => this.reportState(), STATE_SETTLE);
+    // The keyboard hands over its last text after the app was left. Then there is no time to let it settle.
+    if (!this.isActive) this.reportState();
   }
 
   private reportState(): void {

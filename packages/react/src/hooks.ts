@@ -28,6 +28,8 @@ export interface Navigation {
   /** Sets the result that is delivered however the screen closes. */
   setResult(result: Json): Promise<void>;
   switchTab(id: string): Promise<void>;
+  /** Shows a count or a short text on a tab. `0`, `''` and `null` remove it. */
+  setTabBadge(id: string, badge: number | string | null): Promise<void>;
   share(content: string | ShareParams): Promise<boolean>;
 }
 
@@ -56,6 +58,7 @@ const navigation: Navigation = {
   dismiss: (result) => native.navigation.dismiss({ result }),
   setResult: (result) => native.navigation.setResult({ result }),
   switchTab: (id) => native.navigation.switchTab({ id }),
+  setTabBadge: (id, badge) => native.navigation.setTabBadge({ id, text: badge ? String(badge) : undefined }),
   share: async (content) =>
     (await native.device.share(typeof content === 'string' ? (/^https?:/.test(content) ? { url: content } : { text: content }) : content)).completed,
 };
@@ -66,7 +69,8 @@ export function useRoute<P extends Record<string, string> = Record<string, strin
   return useScreenContext().route as Route & { params: P };
 }
 
-type Resolved<T> = T extends QuerySpec<infer D> ? D : T extends object ? { [K in keyof T]: T[K] extends QuerySpec<infer D> ? D : T[K] } : T;
+type Field<T> = T extends QuerySpec<infer D> ? D : T;
+type Resolved<T> = T extends QuerySpec<infer D> ? D : T extends object ? { [K in keyof T]: Field<T[K]> } : T;
 type DataOf<T> = T extends (...args: any[]) => infer R ? Resolved<Awaited<R>> : T;
 
 /**
