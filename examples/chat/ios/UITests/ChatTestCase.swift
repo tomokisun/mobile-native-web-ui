@@ -87,8 +87,10 @@ class ChatTestCase: XCTestCase {
 
     /// In view between the bar and the text field.
     func expectReadable(_ text: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
-        let message = app.webViews.staticTexts[text]
-        expect(message, timeout: timeout, file: file, line: line)
+        // The server keeps what an earlier run of the test wrote.
+        let messages = app.webViews.staticTexts.matching(identifier: text)
+        expect(messages.firstMatch, timeout: timeout, file: file, line: line)
+        let message = messages.element(boundBy: messages.count - 1)
         eventually("\(text) is out of view: \(message.frame), field \(field.frame)", timeout: 5, file: file, line: line) {
             message.frame.maxY <= self.field.frame.minY + 1 && message.frame.minY >= self.app.navigationBars.firstMatch.frame.maxY - 1
         }
