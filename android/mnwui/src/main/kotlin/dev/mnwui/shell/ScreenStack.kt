@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewOutlineProvider
 import android.view.animation.PathInterpolator
+import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import androidx.activity.BackEventCompat
 import androidx.core.view.ViewCompat
@@ -255,9 +256,16 @@ internal var ViewGroup.takesFocus: Boolean
     get() = descendantFocusability != ViewGroup.FOCUS_BLOCK_DESCENDANTS
     set(value) { descendantFocusability = if (value) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS }
 
-/** The keyboard goes on in [to] when it was in [from], which is covered or about to go away. */
+/** The focus goes on to [to] when it was in [from], which is covered or about to go away. */
 internal fun passFocus(from: View, to: Screen) {
-    if (from.hasFocus() && !to.takeFocus()) from.clearFocus()
+    if (!from.hasFocus()) return
+    from.closeKeyboard()
+    if (!to.takeFocus()) from.clearFocus()
+}
+
+/** For a view that hands the focus on. Android closes the keyboard only when the focus goes nowhere. */
+internal fun View.closeKeyboard() {
+    context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
 }
 
 internal fun Screen.takeFocus(): Boolean {

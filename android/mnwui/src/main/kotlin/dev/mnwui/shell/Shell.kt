@@ -646,6 +646,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         modal.stack.isActive = false
         // Tab may have left the modal's last control, and then no view has the focus.
         val hadFocus = modal.hasFocus() || !view.isInTouchMode
+        if (modal.hasFocus()) modal.closeKeyboard()
         overlay.removeView(modal)
         coverLayers()
         if (hadFocus) topStack.top?.takeFocus()

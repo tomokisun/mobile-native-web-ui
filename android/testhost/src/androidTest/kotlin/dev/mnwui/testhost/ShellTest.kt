@@ -735,6 +735,38 @@ class ShellTest {
         expect("the tab bar is back") { keyboard() == 0 && below() == before && tabBarShown() }
     }
 
+    /** The focus goes on to the page that comes into view, and the keyboard must not. */
+    @Test
+    fun theKeyboardClosesWithItsScreen() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("settings put secure show_ime_with_hard_keyboard 1").close()
+        val ime = WindowInsetsCompat.Type.ime()
+        fun isOpen() = onMain { ViewCompat.getRootWindowInsets(it.shell.view)?.isVisible(ime) == true }
+        fun type(field: String) {
+            js("$field.focus()")
+            onMain { activity ->
+                webView(activity).requestFocus()
+                WindowInsetsControllerCompat(activity.window, webView(activity)).show(ime)
+            }
+            waitFor("the keyboard for $field", 15_000) { isOpen() }
+        }
+        // Espresso's back would close the keyboard instead of the screen.
+        fun back() = onMain { it.onBackPressedDispatcher.onBackPressed() }
+
+        open("/items/5")
+        waitVisible("/items/5")
+        type("document.querySelector('[name=memo]')")
+        back()
+        waitVisible("/")
+        waitFor("no keyboard on the screen below", 15_000) { !isOpen() }
+
+        open("/pick")
+        waitVisible("/pick")
+        type("document.body.appendChild(document.createElement('input'))")
+        back()
+        waitVisible("/")
+        waitFor("no keyboard behind the sheet", 15_000) { !isOpen() }
+    }
+
     @Test
     fun leftButtonShowsItsTitle() {
         open("/settings")
