@@ -131,6 +131,15 @@ test('the page moves with a field in a bar at its bottom', async ({ shell }) => 
   await keyboard(0);
   await expect.poll(top).toBe(500);
 
+  // Again in the same field, on a device that takes its time.
+  await field(page, '返信').click();
+  await page.waitForTimeout(600);
+  await page.evaluate(() => scrollTo(0, 1000));
+  await keyboard(300);
+  await expect.poll(top).toBe(800);
+  await keyboard(0);
+  await expect.poll(top).toBe(500);
+
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   await keyboard(300);
   await expect.poll(end).toBe(0);

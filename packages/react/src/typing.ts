@@ -120,10 +120,13 @@ function movePageWithBar(): void {
       if (scrollY < page.scrollHeight - height - 1) scrollBy(0, change);
     }
   };
-  addEventListener('focusin', () => {
+  const begin = () => {
     start = scrollY;
     if (barOfField()) hold(start);
-  });
+  };
+  addEventListener('focusin', begin);
+  // A field stays focused when a finger drags the keyboard away, and a tap brings the keyboard back.
+  addEventListener('click', ({ target }) => { if (isTextField(target)) begin(); }, true);
   addEventListener('touchstart', () => { isTouched = true; start = undefined; }, { capture: true, passive: true });
   for (const type of ['touchend', 'touchcancel'] as const) {
     addEventListener(type, ({ touches }) => { isTouched = touches.length > 0; }, { capture: true, passive: true });
