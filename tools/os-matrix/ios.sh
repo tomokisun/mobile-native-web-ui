@@ -10,25 +10,19 @@ summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
 xcodebuild -version
 df -h / | tail -1
 
-# Prints "identifier version" of the runtime, or nothing.
-runtime() {
-  xcrun simctl list runtimes available -j | python3 -c '
-import json, sys
-want = sys.argv[1]
-found = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS"]
-found.sort(key=lambda r: [int(n) for n in r["version"].split(".")])
-found = [r for r in found if want == "latest" or (r["version"] + ".").startswith(want + ".")]
-if found: print(found[-1]["identifier"], found[-1]["version"])' "$1"
-}
-
-# The first Pro the runtime supports: an old one, since those are what old versions run on. Not just the first iPhone,
-# because iOS 27 lists its phones in changing order, and the iPhone Duo puts its bars at the side, where two tests don't look.
-device() {
+# Prints "runtime version device" for that iOS, or nothing. The device is the first Pro the runtime lists: an old one,
+# since those are what old versions run on. There can be a second runtime of the same version that has only the iPhone Duo,
+# whose bars are at the side, where two of the tests don't look.
+find_runtime() {
   xcrun simctl list runtimes available -j | python3 -c '
 import json, re, sys
-r = next(r for r in json.load(sys.stdin)["runtimes"] if r["identifier"] == sys.argv[1] and r["version"] == sys.argv[2])
-phones = [d for d in r["supportedDeviceTypes"] if re.fullmatch(r"iPhone \d+ Pro", d["name"])]
-print(phones[0]["identifier"])' "$@"
+want = sys.argv[1]
+found = []
+for r in json.load(sys.stdin)["runtimes"]:
+    phones = [d["identifier"] for d in r["supportedDeviceTypes"] if re.fullmatch(r"iPhone \d+ Pro", d["name"])]
+    if r["platform"] == "iOS" and phones and (want == "latest" or (r["version"] + ".").startswith(want + ".")):
+        found.append(([int(n) for n in r["version"].split(".")], r["identifier"], r["version"], phones[0]))
+if found: print(*max(found)[1:])' "$1"
 }
 
 # After its first boot a simulator launches some 250 processes. Until they are done, iOS 27 can stand still
@@ -61,10 +55,10 @@ echo "| iOS | 端末 | 結果 | 落ちたテスト |
 |---|---|---|---|" >> "$summary"
 for want in "$@"; do
   echo "::group::iOS $want"
-  read -r id version <<< "$(runtime "$want")"
+  read -r id version type <<< "$(find_runtime "$want")"
   if [ -z "${id:-}" ]; then
     time xcodebuild -downloadPlatform iOS -buildVersion "$want" 2>&1 | tr '\r' '\n' | tail -1
-    read -r id version <<< "$(runtime "$want")"
+    read -r id version type <<< "$(find_runtime "$want")"
     # Or every process loads its libraries one by one: the first boot took 16 minutes, and WebKit's processes 90 seconds.
     time xcrun simctl runtime dyld_shared_cache update --all > results/cache.log 2>&1 || tail -5 results/cache.log
   fi
@@ -72,14 +66,13 @@ for want in "$@"; do
     echo "::endgroup::"; echo "::error::iOS $want is not available"; xcrun simctl list runtimes
     echo "| $want | | 入手できない | |" >> "$summary"; status=1; continue
   fi
-  type=$(device "$id" "$version")
   udid=$(xcrun simctl create "matrix $version" "$type" "$id")
   export TEST_RUNNER_SCREENSHOT_DIR="$PWD/results/$version"
   mkdir -p "$TEST_RUNNER_SCREENSHOT_DIR"
   log="results/$version.log"
   # A simulator that is still booting stalls WebKit's processes for seconds.
   time xcrun simctl bootstatus "$udid" -b > /dev/null
-  settle
+  [ "${version%%.*}" -lt 27 ] || settle
   python3 push-server.py "$udid" dev.mnwui.TestHost &
   push=$!
   # xcodebuild can wait for good after a test that hung, and then nobody would see its log.
