@@ -52,6 +52,8 @@ export function copyStarter(part: '' | 'ios' | 'android', target: string, { titl
     if (BINARY.test(path)) { cpSync(from, to); continue; }
     let text = edit(path, readFileSync(from, 'utf8'));
     if (text === undefined) continue;
+    // The starter is tried with the newest packages. An app wants the same ones every time.
+    if (/(^|\/)\.?gitignore$/.test(path)) text = replace(text, 'package-lock.json\n', '*.local\n');
     if (path === 'ios/project.yml') {
       text = replace(text, 'bundleIdPrefix: com.example\n', `bundleIdPrefix: ${ID_PREFIX}\n`);
       text = replace(text, '      properties:\n', `      properties:\n        CFBundleDisplayName: ${YAML_TITLE}\n`);
