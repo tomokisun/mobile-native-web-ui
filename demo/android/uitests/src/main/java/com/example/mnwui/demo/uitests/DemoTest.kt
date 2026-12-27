@@ -138,12 +138,16 @@ abstract class DemoTest {
     private fun countNodes(node: AccessibilityNodeInfo?): Int =
         if (node == null) 0 else 1 + (0 until node.childCount).sumOf { countNodes(node.getChild(it)) }
 
-    private fun describeScreen(): String = buildString {
+    /** An accessibility client that missed an event keeps an old tree, although the app has the right one. */
+    private fun countNodes(): String {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        // An accessibility client that missed an event keeps an old tree, although the app has the right one.
         val known = runCatching { countNodes(automation.rootInActiveWindow) }.getOrNull()
         automation.clearCache()
-        appendLine("nodes: $known known to the client, ${runCatching { countNodes(automation.rootInActiveWindow) }.getOrNull()} in the app")
+        return "$known known to the client, ${runCatching { countNodes(automation.rootInActiveWindow) }.getOrNull()} in the app"
+    }
+
+    private fun describeScreen(): String = buildString {
+        appendLine("nodes: ${countNodes()}")
         appendLine("state: " + runCatching { debug("state") }.getOrElse { it.toString() })
         appendLine("ink: " + runCatching { Pixels().inkRatio(0.0, 0.2, 1.0, 0.6) }.getOrNull())
         var left = 70
@@ -188,13 +192,15 @@ abstract class DemoTest {
     }
 
     protected fun tap(label: String) {
+        var missed = ""
         repeat(8) {
             val target = find(label, if (it == 0) 10_000 else 500)
+            if (it == 0 && target == null) missed = " (nodes before scrolling: ${countNodes()})"
             // The page may redraw between finding a row and pressing it.
             if (runCatching { target!!.visibleBounds.height() > 8 && target.click().let { true } }.getOrDefault(false)) return
             scroll(Direction.DOWN, 0.4f)
         }
-        fail("could not tap: $label")
+        fail("could not tap: $label$missed")
     }
 
     /** The control itself; its row carries the same label. Chromium reports switches as toggle buttons. */
