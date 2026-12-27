@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import android.view.View
@@ -170,6 +169,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private var preparedExpiry: Job? = null
     private var tabChange: Job? = null
     private val trimCallbacks = TrimCallbacks()
+    private val lateState = LateState(activity.noBackupFilesDir)
 
     private val content = FrameLayout(context)
     private val main = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -203,7 +203,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             kept.locale = it.locale
         }
 
-        val saved = activity.savedStateRegistry.consumeRestoredStateForKey(STATE_KEY)?.getString("state")?.let(::JSONObject)
+        val saved = activity.savedStateRegistry.consumeRestoredStateForKey(STATE_KEY)?.let(lateState::restore)?.let(::JSONObject)
         savedModals = saved?.optJSONArray("modals")
         isRestored = saved != null
         selected = saved?.optInt("tab")?.takeIf { it in manifest.tabs.indices } ?: 0
@@ -214,9 +214,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
                 setInitial(savedStacks?.optJSONArray(index)?.let(::restoreStack) ?: listOf(makeScreen(url, Presentation.TabRoot, null)))
             }
         }
-        activity.savedStateRegistry.registerSavedStateProvider(STATE_KEY) {
-            Bundle().apply { putString("state", saveState()) }
-        }
+        activity.savedStateRegistry.registerSavedStateProvider(STATE_KEY) { lateState.save(saveState()) }
 
         main.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         tabBar?.let {
@@ -857,6 +855,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     private fun observeActivity() {
         activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) = lateState.started()
+
             override fun onResume(owner: LifecycleOwner) {
                 report(AppState.Active)
                 // The first check waits for the first screen.
@@ -899,6 +899,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         pool.drain()
         scope.cancel()
     }
+
+    internal fun stateReported() = lateState.changed(::saveState)
 
     /** Android crashes apps whose saved state is too large, so then only the stacks themselves are kept. */
     private fun saveState(): String =
