@@ -106,7 +106,7 @@ final class UnitTests: XCTestCase {
         let routes = [
             "app://items/1?a=b": "/items/1?a=b", "app:///items/1": "/items/1", "https://example.com": "/",
             "https://example.com//evil.example/x": "/evil.example/x", "app:////evil.example": "/evil.example",
-            "app:": "/", "app:items": "/", "app:items?a=b": "/", "app:https://evil.example/": "/",
+            "app:": "/", "app:items": "/", "app:items?a=b": "/?a=b", "app:https://evil.example/": "/",
         ]
         for (url, route) in routes { XCTAssertEqual(Shell.route(from: URL(string: url)!), route, url) }
     }

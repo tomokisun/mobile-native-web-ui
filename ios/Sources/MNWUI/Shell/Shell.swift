@@ -776,12 +776,12 @@ public final class Shell: NSObject {
 
     /// `myapp://items/1` and `https://example.com/items/1` both open `/items/1`.
     static func route(from url: URL) -> String {
-        // `myapp:items` has neither. iOS 17.0 ends the app when `URL.path(percentEncoded:)` is asked about it.
-        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: true),
-              parts.percentEncodedHost != nil || parts.percentEncodedPath.hasPrefix("/") else { return "/" }
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return "/" }
         let web = url.scheme == "https" || url.scheme == "http"
         let host = web ? "" : parts.percentEncodedHost.map { "/" + $0 } ?? ""
-        return rooted(host + parts.percentEncodedPath) + (parts.percentEncodedQuery.map { "?" + $0 } ?? "")
+        // `myapp:items` has no path but a name. iOS 17.0 ends the app when `URL.path(percentEncoded:)` is asked about it.
+        let path = parts.percentEncodedPath.hasPrefix("/") ? parts.percentEncodedPath : ""
+        return rooted(host + path) + (parts.percentEncodedQuery.map { "?" + $0 } ?? "")
     }
 
     private static func readManifest(_ directory: URL) -> Manifest {
