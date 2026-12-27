@@ -18,15 +18,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: alone-a, only: STR01, repeat: 14 }
-          - { name: alone-b, only: STR01, repeat: 14 }
-          - { name: long-session, only: STR01, repeat: 1, rounds: 200 }
-          - { name: full-a }
-          - { name: full-b }
-          - { name: full-c }
-          - { name: full-d }
+          - { name: before80-a, ref: 574450d4 }
+          - { name: before80-b, ref: 574450d4 }
+          - { name: before80-c, ref: 574450d4 }
+          - { name: before80-d, ref: 574450d4 }
+          - { name: before80-e, ref: 574450d4 }
+          - { name: before80-f, ref: 574450d4 }
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - if: matrix.ref
+        run: |
+          git checkout ${{ matrix.ref }}
+          git checkout ${{ github.sha }} -- .github/experiment
       - uses: actions/setup-node@v4
         with:
           node-version: 22
