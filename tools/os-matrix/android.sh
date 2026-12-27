@@ -20,9 +20,6 @@ adb shell settings put global hide_error_dialogs 1
 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
 adb shell dumpsys window | grep mCurrentFocus
 
-root
-adb shell setprop debug.mnwui.touch "$VARIANT"
-echo "variant: $(adb shell getprop debug.mnwui.touch)"
 result=OK
 : > run.log
 # Before Android 15, accessibility stays on in a process once a test had it on, and this one needs it off.
@@ -30,7 +27,6 @@ if [ -z "${ONLY:-}" ] && [ "$api" -lt 35 ]; then
   ONLY=ShellTest#goingBackTwiceKeepsTheScrollPosition timeout 300 bash android/testhost/run-tests.sh >> run.log 2>&1 || result=NG
 fi
 timeout 1500 bash android/testhost/run-tests.sh >> run.log 2>&1 || result=NG
-grep -a 'runs failed\|^OK\|^Tests run\|^[0-9]*) \|cannot read the page' run.log
 tail -150 run.log
 [ $result = OK ] || adb shell dumpsys window | grep mCurrentFocus
 failed=$(grep -aoE '^[0-9]+\) [A-Za-z0-9_]+\(' run.log | sed -E 's/^[0-9]+\) (.*)\(/\1/' | sort -u | paste -sd, -)
