@@ -250,7 +250,15 @@ abstract class DemoTest {
     protected fun type(text: String) {
         val field = device.wait(Until.findObject(By.clazz("android.widget.EditText").focused(true)), 10_000)
         assertNotNull("no focused field", field)
+        skipKeyboardIntro()
         field.text = text
+    }
+
+    /** Gboard asks for a layout the first time it opens on a device, and covers the page. */
+    private fun skipKeyboardIntro() {
+        if (keyboardIntroduced) return
+        device.wait(Until.findObject(By.pkg(Pattern.compile(".*inputmethod.*")).text("スキップ")), 5_000)?.click()
+        keyboardIntroduced = true
     }
 
     protected fun keyboardShown() = device.executeShellCommand("dumpsys input_method").contains("mInputShown=true")
@@ -285,5 +293,6 @@ abstract class DemoTest {
 
     companion object {
         const val APP = "com.example.mnwui.demo"
+        private var keyboardIntroduced = false
     }
 }
