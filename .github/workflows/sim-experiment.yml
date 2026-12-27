@@ -1,4 +1,5 @@
 name: Simulator experiment
+# Takes the place of the experiment that is still waiting for a macOS runner. Removed before the merge.
 on:
   pull_request:
     paths: ['.github/workflows/sim-experiment.yml']
@@ -8,55 +9,7 @@ concurrency:
   group: sim-experiment-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  boot:
-    runs-on: macos-26
-    timeout-minutes: 45
+  done:
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci > /dev/null && npm run build -w @mnwui/integration-web > /dev/null && (which xcodegen || brew install xcodegen) > /dev/null && cd ios/TestHost && xcodegen
-      - run: nohup python3 -u .github/sim-sampler.py > "$RUNNER_TEMP/samples" 2>&1 &
-      - name: Build alone
-        run: |
-          cd ios/TestHost; date +%T
-          time xcodebuild build-for-testing -project TestHost.xcodeproj -scheme TestHost -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath DerivedData > build.log 2>&1 || { tail -30 build.log; exit 1; }
-      - name: First boots
-        run: |
-          cd ios/TestHost
-          since() { echo "$(date +%T) $1 $(( $(date +%s) - S ))s"; }
-          tests() {
-            local s=$(date +%s)
-            xcodebuild test-without-building -project TestHost.xcodeproj -scheme TestHost -destination "id=$1" -derivedDataPath DerivedData -parallel-testing-enabled NO \
-              -only-testing:TestHostTests/UnitTests -only-testing:TestHostTests/ShellTests/testBackGuardAsksTheWeb -only-testing:TestHostTests/ShellTests/testSheetReturnsItsResult 2>&1 |
-              while IFS= read -r l; do case $l in *"Test Case"*|*"to launch"*|*"TEST EXECUTE"*) echo "+$(( $(date +%s) - s )) $l";; esac; done | grep -E "Shell|to launch|TEST" | cut -c1-160
-            since "tests done"
-          }
-          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print([r["identifier"] for r in json.load(sys.stdin)["runtimes"] if "iOS" in r["name"] and r["isAvailable"]][-1])')
-          echo "$RUNTIME"; DEVICES="$HOME/Library/Developer/CoreSimulator/Devices"
-          try() { # name, whether to start with the saved overrides
-            S=$(date +%s); echo "== $1"
-            D=$(xcrun simctl create "$1" "iPhone 17" "$RUNTIME")
-            if [ "$2" ]; then mkdir -p "$DEVICES/$D/data"; tar -C "$DEVICES/$D/data" -xf overrides.tar; fi
-            xcrun simctl boot "$D"
-            xcrun simctl bootstatus "$D" > /dev/null; since booted; uptime
-            tests "$D"; uptime
-            echo "running: $(xcrun simctl spawn "$D" launchctl list | awk 'NR>1 && $1!="-"' | wc -l), disabled: $(xcrun simctl spawn "$D" launchctl print-disabled system | grep -cE 'disabled|true')"
-          }
-          stop() { xcrun simctl shutdown "$D"; sleep 5; }
-          try control ""
-          xcrun simctl spawn "$D" launchctl list | awk 'NR>1{print $3}' | grep -v UIKitApplication > jobs
-          grep -E 'chronod|news|healthd|HealthBalance|searchd|spotlight|photoanalysis|suggestd|biome|generativeexperiences|modelcatalog|ScreenTime|STExtraction|homed|tipsd|weather|calaccessd|appstored|itunescloud|amsaccounts|familycircle|callservices|corespeech|passd|bookmark|coreduet|proactive|intelligence|parsec|duet' jobs > off || true
-          wc -l jobs off; tr '\n' ' ' < off; echo
-          touch marker; sleep 1
-          xargs -P 8 -I{} xcrun simctl spawn "$D" launchctl disable "system/{}" < off || true
-          sleep 3
-          (cd "$DEVICES/$D/data" && find . -newer "$OLDPWD/marker" -type f 2>/dev/null | grep -iE 'launchd|disabled' | tee /dev/stderr | tar -cf "$OLDPWD/overrides.tar" -T -) || true
-          tar -tf overrides.tar
-          stop
-          try disabled yes; stop
-          try control-again ""; stop
-      - if: always()
-        run: cat "$RUNNER_TEMP/samples"
+      - run: 'true'
