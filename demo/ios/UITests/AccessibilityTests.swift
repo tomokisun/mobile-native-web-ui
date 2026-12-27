@@ -63,8 +63,10 @@ final class AccessibilityTests: DemoTestCase {
         openLab("UIキット")
         let toggle = element("通知", in: .switch)
         expect(toggle)
-        // UISwitch is 51x31. The frame comes rounded to whole points, so the height may read 32.
-        XCTAssertEqual(toggle.frame.width, 51, accuracy: 0.5)
-        XCTAssertEqual(toggle.frame.height, 31, accuracy: 1)
+        // UISwitch is 63x28 from iOS 26 on, and 51x31 before. The frame comes rounded to whole points, so the height may read one more.
+        let size: CGSize
+        if #available(iOS 26, *) { size = CGSize(width: 63, height: 28) } else { size = CGSize(width: 51, height: 31) }
+        XCTAssertEqual(toggle.frame.width, size.width, accuracy: 0.5)
+        XCTAssertEqual(toggle.frame.height, size.height, accuracy: 1)
     }
 }
