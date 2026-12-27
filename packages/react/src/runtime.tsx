@@ -9,9 +9,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { hydrateStore, startStoreSync } from './appState.ts';
 import { startAuth } from './auth.ts';
+import { followHomeIndicator } from './bottomInset.ts';
 import { ScreenContext, type LoaderData, type ScreenContextValue } from './context.ts';
 import { captureFields, rememberSecrets, restoreFields } from './fields.ts';
 import { startOnline } from './online.ts';
+import { reportPans } from './pan.ts';
 import { onPrefetch } from './prefetch.ts';
 import { ensureQuery, isQuerySpec, queryClient, startQuerySync, type QuerySpec } from './query.ts';
 import { startResults } from './results.ts';
@@ -83,7 +85,7 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writ
     document.documentElement.lang = language.locale;
     document.documentElement.dir = language.direction;
   }
-  if (shell().platform === 'ios') startBelowTheBars();
+  if (shell().platform === 'ios') { startBelowTheBars(); reportPans(); followHomeIndicator(); }
   startWrites(writes);
   devClient()?.start({ keep: () => runtime.keep(), update: () => runtime.update(), setOptions: (options) => void native.screen.setOptions(options), emit });
   emit('runtime.ready', { at: now(), bundleVersion });
@@ -152,7 +154,7 @@ class Runtime {
       if (!this.rendered) {
         await this.draw(this.params);
       } else {
-        const { match, screen, data } = await this.prepare(this.params.url);
+        const { match, screen, data } = await this.prepare(this.params);
         this.context = { ...this.context!, data, options: match.route.options ?? {} };
         const wasBroken = this.broken;
         if (wasBroken) this.attempt += 1;
@@ -181,7 +183,7 @@ class Runtime {
     const receivedAt = now();
     hydrateStore(store);
     onlineManager.setOnline(online ?? true);
-    const { match, screen, data, query } = await this.prepare(url);
+    const { match, screen, data, query } = await this.prepare({ url, state });
 
     this.context = {
       route: { screenId, url, pattern: match.route.pattern, params: match.params, query },
@@ -232,7 +234,7 @@ class Runtime {
   }
 
   /** Loads the code and the data of a screen. */
-  private async prepare(url: string) {
+  private async prepare({ url, state }: Pick<RenderParams, 'url' | 'state'>) {
     const { pathname, searchParams: query } = new URL(url, 'https://mnwui.invalid');
     const match = matchRoute(this.screens, pathname);
     if (!match) throw new BridgeError('route_not_found', url);
@@ -246,7 +248,7 @@ class Runtime {
     }, FALLBACK_DELAY);
     let data: LoaderData;
     try {
-      data = await load(await screen.loader?.({ url, params: match.params, query }));
+      data = await load(await screen.loader?.({ url, params: match.params, query, restored: state?.values }));
     } catch (error) {
       if (Skeleton) flushSync(() => this.root.render(null));
       throw new BridgeError('loader_failed', error instanceof Error ? error.message : String(error), { cause: error });

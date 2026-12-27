@@ -402,6 +402,20 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(shell.status.screens.map(\.url), ["/", "/settings"])
     }
 
+    func testScreenOpenedWhileTheReplacementLoadsComesOnTop() async throws {
+        try await start { $0.readyTimeout = .seconds(5) }
+        shell.open(URL(string: "app:///items/1")!)
+        try await waitVisible("/items/1")
+        let screen = try XCTUnwrap(shell.visibleScreen?.handle)
+        let replacing = Task { try await shell.replace(screen, url: "/slow?delay=1000") }
+        try await Task.sleep(for: .milliseconds(100))
+        let opened = try await shell.open("/items/2", from: screen)
+        _ = try await replacing.value
+        XCTAssertNotNil(opened.screenId)
+        try await waitVisible("/items/2")
+        XCTAssertEqual(stack.viewControllers.compactMap { $0.screenHandle?.url }, ["/", "/slow?delay=1000", "/items/2"])
+    }
+
     func testScreenCanRedirectAsSoonAsItIsDrawn() async throws {
         try await start()
         shell.open(URL(string: "app:///redirect")!)
@@ -608,6 +622,17 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(stack.viewControllers.count, 2)
         stack.popViewController(animated: true)
         try await waitVisible("/")
+    }
+
+    func testTabShowsItsBadge() async throws {
+        try await start()
+        let screen = try XCTUnwrap(shell.visibleScreen?.handle)
+        let item = try XCTUnwrap((shell.rootViewController as? UITabBarController)?.viewControllers?[1].tabBarItem)
+        let id = shell.manifest.tabs[1].id
+        try await shell.modules.navigation.setTabBadge(TabBadgeParams(id: id, text: "3"), from: screen)
+        XCTAssertEqual(item.badgeValue, "3")
+        try await shell.modules.navigation.setTabBadge(TabBadgeParams(id: id), from: screen)
+        XCTAssertNil(item.badgeValue)
     }
 
     func testTabsAreDrawnOnFirstSelection() async throws {
