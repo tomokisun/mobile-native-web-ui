@@ -104,7 +104,8 @@ def parts(variant: str, label: str) -> None:
         find(text)
         shoot(f"{label}-{screen}-{variant}")
         if screen == "inputs" and label == "light":
-            tap("名前")
+            # The dump leaves out the label of an empty field in a page.
+            shell("input tap 540 390")
             time.sleep(1)
             shell("input text Hanako")
             shoot(f"{label}-typing-{variant}")

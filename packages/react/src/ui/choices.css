@@ -16,10 +16,12 @@
 .mnwui-radio { order: 1; flex: none; display: grid; place-items: center; width: 18px; height: 18px; }
 .mnwui-radio::after { border-color: var(--mnwui-tint); }
 
-[data-platform='android'] .mnwui-check { width: 18px; height: 18px; border-width: 2px; border-radius: 2px; }
-[data-platform='android'] .mnwui-check::after { width: 5px; height: 10px; border-color: var(--mnwui-on-tint, var(--mnwui-background)); }
+[data-platform='android'] .mnwui-check { width: 20px; height: 20px; border-width: 2px; border-radius: 2px; }
+[data-platform='android'] .mnwui-check::after { width: 7px; height: 12px; border-color: var(--mnwui-on-tint, var(--mnwui-background)); }
 [data-platform='android'] :indeterminate + .mnwui-check::after { width: 10px; height: 0; }
-[data-platform='android'] .mnwui-checkbox input { inset: -15px; width: calc(100% + 30px); height: calc(100% + 30px); }
+[data-platform='android'] .mnwui-checkbox input { inset: -14px; width: calc(100% + 28px); height: calc(100% + 28px); }
+/* Compose keeps 2px around the mark, and 16px between them and the text. */
+[data-platform='android'] .mnwui-row > :is(.mnwui-check, .mnwui-radio) { margin-inline: 2px 6px; }
 [data-platform='android'] .mnwui-radio { order: 0; width: 20px; height: 20px; border: 2px solid var(--mnwui-secondary); border-radius: 50%; }
 [data-platform='android'] :checked + .mnwui-radio { border-color: var(--mnwui-tint); }
 [data-platform='android'] .mnwui-radio::after { width: 10px; height: 10px; margin: 0; border: 0; border-radius: 50%; background: var(--mnwui-tint); transform: none; }

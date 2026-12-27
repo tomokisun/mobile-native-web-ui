@@ -53,6 +53,7 @@ function kitColors(scheme: SchemeTonalSpot): Variables {
     'on-tonal': hex(scheme.onSecondaryContainer),
     segment: hex(scheme.secondaryContainer),
     outline: hex(scheme.outline),
+    'outline-variant': hex(scheme.outlineVariant),
     background: hex(scheme.surface),
     fill: hex(scheme.surfaceContainerHighest),
     label: hex(scheme.onSurface),
