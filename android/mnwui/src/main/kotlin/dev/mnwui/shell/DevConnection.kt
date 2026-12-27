@@ -2,6 +2,7 @@ package dev.mnwui.shell
 
 import android.os.Build
 import dev.mnwui.core.RouteTable
+import dev.mnwui.core.translated
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -21,7 +22,7 @@ internal class DevConnection(server: String, private val shell: Shell) {
     private var sending: Job? = null
 
     init {
-        shell.environment.onManifest = { shell.routes = RouteTable(it.routes) }
+        shell.environment.onManifest = { shell.routes = RouteTable(it.translated(shell.language?.locale).routes) }
         shell.metrics.observer = ::add
     }
 

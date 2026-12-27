@@ -3,6 +3,9 @@ import UIKit
 /// Issues access tokens and runs the app's login flow.
 @MainActor
 public protocol SessionProvider: AnyObject {
+    /// Who is logged in, by an id that never changes. Nil when logged out. With it, writes that wait for a connection
+    /// survive when the same user logs in again; without it every login and logout drops them.
+    var userID: String? { get }
     /// `AccessToken()` when logged out.
     func accessToken(forceRefresh: Bool) async throws -> AccessToken
     /// Returns whether the user is logged in afterwards.
@@ -10,26 +13,31 @@ public protocol SessionProvider: AnyObject {
     func logout() async throws
 }
 
-/// Text the shell shows itself. Defaults follow the device language (Japanese or English).
+extension SessionProvider {
+    public var userID: String? { nil }
+}
+
+/// Text the shell shows itself.
 public struct ShellStrings {
     public var errorTitle: String
     public var errorMessage: String
     public var retry: String
     public var cancel: String
     public var done: String
+    public var close: String
 
-    public init(errorTitle: String, errorMessage: String, retry: String, cancel: String, done: String) {
+    public init(errorTitle: String, errorMessage: String, retry: String, cancel: String, done: String, close: String) {
         self.errorTitle = errorTitle
         self.errorMessage = errorMessage
         self.retry = retry
         self.cancel = cancel
         self.done = done
+        self.close = close
     }
 
-    public static var standard: ShellStrings {
-        Locale.preferredLanguages.first?.hasPrefix("ja") == true
-            ? ShellStrings(errorTitle: "表示できません", errorMessage: "通信状況を確認して、もう一度お試しください。", retry: "再試行", cancel: "キャンセル", done: "完了")
-            : ShellStrings(errorTitle: "Can’t Load", errorMessage: "Check your connection and try again.", retry: "Try Again", cancel: "Cancel", done: "Done")
+    /// The words in a language of the SDK, or in English when it does not have `locale`.
+    public static func standard(for locale: String) -> ShellStrings {
+        all[Languages.bestMatch(Array(all.keys), for: locale) ?? "en"]!
     }
 }
 
@@ -84,7 +92,8 @@ public struct ShellConfiguration {
     public var onMetric: ((ShellMetric) -> Void)?
     /// Sends speed and errors in production. Nothing is sent without it, or from a dev server.
     public var telemetry: TelemetryConfiguration?
-    public var strings = ShellStrings.standard
+    /// The shell's own words in a language, given as a tag such as `en` or `zh-Hant`.
+    public var strings: (_ locale: String) -> ShellStrings = ShellStrings.standard(for:)
     public var tintColor: UIColor?
 
     public init(webDirectory: URL) {
