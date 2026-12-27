@@ -91,6 +91,7 @@ export function installBrowserShell({ optionsFor, accessToken, locales = [] }: B
       present: ({ url }) => open(url),
       replace: ({ url }) => { location.replace(url); return {}; },
       pop: ({ result }) => close(result),
+      prepare: () => {},
       dismiss: ({ result }) => close(result),
       popToRoot: () => void open('/'),
       setResult: ({ result }) => setResult(result),

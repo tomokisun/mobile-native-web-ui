@@ -16,7 +16,7 @@ MIN_EFFECT = 0.01
 
 
 def higher_is_better(name):
-    return name.endswith('Rate') and name != 'warm.paintedRate'
+    return name.endswith('Rate') and name != 'warm.paintedRate' and not name.lower().endswith('blankrate')
 
 
 def absolute(name):
