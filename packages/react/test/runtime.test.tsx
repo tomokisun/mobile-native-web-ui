@@ -61,6 +61,22 @@ it('draws shared data without fetching and follows updates from other screens', 
   expect(shell.calls.some((c) => c.method === 'store.setQuery')).toBe(false);
 });
 
+it('calls and hears the modules an app adds', async () => {
+  const shell = await start(defineScreen({
+    route: '/items/:id',
+    component: function Item() {
+      const [found, setFound] = useScreenState('found', '');
+      useNativeEvent('everything.changed', ({ name }) => setFound(name));
+      return <button onClick={async () => setFound((await native.everything.make()).name)}>{found}</button>;
+    },
+  }), { everything: { make: () => ({ name: 'made' }) } });
+  await render(shell);
+  await act(async () => document.querySelector('button')!.click());
+  expect(text()).toBe('made');
+  await act(async () => shell.send('everything.changed', { name: 'sent' }));
+  expect(text()).toBe('sent');
+});
+
 it('is ready with its first frame, however late, unless it is hidden', async () => {
   const screen = defineScreen({ route: '/items/:id', component: () => <p>late</p> });
   const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => Number(setTimeout(run, 120, 0)));
@@ -304,20 +320,4 @@ it('replaces a screen that redirects before it is on the stack', async () => {
   isOnStack = true;
   shell.send('screen.appear', {});
   await vi.waitFor(() => expect(replace).toHaveBeenCalledTimes(2));
-});
-
-it('calls and hears the modules an app adds', async () => {
-  const shell = await start(defineScreen({
-    route: '/items/:id',
-    component: function Item() {
-      const [found, setFound] = useScreenState('found', '');
-      useNativeEvent('everything.changed', ({ name }) => setFound(name));
-      return <button onClick={async () => setFound((await native.everything.make()).name)}>{found}</button>;
-    },
-  }), { everything: { make: () => ({ name: 'made' }) } });
-  await render(shell);
-  await act(async () => document.querySelector('button')!.click());
-  expect(text()).toBe('made');
-  await act(async () => shell.send('everything.changed', { name: 'sent' }));
-  expect(text()).toBe('sent');
 });
