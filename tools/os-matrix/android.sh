@@ -50,6 +50,8 @@ if ! run_tests; then
   fi
 fi
 tail -150 run.log
+# A failure can be longer than that, with what it says at its start.
+[ $result = OK ] || grep -aE -A8 '^[0-9]+\) [A-Za-z0-9_]+\(' run.log | cut -c1-400
 [ $result = OK ] || adb shell dumpsys window | grep mCurrentFocus
 failed=$(grep -aoE '^[0-9]+\) [A-Za-z0-9_]+\(' run.log | sed -E 's/^[0-9]+\) (.*)\(/\1/' | sort -u | paste -sd, -)
 echo "RESULT Android $release (API $api), WebView $webview: $result $failed"
