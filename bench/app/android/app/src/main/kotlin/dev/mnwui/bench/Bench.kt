@@ -2,12 +2,16 @@ package dev.mnwui.bench
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.view.Choreographer
 import android.view.PixelCopy
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
 import dev.mnwui.shell.Shell
 import dev.mnwui.shell.ShellMetric
 import kotlinx.coroutines.CompletableDeferred
@@ -51,6 +55,7 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         if (runs("touch")) touch()
         if (runs("list")) repeat(8 * scale) { list() }
         if (runs("scroll")) repeat(2 * scale) { scroll() }
+        if (runs("fling")) repeat(3 * scale) { fling() }
         if (runs("burst")) repeat(scale) { for (interval in listOf(100L, 300L, 500L)) burst(6, interval) }
         if (runs("restore")) repeat(scale) { restore() }
         if (runs("store")) repeat(scale) { store() }
@@ -174,18 +179,18 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         File(files, "bench-profile.txt").writeText(lines.joinToString("\n"))
     }
 
-    /** Taps on rows of a page. The next screen needs 150 ms to fetch its data. */
+    /** Taps on rows of a page. The first screens need 150 ms to fetch their data, the last ones have 200 rows to draw. */
     private suspend fun touch() {
         waitForSpare()
         shell.open("/links", null)
         delay(1000)
-        repeat(8) { i ->
+        for (i in (0..<8) + (10..<18)) {
             waitForSpare()
             delay(300)
             val before = events.size
             shell.store["touch"] = i
             event("push", before)
-            record("touch", event("touch.up", before).at, before)
+            record(if (i < 10) "touch" else "touchList", event("touch.up", before).at, before)
             delay(600)
             back()
         }
@@ -282,6 +287,57 @@ class Bench(private val activity: MainActivity, private val shell: Shell, privat
         add("scroll.lateMs", done.getDouble("late"))
         add("scroll.worstMs", done.getDouble("worst"))
         back()
+    }
+
+    /** Four flicks in a row down 1,000 rows. How much of the list has no rows, on average over what is seen meanwhile. */
+    private suspend fun fling() {
+        waitForSpare()
+        shell.open("/long", null)
+        delay(1500)
+        val page = shown(activity.window.decorView)!!
+        val place = IntArray(2).also(page::getLocationInWindow)
+        val area = Rect(place[0], place[1], place[0] + page.width, place[1] + page.height)
+        val rowHeight = 56 * activity.resources.displayMetrics.density / 4
+        val screen = Bitmap.createBitmap(area.width() / 4, area.height() / 4, Bitmap.Config.ARGB_8888)
+        val pixels = IntArray(screen.width * screen.height)
+        val blank = mutableListOf<Double>()
+        val frames = FrameMonitor()
+        repeat(4) {
+            page.flingScroll(0, 12_000)
+            val until = now() + 350
+            while (now() < until) {
+                val copied = CompletableDeferred<Int>()
+                PixelCopy.request(activity.window, area, screen, { copied.complete(it) }, Handler(Looper.getMainLooper()))
+                if (copied.await() != PixelCopy.SUCCESS) continue
+                screen.getPixels(pixels, 0, screen.width, 0, 0, screen.width, screen.height)
+                val bands = (screen.height / rowHeight).toInt()
+                blank += (0 until bands).count { band -> isPlain(pixels, screen.width, (band * rowHeight).toInt(), ((band + 1) * rowHeight).toInt()) } / bands.toDouble()
+                delay(16)
+            }
+        }
+        add("fling.lateFrameMs", frames.stop())
+        add("fling.blankRate", blank.average())
+        add("fling.worstBlankRate", blank.max())
+        delay(500)
+        back()
+    }
+
+    /** Whether the left half of these lines, where the titles are, holds nothing but one or two shades of the background. */
+    private fun isPlain(pixels: IntArray, width: Int, from: Int, to: Int): Boolean {
+        var darkest = 255
+        var lightest = 0
+        for (y in from until to) for (x in 0 until width / 2) {
+            val green = Color.green(pixels[y * width + x])
+            darkest = minOf(darkest, green)
+            lightest = maxOf(lightest, green)
+        }
+        return lightest - darkest < 60
+    }
+
+    private fun shown(view: View): WebView? = when (view) {
+        is WebView -> view.takeIf { it.isShown }
+        is ViewGroup -> (view.childCount - 1 downTo 0).firstNotNullOfOrNull { shown(view.getChildAt(it)) }
+        else -> null
     }
 
     /** Four deep, then back: restores of screens that left the live window. */

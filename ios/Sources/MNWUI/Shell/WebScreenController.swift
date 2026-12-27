@@ -481,7 +481,10 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     /// Sends an event now, or as soon as the screen is drawn.
     func deliver(_ event: NativeEvent) {
-        if phase == .ready, let webView { return webView.bridge.send(event) }
+        var isAwaited = false
+        // The loader may be waiting for this very data.
+        if case .storeQueryChanged = event { isAwaited = phase == .loading }
+        if phase == .ready || isAwaited, let webView { return webView.bridge.send(event) }
         if case .sessionChanged = event { handle.missedSessionChange = true }
         handle.pendingEvents.append(event)
     }

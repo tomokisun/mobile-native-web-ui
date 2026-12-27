@@ -7,6 +7,8 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
     private var known: [UIViewController]
     /// True while the next screen is being prepared; more taps are ignored until it is pushed.
     var isOpening = false
+    /// When the last screen opened from here slid in.
+    var openedAt = 0.0
 
     init(screens: [UIViewController], shell: Shell) {
         self.shell = shell
