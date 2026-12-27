@@ -69,6 +69,6 @@ iOSではその色がそのまま強調色になります。AndroidではMateria
 | `darkColor` | iOSのダークモードの強調色。省くと、黒の上で読めるまで `color` を明るくする |
 | `radius` | iOSの行のまとまりと、カードの角丸(px) |
 
-色は `mnwui.json` の `theme` にも書き出し、ネイティブのバーも同じ色になります。iOSでは強調色、Androidではナビバー、タブバー、画面の背景、読み込みの表示が変わります。Androidのダイアログや日付の選択はアプリのテーマの色のままです。ネイティブ側の色を別に決めたいときは、`ShellConfiguration` の `followsWebTheme` を `false` にします。
+色は `mnwui.json` の `theme` にも書き出します。ネイティブのバーはまだこれを読まないので、iOSの `tintColor` とAndroidのテーマで合わせてください。
 
 MUIやRadix UIなどもそのまま使えます。確かめたものは[対応表](../compatibility.md#見た目と部品)にあります。

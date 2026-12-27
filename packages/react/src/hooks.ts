@@ -69,8 +69,7 @@ export function useRoute<P extends Record<string, string> = Record<string, strin
   return useScreenContext().route as Route & { params: P };
 }
 
-type Field<T> = T extends QuerySpec<infer D> ? D : T;
-type Resolved<T> = T extends QuerySpec<infer D> ? D : T extends object ? { [K in keyof T]: Field<T[K]> } : T;
+type Resolved<T> = T extends QuerySpec<infer D> ? D : T extends object ? { [K in keyof T]: T[K] extends QuerySpec<infer D> ? D : T[K] } : T;
 type DataOf<T> = T extends (...args: any[]) => infer R ? Resolved<Awaited<R>> : T;
 
 /**

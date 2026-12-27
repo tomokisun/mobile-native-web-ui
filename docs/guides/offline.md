@@ -11,7 +11,7 @@ const loader = ({ params }: LoaderArgs) =>
   query(['article', params.id], () => api.getArticle(params.id), { offline: true });
 ```
 
-アプリを終了しても残り、次に開いたときは残したデータをすぐに表示して、裏で取り直します。取り直せなければ、表示はそのままです。`useQuery()` と `useInfiniteQuery()` では `meta: { offline: true }` と書きます。取り直しに失敗すると `isError` も `true` になるので、`data` があるかを先に見てください。
+アプリを終了しても残り、次に開いたときは残したデータをすぐに表示して、裏で取り直します。取り直せなければ、表示はそのままです。`useQuery()` では `meta: { offline: true }` と書きます。
 
 - 印を付けたクエリだけを残します。端末に残したくないデータには付けないでください。
 - `invalidateQueries()` で古いとみなしたデータは、新しいデータを3秒待っても取れないときだけ表示します。

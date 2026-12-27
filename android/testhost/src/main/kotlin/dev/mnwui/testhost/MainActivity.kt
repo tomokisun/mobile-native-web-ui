@@ -5,12 +5,6 @@ import android.os.Bundle
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import dev.mnwui.contract.AccessToken
-import dev.mnwui.contract.Manifest
-import dev.mnwui.contract.ManifestTheme
-import dev.mnwui.contract.ThemeAndroid
-import dev.mnwui.contract.ThemeAndroidColors
-import dev.mnwui.contract.ThemeIos
-import dev.mnwui.contract.ThemeIosColors
 import dev.mnwui.fcm.FcmPush
 import dev.mnwui.shell.NativeScreenContext
 import dev.mnwui.shell.SessionProvider
@@ -19,7 +13,6 @@ import dev.mnwui.shell.ShellConfiguration
 import dev.mnwui.shell.ShellMetric
 import dev.mnwui.telemetry.TelemetryConfiguration
 import dev.mnwui.telemetry.TelemetryReport
-import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArrayList
 
 class MainActivity : ComponentActivity() {
@@ -33,13 +26,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val theme = if (intent.getBooleanExtra("theme", false)) THEME else null
         shell = Shell(
             this,
             ShellConfiguration(
-                manifest = theme?.let { colors ->
-                    Manifest.fromJson(JSONObject(assets.open("web/mnwui.json").bufferedReader().readText())).copy(theme = ManifestTheme(ThemeIos(ThemeIosColors(colors.primary), ThemeIosColors(colors.primary)), ThemeAndroid(colors, colors)))
-                },
                 devServer = intent.getStringExtra("devServer"),
                 push = FcmPush(),
                 nativeScreens = mapOf("about" to { context ->
@@ -57,13 +46,5 @@ class MainActivity : ComponentActivity() {
         )
         setContentView(shell.view)
         shell.start()
-    }
-
-    companion object {
-        /** Colours no part has by itself, so that a test sees which one it took. */
-        val THEME = ThemeAndroidColors(
-            primary = "#110000", onPrimary = "#220000", background = "#dd0000", surface = "#00dd00", surfaceContainer = "#0000dd",
-            onSurface = "#330000", onSurfaceVariant = "#440000", secondaryContainer = "#dddd00", onSecondaryContainer = "#550000",
-        )
     }
 }

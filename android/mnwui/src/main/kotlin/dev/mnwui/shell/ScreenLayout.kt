@@ -1,7 +1,7 @@
 package dev.mnwui.shell
 
-import android.animation.ObjectAnimator
 import android.content.Context
+import android.content.res.Configuration
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.Drawable
@@ -21,7 +21,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.Toolbar
-import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -40,7 +39,7 @@ import com.google.android.material.R as MaterialR
 import dev.mnwui.contract.MenuItem as BridgeMenuItem
 
 /** The app bar and the body under it, shared by web and native screens. */
-internal class ScreenLayout(context: Context, private val colors: ShellColors?) : LinearLayout(context) {
+internal class ScreenLayout(context: Context) : LinearLayout(context) {
     enum class Navigation { None, Back, Close }
 
     val body = FrameLayout(context)
@@ -51,7 +50,7 @@ internal class ScreenLayout(context: Context, private val colors: ShellColors?) 
     }
     private val title = TextView(context).apply {
         setTextAppearance(MaterialR.style.TextAppearance_Material3_HeadlineMedium)
-        setTextColor(colors?.onSurface ?: MaterialColors.getColor(this, MaterialR.attr.colorOnSurface))
+        setTextColor(MaterialColors.getColor(this, MaterialR.attr.colorOnSurface))
         gravity = Gravity.BOTTOM or Gravity.START
         setPaddingRelative(dp(16), 0, dp(16), dp(24))
         isSingleLine = true
@@ -81,11 +80,6 @@ internal class ScreenLayout(context: Context, private val colors: ShellColors?) 
 
     init {
         orientation = VERTICAL
-        colors?.let {
-            appBar.setBackgroundColor(it.surface)
-            toolbar.setTitleTextColor(it.onSurface)
-            toolbar.setNavigationIconTint(it.onSurface)
-        }
         // Screens overlap during transitions; taps must not reach the one below.
         isClickable = true
         addView(appBar, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -129,17 +123,7 @@ internal class ScreenLayout(context: Context, private val colors: ShellColors?) 
         title.isVisible = topInset > 0 && !collapsed
         val shown = if (collapsed) options.title else null
         if (toolbar.title?.toString() != shown) toolbar.title = shown
-        lift(y > topInset)
-    }
-
-    private fun lift(isLifted: Boolean) {
-        val changes = isLifted != appBar.isLifted
-        appBar.isLifted = isLifted
-        // The bar only knows how to fade between the colours of the app's theme.
-        if (changes && colors != null) {
-            val (from, to) = if (isLifted) colors.surface to colors.surfaceContainer else colors.surfaceContainer to colors.surface
-            ObjectAnimator.ofArgb(appBar, "backgroundColor", from, to).setDuration(LIFT_MS).start()
-        }
+        appBar.isLifted = y > topInset
     }
 
     private fun applyTitle() {
@@ -201,10 +185,6 @@ internal class ScreenLayout(context: Context, private val colors: ShellColors?) 
             icon = image
             contentDescription = button.accessibilityLabel ?: button.title
             isEnabled = button.disabled != true
-            if (colors != null) {
-                setTextColor(withDisabled(colors.primary))
-                iconTint = withDisabled(colors.onSurfaceVariant)
-            }
             if (button.style == BarButtonStyle.Destructive) {
                 val color = MaterialColors.getColor(this, AppCompatR.attr.colorError)
                 setTextColor(color)
@@ -252,29 +232,17 @@ internal class ScreenLayout(context: Context, private val colors: ShellColors?) 
         item.contentDescription = button.accessibilityLabel ?: title
         item.isEnabled = button.disabled != true
         item.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-        if (colors != null && button.style != BarButtonStyle.Destructive) {
-            icon?.mutate()?.setTintList(withDisabled(colors.onSurfaceVariant))
-            if (icon == null && button.disabled != true) {
-                item.title = SpannableString(title).apply { setSpan(ForegroundColorSpan(colors.primary), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
-            }
-        }
         if (button.style == BarButtonStyle.Destructive) {
             icon?.setTint(MaterialColors.getColor(this, AppCompatR.attr.colorError))
         }
     }
 
-    private fun withDisabled(color: Int) =
-        ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(ColorUtils.setAlphaComponent(color, 0x61), color))
-
     private fun background(options: ScreenOptions): Int {
-        val night = context.isNight
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val hex = if (night) options.backgroundColorDark ?: options.backgroundColor else options.backgroundColor ?: options.backgroundColorDark
-        return hex?.let { runCatching { Color.parseColor(it) }.getOrNull() } ?: colors?.background
-            ?: MaterialColors.getColor(this, android.R.attr.colorBackground)
+        return hex?.let { runCatching { Color.parseColor(it) }.getOrNull() } ?: MaterialColors.getColor(this, android.R.attr.colorBackground)
     }
 }
-
-private const val LIFT_MS = 150L
 
 /** Popup menus have no style for destructive items, so the title carries the colour. */
 internal fun BridgeMenuItem.menuTitle(view: View): CharSequence {

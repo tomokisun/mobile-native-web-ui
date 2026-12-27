@@ -13,7 +13,6 @@ import org.json.JSONObject
 /** One entry on a native stack. */
 internal abstract class Screen(
     context: Context,
-    colors: ShellColors?,
     override val id: String,
     override val url: String,
     override val route: String,
@@ -22,7 +21,7 @@ internal abstract class Screen(
     val openerId: String?,
     private val staticOptions: ScreenOptions,
 ) : ScreenHandle, MetricSource {
-    val layout = ScreenLayout(context, colors)
+    val layout = ScreenLayout(context)
     var stack: ScreenStack? = null
     var result: Any? = null
 
@@ -59,8 +58,8 @@ internal abstract class Screen(
 }
 
 internal class NativeScreen(
-    context: Context, colors: ShellColors?, id: String, url: String, route: String, presentation: Presentation, openerId: String?, options: ScreenOptions,
-) : Screen(context, colors, id, url, route, presentation, openerId, options) {
+    context: Context, id: String, url: String, route: String, presentation: Presentation, openerId: String?, options: ScreenOptions,
+) : Screen(context, id, url, route, presentation, openerId, options) {
     override val phase = ScreenPhase.Native
 
     fun setContent(view: View) = layout.body.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))

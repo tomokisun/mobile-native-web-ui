@@ -21,7 +21,6 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
 import android.widget.Button
-import android.widget.ImageView
 import androidx.core.content.FileProvider
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.ViewCompat
@@ -989,38 +988,6 @@ class ShellTest {
         SystemClock.sleep(1_500)
         waitVisible("/")
         assertEquals(listOf("/", "/settings"), status().screens.map { it.url })
-    }
-
-    @Test
-    fun barsHaveTheColoursOfTheWebTheme() {
-        scenario.close()
-        scenario = ActivityScenario.launch(
-            Intent(InstrumentationRegistry.getInstrumentation().targetContext, MainActivity::class.java).putExtra("theme", true),
-        )
-        waitVisible("/")
-        val theme = MainActivity.THEME
-        val tabBar = onMain { activity -> findAll(activity.shell.view) { it is BottomNavigationView }.first() }
-        assertEquals("tab bar", theme.surfaceContainer, colorAt(tabBar, 4, 4))
-        // The indicator is wider than the icon in it.
-        val icon = onMain { findAll(tabBar) { it is ImageView && it.isShown }.first() }
-        assertEquals("selected tab", theme.secondaryContainer, colorAt(icon, -icon.width / 4, icon.height / 2))
-
-        open("/bottom")
-        waitVisible("/bottom")
-        val bar = onMain(::toolbar)
-        assertEquals("app bar", theme.surface, colorAt(bar, bar.width / 2, bar.height - 4))
-        Espresso.pressBack()
-        waitVisible("/")
-        js("document.body.style.minHeight = '300vh'; window.scrollTo(0, 1000)")
-        val scrolled = onMain(::toolbar)
-        waitFor("the colour of a scrolled bar") { colorAt(scrolled, scrolled.width / 2, scrolled.height - 4) == theme.surfaceContainer }
-    }
-
-    /** What is on the screen at a place in the view, as `#rrggbb`. */
-    private fun colorAt(view: View, x: Int, y: Int): String {
-        val location = IntArray(2).also { onMain { _ -> view.getLocationOnScreen(it) } }
-        val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
-        return "#%06x".format(screen.getPixel(location[0] + x, location[1] + y) and 0xffffff)
     }
 
     @Test

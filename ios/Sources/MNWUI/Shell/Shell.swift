@@ -116,15 +116,9 @@ public final class Shell: NSObject {
         #endif
     }
 
-    private var themeTint: UIColor? {
-        guard configuration.followsWebTheme, let theme = manifest.theme?.ios,
-              let light = UIColor(hex: theme.light.accent), let dark = UIColor(hex: theme.dark.accent) else { return nil }
-        return UIColor { $0.userInterfaceStyle == .dark ? dark : light }
-    }
-
     /// Warms the first WebView and draws the first screen.
     public func start(in window: UIWindow) {
-        if let tint = configuration.tintColor ?? themeTint { window.tintColor = tint }
+        if let tint = configuration.tintColor { window.tintColor = tint }
         self.window = window
         applyDirection()
         pool.start(in: window)
@@ -547,7 +541,7 @@ public final class Shell: NSObject {
     }
 
     /// Shows a short text on a tab, such as an unread count. Nil removes it.
-    public func setTabBadge(_ id: String, text: String?) throws {
+    public func setTabBadge(_ text: String?, onTab id: String) throws {
         guard let index = manifest.tabs.firstIndex(where: { $0.id == id }) else {
             throw BridgeError(code: "bad_params", message: "no tab \(id)")
         }
@@ -704,7 +698,7 @@ public final class Shell: NSObject {
         return rooted(host + url.path(percentEncoded: true)) + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")
     }
 
-    static func readManifest(_ directory: URL) -> Manifest {
+    private static func readManifest(_ directory: URL) -> Manifest {
         do {
             let data = try Data(contentsOf: directory.appending(path: "mnwui.json"))
             guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
