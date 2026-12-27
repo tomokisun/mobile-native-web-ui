@@ -1,6 +1,6 @@
 import {
   BridgeError, devClient, emit, handle, hasTransport, matchRoute, native, now, on, shell,
-  type FrameSource, type Manifest, type RenderParams, type RenderResult, type ScreenState,
+  type AccessToken, type FrameSource, type Manifest, type RenderParams, type RenderResult, type ScreenState,
 } from '@mnwui/bridge';
 import type { ShellHandlers } from '@mnwui/bridge/testing';
 import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
@@ -31,6 +31,11 @@ export interface AppConfig {
   browser?: () => Promise<{ default: ShellHandlers }>;
   /** Everything made with `defineWrite`. Any screen may be the one that sends what waits. */
   writes?: Write[];
+  /**
+   * The token `authFetch` sends after `login()` in a plain browser, where no shell issues one. Give it
+   * only while `import.meta.env.DEV`, or the bundle contains it.
+   */
+  browserAccessToken?: () => AccessToken | Promise<AccessToken>;
 }
 
 /** How long a loader may run before the screen's skeleton is drawn. */
@@ -50,7 +55,7 @@ function startBelowTheBars(): void {
   if (viewport) viewport.content = viewport.content.replace(/,?\s*viewport-fit=cover/, '');
 }
 
-export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writes = [], browser }: AppConfig): Promise<void> {
+export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writes = [], browser, browserAccessToken }: AppConfig): Promise<void> {
   // The dev client shows these errors itself.
   const root = createRoot(document.getElementById('root')!, devClient() && { onCaughtError() {} });
   const runtime = new Runtime(root, screens, wrapper);
@@ -76,7 +81,8 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writ
     // Only the shells read the manifest otherwise. Tests and other servers may have none.
     const manifest: Partial<Manifest> = await fetch('/mnwui.json').then((response) => response.json()).catch(() => ({}));
     ({ store } = installBrowserShell({
-      locales: manifest.locales, optionsFor: (path) => matchRoute(screens, path)?.route.options, handlers: (await browser?.())?.default,
+      locales: manifest.locales, tabs: manifest.tabs, accessToken: browserAccessToken, routeFor: (path) => matchRoute(screens, path)?.route,
+      handlers: (await browser?.())?.default,
     }));
   }
   document.documentElement.dataset.platform = shell().platform;
