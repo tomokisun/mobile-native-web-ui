@@ -88,6 +88,7 @@ export const sdk: SdkNames = {
     RuntimeErrorPayload: 'object',
     MarkPayload: 'object',
     PanPayload: 'object',
+    TypingPayload: 'object',
     PlatformName: 'enum',
     TextDirection: 'enum',
     ShellLanguage: 'object',

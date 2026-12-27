@@ -45,6 +45,11 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     private let pageView = UIView()
     private lazy var pageFillsView = pageView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
     private lazy var pageEndsAtKeyboard = pageView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+    /// The user types in a bar at the bottom of the page.
+    private var movesWithKeyboard = false
+    /// How far the keyboard has moved the page.
+    private var keyboardShift: CGFloat = 0
+    private var beforeLayout: (width: CGFloat, end: CGFloat, offset: CGFloat)?
     private let spinner = UIActivityIndicatorView(style: .medium)
     private var errorView: UIView?
     /// What the page looked like when it left the screen. WebKit gives up the drawn page of a hidden
@@ -146,7 +151,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             lastLookStyle = traitCollection.userInterfaceStyle
         }
         if phase == .ready, let scrollView = webView?.webView.scrollView {
-            coveredScroll = heldScroll ?? scrollView.contentOffset.y + scrollView.adjustedContentInset.top
+            coveredScroll = heldScroll ?? max(0, scrollView.contentOffset.y + scrollView.adjustedContentInset.top - keyboardShift)
         }
         // The page may not have reached it yet, so it is held again when the screen comes back.
         restoredScroll = heldScroll
@@ -169,6 +174,40 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         guard follows != pageEndsAtKeyboard.isActive else { return }
         NSLayoutConstraint.deactivate([follows ? pageFillsView : pageEndsAtKeyboard])
         NSLayoutConstraint.activate([follows ? pageEndsAtKeyboard : pageFillsView])
+        // The screen left with its keyboard open.
+        if !follows, keyboardShift > 0, let scrollView = webView?.webView.scrollView {
+            scrollView.contentOffset.y = max(-scrollView.adjustedContentInset.top, scrollView.contentOffset.y - keyboardShift)
+        }
+        keyboardShift = 0
+    }
+
+    /// Where the part of the page ends that no bar and no keyboard covers.
+    private var pageEnd: CGFloat { min(pageView.frame.maxY, view.bounds.maxY - view.safeAreaInsets.bottom) }
+
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        beforeLayout = webView.map { (pageView.frame.width, pageEnd, $0.webView.scrollView.contentOffset.y) }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard let before = beforeLayout, before.width == pageView.frame.width, abs(before.end - pageEnd) > 0.5 else { return }
+        moveWithKeyboard(before.end - pageEnd, from: before.offset)
+    }
+
+    /// Moves the page as far as the keyboard moves the bar in which the user types, so that the lines above
+    /// the bar stay there. UIKit lays the view out in the animation of the keyboard, which this is then part of.
+    private func moveWithKeyboard(_ distance: CGFloat, from offset: CGFloat) {
+        guard pageEndsAtKeyboard.isActive, let scrollView = webView?.webView.scrollView else { return }
+        // A finger that drags the keyboard away moves the page itself.
+        if scrollView.isTracking { keyboardShift = 0 }
+        guard !scrollView.isTracking, distance > 0 ? movesWithKeyboard : keyboardShift > 0 else { return }
+        let shift = max(distance, -keyboardShift)
+        keyboardShift += shift
+        heldScroll = nil
+        startsAtTop = false
+        let top = -scrollView.adjustedContentInset.top
+        scrollView.contentOffset.y = max(top, min(offset + shift, scrollView.contentSize.height - pageEnd))
     }
 
     // MARK: Drawing
@@ -214,6 +253,8 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     private func adopt(_ taken: ScreenWebView) {
         webView = taken
+        movesWithKeyboard = false
+        keyboardShift = 0
         startsAtTop = (state?.scrollY ?? 0) <= 0
         taken.screen = self
         taken.onTerminate = { [weak self] _ in self?.recover() }
@@ -501,6 +542,8 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         case .screenKeyboard:
             // WebKit opens the keyboard for a field the user touched, or once the page is the first responder.
             if shell.visibleScreen === self { webView?.webView.becomeFirstResponder() }
+        case .screenTyping(let typing):
+            movesWithKeyboard = typing.movesPage
         case .screenFailed(let error):
             fail("component_error", error.message, error)
         case .screenPan(let pan):

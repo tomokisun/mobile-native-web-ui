@@ -1,4 +1,4 @@
-import { emit, on } from '@mnwui/bridge';
+import { emit, on, shell } from '@mnwui/bridge';
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
@@ -71,10 +71,12 @@ function keepClearOfBars(): void {
 
 /**
  * A field in a bar, such as the one of a chat, is in sight wherever the page is. When the keyboard moves a
- * bar at the bottom, the page moves with it, so that the user still sees the same lines above it.
+ * bar at the bottom, the page moves with it, so that the user still sees the same lines above it. On iOS
+ * the shell does this, in the animation of the keyboard.
  */
 function movePageWithBar(): void {
   const page = document.documentElement;
+  const isIos = shell().platform === 'ios';
   let { clientHeight: height, clientWidth: width } = page;
   /** Where the page was before the browser scrolled to the field. */
   let start: number | undefined;
@@ -83,9 +85,9 @@ function movePageWithBar(): void {
   let isMoved = false;
   let held: { top: number; until: number } | undefined;
 
-  const barOfField = () => {
-    const field = document.activeElement;
-    return isTextField(field) ? barOf(field) : undefined;
+  const isAtBottom = (bar: Element) => {
+    const { top, bottom } = bar.getBoundingClientRect();
+    return page.clientHeight - bottom < top / 2;
   };
   const keep = () => {
     if (!held || isTouched || performance.now() > held.until) return void (held = undefined);
@@ -100,33 +102,60 @@ function movePageWithBar(): void {
     const change = height - page.clientHeight;
     const isTurned = width !== page.clientWidth;
     ({ clientHeight: height, clientWidth: width } = page);
-    const from = start ?? scrollY;
+    const from = start ?? (isIos ? undefined : scrollY);
     start = undefined;
     // A finger that drags the keyboard away moves the page itself.
     if (isTurned || isTouched) isMoved = false;
     if (isTurned || isTouched || change === 0) return;
-    const bar = barOfField();
+    const field = document.activeElement;
+    const bar = isTextField(field) ? barOf(field) : undefined;
     if (change > 0 && bar) {
-      const { top, bottom } = bar.getBoundingClientRect();
-      const isAtBottom = height - bottom < top / 2;
-      isMoved ||= isAtBottom;
-      hold(from + (isAtBottom ? change : 0));
+      const moves = isAtBottom(bar);
+      isMoved ||= moves;
+      if (from !== undefined) hold(from + (moves ? change : 0));
       // In a dialog that scrolls.
-      document.activeElement!.scrollIntoView({ block: 'nearest' });
+      if (!moves) field!.scrollIntoView({ block: 'nearest' });
     } else if (change < 0 && isMoved) {
       isMoved = !!bar;
       held = undefined;
       // At its end the page has moved by itself.
-      if (scrollY < page.scrollHeight - height - 1) scrollBy(0, change);
+      if (!isIos && scrollY < page.scrollHeight - height - 1) scrollBy(0, change);
     }
   };
-  const begin = () => {
-    start = scrollY;
-    if (barOfField()) hold(start);
+  /** WebKit scrolls to a field also when it is in sight, except to this one. */
+  let quiet: Field | undefined;
+  /** Returns whether the field is in a bar. It is about to get the keyboard. */
+  const begin = (field: Field) => {
+    const bar = barOf(field);
+    const isShort = page.scrollHeight <= page.clientHeight;
+    if (isIos) emit('screen.typing', { movesPage: !!bar && !isShort && isAtBottom(bar) });
+    // The shell does not know how far a page scrolls that did not before.
+    start = bar && (field !== quiet || isShort) ? scrollY : undefined;
+    return !!bar;
   };
-  addEventListener('focusin', begin);
+  if (isIos) {
+    const focusQuietly = (field: Field) => {
+      if (!barOf(field)) return false;
+      const isFocused = document.activeElement === field;
+      if (!isFocused) quiet = field;
+      begin(field);
+      if (!isFocused) field.focus({ preventScroll: true });
+      return true;
+    };
+    addEventListener('mousedown', ({ target }) => { if (isTextField(target)) focusQuietly(target); }, true);
+    addEventListener('click', (event) => {
+      const label = event.target instanceof Element && !isTextField(event.target) ? event.target.closest('label') : undefined;
+      if (isTextField(label?.control) && focusQuietly(label.control)) event.preventDefault();
+    }, true);
+  }
+  addEventListener('focusin', ({ target }) => {
+    if (target === quiet) return;
+    quiet = undefined;
+    if (isTextField(target) && begin(target)) hold(scrollY);
+  });
+  addEventListener('focusout', ({ target }) => { if (target === quiet) quiet = undefined; });
   // A field stays focused when a finger drags the keyboard away, and a tap brings the keyboard back.
-  addEventListener('click', ({ target }) => { if (isTextField(target)) begin(); }, true);
+  addEventListener('click', ({ target }) => { if (!isIos && isTextField(target) && begin(target)) hold(scrollY); }, true);
   addEventListener('touchstart', () => { isTouched = true; start = undefined; }, { capture: true, passive: true });
   for (const type of ['touchend', 'touchcancel'] as const) {
     addEventListener(type, ({ touches }) => { isTouched = touches.length > 0; }, { capture: true, passive: true });

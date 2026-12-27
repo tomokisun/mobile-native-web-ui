@@ -1730,6 +1730,25 @@ public struct PanPayload: JSONModel {
     }
 }
 
+public struct TypingPayload: JSONModel {
+    /// The field is in a bar at the bottom of a page that scrolls.
+    public var movesPage: Bool
+
+    public init(movesPage: Bool) {
+        self.movesPage = movesPage
+    }
+
+    public init(json: [String: Any]) throws {
+        movesPage = try JSONField.value(json, "movesPage")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["movesPage"] = movesPage
+        return json
+    }
+}
+
 public enum PlatformName: String, CaseIterable, Sendable, JSONEnum {
     case ios
     case android
@@ -2642,6 +2661,8 @@ public enum WebEvent {
     case screenPan(PanPayload)
     /// The code of the screen focused a text field, for which the page may not open the keyboard itself.
     case screenKeyboard
+    /// The user goes to a text field. Whether the page moves with its bar when the keyboard does. iOS only.
+    case screenTyping(TypingPayload)
     case appMark(MarkPayload)
     /// The routes as they are now. Only pages of a dev server send it, and only shells that load one listen.
     case devManifest(Manifest)
@@ -2658,6 +2679,7 @@ public enum WebEvent {
         case "screen.state": self = .screenState(try ScreenState(json: payload))
         case "screen.pan": self = .screenPan(try PanPayload(json: payload))
         case "screen.keyboard": self = .screenKeyboard
+        case "screen.typing": self = .screenTyping(try TypingPayload(json: payload))
         case "app.mark": self = .appMark(try MarkPayload(json: payload))
         case "dev.manifest": self = .devManifest(try Manifest(json: payload))
         default: return nil

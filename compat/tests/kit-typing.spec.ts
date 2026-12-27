@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
+import { NativeShell } from './shell.ts';
 
 const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true });
 
@@ -160,6 +161,65 @@ test('the page stays where it is for a field in a header', async ({ shell }) => 
   await page.evaluate(() => scrollTo(0, 300));
   await page.setViewportSize({ width: 390, height: 500 });
   await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(500);
+});
+
+test('on iOS the shell moves the page with a field in a bar at its bottom', async ({ context, baseURL }) => {
+  const shell = new NativeShell(context, baseURL!, 'ios');
+  const page = await shell.open('/kit-typing');
+  const told = () => shell.events.filter(({ topic }) => topic === 'screen.typing').map(({ payload }) => payload.movesPage);
+  await page.evaluate(() => {
+    const { focus } = HTMLElement.prototype;
+    HTMLElement.prototype.focus = function (options) {
+      document.title += options?.preventScroll ? ' quiet' : ' loud';
+      focus.call(this, options);
+    };
+    document.body.insertAdjacentHTML('beforeend', '<div id="space" style="height:3000px"></div><div id="bar" style="position:sticky;bottom:0;background:gray"><label>返信<input></label></div>');
+    document.title = '';
+    scrollTo(0, 500);
+  });
+  const reply = page.locator('#bar input');
+  const top = () => page.evaluate(() => Math.round(scrollY));
+  const keyboard = async (height: number) => {
+    await page.setViewportSize({ width: 390, height: 844 - height });
+    await page.waitForTimeout(100);
+  };
+  await reply.click();
+  await expect(reply).toBeFocused();
+  await expect.poll(told).toEqual([true]);
+  await page.waitForTimeout(300);
+  const before = await top();
+  await keyboard(300);
+  expect(await top()).toBe(before);
+  await keyboard(0);
+  expect(await top()).toBe(before);
+
+  await field(page, '姓').click();
+  await expect.poll(told).toEqual([true, false]);
+  await page.evaluate(() => scrollTo(0, 500));
+  await page.locator('#bar label').click({ position: { x: 3, y: 5 } });
+  await expect(reply).toBeFocused();
+  await expect.poll(told).toEqual([true, false, true]);
+  expect(await page.title()).toBe('quiet quiet');
+
+  // WebKit scrolls to a field that code focuses, and the shell cannot tell how far a short page moves.
+  await reply.blur();
+  await page.evaluate(() => scrollTo(0, 500));
+  await reply.focus();
+  await page.evaluate(() => scrollTo(0, 1000));
+  await keyboard(300);
+  await expect.poll(top).toBe(800);
+  await reply.blur();
+  await keyboard(0);
+  await page.evaluate(() => {
+    document.getElementById('root')!.style.display = 'none';
+    document.getElementById('space')!.style.height = '700px';
+  });
+  await reply.click();
+  await expect.poll(told).toEqual([true, false, true, true, false]);
+  await keyboard(300);
+  await expect.poll(() => page.evaluate(() => Math.round(document.documentElement.scrollHeight - innerHeight - scrollY))).toBe(0);
+  expect(await top()).toBeGreaterThan(100);
+  expect(shell.errors).toEqual([]);
 });
 
 test('the shell opens the keyboard for a field that code has focused', async ({ shell }) => {
