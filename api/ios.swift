@@ -45,7 +45,7 @@ public struct ShellMetric
   public subscript(key: String) -> Any? { get set }
 
 // ios/Sources/MNWUI/Shell/Shell.swift
-@MainActor public final class Shell: NSObject
+@MainActor public final class Shell
   public nonisolated static let version = "0.1.0"
   public let configuration: ShellConfiguration
   public let store = SharedStore()
@@ -59,9 +59,6 @@ public struct ShellMetric
   public func close(_ screen: ScreenHandle, result: Any? = nil)
   public func sessionChanged(loggedIn: Bool)
   public var status: ShellStatus { get }
-extension Shell: UITabBarControllerDelegate
-  public func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool
-  public func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController)
 @MainActor public struct ShellDebug
   public func killVisibleWebView()
   public func simulateMemoryWarning()

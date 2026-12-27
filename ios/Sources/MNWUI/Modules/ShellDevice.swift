@@ -45,6 +45,10 @@ final class ShellDevice: DeviceModule {
             guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
                 throw BridgeError(code: "unavailable", message: "no camera")
             }
+            // Without it the camera opens and stays black.
+            guard try await requestPermission(PermissionParams(name: .camera), from: screen).status == .granted else {
+                throw BridgeError(code: "permission_denied", message: "camera")
+            }
             let photo: UIImage? = await withCheckedContinuation { continuation in
                 let answer = Answer(continuation, otherwise: nil)
                 let picker = UIImagePickerController()

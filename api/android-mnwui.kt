@@ -20,7 +20,6 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
   companion object
     const val VERSION = "0.1.0"
     fun prewarm(context: Context)
-    fun routeFrom(url: Uri): String
   val store = SharedStore()
   val view = FrameLayout(activity)
   fun start()
@@ -45,13 +44,13 @@ class NativeScreenContext
   val screen: ScreenHandle
   val params: Map<String, String>
   val shell: Shell
-class UpdateConfiguration(val url: String, val publicKey: String, val checkIntervalMs: Long = 3_600_000)
+class UpdateConfiguration(val url: String, val publicKey: String, val checkInterval: Duration = 1.hours)
 class ShellConfiguration(
   val webAssets: String = "web",
   val manifest: Manifest? = null,
   val devServer: String? = null,
   val externalBaseUrl: String? = null,
-  val readyTimeoutMs: Long = 150,
+  val readyTimeout: Duration = 150.milliseconds,
   val liveWindow: Int = 2,
   val spareCount: Int = 1,
   val updates: UpdateConfiguration? = null,

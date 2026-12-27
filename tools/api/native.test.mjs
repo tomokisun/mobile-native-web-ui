@@ -64,7 +64,9 @@ test('Kotlin: everything is public that does not say otherwise', () => {
     class Context internal constructor(val screen: Screen, val params: Map<String, String>, other: Int)
     enum class Phase { Idle, Ready }
     enum class Wire(val wire: String) { A("a"), B("b"); fun f(): Int = 1 }
-    @InternalMnwuiApi class Marked
+    @InternalMnwuiApi
+    class Marked
+    class Store @InternalMnwuiApi constructor() { @InternalMnwuiApi fun a() {} fun b(): Int = 1 }
   `)), `class Shell(val activity: Activity, secret: Map<String, Int> = emptyMap()) : Base()
   companion object
     const val VERSION = "1"
@@ -81,7 +83,9 @@ enum class Phase
 enum class Wire(val wire: String)
   A
   B
-  fun f(): Int`);
+  fun f(): Int
+class Store
+  fun b(): Int`);
 });
 
 test('Kotlin: a public function has to say what it returns', () => {

@@ -1,12 +1,11 @@
 // The public API of the Gradle module :contract. Written by `npm run api`; do not edit.
 
 // android/contract/src/main/kotlin/dev/mnwui/contract/Support.kt
+@RequiresOptIn("This belongs to the inside of the SDK.") @Retention(AnnotationRetention.BINARY) @Target(AnnotationTarget.CLASS, AnnotationTarget.CONSTRUCTOR, AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY) annotation class InternalMnwuiApi
 class BridgeException(val code: String, override val message: String) : Exception(message)
 interface ScreenHandle
   val id: String
   val url: String
-interface WebCaller
-  suspend fun call(module: String, method: String, params: JSONObject): JSONObject
 
 // android/contract/src/main/kotlin/dev/mnwui/core/BundleUpdater.kt
 enum class UpdateResult
@@ -14,68 +13,11 @@ enum class UpdateResult
   UpToDate
   NotEligible
   Rejected
-class UpdateException(val reason: String, message: String) : IOException(message)
-fun updateFailure(error: Throwable): String
-class BundleUpdater(
-  directory: File,
-  publicKey: String,
-  shellVersion: String,
-  embeddedBuiltAt: Double,
-  embedded: (path: String) -> ByteArray?,
-  fetch: suspend (path: String) -> ByteArray,
-)
-  companion object
-    const val FEED = "release.json"
-    const val MAX_ATTEMPTS = 2
-    fun compareVersions(a: String, b: String): Int
-  fun launch(): File?
-  fun takeReverted(): Boolean
-  fun setWaiting(waiting: Boolean): Unit
-  fun confirm(): Unit
-  suspend fun check(): UpdateResult
-
-// android/contract/src/main/kotlin/dev/mnwui/core/ByteRange.kt
-fun partOf(range: String, length: Long): LongRange?
-
-// android/contract/src/main/kotlin/dev/mnwui/core/OfflineStore.kt
-class OfflineStore(directory: File)
-  val queries = SavedQueries(File(directory, "queries"))
-  val outbox = Outbox(File(directory, "outbox"))
-  fun open(user: String?, bundleVersion: String)
-  fun sessionChanged(user: String?)
-class SavedQueries(directory: File)
-  fun read(hash: String): QueryEntry?
-  fun write(entry: QueryEntry)
-  fun invalidate(keyPrefix: String)
-  fun clear()
-class Outbox(directory: File, now: () -> Long = { System.nanoTime() / 1_000_000 })
-  val writes: List<PendingWrite>
-  fun add(write: PendingWrite)
-  fun take(by: Any): NextWrite
-  fun finish(result: WriteOutcomeParams, by: Any)
-  fun retry(id: String): Unit
-  fun remove(id: String)
-  fun release(by: Any): Boolean
-  fun clear()
-
-// android/contract/src/main/kotlin/dev/mnwui/core/RouteTable.kt
-class RouteMatch(val route: ManifestRoute, val params: Map<String, String>)
-class RouteTable(routes: List<ManifestRoute>)
-  fun match(url: String): RouteMatch?
-  companion object
-    fun pathOf(url: String): String
 
 // android/contract/src/main/kotlin/dev/mnwui/core/SharedStore.kt
 class SharedStore
-  var broadcast: (NativeEvent, ScreenHandle?) -> Unit
   operator fun get(key: String): Any?
   operator fun set(key: String, value: Any?): Unit
-  fun set(key: String, value: Any?, origin: ScreenHandle?)
-  fun snapshot(): JSONObject
-  fun query(hash: String): QueryEntry?
-  fun setQuery(entry: QueryEntry, origin: ScreenHandle?): Boolean
-  fun invalidateQueries(keyPrefix: String, origin: ScreenHandle?)
-  fun clearQueries(): Unit
 
 // android/contract/src/main/kotlin/dev/mnwui/telemetry/OtlpExporter.kt
 class OtlpExporter(endpoint: String, headers: Map<String, String> = emptyMap())
@@ -85,26 +27,11 @@ class OtlpExporter(endpoint: String, headers: Map<String, String> = emptyMap())
 class TelemetryConfiguration(
   val send: suspend (TelemetryReport) -> Unit,
   val attributes: Map<String, String> = emptyMap(),
-  val intervalMs: Long = 60_000,
+  val interval: Duration = 1.minutes,
   val marks: Set<String> = emptySet(),
   val includeErrorMessages: Boolean = false,
 )
 class UndeliverableReportException(message: String) : Exception(message)
-class Telemetry(
-  configuration: TelemetryConfiguration,
-  resource: Map<String, String>,
-  scope: CoroutineScope,
-  now: () -> Double,
-  warn: (String) -> Unit,
-)
-  fun record(name: String, at: Double, fields: Map<String, Any?>)
-  fun flush()
-
-// android/contract/src/main/kotlin/dev/mnwui/telemetry/TelemetryCollector.kt
-class TelemetryCollector(marks: Set<String>, includeErrorMessages: Boolean, start: Double)
-  val isEmpty: Boolean
-  fun record(name: String, at: Double, fields: Map<String, Any?>)
-  fun take(resource: Map<String, String>, now: Double): TelemetryReport?
 
 // android/contract/src/main/kotlin/dev/mnwui/telemetry/TelemetryReport.kt
 class TelemetryReport(

@@ -1,7 +1,10 @@
-import { pascal, type Contract, type Event, type Field, type TypeRef } from './model.ts';
+import { pascal, shellOnly, type Contract, type Event, type Field, type TypeRef } from './model.ts';
 
 const doc = (lines: string[], pad: string) =>
   lines.length === 0 ? '' : lines.length === 1 ? `${pad}/** ${lines[0]} */\n` : `${pad}/**\n${lines.map((l) => `${pad} * ${l}\n`).join('')}${pad} */\n`;
+
+/** The shell is another module, so `internal` would hide it from there too. */
+const internal = (code: string) => code.replace(/^(?=(data|enum|sealed) class )/m, '@InternalMnwuiApi\n');
 
 function typeName(t: TypeRef): string {
   switch (t.kind) {
@@ -69,6 +72,7 @@ ${events.map((e) => `            "${e.topic}" -> ${pascal(e.topic)}(${e.empty ? 
 }
 
 export function generateKotlin(c: Contract, header: string): string {
+  const hidden = shellOnly(c);
   const types = c.types.map((t) => {
     if (t.kind === 'enum') {
       return `${doc(t.doc, '')}enum class ${t.name}(val wire: String) {
@@ -98,7 +102,7 @@ ${t.fields.map((f) => `                ${f.name} = ${read(f)},`).join('\n')}
         }
     }
 }`;
-  });
+  }).map((code, i) => (hidden.has(c.types[i].name) ? internal(code) : code));
 
   const interfaces = c.nativeModules.map((m) => `interface ${m.name} {
 ${m.methods.map((x) => `${doc(x.doc, '    ')}    suspend fun ${x.name}(${[x.params && `params: ${x.params}`, 'screen: ScreenHandle'].filter(Boolean).join(', ')})${x.result ? `: ${x.result}` : ''}`).join('\n')}
@@ -122,6 +126,7 @@ ${c.nativeModules.flatMap((m) => m.methods.map((x) => {
 }`;
 
   const webCalls = c.webModules.map((m) => `/** Native → web calls on \`${m.key}\`. */
+@InternalMnwuiApi
 class ${m.name}Calls(private val bridge: WebCaller) {
 ${m.methods.map((x) => {
     const call = `bridge.call("${m.key}", "${x.name}", ${x.params ? 'params.toJson()' : 'JSONObject()'})`;
@@ -141,7 +146,7 @@ ${c.nativeModules.flatMap((m) => m.methods.map((x) => `        "${m.key}.${x.nam
     `${header.split('\n').map((l) => `// ${l}`).join('\n')}\n\npackage dev.mnwui.contract\n\nimport org.json.JSONArray\nimport org.json.JSONObject`,
     ...types, ...interfaces, dispatch, ...webCalls,
     eventClass('NativeEvent', 'Native → web events.', c.nativeEvents, 'encode'),
-    eventClass('WebEvent', 'Web → native events.', c.webEvents, 'decode'),
+    internal(eventClass('WebEvent', 'Web → native events.', c.webEvents, 'decode')),
     capabilities,
   ].join('\n\n') + '\n';
 }

@@ -1,8 +1,11 @@
-import { camel, type Contract, type Event, type Field, type Module, type TypeRef } from './model.ts';
+import { camel, shellOnly, type Contract, type Event, type Field, type Module, type TypeRef } from './model.ts';
 
 const RESERVED = new Set(['default', 'public', 'private', 'internal', 'case', 'class', 'func', 'return', 'switch', 'in', 'is', 'self']);
 const ident = (s: string) => (RESERVED.has(s) ? `\`${s}\`` : s);
 const doc = (lines: string[], pad: string) => lines.map((l) => `${pad}/// ${l}\n`).join('');
+
+/** Without the word a declaration is only seen inside the package. */
+const internal = (code: string) => code.replace(/^( *)public /gm, '$1');
 
 function typeName(t: TypeRef): string {
   switch (t.kind) {
@@ -68,6 +71,7 @@ const signature = (m: Module['methods'][number], context: boolean) =>
   `func ${ident(m.name)}(${[m.params && `_ params: ${m.params}`, context && 'from screen: ScreenHandle'].filter(Boolean).join(', ')}) async throws${m.result ? ` -> ${m.result}` : ''}`;
 
 export function generateSwift(c: Contract, header: string): string {
+  const hidden = shellOnly(c);
   const types = c.types.map((t) => {
     if (t.kind === 'enum') {
       return `${doc(t.doc, '')}public enum ${t.name}: String, CaseIterable, Sendable, JSONEnum {
@@ -92,7 +96,7 @@ ${t.fields.map(write).join('\n')}
         return json
     }
 }`;
-  });
+  }).map((code, i) => (hidden.has(c.types[i].name) ? internal(code) : code));
 
   const protocols = c.nativeModules.map((m) => `@MainActor
 public protocol ${m.name}: AnyObject {
@@ -142,7 +146,7 @@ ${c.nativeModules.flatMap((m) => m.methods.map((x) => `        "${m.key}.${x.nam
     `${header.split('\n').map((l) => `// ${l}`).join('\n')}\n\nimport Foundation`,
     ...types, ...protocols, dispatch, ...webCalls,
     eventEnum('NativeEvent', 'Native → web events.', c.nativeEvents, 'encode'),
-    eventEnum('WebEvent', 'Web → native events.', c.webEvents, 'decode'),
+    internal(eventEnum('WebEvent', 'Web → native events.', c.webEvents, 'decode')),
     capabilities,
   ].join('\n\n') + '\n';
 }

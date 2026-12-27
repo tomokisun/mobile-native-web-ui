@@ -24,6 +24,7 @@ android {
 
 kotlin {
     compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    compilerOptions.optIn.add("dev.mnwui.contract.InternalMnwuiApi")
 }
 
 val copyWebBundle by tasks.registering(Copy::class) {

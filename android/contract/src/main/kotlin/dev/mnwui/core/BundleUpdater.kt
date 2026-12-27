@@ -1,6 +1,7 @@
 package dev.mnwui.core
 
 import dev.mnwui.contract.BridgeException
+import dev.mnwui.contract.InternalMnwuiApi
 import dev.mnwui.contract.Release
 import dev.mnwui.contract.ReleaseFeed
 import dev.mnwui.contract.ReleaseFile
@@ -39,9 +40,11 @@ enum class UpdateResult {
 }
 
 /** An update that failed for a [reason] worth counting: `http_404`, `corrupt`. */
+@InternalMnwuiApi
 class UpdateException(val reason: String, message: String) : IOException(message)
 
 /** Why an update failed, without the addresses and paths in its message. iOS uses the same words. */
+@InternalMnwuiApi
 fun updateFailure(error: Throwable): String = when (error) {
     is UpdateException -> error.reason
     is SecurityException -> "untrusted"
@@ -56,6 +59,7 @@ fun updateFailure(error: Throwable): String = when (error) {
  * A bundle only changes at a cold start, so WebViews never mix versions. One that cannot draw its first screen in
  * [MAX_ATTEMPTS] launches is dropped for the one before it.
  */
+@InternalMnwuiApi
 class BundleUpdater(
     private val directory: File,
     publicKey: String,
