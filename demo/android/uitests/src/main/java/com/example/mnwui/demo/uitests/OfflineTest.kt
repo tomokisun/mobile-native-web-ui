@@ -43,12 +43,13 @@ class OfflineTest : DemoTest() {
 /** Answers every request on 127.0.0.1:8787 with the same text, or hangs up in the middle of it. */
 class NewsServer(text: String, contentType: String = "text/plain", isCut: Boolean = false) : AutoCloseable {
     private val socket = ServerSocket(8787, 5, InetAddress.getByName("127.0.0.1"))
+    private val serving: Thread
 
     init {
         val body = text.toByteArray()
         val head = "HTTP/1.1 200 OK\r\nContent-Type: $contentType; charset=utf-8\r\nAccess-Control-Allow-Origin: *\r\n" +
             "Content-Length: ${if (isCut) body.size * 2 else body.size}\r\nConnection: close\r\n\r\n"
-        thread(isDaemon = true) {
+        serving = thread(isDaemon = true) {
             runCatching {
                 while (true) socket.accept().use { client ->
                     client.getInputStream().read(ByteArray(65536))
@@ -58,5 +59,9 @@ class NewsServer(text: String, contentType: String = "text/plain", isCut: Boolea
         }
     }
 
-    override fun close() = socket.close()
+    /** The port stays taken until the thread has let go of it, and the next server may want it at once. */
+    override fun close() {
+        socket.close()
+        serving.join(5_000)
+    }
 }
