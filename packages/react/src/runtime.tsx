@@ -45,7 +45,6 @@ const HIDDEN_FRAME_TIMEOUT = 50;
 /** Inside the window a frame always comes, late on a busy device. Ready before it, a page is pushed empty. */
 const FRAME_TIMEOUT = 500;
 const STATE_SETTLE = 250;
-const OLD = false;
 
 /**
  * With `cover` WebKit does not count the insets of the bars, so `scrollY`, client coordinates
@@ -110,7 +109,6 @@ class Runtime {
   private rendered = false;
   /** Set while a change waits to be reported. */
   private settle?: ReturnType<typeof setTimeout>;
-  private isActive = true;
   private readonly dev = devClient();
   private params?: RenderParams;
   /** Set while the page shows an error of the dev client. */
@@ -224,13 +222,9 @@ class Runtime {
     const result: RenderResult = { url, receivedAt, committedAt, readyAt: now(), frameVia };
     emit('screen.ready', result);
     addEventListener('scroll', () => this.stateChanged(), { passive: true });
-    addEventListener('input', (e) => { console.log(`EXP page input ${(e.target as HTMLInputElement).value} ${document.hidden}`); this.stateChanged(); }, { passive: true });
+    addEventListener('input', () => this.stateChanged(), { passive: true });
     // The shell saves its screens soon after this, and the app can be ended at any time from then on.
-    on('app.state', (event) => {
-      console.log(`EXP page ${event.state}`);
-      this.isActive = event.state === 'active';
-      if (!this.isActive) this.reportState();
-    });
+    on('app.state', (event) => { if (event.state !== 'active') this.reportState(); });
     return result;
   }
 
@@ -305,15 +299,12 @@ class Runtime {
   private stateChanged(): void {
     clearTimeout(this.settle);
     this.settle = setTimeout(() => this.reportState(), STATE_SETTLE);
-    // The keyboard hands over its last text after the app was left. Then there is no time to let it settle.
-    if (!OLD && !this.isActive) this.reportState();
   }
 
   private reportState(): void {
     if (this.settle === undefined) return;
     clearTimeout(this.settle);
     this.settle = undefined;
-    console.log(`EXP page reports ${JSON.stringify(this.captureState().values)}`);
     emit('screen.state', this.captureState());
   }
 }

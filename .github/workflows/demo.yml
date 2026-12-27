@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leaves: [0, 1]
+        part: [1, 2, 3]
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -52,7 +52,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Build the web bundle
-        run: sed -i 's/^const OLD = false/const OLD = true/' packages/react/src/runtime.tsx && npm ci && npm run build -w @mnwui/demo-web && node demo/tools/make-releases.mjs
+        run: npm ci && npm run build -w @mnwui/demo-web && node demo/tools/make-releases.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -79,12 +79,41 @@ jobs:
           profile: pixel_6
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: LEAVES=${{ matrix.leaves }} ONLY=com.example.mnwui.demo.uitests.StateTest#LIF03_returnsToSameScreenAfterProcessDeath REPEAT=1 bash demo/android/run-tests.sh
+          script: ONLY=com.example.mnwui.demo.uitests.StateTest#LIF03_returnsToSameScreenAfterProcessDeath REPEAT=1 bash demo/android/run-tests.sh
       - name: Check every item
         if: always()
         run: node demo/tools/coverage.mjs android demo/android/results/*.xml
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: demo-android-${{ matrix.leaves }}
+          name: demo-android-${{ matrix.part }}
           path: demo/android/results
+
+  without:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        fix: ['on', 'off']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build -w @mnwui/integration-web
+      - if: matrix.fix == 'off'
+        run: |
+          sed -i 's/saved.getString(ID)/saved.getString("none")/' android/mnwui/src/main/kotlin/dev/mnwui/shell/LateState.kt
+          git diff
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - working-directory: android
+        run: ./gradlew :testhost:assembleDebug :testhost:assembleDebugAndroidTest
+      - uses: ./.github/actions/android-emulator
+        with:
+          script: cd android && ./gradlew :testhost:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.mnwui.testhost.ShellTest#inputReportedAfterTheStateWasSavedIsKept,dev.mnwui.testhost.ShellTest#recreatedActivityShowsTheSameScreens,dev.mnwui.testhost.ShellTest#rotationKeepsTheScreensAndFitsThem,dev.mnwui.testhost.ShellTest#hugeStateIsDroppedInsteadOfCrashing

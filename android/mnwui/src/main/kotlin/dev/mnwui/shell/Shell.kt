@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import android.view.View
@@ -170,6 +169,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private var preparedExpiry: Job? = null
     private var tabChange: Job? = null
     private val trimCallbacks = TrimCallbacks()
+    private val lateState = LateState(activity.noBackupFilesDir)
 
     private val content = FrameLayout(context)
     private val main = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -203,7 +203,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             kept.locale = it.locale
         }
 
-        val saved = activity.savedStateRegistry.consumeRestoredStateForKey(STATE_KEY)?.getString("state")?.let(::JSONObject)
+        val saved = activity.savedStateRegistry.consumeRestoredStateForKey(STATE_KEY)?.let(lateState::restore)?.let(::JSONObject)
         savedModals = saved?.optJSONArray("modals")
         isRestored = saved != null
         selected = saved?.optInt("tab")?.takeIf { it in manifest.tabs.indices } ?: 0
@@ -214,9 +214,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
                 setInitial(savedStacks?.optJSONArray(index)?.let(::restoreStack) ?: listOf(makeScreen(url, Presentation.TabRoot, null)))
             }
         }
-        activity.savedStateRegistry.registerSavedStateProvider(STATE_KEY) {
-            Bundle().apply { putString("state", saveState()) }
-        }
+        activity.savedStateRegistry.registerSavedStateProvider(STATE_KEY) { lateState.save(saveState()) }
 
         main.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         tabBar?.let {
@@ -857,6 +855,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     private fun observeActivity() {
         activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) = lateState.started()
+
             override fun onResume(owner: LifecycleOwner) {
                 report(AppState.Active)
                 // The first check waits for the first screen.
@@ -871,7 +871,6 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     }
 
     private fun report(state: AppState) {
-        android.util.Log.i("MNWUI", "EXP app $state")
         broadcast(NativeEvent.AppState(AppStatePayload(state)), null)
         // The process can end at any time from now on.
         if (state == AppState.Background) metrics.telemetry?.flush()
@@ -901,10 +900,11 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         scope.cancel()
     }
 
+    internal fun stateReported() = lateState.changed(::saveState)
+
     /** Android crashes apps whose saved state is too large, so then only the stacks themselves are kept. */
     private fun saveState(): String =
-        (saveState(withContents = true).takeIf { it.length <= MAX_SAVED_CHARS } ?: saveState(withContents = false))
-            .also { json -> android.util.Log.i("MNWUI", "EXP save ${json.length} " + allStacks.flatMap { it.entries }.map { "${it.url} ${(it as? WebScreen)?.state?.toJson()}" }) }
+        saveState(withContents = true).takeIf { it.length <= MAX_SAVED_CHARS } ?: saveState(withContents = false)
 
     private fun saveState(withContents: Boolean): String = JSONObject().put("tab", selected)
         .put("stacks", JSONArray(stacks.map { saveStack(it, withContents) }))
@@ -920,7 +920,6 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     private fun restoreStack(saved: JSONArray): List<Screen> = List(saved.length()) { index ->
         val entry = saved.getJSONObject(index)
-        android.util.Log.i("MNWUI", "EXP restore ${entry.optString("url")} ${entry.optJSONObject("state")}")
         makeScreen(
             entry.getString("url"), Presentation.fromJson(entry.getString("presentation")), entry.optString("opener").ifEmpty { null },
             entry.getString("id"), entry.optJSONObject("state")?.let(ScreenState::fromJson),

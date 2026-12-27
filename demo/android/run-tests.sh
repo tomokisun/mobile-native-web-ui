@@ -18,7 +18,7 @@ adb logcat -G 32M
 # run <name> <runner argument>
 run() {
   adb logcat -c
-  ./gradlew :uitests:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.$2" ${3:-} > "results/$1.log" 2>&1 || STATUS=1
+  ./gradlew :uitests:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.$2" > "results/$1.log" 2>&1 || STATUS=1
   find uitests/build/outputs/androidTest-results -name '*.xml' -exec cp {} "results/$1.xml" \;
   adb logcat -d > "results/$1-logcat.txt"
   python3 - "results/$1.xml" "results/$1-logcat.txt" <<'PY' || tail -40 "results/$1.log"
@@ -43,8 +43,8 @@ PY
 # ONLY="package.Class#test" runs just that, REPEAT times.
 if [ -n "${ONLY:-}" ]; then
   for round in $(seq "${REPEAT:-1}"); do
-    run "only-$round" "class=$ONLY" "-Pandroid.testInstrumentationRunnerArguments.leaves=$LEAVES"
-    grep -E 'EXP |UiObject2.*failed' "results/only-$round-logcat.txt" | sed -E 's/^[0-9-]+ //; s/ +[0-9]+ +[0-9]+ / /' | cut -c1-330
+    run "only-$round" "class=$ONLY"
+    grep -E 'EXP ' "results/only-$round-logcat.txt" | sed -E 's/^[0-9-]+ //; s/ +[0-9]+ +[0-9]+ / /' | cut -c1-330
   done
   exit $STATUS
 fi

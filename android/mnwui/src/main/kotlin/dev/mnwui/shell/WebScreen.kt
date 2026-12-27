@@ -282,7 +282,10 @@ internal class WebScreen(
                 spinner.isVisible = false
                 onFallback?.invoke()
             }
-            is WebEvent.ScreenState -> { state = event.value; android.util.Log.i("MNWUI", "EXP app got ${event.value.toJson()}") }
+            is WebEvent.ScreenState -> {
+                state = event.value
+                shell.stateReported()
+            }
             is WebEvent.ScreenFailed -> fail("component_error", event.value.message, event.value)
             else -> Unit
         }
