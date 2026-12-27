@@ -35,7 +35,7 @@ final class ShellUI: UiModule {
             let alert = UIAlertController(title: nil, message: dialog.message, preferredStyle: .alert)
             if case .prompt(let text) = dialog.kind { alert.addTextField { $0.text = text } }
             if case .alert = dialog.kind {} else {
-                alert.addAction(UIAlertAction(title: shell.configuration.strings.cancel, style: .cancel) { _ in
+                alert.addAction(UIAlertAction(title: shell.strings.cancel, style: .cancel) { _ in
                     answer.send(PageDialog.Reply(isConfirmed: false, text: ""))
                 })
             }
@@ -60,7 +60,7 @@ final class ShellUI: UiModule {
                 action.isEnabled = item.disabled != true
                 sheet.addAction(action)
             }
-            sheet.addAction(UIAlertAction(title: shell.configuration.strings.cancel, style: .cancel) { _ in
+            sheet.addAction(UIAlertAction(title: shell.strings.cancel, style: .cancel) { _ in
                 answer.send(ChoiceResult())
             })
             if let popover = sheet.popoverPresentationController {
@@ -94,7 +94,7 @@ final class ShellUI: UiModule {
         await shell.presentationsSettle()
         return await withCheckedContinuation { continuation in
             let answer = Answer(continuation, otherwise: DatePickerResult())
-            let picker = DatePickerController(params: params, strings: shell.configuration.strings) { date in
+            let picker = DatePickerController(params: params, strings: shell.strings, language: shell.language) { date in
                 answer.send(DatePickerResult(value: date.map { $0.timeIntervalSince1970 * 1000 }))
             }
             let sheet = UINavigationController(rootViewController: picker)
@@ -180,7 +180,7 @@ private final class DatePickerController: UIViewController, UIAdaptivePresentati
     private let picker = UIDatePicker()
     private var completion: ((Date?) -> Void)?
 
-    init(params: DatePickerParams, strings: ShellStrings, completion: @escaping (Date?) -> Void) {
+    init(params: DatePickerParams, strings: ShellStrings, language: ShellLanguage?, completion: @escaping (Date?) -> Void) {
         self.completion = completion
         super.init(nibName: nil, bundle: nil)
         title = params.title
@@ -190,6 +190,7 @@ private final class DatePickerController: UIViewController, UIAdaptivePresentati
         case .time: picker.datePickerMode = .time
         case .datetime: picker.datePickerMode = .dateAndTime
         }
+        if let language { picker.locale = Locale(identifier: language.formatLocale) }
         picker.preferredDatePickerStyle = params.mode == .time ? .wheels : .inline
         picker.minimumDate = params.min.map(date)
         picker.maximumDate = params.max.map(date)

@@ -1381,6 +1381,26 @@ data class OpenUrlParams(
     }
 }
 
+data class SetLocaleParams(
+    /** One of the manifest's `locales`. Absent to follow the device again. */
+    val locale: String? = null,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        locale?.let { json.put("locale", it) }
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): SetLocaleParams {
+            val json = JsonField.record(value)
+            return SetLocaleParams(
+                locale = JsonField.readOrNull(json, "locale", JsonField::string),
+            )
+        }
+    }
+}
+
 enum class PushService(val wire: String) {
     Apns("apns"),
     Fcm("fcm"),;
@@ -1710,6 +1730,52 @@ enum class PlatformName(val wire: String) {
     }
 }
 
+enum class TextDirection(val wire: String) {
+    Ltr("ltr"),
+    Rtl("rtl"),;
+
+    companion object {
+        fun fromJson(value: Any): TextDirection =
+            entries.firstOrNull { it.wire == value } ?: throw BridgeException("bad_params", "TextDirection: $value")
+    }
+}
+
+/** The language the shell picked for the app. It stays the same as long as the page lives. */
+data class ShellLanguage(
+    /** One of `locales`. */
+    val locale: String,
+    val direction: TextDirection,
+    /** `locale` with the region and the clock of the device, for `Intl`. */
+    val formatLocale: String,
+    /** What the bundle is translated into. */
+    val locales: List<String>,
+    /** The language chosen for this app. Absent while it follows the device. */
+    val chosen: String? = null,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("locale", locale)
+        json.put("direction", direction.wire)
+        json.put("formatLocale", formatLocale)
+        json.put("locales", JSONArray(locales))
+        chosen?.let { json.put("chosen", it) }
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): ShellLanguage {
+            val json = JsonField.record(value)
+            return ShellLanguage(
+                locale = JsonField.read(json, "locale", JsonField::string),
+                direction = JsonField.read(json, "direction", TextDirection::fromJson),
+                formatLocale = JsonField.read(json, "formatLocale", JsonField::string),
+                locales = JsonField.list(json, "locales", JsonField::string),
+                chosen = JsonField.readOrNull(json, "chosen", JsonField::string),
+            )
+        }
+    }
+}
+
 /** Injected as `window.__MNWUI_SHELL__` before any page script runs. */
 data class ShellInfo(
     val platform: PlatformName,
@@ -1718,6 +1784,8 @@ data class ShellInfo(
     val osVersion: String,
     /** Capability versions, for example `ui.datePicker: 1`. */
     val capabilities: JSONObject,
+    /** Absent when the manifest has no `locales`. */
+    val language: ShellLanguage? = null,
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
@@ -1726,6 +1794,7 @@ data class ShellInfo(
         json.put("appVersion", appVersion)
         json.put("osVersion", osVersion)
         json.put("capabilities", capabilities)
+        language?.let { json.put("language", it.toJson()) }
         return json
     }
 
@@ -1738,6 +1807,7 @@ data class ShellInfo(
                 appVersion = JsonField.read(json, "appVersion", JsonField::string),
                 osVersion = JsonField.read(json, "osVersion", JsonField::string),
                 capabilities = JsonField.read(json, "capabilities", JsonField::record),
+                language = JsonField.readOrNull(json, "language", ShellLanguage::fromJson),
             )
         }
     }
@@ -1806,6 +1876,30 @@ data class ManifestTab(
                 systemIcon = JsonField.readOrNull(json, "systemIcon", JsonField::string),
                 selectedSystemIcon = JsonField.readOrNull(json, "selectedSystemIcon", JsonField::string),
                 androidIcon = JsonField.readOrNull(json, "androidIcon", JsonField::string),
+            )
+        }
+    }
+}
+
+data class ManifestLocale(
+    /** BCP 47, for example `en` or `zh-Hant`. */
+    val tag: String,
+    /** Translations of the titles in the manifest, by the title as it is written there. */
+    val strings: JSONObject,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("tag", tag)
+        json.put("strings", strings)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): ManifestLocale {
+            val json = JsonField.record(value)
+            return ManifestLocale(
+                tag = JsonField.read(json, "tag", JsonField::string),
+                strings = JsonField.read(json, "strings", JsonField::record),
             )
         }
     }
@@ -1950,6 +2044,8 @@ data class Manifest(
     val builtAt: Double? = null,
     val tabs: List<ManifestTab>,
     val routes: List<ManifestRoute>,
+    /** Languages of the bundle. The first one is used when the device has none of them. */
+    val locales: List<ManifestLocale>? = null,
     /** Without it the bars keep the colours of the app. */
     val theme: ManifestTheme? = null,
 ) {
@@ -1961,6 +2057,7 @@ data class Manifest(
         builtAt?.let { json.put("builtAt", it) }
         json.put("tabs", JSONArray(tabs.map { it.toJson() }))
         json.put("routes", JSONArray(routes.map { it.toJson() }))
+        locales?.let { json.put("locales", JSONArray(it.map { it.toJson() })) }
         theme?.let { json.put("theme", it.toJson()) }
         return json
     }
@@ -1975,6 +2072,7 @@ data class Manifest(
                 builtAt = JsonField.readOrNull(json, "builtAt", JsonField::double),
                 tabs = JsonField.list(json, "tabs", ManifestTab::fromJson),
                 routes = JsonField.list(json, "routes", ManifestRoute::fromJson),
+                locales = JsonField.listOrNull(json, "locales", ManifestLocale::fromJson),
                 theme = JsonField.readOrNull(json, "theme", ManifestTheme::fromJson),
             )
         }
@@ -2209,6 +2307,8 @@ interface AppModule {
     /** In-app browser: SFSafariViewController or Custom Tabs. */
     suspend fun openExternal(params: OpenUrlParams, screen: ScreenHandle)
     suspend fun openSettings(screen: ScreenHandle)
+    /** Keeps the language for the next launches and draws every screen again in it. */
+    suspend fun setLocale(params: SetLocaleParams, screen: ScreenHandle)
 }
 
 interface NotificationsModule {
@@ -2280,6 +2380,7 @@ class NativeModuleSet(
             "device.requestPermission" -> return this.device.requestPermission(PermissionParams.fromJson(params), screen).toJson()
             "app.openExternal" -> this.app.openExternal(OpenUrlParams.fromJson(params), screen)
             "app.openSettings" -> this.app.openSettings(screen)
+            "app.setLocale" -> this.app.setLocale(SetLocaleParams.fromJson(params), screen)
             "notifications.register" -> return this.notifications.register(screen).toJson()
             "notifications.setBadge" -> this.notifications.setBadge(BadgeParams.fromJson(params), screen)
             "notifications.clear" -> this.notifications.clear(screen)
@@ -2410,6 +2511,7 @@ object ContractCapabilities {
         "device.requestPermission" to 1,
         "app.openExternal" to 1,
         "app.openSettings" to 1,
+        "app.setLocale" to 1,
         "notifications.register" to 1,
         "notifications.setBadge" to 1,
         "notifications.clear" to 1,
