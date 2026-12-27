@@ -11,7 +11,8 @@ export function startTextSize(): void {
   const probe = document.createElement('div');
   probe.dataset.mnwuiTextSize = '';
   probe.ariaHidden = 'true';
-  probe.style.cssText = `font:-apple-system-body;position:absolute;width:1em;height:0;visibility:hidden;pointer-events:none`;
+  // WebKit only looks for new sizes when it draws, and nothing of the probe is drawn. A transition makes it.
+  probe.style.cssText = 'font:-apple-system-body;position:absolute;width:1em;height:0;visibility:hidden;pointer-events:none;transition:font-size 1ms!important';
   const apply = () => {
     const size = probe.offsetWidth / BODY;
     root.style.fontSize = size > 0 && size !== 1 ? `${own * size}px` : '';
