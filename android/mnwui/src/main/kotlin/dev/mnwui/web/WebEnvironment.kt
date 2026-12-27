@@ -16,7 +16,6 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import dev.mnwui.contract.BridgeException
-import dev.mnwui.contract.ContractCapabilities
 import dev.mnwui.contract.Manifest
 import dev.mnwui.contract.PlatformName
 import dev.mnwui.contract.ShellInfo
@@ -82,10 +81,11 @@ internal class WebEnvironment(
         .apply { if (!isDevServer) addPathHandler("/") { path -> bundle(path.ifEmpty { "index.html" }) } }
         .build()
 
-    private val handshake: String = run {
+    /** Set before the first WebView is made. */
+    lateinit var capabilities: Map<String, Int>
+    private val handshake: String by lazy {
         val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-        val capabilities = JSONObject(ContractCapabilities.versions)
-        val info = ShellInfo(PlatformName.Android, Shell.VERSION, packageInfo.versionName ?: "0", Build.VERSION.RELEASE, capabilities, language)
+        val info = ShellInfo(PlatformName.Android, Shell.VERSION, packageInfo.versionName ?: "0", Build.VERSION.RELEASE, JSONObject(capabilities), language)
         "window.__MNWUI_SHELL__ = ${info.toJson()};"
     }
 
@@ -130,6 +130,13 @@ internal class WebEnvironment(
         if (missing != null) return "$name has no $missing"
         isNewEnough = true
         return null
+    }
+
+    /** The file behind a URL from [urlOf], as the page sees it: with or without the origin. */
+    fun fileOf(url: String): File? {
+        val path = Uri.parse(url).path ?: return null
+        val name = path.removePrefix(FILES_PATH)
+        return File(filesDirectory, name).takeIf { path.startsWith(FILES_PATH) && '/' !in name && it.isFile }
     }
 
     /** The defaults from docs/architecture.md (AndroidのWebView設定). */
