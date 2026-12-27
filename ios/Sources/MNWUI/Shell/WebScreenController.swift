@@ -8,7 +8,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     let handle: ScreenHandle
     private let shell: Shell
-    private let staticOptions: ScreenOptions
+    private var staticOptions: ScreenOptions
     private var dynamicOptions: ScreenOptions?
     private(set) var phase = Phase.idle
     /// The web started, but its loader failed. That is the server or the network, not the bundle.
@@ -171,7 +171,8 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             guard isOpen, generation == current else { return shell.pool.release(taken) }
             adopt(taken)
             let result = try await taken.calls.render(RenderParams(
-                screenId: handle.id, url: handle.url, presentation: handle.presentation, state: state, store: shell.store.values
+                screenId: handle.id, url: handle.url, presentation: handle.presentation, state: state, store: shell.store.values,
+                online: shell.connectivity.isOnline
             ))
             guard generation == current else { return }
             finish(phase: .ready, restoring: restoring)
@@ -361,6 +362,11 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         }
     }
 
+    /// Its data may be within reach now.
+    func reconnected() {
+        if phase == .failed, didLoaderFail, wantsLive { load() }
+    }
+
     /// Taken while still on screen, because an off-screen WebView can come out blank.
     func prepareToBeCovered() {
         guard phase == .ready, let webView else { return }
@@ -392,6 +398,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         removeLastLook()
         guard let current = webView else { return }
         webView = nil
+        shell.offline.release(handle.id)
         current.webView.scrollView.delegate = nil
         shell.pool.release(current)
     }
@@ -406,6 +413,36 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         shell.metrics.mark("screen.recover", ["crashes": crashes.count, "visible": shell.visibleScreen === self], screen: handle)
         guard crashes.count <= 3 else { return fail("crashed", "the web content process keeps crashing") }
         phase = .hibernated
+        if wantsLive { load() }
+    }
+
+    /// Draws the screen again, in the new language and where it was.
+    func languageChanged(options: ScreenOptions) {
+        staticOptions = options
+        applyOptions()
+        // What it looked like is in the old language too.
+        coverSnapshot = nil
+        switch phase {
+        case .ready: Task { await redraw() }
+        case .loading, .failed: restart()
+        case .idle, .hibernated: snapshotView.image = nil
+        }
+    }
+
+    private func redraw() async {
+        guard let current = webView else { return }
+        if let captured = try? await current.calls.captureState() { state = captured }
+        // The page stays in view until the next one is drawn.
+        let look = viewIfLoaded?.window == nil ? nil : await current.snapshot()
+        guard phase == .ready, webView === current else { return }
+        snapshotView.image = look
+        restart()
+    }
+
+    private func restart() {
+        generation += 1
+        detach()
+        phase = state == nil ? .idle : .hibernated
         if wantsLive { load() }
     }
 
@@ -567,10 +604,10 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         hideError()
         var content = UIContentUnavailableConfiguration.empty()
         content.image = UIImage(systemName: "wifi.exclamationmark")
-        content.text = shell.configuration.strings.errorTitle
-        content.secondaryText = shell.configuration.devServer == nil ? shell.configuration.strings.errorMessage : message
+        content.text = shell.strings.errorTitle
+        content.secondaryText = shell.configuration.devServer == nil ? shell.strings.errorMessage : message
         content.button = .borderless()
-        content.button.title = shell.configuration.strings.retry
+        content.button.title = shell.strings.retry
         content.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.crashes = []; self?.load() }
         let error = UIContentUnavailableView(configuration: content)
         error.frame = view.bounds

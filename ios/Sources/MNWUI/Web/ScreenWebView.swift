@@ -11,6 +11,7 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
     let id: Int
     let webView: WKWebView
     let bridge: Bridge
+    let languageVersion: Int
     private(set) var state = State.loading
     private(set) var bundleVersion: String?
     /// Why the page did not load.
@@ -33,6 +34,7 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
         Self.nextID += 1
         id = Self.nextID
         self.environment = environment
+        languageVersion = environment.languageVersion
         bridge = Bridge(allowedOrigin: environment.origin)
         webView = environment.makeWebView(bridge: bridge, frame: frame)
         super.init()
