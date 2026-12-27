@@ -97,11 +97,23 @@ class ShellTest {
 
     // region Helpers
 
+    /**
+     * Lets the main thread finish what it has to do first, but not for longer: `ActivityScenario.onActivity` waits forever
+     * while a spinner turns on a device that draws slower than its display.
+     */
     private fun <T> onMain(block: (MainActivity) -> T): T {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val idle = CountDownLatch(1)
+        instrumentation.waitForIdle(idle::countDown)
+        idle.await(500, TimeUnit.MILLISECONDS)
         var result: Result<T>? = null
-        val action = { activity: MainActivity -> result = runCatching { block(activity) } }
-        startedByTap?.let { activity -> InstrumentationRegistry.getInstrumentation().runOnMainSync { action(activity) } } ?: scenario.onActivity(action)
+        instrumentation.runOnMainSync { result = runCatching { block(startedByTap ?: activity()) } }
         return result!!.getOrThrow()
+    }
+
+    private fun activity(): MainActivity {
+        val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+        return Stage.entries.filter { it != Stage.DESTROYED }.flatMap(monitor::getActivitiesInStage).filterIsInstance<MainActivity>().last()
     }
 
     private fun status(): ShellStatus = onMain { it.shell.status }
@@ -318,7 +330,7 @@ class ShellTest {
         // Tests that use the default automation turn accessibility on for the whole process.
         InstrumentationRegistry.getInstrumentation().getUiAutomation(if (withAccessibility) 0 else UiAutomation.FLAG_DONT_USE_ACCESSIBILITY)
         val accessibility = onMain { it.getSystemService(AccessibilityManager::class.java) }
-        // Before Android 15 it stays on once a test had it on. tools/os-matrix runs this test in a process of its own.
+        // Before Android 15 it is on whenever a test drives the device, also when this test runs alone.
         if (Build.VERSION.SDK_INT < 35 && !withAccessibility) {
             SystemClock.sleep(3_000)
             assumeTrue("accessibility is off", !onMain { accessibility.isEnabled })
