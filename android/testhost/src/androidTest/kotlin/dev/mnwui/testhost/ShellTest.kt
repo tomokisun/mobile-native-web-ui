@@ -1237,6 +1237,23 @@ class ShellTest {
         waitVisible("/")
     }
 
+    /** Android takes the state while the activity stops, and the last input can arrive after that. */
+    @Test
+    fun inputReportedAfterTheStateWasSavedIsKept() {
+        tap("アイテム 5")
+        waitVisible("/items/5")
+        val page = onMain(::webView)
+        scenario.moveToState(Lifecycle.State.CREATED)
+        onMain { page.evaluateJavascript("const m = document.querySelector('[name=memo]'); m.value = 'late'; m.dispatchEvent(new Event('input', { bubbles: true }))", null) }
+        waitFor("the report") { onMain { File(it.noBackupFilesDir, "mnwui-state").exists() } }
+        // Comes back with the state it was stopped with.
+        onMain { it.recreate() }
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        waitVisible("/items/5")
+        assertEquals("late", js("return document.querySelector('[name=memo]').value"))
+        assertFalse(onMain { File(it.noBackupFilesDir, "mnwui-state").exists() })
+    }
+
     @Test
     fun notificationInFrontReachesTheScreenAndItsTapOpensTheUrl() {
         allowNotifications()

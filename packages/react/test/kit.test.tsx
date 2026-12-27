@@ -84,3 +84,41 @@ it('falls back to the initials when the picture is broken', () => {
   act(() => { avatar.querySelector('img')!.dispatchEvent(new Event('error')); });
   expect(avatar.textContent).toBe('M');
 });
+
+it('does not open the next row with the click that ends a swipe', () => {
+  Element.prototype.setPointerCapture ??= () => {};
+  const opened: string[] = [];
+  function Mails() {
+    const [mails, setMails] = useState(['a', 'b', 'c']);
+    return (
+      <List>
+        {mails.map((mail) => (
+          <List.Row key={mail} onPress={() => opened.push(mail)} actions={[{ title: 'Delete', onPress: () => setMails((now) => now.filter((m) => m !== mail)) }]}>{mail}</List.Row>
+        ))}
+      </List>
+    );
+  }
+  const page = draw(<Mails />);
+  const row = (name: string) => [...page.querySelectorAll('.mnwui-row')].find((r) => r.textContent === name);
+  const pointer = (type: string, target: Element, clientX = 0) =>
+    act(() => { target.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, button: 0, clientX, clientY: 0 })); });
+  const click = (target: Element) => act(() => {
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'isTrusted', { value: true });
+    target.dispatchEvent(event);
+  });
+
+  const swiped = row('a')!;
+  pointer('pointerdown', swiped, 300);
+  for (const x of [280, 200, 100]) pointer('pointermove', swiped, x);
+  pointer('pointerup', swiped, 100);
+  expect(row('a')).toBeUndefined();
+  // WebKit clicks where the finger came down, and the next row lies there now.
+  click(row('b')!);
+  expect(opened).toEqual([]);
+
+  pointer('pointerdown', row('b')!);
+  pointer('pointerup', row('b')!);
+  click(row('b')!);
+  expect(opened).toEqual(['b']);
+});

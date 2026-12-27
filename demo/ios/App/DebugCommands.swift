@@ -16,6 +16,9 @@ struct DebugCommands {
         case "kill-hidden": killHidden()
         case "check-updates": return (try? await shell.checkForUpdates().rawValue) ?? "error"
         case "memory-warning": shell.debug.simulateMemoryWarning()
+        case "press-two-rows": _ = await evaluate("""
+            { const [first, second] = document.querySelectorAll('button.mnwui-row'); first.click(); setTimeout(() => second.click(), 60); 'pressed' }
+            """)
         // What the visible page got of a finger.
         case "touches": return await evaluate("demoTouches.join(' ')")
         default: return nil
