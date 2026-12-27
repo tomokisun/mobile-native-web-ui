@@ -469,6 +469,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             onFallback?()
         case .screenState(let next):
             state = next
+            shell.stateChanged()
         case .screenFailed(let error):
             fail("component_error", error.message, error)
         case .screenPan(let pan):

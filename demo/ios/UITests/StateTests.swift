@@ -76,6 +76,8 @@ final class StateTests: DemoTestCase {
         let memo = element("メモ", in: .textField)
         focus(memo)
         app.typeText("keep")
+        // On a simulator that stands still, the keys arrive long after they were sent.
+        eventually("the text did not reach the page") { memo.value as? String == "keep" }
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: Self.patience))
         // The system saves the scene a moment after the app has left the screen.
