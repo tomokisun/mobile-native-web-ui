@@ -45,14 +45,20 @@ internal class ScreenWebView(
     companion object {
         private var nextId = 0
         /**
-         * A new role makes Chromium look again at everything below. A child that comes and goes in every element
-         * does less in old WebViews, and leaves the rows of a list empty that grows at the same time.
+         * A new role makes Chromium look again at everything below, and a child that comes and goes at the root
+         * itself: with the role alone the page still came out empty. Such a child in every element leaves the rows
+         * of a list empty that grows at the same time. It goes before the last one for the sake of `:last-child`.
          */
         private const val TOUCH_ROOT = """(() => {
             const root = document.getElementById('root');
             const role = root.getAttribute('role');
+            const child = document.createElement('span');
+            child.textContent = '.';
+            child.style.cssText = 'position:absolute;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
+            root.insertBefore(child, root.lastElementChild);
             root.setAttribute('role', role === 'main' ? 'region' : 'main');
             setTimeout(() => {
+                child.remove();
                 if (role === null) root.removeAttribute('role');
                 else root.setAttribute('role', role);
             }, 150);
