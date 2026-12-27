@@ -159,7 +159,7 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 .mnwui-switch:checked { background: var(--mnwui-on); }
 .mnwui-switch:checked::after { transform: translateX(20px); }
 .mnwui-switch:disabled { opacity: .4; }
-[data-ios26] .mnwui-switch { width: 63px; height: 28px; margin: -2px -2px -2px 0; background: var(--mnwui-tertiary); }
+[data-ios26] .mnwui-switch { width: 63px; height: 28px; margin-block: -2px; margin-inline: 0 -2px; background: var(--mnwui-tertiary); }
 [data-ios26] .mnwui-switch:checked { background: var(--mnwui-on); }
 [data-ios26] .mnwui-switch::after { width: 37px; height: 24px; border-radius: 12px; box-shadow: none; }
 [data-ios26] .mnwui-switch:checked::after { transform: translateX(22px); }

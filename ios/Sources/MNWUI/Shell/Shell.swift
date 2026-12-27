@@ -13,12 +13,20 @@ public final class Shell: NSObject {
     /// Install this as the window's root view controller.
     public let rootViewController: UIViewController
 
-    let manifest: Manifest
+    /// The language of the app. Nil when the bundle does not declare its languages.
+    public private(set) var language: ShellLanguage?
+
+    /// With its titles in `language`.
+    private(set) var manifest: Manifest
+    private var bundleManifest: Manifest
     let metrics: Metrics
     let environment: WebEnvironment
     let pool: SparePool
+    let offline: Offline
+    let connectivity = Connectivity()
     private(set) var modules: NativeModuleSet!
-    var routes: RouteTable
+    private(set) var routes: RouteTable
+    private weak var window: UIWindow?
     private let tabController: UITabBarController?
     private var stacks: [StackController] = []
     private var savedModals: [[SavedStacks.Screen]] = []
@@ -48,13 +56,16 @@ public final class Shell: NSObject {
         metrics = Metrics(handler: configuration.onMetric)
         let (updater, webDirectory) = Self.launchBundle(configuration)
         self.updater = updater
-        manifest = configuration.manifest ?? Self.readManifest(webDirectory)
+        bundleManifest = configuration.manifest ?? Self.readManifest(webDirectory)
+        language = Languages.current(of: bundleManifest)
+        manifest = bundleManifest.translated(to: language?.locale)
         if let telemetry = configuration.telemetry, configuration.devServer == nil {
             metrics.telemetry = Telemetry(configuration: telemetry, bundleVersion: manifest.bundleVersion)
         }
         if updater?.takeReverted() == true { metrics.mark("update.reverted") }
         routes = RouteTable(routes: manifest.routes)
-        environment = WebEnvironment(webDirectory: webDirectory, devServer: configuration.devServer, metrics: metrics)
+        offline = Offline.open(user: configuration.session?.userID, bundleVersion: Self.dataVersion(manifest, language))
+        environment = WebEnvironment(webDirectory: webDirectory, devServer: configuration.devServer, language: language, metrics: metrics)
         pool = SparePool(environment: environment, capacity: configuration.spareCount)
 
         let tabs = manifest.tabs
@@ -66,6 +77,8 @@ public final class Shell: NSObject {
 
         let ui = ShellUI(shell: self)
         environment.showDialog = { await ui.show($0) }
+        offline.attach(self)
+        connectivity.onChange = { [weak self] in self?.networkChanged(online: $0) }
         modules = NativeModuleSet(shell: self)
         configuration.configureModules?(&modules)
         environment.openExternal = { [weak self] url in Task { try? await self?.openExternal(url) } }
@@ -98,6 +111,7 @@ public final class Shell: NSObject {
             container.view.addSubview(stacks[0].view)
             stacks[0].didMove(toParent: container)
         }
+        applyDirection()
         observeApp()
         #if DEBUG
         if let server = configuration.devServer { devConnection = DevConnection(server: server, shell: self) }
@@ -107,6 +121,8 @@ public final class Shell: NSObject {
     /// Warms the first WebView and draws the first screen.
     public func start(in window: UIWindow) {
         if let tint = configuration.tintColor { window.tintColor = tint }
+        self.window = window
+        applyDirection()
         pool.start(in: window)
         applyLiveWindow()
         // The window is on screen by then, which UIKit needs to present anything.
@@ -203,6 +219,63 @@ public final class Shell: NSObject {
         }
     }
 
+    // MARK: Language
+
+    /// The shell's own words in the language of the app.
+    var strings: ShellStrings { configuration.strings(language?.locale ?? Locale.preferredLanguages.first ?? "en") }
+
+    var semanticContentAttribute: UISemanticContentAttribute {
+        switch language?.direction {
+        case .rtl: .forceRightToLeft
+        case .ltr: .forceLeftToRight
+        case nil: .unspecified
+        }
+    }
+
+    /// Keeps the language for the next launches and draws every screen again in it. `tag` is one of
+    /// the bundle's `locales`, or nil to follow the device.
+    public func setLocale(_ tag: String?) throws {
+        guard tag != language?.chosen else { return }
+        try Languages.choose(tag, of: bundleManifest)
+        language = Languages.current(of: bundleManifest)
+        manifest = bundleManifest.translated(to: language?.locale)
+        routes = RouteTable(routes: manifest.routes)
+        environment.language = language
+        store.clearQueries()
+        _ = Offline.open(user: configuration.session?.userID, bundleVersion: Self.dataVersion(manifest, language))
+        applyDirection()
+        for (stack, tab) in zip(stacks, manifest.tabs) { stack.tabBarItem.title = tab.title }
+        pool.languageChanged()
+        for screen in allStacks.flatMap(\.screens) {
+            screen.languageChanged(options: routes.match(screen.handle.url)?.route.options ?? ScreenOptions())
+        }
+    }
+
+    /// The server may have answered in the last language, so saved data goes with it as it does with a bundle.
+    private static func dataVersion(_ manifest: Manifest, _ language: ShellLanguage?) -> String {
+        [manifest.bundleVersion, language?.locale].compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// The dev server has other screens or titles now.
+    func routesChanged(in manifest: Manifest) {
+        bundleManifest.routes = manifest.routes
+        bundleManifest.locales = manifest.locales
+        self.manifest = bundleManifest.translated(to: language?.locale)
+        routes = RouteTable(routes: self.manifest.routes)
+    }
+
+    private func applyDirection() {
+        // Alerts, sheets and native screens take it from the window, the bars and stacks from their views.
+        if let language {
+            window?.traitOverrides.layoutDirection = language.direction == .rtl ? .rightToLeft : .leftToRight
+        } else {
+            window?.traitOverrides.remove(UITraitLayoutDirection.self)
+        }
+        tabController?.viewIfLoaded?.semanticContentAttribute = semanticContentAttribute
+        tabController?.tabBar.semanticContentAttribute = semanticContentAttribute
+        allStacks.forEach { $0.applyDirection() }
+    }
+
     // MARK: Public navigation
 
     /// Opens a URL the way the route manifest says. Use it for deep links and notifications.
@@ -246,6 +319,7 @@ public final class Shell: NSObject {
     public func sessionChanged(loggedIn: Bool) {
         (modules.session as? ShellSession)?.forgetRefresh()
         store.clearQueries()
+        offline.sessionChanged(user: loggedIn ? configuration.session?.userID : nil)
         broadcast(.sessionChanged(SessionResult(loggedIn: loggedIn)), except: nil)
     }
 
@@ -350,6 +424,8 @@ public final class Shell: NSObject {
                     if await (stack.viewControllers.first as? WebScreenController)?.confirmBack() ?? true { self.dismiss(stack) }
                 }
             })
+            // The system's own label follows the languages of the app's Info.plist.
+            if let language { controller.navigationItem.leftBarButtonItem?.accessibilityLabel = configuration.strings(language.locale).close }
         }
         stack.presentationController?.delegate = stack
         if presentation == .sheet { stack.applyDetents() }
@@ -546,8 +622,13 @@ public final class Shell: NSObject {
 
     // MARK: Events
 
-    private func broadcast(_ event: NativeEvent, except origin: ScreenHandle?) {
+    func broadcast(_ event: NativeEvent, except origin: ScreenHandle?) {
         for screen in allStacks.flatMap(\.screens) where screen.webView != nil && screen.handle !== origin { screen.deliver(event) }
+    }
+
+    private func networkChanged(online: Bool) {
+        broadcast(.appNetwork(NetworkPayload(online: online)), except: nil)
+        if online { allStacks.flatMap(\.screens).forEach { $0.reconnected() } }
     }
 
     private func observeApp() {
