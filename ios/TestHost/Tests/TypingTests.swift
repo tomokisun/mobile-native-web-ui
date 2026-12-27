@@ -70,8 +70,18 @@ final class TypingTests: XCTestCase {
     private func compose(_ texts: String..., in name: String, after confirmed: String = "", with input: UITextInput) async throws {
         for text in texts {
             input.setMarkedText(text, selectedRange: NSRange(location: text.count, length: 0))
-            try await wait("\(text) in \(name)") { try await value(name) == confirmed + text }
+            do {
+                try await wait("\(text) in \(name)") { try await value(name) == confirmed + text }
+            } catch {
+                let found = try await value(name)
+                XCTFail("\(name) has \(found ?? "nothing")")
+                throw error
+            }
         }
+    }
+
+    private func press(_ title: String) async throws {
+        _ = try await js("[...document.querySelectorAll('button')].find((b) => b.textContent.includes('\(title)')).click()")
     }
 
     // MARK: Tests
@@ -99,16 +109,48 @@ final class TypingTests: XCTestCase {
     func testSendingInTheMiddleOfACompositionEmptiesTheField() async throws {
         try await open("/typing")
         let input = try await focus("message")
+        func send() async throws {
+            try await press("送信")
+            try await wait("empty") { try await value("message") == "" }
+            try await Task.sleep(for: .milliseconds(300))
+            let left = try await value("message")
+            XCTAssertEqual(left, "")
+            XCTAssertTrue(isKeyboardShown)
+        }
         try await compose("て", "てすと", in: "message", with: input)
-        _ = try await js("[...document.querySelectorAll('button')].find((b) => b.textContent.includes('送信')).click()")
-        try await wait("sent") { try await js("return document.querySelector('#sent').textContent") as? String == "てすと" }
+        try await send()
+        try await compose("つ", "つぎ", in: "message", with: input)
+        try await send()
+        try await compose("さ", "さいご", in: "message", with: input)
+        input.insertText("最後")
+        try await wait("confirmed") { try await value("message") == "最後" }
+        let sent = try await js("return document.querySelector('#sent').textContent") as? String
+        XCTAssertEqual(sent, "てすと|つぎ")
+    }
+
+    func testATextChosenInTheMiddleOfACompositionTakesItsPlace() async throws {
+        try await open("/typing")
+        let input = try await focus("message")
+        try await compose("と", "とう", in: "message", with: input)
+        try await press("東京都")
+        try await wait("chosen") { try await value("message") == "東京都" }
         try await Task.sleep(for: .milliseconds(300))
-        let left = try await value("message")
-        XCTAssertEqual(left, "")
-        XCTAssertTrue(isKeyboardShown)
-        try await compose("つぎ", in: "message", with: input)
+        try await compose("し", "しぶや", in: "message", after: "東京都", with: input)
+        input.insertText("渋谷")
+        try await wait("confirmed") { try await value("message") == "東京都渋谷" }
+    }
+
+    /// Any field of an app, without the parts of the SDK.
+    func testAPlainFieldGoesOnAfterItsPageEmptiesIt() async throws {
+        try await open("/typing")
+        _ = try await js("document.body.insertAdjacentHTML('beforeend', '<textarea name=\"plain\"></textarea>')")
+        let input = try await focus("plain")
+        try await compose("て", "てすと", in: "plain", with: input)
+        _ = try await js("document.activeElement.value = ''")
+        try await Task.sleep(for: .milliseconds(300))
+        try await compose("つ", "つぎ", in: "plain", with: input)
         input.insertText("次")
-        try await wait("next message") { try await value("message") == "次" }
+        try await wait("confirmed") { try await value("plain") == "次" }
     }
 
     /// WebKit scrolls to the field too, and what that does to the page is only seen in between.

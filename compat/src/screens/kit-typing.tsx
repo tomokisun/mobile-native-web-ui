@@ -36,6 +36,7 @@ function Typing() {
       </form>
       <TextField label="メッセージ" value={message} onChange={setMessage} />
       <Button onMouseDown={(event) => event.preventDefault()} onPress={() => { setMessages([...messages, message]); setMessage(''); }}>送信</Button>
+      <Button onMouseDown={(event) => event.preventDefault()} onPress={() => setMessage('東京都')}>東京都</Button>
       <p id="messages">{messages.join('|')}</p>
     </>
   );

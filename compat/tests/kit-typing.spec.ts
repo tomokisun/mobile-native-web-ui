@@ -44,19 +44,29 @@ test.describe('typing', () => {
     await expect(company).toHaveValue('会社');
   });
 
-  test('sending in the middle of a composition empties the field', async () => {
-    const { compose, confirm } = await keyboard(page);
-    const message = field(page, 'メッセージ');
-    await message.focus();
-    await compose('てすと');
-    await page.getByRole('button', { name: '送信' }).click();
-    await expect(page.locator('#messages')).toHaveText('てすと');
-    await expect(message).toHaveValue('');
-    await expect(message).toBeFocused();
-    await compose('つぎ');
-    await confirm('次');
-    await expect(message).toHaveValue('次');
-  });
+  // In WebKit on iOS the field is emptied in another way.
+  for (const platform of ['android', 'ios'] as const) {
+    test(`the app changes a field in the middle of a composition (${platform})`, async ({ context, baseURL }) => {
+      const page = await new NativeShell(context, baseURL!, platform).open('/kit-typing');
+      const { compose, confirm } = await keyboard(page);
+      const message = field(page, 'メッセージ');
+      await message.focus();
+      for (const [typed, sent] of [['てすと', 'てすと'], ['てすと', 'てすと|てすと']] as const) {
+        await compose(typed);
+        await page.getByRole('button', { name: '送信' }).click();
+        await expect(page.locator('#messages')).toHaveText(sent);
+        await expect(message).toHaveValue('');
+        await expect(message).toBeFocused();
+      }
+      await compose('とう');
+      await page.getByRole('button', { name: '東京都' }).click();
+      await expect(message).toHaveValue('東京都');
+      await compose('しぶや');
+      await expect(message).toHaveValue('東京都しぶや');
+      await confirm('渋谷');
+      await expect(message).toHaveValue('東京都渋谷');
+    });
+  }
 
   test('the key that confirms a composition does not leave the field', async () => {
     const { compose } = await keyboard(page);

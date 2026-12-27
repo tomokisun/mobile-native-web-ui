@@ -20,6 +20,9 @@ export default defineScreen({
           <TextField label="メッセージ" name="message" value={message} onChange={setMessage} />
         </List.Section>
         <List.Section>
+          <List.Row onPress={() => setMessage('東京都')}>東京都</List.Row>
+        </List.Section>
+        <List.Section>
           <List.Row onPress={() => void nav.push('/items/1')}>次へ</List.Row>
           <List.Row detail={<span id="sent">{sent.join('|')}</span>}>送ったもの</List.Row>
         </List.Section>

@@ -23,9 +23,12 @@ export function useTyped(value: string, onChange: (value: string) => void, handl
   const [isComposing, setComposing] = useState(false);
   const [draft, setDraft] = useState<Draft>();
   let shown = isComposing ? draft : undefined;
-  if (shown && shown.answer === undefined) setDraft(shown = { ...shown, answer: value });
-  // Such as a chat that sends the message and empties its field.
-  else if (shown && shown.answer !== value) shown = undefined;
+  if (shown && shown.answer !== value) {
+    // Later than the text when the app keeps it in a store. Any other value is a change of its own, such
+    // as the one of a chat that sends the message and empties its field.
+    const isAnswer = shown.answer === undefined || shown.text === value;
+    setDraft(shown = isAnswer ? { ...shown, answer: value } : undefined);
+  }
   return {
     value: shown?.text ?? value,
     typed(text) {

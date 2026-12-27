@@ -26,6 +26,7 @@ export const defaultKey = (field: Field) =>
 export function startTyping(): void {
   // At the end, so that a screen that handles the key itself comes first.
   addEventListener('keydown', onEnter);
+  keepComposing();
   keepClearOfBars();
   movePageWithBar();
   askForKeyboard();
@@ -46,6 +47,54 @@ function onEnter(event: KeyboardEvent): void {
   } else if (hint === 'done') {
     field.blur();
   }
+}
+
+/**
+ * WebKit on iOS composes in the text node of a field. A new value takes that node out of the page, as when
+ * a chat sends the message and empties its field, and nothing the user types after that arrives. With the
+ * text deleted by the editor first, the next composition starts at the caret.
+ */
+function keepComposing(): void {
+  if (shell().platform !== 'ios') return;
+  let composing: EventTarget | null = null;
+  let timer: ReturnType<typeof setTimeout>;
+  const compose = (field: EventTarget | null) => {
+    clearTimeout(timer);
+    composing = null;
+    // A value set while WebKit still handles the key only ends the composition.
+    timer = setTimeout(() => { composing = field; });
+  };
+  addEventListener('compositionupdate', ({ target }) => compose(target), true);
+  addEventListener('compositionend', () => compose(null), true);
+  for (const { prototype } of [HTMLInputElement, HTMLTextAreaElement]) {
+    const { get, set } = Object.getOwnPropertyDescriptor(prototype, 'value')!;
+    Object.defineProperty(prototype, 'value', {
+      configurable: true,
+      enumerable: true,
+      get,
+      set(this: Field, value: unknown) {
+        if (this === composing && this === document.activeElement && value !== this.value) {
+          composing = null;
+          deleteText(this);
+          // WebKit makes the keyboard drop its composition once the page empties a field that has text.
+          set!.call(this, '0');
+          set!.call(this, '');
+        }
+        set!.call(this, value);
+      },
+    });
+  }
+}
+
+/** Without an event, because it is not the user who does it. */
+function deleteText(field: Field): void {
+  const hide = (event: Event) => event.stopImmediatePropagation();
+  addEventListener('beforeinput', hide, true);
+  addEventListener('input', hide, true);
+  field.select();
+  document.execCommand('delete');
+  removeEventListener('beforeinput', hide, true);
+  removeEventListener('input', hide, true);
 }
 
 /** Browsers scroll a field into the view, also when a bar at the bottom of the page covers it there. */
