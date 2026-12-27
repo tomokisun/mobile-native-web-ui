@@ -78,6 +78,10 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
     /** True when a navigation rail beside the screen already covers the system bar and the cutout there. */
     var startIsCovered = false
 
+    /** In a split stack the other pane is on this side, so what is at the edge of the window there does not concern this one. */
+    var hasPaneBefore = false
+    var hasPaneAfter = false
+
     init {
         orientation = VERTICAL
         // Screens overlap during transitions; taps must not reach the one below.
@@ -96,8 +100,10 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
         val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
         val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
         val isRtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
-        val left = if (startIsCovered && !isRtl) 0 else bars.left
-        val right = if (startIsCovered && isRtl) 0 else bars.right
+        val hasStart = !startIsCovered && !hasPaneBefore
+        val hasEnd = !hasPaneAfter
+        val left = if (if (isRtl) hasEnd else hasStart) bars.left else 0
+        val right = if (if (isRtl) hasStart else hasEnd) bars.right else 0
         appBar.setPadding(left, bars.top, right, 0)
         val covered = if (bottomIsCovered) bars.bottom else 0
         body.setPadding(0, 0, 0, maxOf(0, keyboard.bottom - covered))

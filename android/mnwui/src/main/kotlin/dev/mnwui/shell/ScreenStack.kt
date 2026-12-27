@@ -1,7 +1,10 @@
 package dev.mnwui.shell
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.Paint
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewOutlineProvider
@@ -10,10 +13,12 @@ import android.widget.FrameLayout
 import androidx.activity.BackEventCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
+import com.google.android.material.color.MaterialColors
 import dev.mnwui.contract.NativeEvent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
+import com.google.android.material.R as MaterialR
 
 /** A native stack of screens: one per tab, one per modal. */
 internal class ScreenStack(context: Context, private val shell: Shell) : FrameLayout(context) {
@@ -32,13 +37,38 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
     /** The modal this stack is in, if any. */
     var modal: ModalView? = null
 
+    /**
+     * Shows the first screen in a pane of its own, beside the ones above it. All of them stay in
+     * this one stack and only change their place in it, so a page never moves to another parent
+     * and is not drawn again when a device folds.
+     */
+    var isSplit = false
+        set(value) {
+            if (field == value) return
+            field = value
+            settle()
+            requestLayout()
+            if (isActive && screens.size > 1) screens.first().deliver(if (value) NativeEvent.ScreenAppear() else NativeEvent.ScreenDisappear())
+        }
+
+    /** Screens the user sees now, the one with the focus last. */
+    val inView: List<Screen> get() = if (isSplit && screens.size > 1) listOf(screens.first(), screens.last()) else listOfNotNull(top)
+
+    /** Beside a list, the first detail has nothing below it to go back to. */
+    val canGoBack get() = screens.size > if (isSplit) 2 else 1
+
     /** Whether the user is looking at this stack; screens get their lifecycle events from it. */
     var isActive = false
         set(value) {
             if (field == value) return
             field = value
-            val events = if (value) listOf(NativeEvent.ScreenAppear(), NativeEvent.ScreenFocus()) else listOf(NativeEvent.ScreenBlur(), NativeEvent.ScreenDisappear())
-            events.forEach { top?.deliver(it) }
+            if (value) {
+                inView.forEach { it.deliver(NativeEvent.ScreenAppear()) }
+                top?.deliver(NativeEvent.ScreenFocus())
+            } else {
+                top?.deliver(NativeEvent.ScreenBlur())
+                inView.forEach { it.deliver(NativeEvent.ScreenDisappear()) }
+            }
         }
 
     /** A modal on top takes the focus but leaves the screen in view. */
@@ -52,6 +82,33 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
     /** How far screens move while they come and go. Against the reading direction it is negative. */
     private val shift get() = 96 * density * if (layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1
     private val density = resources.displayMetrics.density
+    private val line = Paint().apply { color = MaterialColors.getColor(this@ScreenStack, MaterialR.attr.colorOutlineVariant, Color.GRAY) }
+
+    init {
+        setWillNotDraw(false)
+    }
+
+    private fun paneWidth(width: Int) = (width * 0.38f).coerceIn(320 * density, 412 * density).toInt()
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val pane = if (isSplit) paneWidth(MeasureSpec.getSize(widthMeasureSpec)) else 0
+        screens.forEachIndexed { index, screen ->
+            val params = screen.layout.layoutParams as LayoutParams
+            params.width = if (isSplit && index == 0) pane else MATCH_PARENT
+            params.marginStart = if (isSplit && index > 0) pane + density.toInt() else 0
+            // Android resolves the start only when the parameters are set.
+            params.resolveLayoutDirection(layoutDirection)
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /** The line between the panes. */
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (!isSplit) return
+        val x = if (layoutDirection == LAYOUT_DIRECTION_RTL) width - paneWidth(width) - density else paneWidth(width).toFloat()
+        canvas.drawRect(x, 0f, x + density, height.toFloat(), line)
+    }
 
     fun setInitial(initial: List<Screen>) {
         initial.forEach(::attach)
@@ -62,13 +119,21 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
         screens += screen
         screen.stack = this
         screen.layout.onNavigate = { shell.onNavigateUp(screen) }
-        screen.navigation = when {
-            screens.size > 1 -> ScreenLayout.Navigation.Back
-            modal != null -> ScreenLayout.Navigation.Close
-            else -> ScreenLayout.Navigation.None
-        }
+        screen.navigation = navigationAt(screens.lastIndex)
+        placeInPane(screen, screens.lastIndex)
         addView(screen.layout, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         (screen as? WebScreen)?.installWebView()
+    }
+
+    private fun navigationAt(index: Int) = when {
+        index > (if (isSplit) 1 else 0) -> ScreenLayout.Navigation.Back
+        modal != null -> ScreenLayout.Navigation.Close
+        else -> ScreenLayout.Navigation.None
+    }
+
+    private fun placeInPane(screen: Screen, index: Int) {
+        screen.layout.hasPaneAfter = isSplit && index == 0
+        screen.layout.hasPaneBefore = isSplit && index > 0
     }
 
     /** Returns once [screen] has arrived, if it is on its way in. */
@@ -87,10 +152,12 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
             below?.deliver(NativeEvent.ScreenBlur())
             screen.deliver(NativeEvent.ScreenAppear())
         }
-        if (below != null) {
+        // The list beside a first detail stays where it is, and so in view.
+        val isBeside = isSplit && screens.size == 2
+        if (below != null && !isBeside) {
             screen.layout.translationX = shift
             screen.layout.alpha = 0f
-            below.layout.animate().translationX(-shift).setDuration(OPEN_MS).setInterpolator(EMPHASIZED).start()
+            below.layout.animate().translationX(if (isSplit) 0f else -shift).setDuration(OPEN_MS).setInterpolator(EMPHASIZED).start()
             val opened = CompletableDeferred<Unit>().also { opening = it }
             try {
                 animate(screen.layout, OPEN_MS) { it.translationX(0f).alpha(1f) }
@@ -101,9 +168,28 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
         }
         settle()
         if (isActive) {
-            below?.deliver(NativeEvent.ScreenDisappear())
+            if (!isBeside) below?.deliver(NativeEvent.ScreenDisappear())
             screen.deliver(NativeEvent.ScreenFocus())
         }
+    }
+
+    /** Puts [screen] beside the list, in place of everything that was opened from it before. */
+    fun replaceDetails(screen: Screen) {
+        val leaving = screens.drop(1)
+        leaving.forEach { it.isLeaving = true }
+        if (isActive) {
+            leaving.last().deliver(NativeEvent.ScreenBlur())
+            leaving.last().deliver(NativeEvent.ScreenDisappear())
+        }
+        screens.removeAll(leaving)
+        attach(screen)
+        leaving.forEach { removeView(it.layout) }
+        settle()
+        if (isActive) {
+            screen.deliver(NativeEvent.ScreenAppear())
+            screen.deliver(NativeEvent.ScreenFocus())
+        }
+        shell.onClosed(leaving.reversed())
     }
 
     suspend fun pop() = popTo(screens.size - 2)
@@ -121,10 +207,11 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
         (next as? WebScreen)?.installWebView()
         // Screens in between would show through while the top one fades.
         leaving.dropLast(1).forEach { it.layout.isVisible = false }
-        if (next.layout.translationX == 0f) next.layout.translationX = -shift
+        if (!isSplit && next.layout.translationX == 0f) next.layout.translationX = -shift
+        val wasInView = isSplit && index == 0
         if (isActive) {
             last.deliver(NativeEvent.ScreenBlur())
-            next.deliver(NativeEvent.ScreenAppear())
+            if (!wasInView) next.deliver(NativeEvent.ScreenAppear())
         }
         // The screens the user can go back to next are drawn while this one slides away.
         shell.drawEarly(screens.subList(0, index + 1))
@@ -157,10 +244,12 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
 
     private fun settle() {
         screens.forEachIndexed { index, screen ->
-            val covered = index < screens.lastIndex
+            val covered = screen !in inView
+            navigationAt(index).let { if (screen.navigation != it) screen.navigation = it }
+            placeInPane(screen, index)
             screen.layout.apply {
                 // The screen below stays drawn so the back gesture shows it at once.
-                isVisible = index >= screens.size - 2
+                isVisible = !covered || index >= screens.size - 2
                 translationX = 0f
                 alpha = 1f
                 resetPreview(this)
@@ -168,7 +257,8 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
                     if (covered) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             }
         }
-        screens.takeLast(2).forEach { (it as? WebScreen)?.installWebView() }
+        (screens.takeLast(2) + inView).distinct().forEach { (it as? WebScreen)?.installWebView() }
+        invalidate()
         // TalkBack announces the new screen and moves its focus to the top.
         top?.let { ViewCompat.setAccessibilityPaneTitle(it.layout, it.options.title) }
         shell.stackChanged()
@@ -186,7 +276,7 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
 
     /** Follows the gesture with the Material preview: the top screen shrinks and the one below comes in. */
     fun previewBack(event: BackEventCompat) {
-        if (screens.size < 2 || isAnimating) return
+        if (!canGoBack || isAnimating) return
         val layout = screens.last().layout
         val direction = if (event.swipeEdge == BackEventCompat.EDGE_LEFT) 1 else -1
         val scale = 1 - 0.1f * event.progress
@@ -195,7 +285,7 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
         layout.translationX = direction * event.progress * (width * 0.05f - 8 * density).coerceAtLeast(0f)
         layout.outlineProvider = RoundedOutline(event.progress * 28 * density)
         layout.clipToOutline = true
-        screens[screens.size - 2].layout.translationX = -shift * (1 - event.progress)
+        if (!isSplit) screens[screens.size - 2].layout.translationX = -shift * (1 - event.progress)
     }
 
     fun cancelPreview() {

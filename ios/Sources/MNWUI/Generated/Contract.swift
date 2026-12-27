@@ -1800,14 +1800,17 @@ public struct ManifestTab: JSONModel {
     public var systemIcon: String?
     public var selectedSystemIcon: String?
     public var androidIcon: String?
+    /// Shows the first screen of the tab beside the ones opened from it, where the window is wide enough.
+    public var split: Bool?
 
-    public init(id: String, title: String, url: String, systemIcon: String? = nil, selectedSystemIcon: String? = nil, androidIcon: String? = nil) {
+    public init(id: String, title: String, url: String, systemIcon: String? = nil, selectedSystemIcon: String? = nil, androidIcon: String? = nil, split: Bool? = nil) {
         self.id = id
         self.title = title
         self.url = url
         self.systemIcon = systemIcon
         self.selectedSystemIcon = selectedSystemIcon
         self.androidIcon = androidIcon
+        self.split = split
     }
 
     public init(json: [String: Any]) throws {
@@ -1817,6 +1820,7 @@ public struct ManifestTab: JSONModel {
         systemIcon = try JSONField.valueIfPresent(json, "systemIcon")
         selectedSystemIcon = try JSONField.valueIfPresent(json, "selectedSystemIcon")
         androidIcon = try JSONField.valueIfPresent(json, "androidIcon")
+        split = try JSONField.valueIfPresent(json, "split")
     }
 
     public var json: [String: Any] {
@@ -1827,6 +1831,7 @@ public struct ManifestTab: JSONModel {
         if let systemIcon { json["systemIcon"] = systemIcon }
         if let selectedSystemIcon { json["selectedSystemIcon"] = selectedSystemIcon }
         if let androidIcon { json["androidIcon"] = androidIcon }
+        if let split { json["split"] = split }
         return json
     }
 }
