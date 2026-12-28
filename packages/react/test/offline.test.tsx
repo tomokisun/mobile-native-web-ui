@@ -95,6 +95,20 @@ it('gives useQuery and useInfiniteQuery their saved data too', async () => {
   await vi.waitFor(() => expect(text()).toBe('new,new,new,page0,page1'));
 });
 
+it('does not show the saved data of the last user after a logout', async () => {
+  let find!: (lookup: { entry: QueryEntry }) => void;
+  const shell = await start({
+    component: function News() {
+      useQuery({ queryKey: ['news'], queryFn: () => new Promise<string>(() => {}), meta: { offline: true } });
+      return null;
+    },
+  }, { store: { getQuery: () => new Promise((resolve) => { find = resolve; }) } });
+  await render(shell);
+  await act(async () => shell.send('session.changed', { loggedIn: false }));
+  await act(async () => find({ entry: { hash, data: '"secret"', updatedAt: 1000 } }));
+  expect(queryClient.getQueryData(['news'])).toBeUndefined();
+});
+
 it('fetches all saved pages again, not only the first', async () => {
   const entry = { hash: '["list"]', data: JSON.stringify({ pages: ['a', 'b'], pageParams: [0, 1] }), updatedAt: 1000 };
   const seen: string[] = [];

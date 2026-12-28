@@ -19,7 +19,7 @@ const pageWidth = () => document.documentElement.clientWidth;
  * This keeps what is at the top of the view there when the device turns or folds, or its window
  * changes size. Chromium does so itself.
  */
-export function keepPlace(): void {
+export function keepPlace(signal: AbortSignal): void {
   if (CSS.supports('overflow-anchor', 'auto')) return;
   let place: Place | undefined;
   let settle: ReturnType<typeof setTimeout> | undefined;
@@ -58,9 +58,10 @@ export function keepPlace(): void {
   };
 
   read();
-  addEventListener('scroll', scrolled, { passive: true });
-  addEventListener('resize', followed);
-  new ResizeObserver(followed).observe(document.documentElement);
+  addEventListener('scroll', scrolled, { passive: true, signal });
+  addEventListener('resize', followed, { signal });
+  const observer = new ResizeObserver(followed);
+  observer.observe(document.documentElement);
   addEventListener('touchstart', () => {
     if (!resized) return;
     // The finger decides from here on.
@@ -68,7 +69,12 @@ export function keepPlace(): void {
     resized = undefined;
     place = undefined;
     scrolled();
-  }, { passive: true });
+  }, { passive: true, signal });
+  signal.addEventListener('abort', () => {
+    observer.disconnect();
+    clearTimeout(settle);
+    clearTimeout(resized);
+  });
 }
 
 /** The smallest element near the top of the view. A gap between two rows only hits their container. */

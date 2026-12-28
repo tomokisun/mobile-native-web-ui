@@ -4,14 +4,14 @@ import { on } from '@mnwui/bridge';
  * Back on a screen, screen readers and keyboards go on from the control that opened the next one.
  * WebKit does not focus a button that is pressed, so it would be lost there.
  */
-export function startFocusReturn(): void {
+export function startFocusReturn(signal: AbortSignal): void {
   let pressed: HTMLElement | undefined;
   let byFinger = false;
   addEventListener('click', ({ target, detail }) => {
     pressed = (target as Element | null)?.closest?.<HTMLElement>('button, a[href], [role=button], [role=link]') ?? undefined;
     // Keys and screen readers click without a count.
     byFinger = detail > 0;
-  }, { capture: true, passive: true });
+  }, { capture: true, passive: true, signal });
   on('screen.focus', () => {
     const { activeElement } = document;
     if (!pressed?.isConnected || (activeElement && activeElement !== document.body)) return;
