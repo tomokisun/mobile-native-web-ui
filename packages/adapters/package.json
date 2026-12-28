@@ -4,6 +4,8 @@
   "type": "module",
   "exports": {
     "./react-router": "./src/react-router.tsx",
+    "./react-router-5": "./src/react-router-5.tsx",
+    "./routers": "./src/routers.ts",
     "./tanstack-router": "./src/tanstack-router.tsx",
     "./wouter": "./src/wouter.tsx",
     "./next": "./src/next/plugin.ts",
@@ -13,27 +15,34 @@
     "./next/image": "./src/next/image.tsx",
     "./next/dynamic": "./src/next/dynamic.tsx",
     "./next/head": "./src/next/head.ts",
+    "./next/font": "./src/next/font.ts",
     "./next/page": "./src/next/page.tsx",
-    "./stores": "./src/stores.ts"
+    "./stores": "./src/stores.ts",
+    "./queries": "./src/queries.ts",
+    "./api": "./src/api.ts"
   },
   "sideEffects": false,
   "dependencies": {
+    "@mnwui/bridge": "0.1.0",
     "@mnwui/react": "0.1.0"
   },
   "peerDependencies": {
+    "@tanstack/react-query": "^5.0.0",
     "@tanstack/react-router": "^1.100.0",
     "react": "^18.3.0 || ^19.0.0",
-    "react-router": "^6.4.0 || ^7.0.0 || ^8.0.0",
+    "react-router": "^5.2.0 || ^6.4.0 || ^7.0.0 || ^8.0.0",
     "vite": "^8.0.0",
     "wouter": "^3.0.0"
   },
   "peerDependenciesMeta": {
+    "@tanstack/react-query": { "optional": true },
     "@tanstack/react-router": { "optional": true },
     "react-router": { "optional": true },
     "vite": { "optional": true },
     "wouter": { "optional": true }
   },
   "devDependencies": {
+    "@tanstack/react-query": "^5.90.0",
     "@tanstack/react-router": "^1.172.1",
     "react-router": "^8.5.5",
     "vite": "^8.4.4",

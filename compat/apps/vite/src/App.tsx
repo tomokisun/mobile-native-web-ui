@@ -12,9 +12,11 @@ export default function App() {
 }
 
 function Home() {
+  const count = useCart((state) => state.count);
   return (
     <div>
-      <p>shop {import.meta.env.VITE_SHOP}</p>
+      <p>{`shop ${import.meta.env.VITE_SHOP}`}</p>
+      <p>{`cart ${count}`}</p>
       <Link to="/items/3">item</Link>
     </div>
   );
@@ -28,7 +30,7 @@ function Item() {
   return (
     <div>
       <p>{data}</p>
-      <button className="bg-blue-600 text-white" onClick={add}>add {count}</button>
+      <button className="bg-blue-600 text-white" onClick={add}>{`add ${count}`}</button>
       <button onClick={() => navigate(-1)}>back</button>
     </div>
   );

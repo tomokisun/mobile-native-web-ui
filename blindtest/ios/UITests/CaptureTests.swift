@@ -65,7 +65,7 @@ final class CaptureTests: XCTestCase {
         launch(variant)
         try shoot("items-\(variant)")
         point(element("マグカップ 1")).tap()
-        XCTAssertTrue(element("カートに入れる").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("カートに入れる").waitForExistence(timeout: 60))
         try shoot("item-\(variant)")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         pause(1)

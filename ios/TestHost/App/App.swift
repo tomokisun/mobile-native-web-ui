@@ -26,6 +26,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private(set) var metrics: [ShellMetric] = []
     private var shell: Shell?
     private var gestures: GestureLog?
+    private let isRestoring = ProcessInfo.processInfo.arguments.contains("-restores")
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         Self.shared = self
@@ -34,12 +35,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.makeKeyAndVisible()
         // The unit tests start their own; the UI tests use the app as it is.
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
-        shell = startShell()
+        shell = startShell(restoring: isRestoring ? session.stateRestorationActivity : nil)
         if ProcessInfo.processInfo.arguments.contains("-notifications") { shell?.open(URL(string: "app:///notifications")!) }
         if ProcessInfo.processInfo.arguments.contains("-gestures") { gestures = GestureLog(window!) }
         // UI tests launch the app with `-open /path`.
         if let path = UserDefaults.standard.string(forKey: "open") { shell?.open(URL(string: "app://\(path)")!) }
     }
+
+    func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? { isRestoring ? shell?.stateRestorationActivity : nil }
 
     /// Each test gets a fresh shell in the same window.
     @discardableResult
