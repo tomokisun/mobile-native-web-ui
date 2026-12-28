@@ -153,7 +153,6 @@ abstract class ChatTestCase {
             fieldTop = fieldTopOnScreen()
             at!!.height() > 30 && at!!.bottom <= fieldTop!! && at!!.top >= page().top
         }
-        for (wait in listOf(1_000L, 4_000L)) { Thread.sleep(wait); instrumentation.uiAutomation.clearCache(); fieldTopOnScreen() }
     }
 
     /**
@@ -166,7 +165,6 @@ abstract class ChatTestCase {
         val x = field().visibleBounds.right - 40
         val bottom = ((keyboardTop() ?: screen.height) - 1 downTo 0).firstOrNull { screen.getPixel(x, it) == FIELD_COLOR } ?: return null
         val top = (bottom downTo 0).first { screen.getPixel(x, it) != FIELD_COLOR } + 1
-        android.util.Log.i("ChatTest", "field on screen $top..$bottom, reported ${field().visibleBounds}, page ${page()}")
         return top.takeIf { bottom - top > 60 }
     }
 
