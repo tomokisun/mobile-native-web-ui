@@ -930,6 +930,33 @@ class ShellTest {
         for ((url, route) in routes) assertEquals(url, route, Shell.routeFrom(Uri.parse(url)))
     }
 
+    /** The page is busy when its screen closes, so everything it does with the shell comes after that. */
+    @Test
+    fun aClosingPageStillChangesDataButOpensNothing() {
+        tap("アイテム 1")
+        waitVisible("/items/1")
+        val script = """
+            const port = window.mnwuiBridge, receive = port.onmessage;
+            const call = (id, module, method, params) => port.postMessage(JSON.stringify({ v: 1, kind: 'call', id, module, method, params }));
+            port.onmessage = (event) => {
+                const { id, error } = JSON.parse(event.data);
+                if (id === 'first') call('push', 'navigation', 'push', { url: '/about' });
+                else if (id === 'push') call('last', 'store', 'set', { key: 'last', value: error?.code ?? 'opened' });
+                else receive(event);
+            };
+            const end = performance.now() + 700;
+            while (performance.now() < end);
+            call('first', 'store', 'set', { key: 'last', value: 'first' });
+        """
+        onMain {
+            webView(it).evaluateJavascript("setTimeout(() => { $script })", null)
+            it.onBackPressedDispatcher.onBackPressed()
+        }
+        waitFor("the last change") { onMain { it.shell.store["last"] } !in listOf(null, "first") }
+        assertEquals("screen_closed", onMain { it.shell.store["last"] })
+        waitVisible("/")
+    }
+
     /** The screen asked for its data as the user who has left since. */
     @Test
     fun dataOfTheLastUserIsNotShared() {

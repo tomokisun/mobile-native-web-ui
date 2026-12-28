@@ -26,6 +26,8 @@ public final class Shell {
     let connectivity = Connectivity()
     private(set) var modules: NativeModuleSet!
     private var extensions: ExtensionSet!
+    /// Counts logins and logouts.
+    private(set) var sessions = 0
     private(set) var routes: RouteTable
     private weak var window: UIWindow?
     private let tabController: UITabBarController?
@@ -347,6 +349,7 @@ public final class Shell {
     /// Tell the shell about a login or logout that happened outside the bridge. Either way the next user must not see
     /// data of the last one.
     public func sessionChanged(loggedIn: Bool) {
+        sessions += 1
         (modules.session as? ShellSession)?.forgetRefresh()
         store.clearQueries()
         offline.sessionChanged(user: loggedIn ? configuration.session?.userID : nil)
@@ -419,6 +422,12 @@ public final class Shell {
     func dispatch(_ method: String, _ params: [String: Any], from screen: ScreenHandle) async throws -> [String: Any]? {
         guard let target = extensions.find(method) else { return try await modules.dispatch(method, params, from: screen) }
         return try await target.module.dispatch(target.method, params, from: screen)
+    }
+
+    /// What changes data still counts when it arrives after its screen has closed. What acts on a screen does not.
+    func outlivesScreen(_ method: String) -> Bool {
+        extensions.find(method) != nil || method.hasPrefix("store.") || method.hasPrefix("storage.")
+            || ["outbox.add", "navigation.setTabBadge", "notifications.setBadge", "notifications.clear"].contains(method)
     }
 
     // MARK: Opening
