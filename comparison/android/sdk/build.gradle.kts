@@ -8,7 +8,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "dev.mnwui.compare.sdk"
+        // bench/launch installs several versions of the SDK side by side.
+        applicationId = "dev.mnwui.compare.${providers.gradleProperty("variant").getOrElse("sdk")}"
         minSdk = 29
         targetSdk = 36
         versionCode = 1

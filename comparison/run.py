@@ -56,7 +56,7 @@ def order(names, i):
     return turned[::-1] if i % 2 else turned
 
 
-def main(apks, rounds, out, shots=None):
+def prepare(apks):
     adb('install', '-r', f'{apks}/driver.apk')
     # The same width in dp as a Pixel 6 with fewer pixels, because the emulator paints with the CPU.
     adb('shell', 'wm', 'size', '720x1600')
@@ -67,6 +67,10 @@ def main(apks, rounds, out, shots=None):
         # Play installs compile the hot code of an app; compiling all of it treats every app alike.
         print(name, adb('shell', 'cmd', 'package', 'compile', '-m', 'speed', '-f', APPS[name].split('/')[0]).strip(), flush=True)
     time.sleep(10)
+
+
+def main(apks, rounds, out, shots=None):
+    prepare(apks)
     if shots:
         for name in APPS:
             print('SHOTS', name, json.dumps(drive(name, 'shots')), flush=True)

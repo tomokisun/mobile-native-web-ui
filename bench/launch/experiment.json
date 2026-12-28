@@ -1,0 +1,14 @@
+{
+  "question": "最初の画面を描くとき、予備の用意と、中身のない1フレーム目が邪魔をしているか。late は予備を最初の画面が見えてから用意する。early はHTMLが届いた時点で1フレーム目を描いておく",
+  "primary": "launch.shown",
+  "rounds": 11,
+  "shards": 3,
+  "traces": 1,
+  "variants": [
+    { "name": "hold", "ref": "c96b7ea8caf1e05bf1b6ec83433580361ff65e0c" },
+    { "name": "quiet", "ref": "c96b7ea8caf1e05bf1b6ec83433580361ff65e0c", "patch": "patches/draw-shell.patch" },
+    { "name": "late", "ref": "c96b7ea8caf1e05bf1b6ec83433580361ff65e0c", "patch": "patches/late-spare.patch" },
+    { "name": "early", "ref": "c96b7ea8caf1e05bf1b6ec83433580361ff65e0c", "patch": "patches/early-frame.patch" },
+    { "name": "both", "ref": "c96b7ea8caf1e05bf1b6ec83433580361ff65e0c", "patch": "patches/early-frame-late-spare.patch" }
+  ]
+}
