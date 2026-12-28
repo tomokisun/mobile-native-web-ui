@@ -5,11 +5,13 @@ import { parseArgs } from 'node:util';
 import { addMobile } from './add.ts';
 import { checkProject, formatReport } from './check.ts';
 import { newApp } from './new.ts';
+import { checkStore, formatStoreReport } from './store.ts';
 
 const USAGE = `使い方
   mnwui new <フォルダ>    Web、iOS、Androidのそろった新しいアプリを作る
   mnwui add [フォルダ]    既存のReactアプリに mobile フォルダを足し、同じコードをアプリにする
   mnwui check [フォルダ]  アプリの中では動かない書き方を探す
+  mnwui store [フォルダ]  App StoreとGoogle Playに出す前に、設定を点検する
 
 new と add の設定
   --title <名前>  アイコンの下に出る名前
@@ -41,6 +43,10 @@ function main(): void {
     const report = checkProject(root);
     console.log(formatReport(report));
     if (report.findings.some((finding) => finding.severity === 'error')) process.exitCode = 1;
+  } else if (command === 'store') {
+    const findings = checkStore(root);
+    console.log(formatStoreReport(findings));
+    if (findings.some((finding) => finding.severity === 'error')) process.exitCode = 1;
   } else {
     throw new Error(`「${command}」というコマンドはありません\n\n${USAGE}`);
   }

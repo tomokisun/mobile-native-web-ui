@@ -38,7 +38,7 @@ jobs:
         with:
           name: swiftpm
           paths: Package.swift ios/Sources android/gradle.properties packages examples/starter tools package.json package-lock.json .github/workflows/distribution.yml
-          pull-request-paths: Package.swift examples/starter/ios .github/workflows/distribution.yml
+          pull-request-paths: Package.swift examples/starter/ios tools/check-store.py .github/workflows/distribution.yml
       - id: maven
         uses: ./.github/actions/tested
         with:
@@ -106,6 +106,13 @@ jobs:
           grep -E "^ +t = " test.log | grep -vE "Checking|Capturing" | head -60 || true
           if [ "${STATUS:-0}" != 0 ]; then tail -80 test.log; fi
           exit "${STATUS:-0}"
+      - name: Check a release build against the App Store
+        run: |
+          sdk="$PWD"
+          cd "$RUNNER_TEMP/app/ios"
+          xcodebuild build -project Starter.xcodeproj -scheme Starter -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath DerivedData -scmProvider system CODE_SIGNING_ALLOWED=NO > release.log 2>&1 || { grep -E 'error:' release.log | sort -u; tail -60 release.log; exit 1; }
+          python3 "$sdk/tools/check-store.py" DerivedData/Build/Products/Release-iphoneos/Starter.app
       - name: Publish, install, drop and roll back web bundles
         run: node tools/check-updates.mjs run "$RUNNER_TEMP/app" ios "$RUNNER_TEMP/app/ios/DerivedData/Build/Products/Debug-iphonesimulator/Starter.app"
       - uses: ./.github/actions/tested/record
@@ -146,8 +153,10 @@ jobs:
         run: |
           sdk="$PWD"
           cd "$RUNNER_TEMP/app/android"
-          ./gradlew -I "$sdk/tools/local-maven.init.gradle.kts" -PlocalMaven="$sdk/android/build/maven" assembleDebug assembleRelease
-          ls -l app/build/outputs/apk/*/*.apk
+          ./gradlew -I "$sdk/tools/local-maven.init.gradle.kts" -PlocalMaven="$sdk/android/build/maven" assembleDebug assembleRelease bundleRelease
+          ls -l app/build/outputs/apk/*/*.apk app/build/outputs/bundle/release/*.aab
+      - name: Check the release build against Google Play
+        run: python3 tools/check-store.py "$RUNNER_TEMP/app/android/app/build/outputs/apk/release/app-release.apk"
       - name: Test the release build on an emulator
         uses: ./.github/actions/android-emulator
         with:
