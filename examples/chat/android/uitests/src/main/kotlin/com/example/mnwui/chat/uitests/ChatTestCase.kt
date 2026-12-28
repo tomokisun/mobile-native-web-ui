@@ -1,10 +1,7 @@
 package com.example.mnwui.chat.uitests
 
-import android.content.Context
-import android.content.Intent
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityWindowInfo
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
@@ -48,8 +45,8 @@ abstract class ChatTestCase {
     }
 
     protected fun launch() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        context.startActivity(context.packageManager.getLaunchIntentForPackage(APP)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        // Waits for the first frame. Its views can be found while the launch screen still covers them, and a tap then goes nowhere.
+        device.executeShellCommand("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $APP/.MainActivity")
         assertTrue("the app did not start", device.wait(Until.hasObject(By.pkg(APP)), 20_000))
     }
 
