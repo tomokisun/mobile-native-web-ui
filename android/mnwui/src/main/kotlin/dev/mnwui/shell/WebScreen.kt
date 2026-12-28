@@ -312,7 +312,7 @@ internal class WebScreen(
     /** Chromium opens the keyboard only for a field the user touched. */
     private fun showKeyboard() {
         val content = webView?.webView ?: return
-        if (shell.topStack.top !== this) return
+        if (this !in shell.topStack.inView) return
         content.requestFocus()
         WindowInsetsControllerCompat(shell.activity.window, content).show(WindowInsetsCompat.Type.ime())
     }
