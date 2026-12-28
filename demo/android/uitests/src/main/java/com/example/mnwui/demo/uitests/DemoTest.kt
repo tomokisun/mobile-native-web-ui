@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -81,8 +82,9 @@ abstract class DemoTest {
         intent.putExtra("demoDebugServer", true)
         extras.forEach { (key, value) -> intent.putExtra(key, value) }
         context.startActivity(intent)
-        assertTrue("app did not start", device.wait(Until.hasObject(By.pkg(APP)), 20_000))
-        // The first launch on a new emulator takes three times as long, which is not for the tests to wait for.
+        // The first launch on a new emulator takes three times as long, which is not for the tests to wait for. Android
+        // once left an app that was on screen out of its list of windows for over 20 seconds then.
+        assertTrue("app did not start", device.wait(Until.hasObject(By.pkg(APP)), if (isWarm) 20_000 else 60_000))
         if (!isWarm) device.wait(Until.hasObject(By.clazz("android.widget.Button").inWebView()), 30_000)
         isWarm = true
     }
@@ -147,18 +149,29 @@ abstract class DemoTest {
         fail(message)
     }
 
-    private fun countNodes(node: AccessibilityNodeInfo?): Int =
-        if (node == null) 0 else 1 + (0 until node.childCount).sumOf { countNodes(node.getChild(it)) }
+    private fun nodes(): List<String> {
+        val found = mutableListOf<String>()
+        fun visit(node: AccessibilityNodeInfo?) {
+            node ?: return
+            val label = listOfNotNull(node.text, node.contentDescription).joinToString(" / ").take(60)
+            found += "${node.className?.toString()?.substringAfterLast('.')} \"$label\" ${Rect().also(node::getBoundsInScreen).toShortString()}${if (node.isVisibleToUser) "" else " hidden"}"
+            for (index in 0 until node.childCount) visit(node.getChild(index))
+        }
+        runCatching { visit(uiAutomation.rootInActiveWindow) }
+        return found
+    }
 
     /** An accessibility client that missed an event keeps an old tree, although the app has the right one. */
-    private fun countNodes(): String {
-        val known = runCatching { countNodes(uiAutomation.rootInActiveWindow) }.getOrNull()
+    private fun compareNodes(): String {
+        val known = nodes()
         uiAutomation.clearCache()
-        return "$known known to the client, ${runCatching { countNodes(uiAutomation.rootInActiveWindow) }.getOrNull()} in the app"
+        val actual = nodes()
+        return "${known.size} known to the client, ${actual.size} in the app" +
+            (known - actual.toSet()).take(12).joinToString("") { "\n  only the client: $it" } + (actual - known.toSet()).take(12).joinToString("") { "\n  only the app: $it" }
     }
 
     private fun describeScreen(): String = buildString {
-        appendLine("nodes: ${countNodes()}")
+        appendLine("nodes: ${compareNodes()}")
         appendLine("state: " + runCatching { debug("state") }.getOrElse { it.toString() })
         appendLine("the pages got: " + runCatching { debug("touches") }.getOrElse { it.toString() })
         appendLine("ink: " + runCatching { Pixels().inkRatio(0.0, 0.2, 1.0, 0.6) }.getOrNull())
@@ -222,7 +235,7 @@ abstract class DemoTest {
         var missed = ""
         repeat(8) {
             val target = find(label, if (it == 0) 10_000 else 500)
-            if (it == 0 && target == null) missed = " (nodes before scrolling: ${countNodes()})"
+            if (it == 0 && target == null) missed = " (nodes before scrolling: ${compareNodes()})"
             // The page may redraw between finding a row and pressing it.
             if (runCatching { target!!.visibleBounds.height() > 8 && press(target).let { true } }.getOrDefault(false)) return
             scroll(Direction.DOWN, 0.4f)
@@ -261,7 +274,8 @@ abstract class DemoTest {
     }
 
     protected fun tapUp() {
-        val up = device.wait(Until.findObject(By.desc(Pattern.compile("戻る|Navigate up|Back|上へ移動"))), 5_000)
+        // Android's own bar has a "Back" too while the keyboard is open, and that one only closes the keyboard.
+        val up = device.wait(Until.findObject(By.pkg(APP).desc(Pattern.compile("戻る|Navigate up|Back|上へ移動"))), 5_000)
         assertNotNull("no up button", up)
         press(up)
     }
@@ -293,7 +307,18 @@ abstract class DemoTest {
     protected fun closeKeyboard() {
         eventually("keyboard did not open") { keyboardShown() }
         device.pressBack()
-        eventually("keyboard did not close") { !keyboardShown() }
+        awaitKeyboardClosed()
+    }
+
+    /**
+     * What the window of the keyboard covers counts as hidden while it slides away, and now and then a client kept the
+     * tab bar that way afterwards.
+     */
+    protected fun awaitKeyboardClosed() {
+        eventually("keyboard did not close") {
+            !keyboardShown() && uiAutomation.windows.none { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+        }
+        uiAutomation.clearCache()
     }
 
     // Debug server of the demo app
