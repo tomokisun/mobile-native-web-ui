@@ -401,6 +401,31 @@ it('takes the screen down when stopped', async () => {
   expect(Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')).toEqual(value);
 });
 
+it('looks for no covered field once the screen is down', async () => {
+  await start(defineScreen({ route: '/items/:id', component: () => null }));
+  const { startTyping } = await import('../src/typing.ts');
+  // Those of the tests before listen too, and only their timers may be left.
+  const timersOfFocus = (isStarted: boolean) => {
+    vi.useFakeTimers();
+    const stop = new AbortController();
+    try {
+      if (isStarted) startTyping(stop.signal);
+      const input = document.body.appendChild(document.createElement('input'));
+      input.focus();
+      const before = vi.getTimerCount();
+      stop.abort();
+      input.remove();
+      return { before, after: vi.getTimerCount() };
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+  const others = timersOfFocus(false).after;
+  const { before, after } = timersOfFocus(true);
+  expect(before).toBeGreaterThan(others);
+  expect(after).toBe(others);
+});
+
 it('ripples where an Android button is pressed, but not when the finger scrolls', async () => {
   await start(defineScreen({ route: '/items/:id', component: () => null }));
   const { startRipples } = await import('../src/ui/ripple.ts');

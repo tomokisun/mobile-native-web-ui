@@ -27,6 +27,11 @@ targets:
       path: App/Info.plist
       properties:
         UILaunchScreen: {}
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         NSCameraUsageDescription: Tests
         NSUserActivityTypes: [dev.mnwui.stacks]
         # For the tests with tools/dev-server.mjs.

@@ -108,6 +108,14 @@ internal class WebScreen(
         layout.body.addView(snapshotView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         layout.body.addView(refresher, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         layout.body.addView(spinner, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
+        layout.body.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            val old = oldRight - oldLeft
+            // Pictures of the page at another width would show it stretched.
+            if (old > 0 && right - left != old) layout.body.post {
+                coverSnapshot = null
+                snapshotView.setImageBitmap(null)
+            }
+        }
         layout.onTopInsetChanged = { shell.scope.launch { applyTopInset() } }
         layout.onButton = { button, item -> deliver(NativeEvent.ScreenButtonPress(ButtonPressPayload(button, item))) }
     }
@@ -163,7 +171,7 @@ internal class WebScreen(
         webView = taken
         taken.owner = this
         // A page in a layout that is gone has no size and gets no frames, so it cannot scroll to where it was.
-        if (layout.parent != null && layout.isVisible) installWebView() else shell.pool.park(taken, shell.pageHeight(this))
+        if (layout.parent != null && layout.isVisible) installWebView() else shell.pool.park(taken, shell.pageSize(this))
     }
 
     private fun finish(next: ScreenPhase) {

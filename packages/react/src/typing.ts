@@ -110,6 +110,7 @@ function keepClearOfBars(signal: AbortSignal): void {
   };
   addEventListener('focusin', later, { signal });
   window.visualViewport?.addEventListener('resize', later, { signal });
+  signal.addEventListener('abort', () => clearTimeout(timer));
 }
 
 function uncover(): void {
@@ -140,6 +141,7 @@ function movePageWithBar(signal: AbortSignal): void {
   let held: { top: number; until: number } | undefined;
   /** Until then a field without a bar stays in sight. */
   let showsUntil = 0;
+  let timer: ReturnType<typeof setTimeout>;
 
   /**
    * WebKit scrolls to where the field was before the page had less room. That is the wrong place if `vh` made the
@@ -188,7 +190,8 @@ function movePageWithBar(signal: AbortSignal): void {
       // At its end the page has moved by itself.
       if (!isIos && scrollY < page.scrollHeight - height - 1) scrollBy(0, change);
     } else if (change > 0) {
-      setTimeout(show, REVEAL_DELAY);
+      clearTimeout(timer);
+      timer = setTimeout(show, REVEAL_DELAY);
     }
   };
   /** The field is about to get the keyboard. */
@@ -210,6 +213,7 @@ function movePageWithBar(signal: AbortSignal): void {
     addEventListener(type, ({ touches }) => { isTouched = touches.length > 0; }, { capture: true, passive: true, signal });
   }
   addEventListener('resize', resized, { signal });
+  signal.addEventListener('abort', () => clearTimeout(timer));
   addEventListener('scroll', () => {
     keep();
     // Chromium scrolls to the field step by step, and to the right place.

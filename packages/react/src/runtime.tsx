@@ -15,6 +15,7 @@ import { ScreenContext, type LoaderData, type ScreenContextValue } from './conte
 import { startContrast } from './contrast.ts';
 import { captureFields, rememberSecrets, restoreFields } from './fields.ts';
 import { startFocusReturn } from './focusReturn.ts';
+import { keepPlace } from './keepPlace.ts';
 import { startOnline } from './online.ts';
 import { reportPans } from './pan.ts';
 import { onPrefetch } from './prefetch.ts';
@@ -256,6 +257,7 @@ class Runtime {
     if (shell().platform === 'ios') reportBackground(this.signal);
     emit('screen.ready', result);
     const { signal } = this;
+    keepPlace(signal);
     addEventListener('scroll', () => this.stateChanged(), { passive: true, signal });
     addEventListener('input', () => this.stateChanged(), { passive: true, signal });
     // The shell saves its screens soon after this, and the app can be ended at any time from then on.
