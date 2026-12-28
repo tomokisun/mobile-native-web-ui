@@ -3,6 +3,9 @@
 <resources>
     <string name="mnwui_error_title">लोड नहीं हो सका</string>
     <string name="mnwui_error_message">अपना कनेक्शन जाँचें और फिर से कोशिश करें।</string>
+    <string name="mnwui_webview_title">अपडेट ज़रूरी है</string>
+    <string name="mnwui_webview_message">Android System WebView को अपडेट करें, फिर ऐप दोबारा खोलें।</string>
+    <string name="mnwui_webview_update">अपडेट करें</string>
     <string name="mnwui_retry">फिर से कोशिश करें</string>
     <string name="mnwui_cancel">रद्द करें</string>
     <string name="mnwui_close">बंद करें</string>

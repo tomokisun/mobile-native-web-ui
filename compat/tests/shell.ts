@@ -21,10 +21,12 @@ export class NativeShell {
   private readonly queries = new Map<string, { hash: string; data: string; updatedAt: number }>();
   private readonly context: BrowserContext;
   private readonly origin: string;
+  private readonly platform: 'ios' | 'android';
   private nextId = 0;
   private isOpening = false;
 
-  constructor(context: BrowserContext, origin: string) {
+  constructor(context: BrowserContext, origin: string, platform: 'ios' | 'android' = 'android') {
+    this.platform = platform;
     this.context = context;
     this.origin = origin;
   }
@@ -70,11 +72,11 @@ export class NativeShell {
       );
       if (!page.isClosed()) await this.post(page, reply);
     });
-    await page.addInitScript(() => {
-      const shell = { platform: 'android', sdkVersion: '0.1.0', appVersion: '1.0.0', osVersion: '15', capabilities: {} };
+    await page.addInitScript((platform) => {
+      const shell = { platform, sdkVersion: '0.1.0', appVersion: '1.0.0', osVersion: '15', capabilities: {} };
       const bridge = { onmessage: null, postMessage: (message: string) => void (window as any).__toShell(message) };
       Object.assign(window, { __MNWUI_SHELL__: shell, mnwuiBridge: bridge });
-    });
+    }, this.platform);
     // A browser asks for it, a WebView does not.
     await page.route('**/favicon.ico', (route) => route.fulfill({ status: 204 }));
     await page.goto(this.origin);
@@ -90,6 +92,12 @@ export class NativeShell {
     if (covered && !replaced) await this.tell(covered, 'screen.blur', 'screen.disappear');
     await this.tell(page, 'screen.appear', 'screen.focus');
     return page;
+  }
+
+  /** Goes back as the user does, without the page asking for it. */
+  async back(): Promise<void> {
+    this.remove(this.top);
+    await this.tell(this.top, 'screen.appear', 'screen.focus');
   }
 
   private async tell(page: Page, ...topics: string[]): Promise<void> {
@@ -147,8 +155,6 @@ export class NativeShell {
         this.store[params.key] = params.value;
         await this.broadcast(page, 'store.changed', params);
         return {};
-      case 'session.getAccessToken':
-        return { token: 'token-5678' };
       default:
         return {};
     }

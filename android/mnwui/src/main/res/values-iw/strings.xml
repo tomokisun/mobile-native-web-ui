@@ -3,6 +3,9 @@
 <resources>
     <string name="mnwui_error_title">לא ניתן לטעון</string>
     <string name="mnwui_error_message">יש לבדוק את החיבור ולנסות שוב.</string>
+    <string name="mnwui_webview_title">נדרש עדכון</string>
+    <string name="mnwui_webview_message">יש לעדכן את Android System WebView ולפתוח שוב את האפליקציה.</string>
+    <string name="mnwui_webview_update">עדכון</string>
     <string name="mnwui_retry">ניסיון נוסף</string>
     <string name="mnwui_cancel">ביטול</string>
     <string name="mnwui_close">סגירה</string>

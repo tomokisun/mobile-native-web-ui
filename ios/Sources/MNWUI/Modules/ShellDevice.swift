@@ -45,6 +45,10 @@ final class ShellDevice: DeviceModule {
             guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
                 throw BridgeError(code: "unavailable", message: "no camera")
             }
+            // Without it the camera opens and stays black.
+            guard try await requestPermission(PermissionParams(name: .camera), from: screen).status == .granted else {
+                throw BridgeError(code: "permission_denied", message: "camera")
+            }
             let photo: UIImage? = await withCheckedContinuation { continuation in
                 let answer = Answer(continuation, otherwise: nil)
                 let picker = UIImagePickerController()
@@ -167,14 +171,6 @@ struct JPEG: Sendable {
             image.draw(in: CGRect(origin: .zero, size: size))
         }
         self.size = size
-    }
-}
-
-private extension UIViewController {
-    /// Pickers do not keep their delegate. Held here, it goes away with the picker and answers the web.
-    func hold<Delegate: AnyObject>(_ delegate: Delegate) -> Delegate {
-        objc_setAssociatedObject(self, Unmanaged.passUnretained(delegate).toOpaque(), delegate, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        return delegate
     }
 }
 

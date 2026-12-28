@@ -31,10 +31,11 @@ export interface SpinnerProps {
 export function Spinner({ label, size = 'small' }: SpinnerProps) {
   return (
     <span role="progressbar" aria-label={label} className={cx('mnwui-spinner', size === 'large' && 'mnwui-spinner-large')}>
-      {/* The spokes of iOS. Android's arc is a border. */}
-      <svg viewBox="0 0 20 20" aria-hidden="true">
+      {/* One for iOS, one for Android. */}
+      <svg className="mnwui-spinner-spokes" viewBox="0 0 20 20" aria-hidden="true">
         {Array.from({ length: 8 }, (_, i) => <path key={i} d="M10 1.5v4" opacity={(i + 1) / 8} transform={`rotate(${i * 45} 10 10)`} />)}
       </svg>
+      <svg className="mnwui-spinner-arc" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" pathLength="100" /></svg>
     </span>
   );
 }

@@ -15,5 +15,5 @@ function Links() {
       row.click();
     }, 90);
   }, [touch]);
-  return <List>{Array.from({ length: 10 }, (_, i) => <List.Row key={i} to={`/slow/${i}`}>遅い画面 {i}</List.Row>)}</List>;
+  return <List>{Array.from({ length: 20 }, (_, i) => <List.Row key={i} to={i < 10 ? `/slow/${i}` : '/list'}>{i < 10 ? '遅い画面' : '長い一覧'} {i}</List.Row>)}</List>;
 }

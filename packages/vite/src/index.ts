@@ -10,7 +10,7 @@ import { manifestTheme, themeCss, type Theme } from './theme.ts';
 import { untranslated } from './translations.ts';
 import { exportsDefault, tabsWithoutScreen } from './unreachable.ts';
 
-export type { Theme };
+export type { ManifestRoute, ManifestTab, Theme };
 
 export interface MnwuiOptions {
   /** Every module here that default-exports `defineScreen(...)` becomes a route. */
@@ -40,7 +40,7 @@ export interface MnwuiOptions {
   jsxInJs?: boolean;
 }
 
-export const MANIFEST_FILE = 'mnwui.json';
+const MANIFEST_FILE = 'mnwui.json';
 const VIRTUAL = 'virtual:mnwui/screens';
 const RESOLVED = `\0${VIRTUAL}`;
 const DEV_CLIENT = 'virtual:mnwui/dev-client';
@@ -128,7 +128,8 @@ export function mnwui(options: MnwuiOptions = {}): Plugin[] {
     config: (userConfig, { command }) => ({
       base: '/',
       build: {
-        target: ['safari17', 'chrome120'],
+        // The oldest iOS and Android WebView the shell starts on (MIN_CHROMIUM in WebEnvironment.kt).
+        target: ['safari17', 'chrome109'],
         modulePreload: { polyfill: false },
         rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'runtime', test: RUNTIME }] } } },
       },
@@ -251,5 +252,3 @@ import.meta.hot?.accept(${files}, (modules) => modules.forEach((module, i) => { 
   };
   return [plugin, refresh];
 }
-
-export default mnwui;

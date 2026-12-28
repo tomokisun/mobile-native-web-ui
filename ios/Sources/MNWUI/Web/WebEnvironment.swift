@@ -11,6 +11,8 @@ final class WebEnvironment {
     var onManifest: ((Manifest) -> Void)?
     var openExternal: (URL) -> Void = { _ in }
     var showDialog: (PageDialog) async -> PageDialog.Reply = { _ in PageDialog.Reply(isConfirmed: false, text: "") }
+    /// Set before the first WebView is made.
+    var capabilities = ContractCapabilities.versions
     /// Pages loaded before a change are in the old language, and must not be used again.
     private(set) var languageVersion = 0
     var language: ShellLanguage? { didSet { languageVersion += 1 } }
@@ -30,7 +32,7 @@ final class WebEnvironment {
             sdkVersion: Shell.version,
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0",
             osVersion: UIDevice.current.systemVersion,
-            capabilities: ContractCapabilities.versions,
+            capabilities: capabilities,
             language: language
         )
         let json = (try? JSONSerialization.data(withJSONObject: info.json)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"

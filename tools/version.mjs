@@ -10,7 +10,7 @@ const VERSION = String.raw`(\d+\.\d+\.\d+(?:-[\w.]+)?)`;
 const at = (before) => new RegExp(`(?<=${before})${VERSION}`, 'gm');
 
 const OWN = at('^  "version": "');
-const NPM_DEPENDENCY = at(String.raw`"@mnwui/(?:bridge|react|vite|release|adapters)": "\^?`);
+const NPM_DEPENDENCY = at(String.raw`"@mnwui/(?:bridge|react|vite|release|adapters|testing)": "\^?`);
 const GRADLE_DEPENDENCY = at(':mnwui(?:-fcm)?:');
 const SWIFT_DEPENDENCY = at('from: "?');
 
@@ -22,8 +22,10 @@ const PLACES = {
   'packages/adapters/package.json': [OWN, NPM_DEPENDENCY],
   'packages/cli/package.json': [OWN, NPM_DEPENDENCY],
   'packages/codegen/package.json': [OWN],
+  'packages/extras/package.json': [OWN, NPM_DEPENDENCY],
   'packages/react/package.json': [OWN, NPM_DEPENDENCY],
   'packages/release/package.json': [OWN, NPM_DEPENDENCY],
+  'packages/testing/package.json': [OWN, NPM_DEPENDENCY],
   'packages/vite/package.json': [OWN, NPM_DEPENDENCY],
   'examples/starter/web/package.json': [NPM_DEPENDENCY],
   'examples/starter/android/app/build.gradle.kts': [GRADLE_DEPENDENCY],
