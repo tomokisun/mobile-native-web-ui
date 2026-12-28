@@ -28,8 +28,8 @@ private const val MISSED_MS = 3000L
 
 /**
  * Uses one app the way a person does and times what appears on the screen.
- * `component` is the app's activity; `mode` is `measure`, `launch` for one launch and its memory,
- * or `shots` for pictures of the three screens.
+ * `component` is the app's activity; `mode` is `measure`, `launch` for one launch and its memory by kind,
+ * `used` for the memory by kind after some use, or `shots` for pictures of the three screens.
  * The answer is one line of JSON in the instrumentation's result.
  */
 class Driver : Instrumentation() {
@@ -63,6 +63,7 @@ class Driver : Instrumentation() {
             val answer = when (arguments.getString("mode")) {
                 "shots" -> shots()
                 "launch" -> launchOnly()
+                "used" -> usedOnly()
                 else -> measure()
             }
             result.putString("answer", answer.toString())
@@ -82,23 +83,7 @@ class Driver : Instrumentation() {
         Thread.sleep(3000)
         memory("home")
 
-        repeat(6) {
-            open("detail", toDetail)
-            Thread.sleep(700)
-            back("back")
-            Thread.sleep(1500)
-        }
-        // Straight into the next screen again: while the last one is still leaving, and just after it left.
-        for ((name, pause) in listOf("again" to 100L, "soon" to 400L)) {
-            repeat(6) {
-                open(name, toDetail, settles = false)
-                Thread.sleep(600)
-                back("$name.back", settles = false)
-                Thread.sleep(pause)
-            }
-            quiet()
-        }
-        Thread.sleep(2000)
+        use(toDetail)
         memory("used")
 
         repeat(3) { round ->
@@ -122,10 +107,40 @@ class Driver : Instrumentation() {
         return answer().put("blankFrame", blankFrame)
     }
 
+    /** Opens the detail and goes back, again and again. */
+    private fun use(toDetail: Point) {
+        repeat(6) {
+            open("detail", toDetail)
+            Thread.sleep(700)
+            back("back")
+            Thread.sleep(1500)
+        }
+        // Straight into the next screen again: while the last one is still leaving, and just after it left.
+        for ((name, pause) in listOf("again" to 100L, "soon" to 400L)) {
+            repeat(6) {
+                open(name, toDetail, settles = false)
+                Thread.sleep(600)
+                back("$name.back", settles = false)
+                Thread.sleep(pause)
+            }
+            quiet()
+        }
+        Thread.sleep(2000)
+    }
+
     private fun launchOnly(): JSONObject {
         launch()
         Thread.sleep(3000)
         memory("home", detailed = true)
+        return answer()
+    }
+
+    private fun usedOnly(): JSONObject {
+        launch()
+        val toDetail = tapPoint(Colour.ToDetail)
+        Thread.sleep(3000)
+        use(toDetail)
+        memory("used", detailed = true)
         return answer()
     }
 
