@@ -29,13 +29,14 @@ final class TypingTests: XCTestCase {
     // MARK: Helpers
 
     /// A busy simulator can take over a minute to launch a WebContent process.
-    private func wait(_ what: String, line: UInt = #line, _ condition: () async throws -> Bool) async throws {
+    private func wait(_ what: String, line: UInt = #line, found: () async throws -> String = { "" }, _ condition: () async throws -> Bool) async throws {
         let deadline = Date().addingTimeInterval(120)
         while Date() < deadline {
             if try await condition() { return }
             try await Task.sleep(for: .milliseconds(30))
         }
-        XCTFail("timed out: \(what)", line: line)
+        let state = try await found()
+        XCTFail("timed out: \(what) \(state)", line: line)
         throw BridgeError(code: "timeout", message: what)
     }
 
@@ -70,13 +71,7 @@ final class TypingTests: XCTestCase {
     private func compose(_ texts: String..., in name: String, after confirmed: String = "", with input: UITextInput) async throws {
         for text in texts {
             input.setMarkedText(text, selectedRange: NSRange(location: text.count, length: 0))
-            do {
-                try await wait("\(text) in \(name)") { try await value(name) == confirmed + text }
-            } catch {
-                let found = try await value(name)
-                XCTFail("\(name) has \(found ?? "nothing")")
-                throw error
-            }
+            try await wait("\(text) in \(name)", found: { try await value(name) ?? "nothing" }) { try await value(name) == confirmed + text }
         }
     }
 
@@ -173,7 +168,10 @@ final class TypingTests: XCTestCase {
 
         let closing = try await positions(of: scrollView) {
             _ = try await js("document.activeElement.blur()")
-            try await wait("closed") { !isKeyboardShown }
+            try await wait("closed", found: {
+                let active = try await js("return document.activeElement.tagName") as? String
+                return "active \(active ?? "-"), keyboard \(shell.visibleScreen!.view.keyboardLayoutGuide.layoutFrame)"
+            }) { !isKeyboardShown }
         }
         XCTAssertEqual(scrollView.contentOffset.y, start, accuracy: 1)
         XCTAssertTrue(zip(closing, closing.dropFirst()).allSatisfy { $1 < $0 + 1 }, "from \(end) to \(start): \(closing)")
