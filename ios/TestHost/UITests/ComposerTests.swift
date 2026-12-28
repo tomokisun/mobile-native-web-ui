@@ -26,13 +26,27 @@ final class ComposerTests: XCTestCase {
     private func openKeyboard() {
         field.tap()
         XCTAssertTrue(keyboard.waitForExistence(timeout: 60))
+        waitUntilKeyboardRests()
         sleep(1)
     }
 
+    /// On a busy simulator XCUITest can report a place in the upper half of the screen for a keyboard that has just opened.
+    private func waitUntilKeyboardRests() {
+        var last = CGRect.null
+        for _ in 0..<40 {
+            let frame = keyboard.frame
+            if frame == last, frame.minY > app.frame.midY { return }
+            last = frame
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTFail("the keyboard does not come to rest: \(last)")
+    }
+
     private func assertAboveKeyboard(_ when: String) {
-        XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY + 1, "behind the keyboard \(when)")
+        let (typed, keys) = (field.frame, keyboard.frame)
+        XCTAssertLessThanOrEqual(typed.maxY, keys.minY + 1, "behind the keyboard \(when), which is at \(keys)")
         // The suggestions above the keys are not part of the element.
-        XCTAssertGreaterThan(field.frame.maxY, keyboard.frame.minY - 90, "too high \(when)")
+        XCTAssertGreaterThan(typed.maxY, keys.minY - 90, "too high \(when), the keyboard is at \(keys)")
     }
 
     private func assertAtBottom(_ when: String) {
