@@ -1,11 +1,11 @@
 {
-  "question": "最初の画面ができるまで空のシェルを描かない版で、タブの初回表示、触れてから開く速さ、復元が悪くならないか(2回目)",
-  "primary": "tab.first.tapToPainted",
+  "question": "休眠するときに初めて画面の画像を描き、圧縮して持つと、4階層開いたときのメモリは減るか。復元とpushは遅くならないか",
+  "primary": "memory.deep.app",
   "rounds": 10,
-  "shards": { "android": 4 },
-  "sections": ["tab", "touch", "restore"],
+  "shards": {"android": 4},
+  "sections": ["push", "touch", "restore"],
   "variants": [
-    { "name": "now", "ref": "0347448318d70b0dfbab605560ec424ea6e0fb45" },
-    { "name": "hold", "ref": "559c46807b91198a372a8074185667e857645efb" }
+    { "name": "now", "ref": "6312003ca1b66c055a1933fcb728a2c688aebfc8" },
+    { "name": "late", "ref": "f802c1a0e168e217c7a935ab10de6de7430ab12f" }
   ]
 }

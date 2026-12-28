@@ -1,11 +1,11 @@
 {
-  "question": "使い終わったメモリの回収の時期をならすと、起動画面を残す版で、使っている間のメモリは増えるか",
+  "question": "休眠するときに初めて画面の画像を描き、圧縮して持つと、使っている間のメモリは減るか。開く速さと戻る速さは変わらないか",
   "primary": "memory.used.total",
   "mode": "used",
   "rounds": 8,
   "shards": 5,
   "variants": [
-    { "name": "now", "ref": "bbe5ba04e60fd74094d3f0d8cbbe743acd76f74c" },
-    { "name": "hold", "ref": "b43c4fd268203f6b4e09ad6514f1c4e8afe18696" }
+    { "name": "now", "ref": "6312003ca1b66c055a1933fcb728a2c688aebfc8" },
+    { "name": "late", "ref": "f802c1a0e168e217c7a935ab10de6de7430ab12f" }
   ]
 }
