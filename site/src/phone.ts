@@ -98,6 +98,7 @@ export class Phone {
   private queries = new Map<string, QueryEntry>();
   private storage = new Map<string, string>();
   private permissions = new Map<string, 'granted' | 'denied'>();
+  private loggedIn = false;
   private seq = 0;
   private opening = false;
   private readonly tabItems: Manifest['tabs'];
@@ -164,6 +165,7 @@ export class Phone {
     this.queries.clear();
     this.storage.clear();
     this.permissions.clear();
+    this.loggedIn = false;
     this.roots.clear();
     this.spare = undefined;
     this.opening = false;
@@ -486,6 +488,12 @@ export class Phone {
     for (const screen of this.screens) if (screen !== from && screen !== this.spare) screen.send(topic, payload);
   }
 
+  private changeSession(loggedIn: boolean): void {
+    this.loggedIn = loggedIn;
+    this.queries.clear();
+    for (const screen of this.screens) screen.send('session.changed', { loggedIn });
+  }
+
   async answer(screen: Screen, method: string, params: any): Promise<unknown> {
     switch (method) {
       case 'navigation.push': return this.open(params, screen);
@@ -550,7 +558,13 @@ export class Phone {
         if (await this.permission('location') !== 'granted') throw new Error('permission_denied');
         return { latitude: 35.6812, longitude: 139.7671, accuracy: 10, timestamp: Date.now() };
       case 'app.openExternal': return this.toast(`アプリ内ブラウザで ${params.url} を開きます`);
-      case 'session.getAccessToken': return {};
+      case 'session.getAccessToken': return this.loggedIn ? { token: 'demo-token' } : {};
+      case 'session.login': {
+        const answer = await this.alert({ title: 'ログインしますか？', message: 'アプリでは、ここにログインの画面が出ます。', items: [{ id: 'no', title: 'キャンセル' }, { id: 'yes', title: 'ログイン' }] });
+        if (answer === 'yes') this.changeSession(true);
+        return { loggedIn: this.loggedIn };
+      }
+      case 'session.logout': return this.changeSession(false);
       default: throw new Error('not_supported');
     }
   }

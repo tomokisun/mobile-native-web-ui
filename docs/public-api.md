@@ -292,6 +292,7 @@ shareStore('cart', useCart, ['items']);
 | `mnwui new <フォルダ>` | Web、iOS、Androidのそろった新しいアプリを作る |
 | `mnwui add [フォルダ]` | 既存のReactアプリに `mobile` フォルダを足す。元のコードとビルドには触らない |
 | `mnwui check [フォルダ]` | アプリの中では動かない書き方を、直し方と一緒に出す |
+| `mnwui store [フォルダ]` | [ストアに出す前に](store-review.md)、断られる設定を見つける |
 
 `new` と `add` は `--title` でアプリの名前、`--id` でBundle IDと `applicationId` を決めます。
 
