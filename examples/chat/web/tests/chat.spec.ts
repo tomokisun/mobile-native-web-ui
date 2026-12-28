@@ -175,6 +175,32 @@ test('missed messages are filled in after a lost connection', async ({ page }) =
   await expect(page.locator('p.bubble', { hasText: '不在中' })).toHaveCount(30);
 });
 
+test('a message that comes between two connections is not missed', async ({ page }) => {
+  await page.goto('/rooms/ito');
+  await online(page, '伊藤');
+  await setOnline(false);
+  await online(page, '接続中…');
+  // The server answers before the message, and the answer takes until the next connection is there.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let asked = 0;
+  await page.route('**/rooms/ito/messages?after=*', async (route) => {
+    if (asked++ > 0) return route.fallback();
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  await setOnline(true);
+  await expect.poll(() => asked).toBe(1);
+  await setOnline(false);
+  await online(page, '接続中…');
+  await say({ text: '切り替え中' });
+  await setOnline(true);
+  await online(page, '伊藤');
+  release();
+  await expect(bubble(page, '切り替え中')).toBeInViewport();
+});
+
 test('a short conversation stays in view above the keyboard', async ({ page }) => {
   await page.goto('/rooms/family');
   await online(page, '家族');

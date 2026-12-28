@@ -125,7 +125,7 @@ final class ChatTests: ChatTestCase {
         launch()
         openRoom("伊藤")
         expect(field)
-        XCUIDevice.shared.press(.home)
+        goHome()
         eventually("connected in the background", timeout: 20) { self.server.sockets == 0 }
         server.say("離れている間", in: "ito", count: 3)
         app.activate()
@@ -140,9 +140,7 @@ final class ChatTests: ChatTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(3))
         var seen: [String] = []
         eventually("the page is empty", timeout: 60) { seen = self.visibleTexts(); return seen.count > 3 }
-        XCUIDevice.shared.press(.home)
-        // The first time after the simulator started takes long.
-        eventually("still in the foreground", timeout: 60) { self.app.state != .runningForeground }
+        goHome()
         // The system saves the screens some time after.
         RunLoop.current.run(until: Date().addingTimeInterval(10))
         app.terminate()

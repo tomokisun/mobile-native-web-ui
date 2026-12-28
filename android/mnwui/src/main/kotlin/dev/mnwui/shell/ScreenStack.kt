@@ -226,6 +226,8 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
         // It gets the taps from now on, and a text field needs the focus to open the keyboard.
         next.layout.takesFocus = true
         (next as? WebScreen)?.installWebView()
+        // Shows the tab bar if this screen has one. At the end, the page would change its size in view.
+        shell.layoutChanged()
         // Screens in between would show through while the top one fades.
         leaving.dropLast(1).forEach { it.layout.isVisible = false }
         if (!isSplit && next.layout.translationX == 0f) next.layout.translationX = -shift
@@ -255,6 +257,7 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
     fun replaceTop(next: Screen) {
         val old = screens.removeAt(screens.lastIndex)
         attach(next)
+        shell.layoutChanged()
         passFocus(old.layout, next)
         removeView(old.layout)
         old.close()

@@ -934,8 +934,10 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private fun applyTabBar() {
         val bar = tabBar ?: return
         val isRail = bar is NavigationRailView
+        // Beside a list the detail does not decide about the bar, and nowhere does a screen on its way out.
+        val decides = currentStack.entries.let { entries -> if (currentStack.isSplit) entries.firstOrNull() else entries.lastOrNull { !it.isLeaving } }
         // The keyboard would push the bar up and leave little room for the screen. A rail stays where it is.
-        val shown = (isRail || !isKeyboardShown) && currentStack.inView.firstOrNull()?.options?.tabBarHidden != true
+        val shown = (isRail || !isKeyboardShown) && decides?.options?.tabBarHidden != true
         bar.isVisible = shown
         stacks.flatMap { it.entries }.forEach {
             it.layout.bottomIsCovered = shown && !isRail
