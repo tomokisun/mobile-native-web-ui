@@ -3,11 +3,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { transformWithOxc, type Plugin, type ResolvedConfig, type UserConfig } from 'vite';
-import { checkModule } from './check.ts';
+import { adaptersIn, checkModule } from './check.ts';
 import { browserCode, serveDevTools } from './dev/server.ts';
 import { readScreenMeta } from './screenMeta.ts';
 import { manifestTheme, themeCss, type Theme } from './theme.ts';
 import { untranslated } from './translations.ts';
+import { exportsDefault, tabsWithoutScreen } from './unreachable.ts';
 
 export type { ManifestRoute, ManifestTab, Theme };
 
@@ -79,15 +80,16 @@ export function mnwui(options: MnwuiOptions = {}): Plugin[] {
   const themeStyle = options.theme && themeCss(options.theme);
   const theme = options.theme && manifestTheme(options.theme);
   let config: ResolvedConfig;
+  let adapters = new Set<string>();
   /** What the pages of the dev server know about the screens. Undefined while a screen cannot be read. */
   let served: ManifestRoute[] | undefined;
   const dir = () => resolve(config.root, options.screensDir ?? 'src/screens');
   const isScreenFile = (file: string) => resolve(file).startsWith(dir() + sep) && /\.[jt]sx?$/.test(file);
 
+  const screenFiles = () => (existsSync(dir()) ? readdirSync(dir(), { recursive: true, encoding: 'utf8' }).map((f) => join(dir(), f)).filter(isScreenFile).sort() : []);
+
   function scan(): Screen[] {
-    if (!existsSync(dir())) return [];
-    const files = readdirSync(dir(), { recursive: true, encoding: 'utf8' }).map((f) => join(dir(), f)).filter(isScreenFile).sort();
-    const screens = files.flatMap((file) => {
+    const screens = screenFiles().flatMap((file) => {
       const meta = readScreenMeta(readFileSync(file, 'utf8'), relative(config.root, file));
       return meta ? [{ file, meta }] : [];
     });
@@ -98,6 +100,19 @@ export function mnwui(options: MnwuiOptions = {}): Plugin[] {
       seen.set(meta.pattern, file);
     }
     return screens;
+  }
+
+  /** Mistakes that would only show as a screen that is not there. */
+  function unreachable(screens: Screen[]): string[] {
+    const folder = relative(config.root, dir());
+    const known = new Set(screens.map((s) => s.file));
+    const all = [...screens.map((s) => s.meta), ...routes];
+    return [
+      ...(all.length === 0 ? [`${folder} に画面がありません。\`export default defineScreen({ route: '/', component })\` を書いたファイルを置いてください`] : []),
+      ...screenFiles().filter((file) => !known.has(file) && exportsDefault(readFileSync(file, 'utf8'), file))
+        .map((file) => `${relative(config.root, file)} は画面になりません。画面にするには \`defineScreen({ route, component })\` を default export してください。部品なら ${folder} の外に置いてください`),
+      ...(all.length === 0 ? [] : tabsWithoutScreen(tabs, all).map(({ title, url }) => `タブ「${title}」の \`${url}\` を開く画面がありません。\`tabs\` の \`url\` と画面の \`route\` を確かめてください`)),
+    ];
   }
 
   const manifest = (): Manifest => ({
@@ -135,6 +150,12 @@ export function mnwui(options: MnwuiOptions = {}): Plugin[] {
       config = resolved;
       for (const tag of Object.keys(locales)) if (!isLocale(tag)) throw new Error(`mnwui: \`${tag}\` in \`locales\` is not a language tag such as en or zh-Hant`);
     },
+    buildStart() {
+      const src = resolve(config.root, 'src');
+      if (options.check === false || !existsSync(src)) return;
+      const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((file) => /\.[jt]sx?$/.test(file));
+      adapters = adaptersIn(files.map((file) => readFileSync(join(src, file), 'utf8')));
+    },
     resolveId(id) { return id === VIRTUAL ? RESOLVED : id === DEV_CLIENT ? RESOLVED_DEV_CLIENT : undefined; },
     transform: {
       // Before TypeScript and JSX are gone, so that the lines are those of the file.
@@ -144,8 +165,9 @@ export function mnwui(options: MnwuiOptions = {}): Plugin[] {
         if (options.check !== false) {
           const file = relative(process.cwd(), id);
           const next = config.plugins.some((plugin) => plugin.name === 'mnwui:next');
-          const isEnvDefined = (name: string) => `process.env.${name}` in (config.define ?? {});
-          for (const { line, message, rule } of checkModule(code, file, { next, isEnvDefined })) this.warn(`${file}:${line} ${message} (${rule})`);
+          const routers = config.plugins.some((plugin) => plugin.name === 'mnwui:routers');
+          const isEnvDefined = (name: string) => 'process.env' in (config.define ?? {}) || `process.env.${name}` in (config.define ?? {});
+          for (const { line, message, rule } of checkModule(code, file, { next, routers, isEnvDefined, adapters })) this.warn(`${file}:${line} ${message} (${rule})`);
         }
         if (!options.jsxInJs || !id.endsWith('.js')) return undefined;
         return transformWithOxc(code, id, { lang: 'jsx', jsx: { runtime: 'automatic', development: !config.isProduction } });
@@ -156,6 +178,7 @@ export function mnwui(options: MnwuiOptions = {}): Plugin[] {
       if (id !== RESOLVED) return undefined;
       served = undefined;
       const screens = scan();
+      if (options.check !== false) for (const message of unreachable(screens)) this.warn(message);
       const rows = screens.map(({ file, meta }) =>
         `  { ...${JSON.stringify(meta)}, load: () => import(${JSON.stringify(file)}) },`);
       const code = `export const bundleVersion = ${JSON.stringify(bundleVersion)};\nexport const screens = [\n${rows.join('\n')}\n];\n`;

@@ -6,11 +6,55 @@ export function ScreenRouter({ children, basename }: {
   children: ReactNode;
   basename?: string;
 }): import("react").JSX.Element;
-export function ScreenRouterProvider({ routes, basename }: ScreenRouterProviderProps): import("react").JSX.Element;
-export interface ScreenRouterProviderProps {
+export function ScreenRouterProvider(props: ScreenRouterProviderProps): import("react").JSX.Element;
+export type ScreenRouterProviderProps = {
   routes: RouteObject[];
   basename?: string;
+  router?: undefined;
+} | {
+  router: DataRouter;
+  routes?: undefined;
+  basename?: undefined;
+};
+export function createScreenRouter(routes: RouteObject[], { basename }?: {
+  basename?: string;
+}): DataRouter;
+
+// Not exported, but part of the above
+type DataRouter = ReturnType<typeof createMemoryRouter>;
+
+// ---- @mnwui/adapters/react-router-5 ----
+
+export interface Location {
+  pathname: string;
+  search: string;
+  hash: string;
+  state?: unknown;
+  key?: string;
 }
+export interface ScreenHistory {
+  length: number;
+  action: string;
+  location: Location;
+  createHref(to: To): string;
+  push(to: To, state?: unknown): void;
+  replace(to: To, state?: unknown): void;
+  go(delta: number): void;
+  goBack(): void;
+  goForward(): void;
+  block(): () => void;
+  listen(listener: (location: Location, action: 'PUSH') => void): () => void;
+}
+export function ScreenRouter({ children }: {
+  children?: ReactNode;
+  history?: unknown;
+}): import("react").JSX.Element;
+export type To = string | Partial<Location>;
+export const createScreenHistory: () => ScreenHistory;
+
+// ---- @mnwui/adapters/routers ----
+
+export function routerAdapter(): Plugin;
 
 // ---- @mnwui/adapters/tanstack-router ----
 
@@ -157,9 +201,43 @@ type Module<P> = ComponentType<P> | {
 
 export default function Head(): null;
 
+// ---- @mnwui/adapters/next/font ----
+
+export interface NextFont {
+  className: string;
+  variable: string;
+  style: {
+    fontFamily: string;
+    fontWeight?: number;
+    fontStyle?: string;
+  };
+}
+export default function localFont(options: FontOptions): NextFont;
+export const googleFont: (name: string) => (options?: FontOptions) => NextFont;
+
+// Not exported, but part of the above
+interface FontOptions {
+  weight?: string | string[];
+  style?: string | string[];
+  variable?: string;
+  fallback?: string[];
+  display?: string;
+  src?: string | {
+    path: string;
+    weight?: string;
+    style?: string;
+  }[];
+  declarations?: {
+    prop: string;
+    value: string;
+  }[];
+}
+
 // ---- @mnwui/adapters/next/page ----
 
-export function nextPage(Page: ComponentType<any>): ComponentType;
+export function nextPage(Page: ComponentType<any> & {
+  getLayout?(page: ReactElement): ReactNode;
+}): ComponentType;
 
 // ---- @mnwui/adapters/stores ----
 
@@ -186,3 +264,14 @@ export function sharedStorage<T>(): {
   removeItem: (key: string) => void;
   subscribe: (key: string, callback: (value: T) => void, initial: T) => () => void;
 };
+
+// ---- @mnwui/adapters/queries ----
+
+export function shareQueries<C extends QueryClient>(client: C): C;
+
+// ---- @mnwui/adapters/api ----
+
+export interface ApiOptions {
+  auth?: boolean;
+}
+export function connectApi(servers: Record<string, string>, { auth }?: ApiOptions): void;

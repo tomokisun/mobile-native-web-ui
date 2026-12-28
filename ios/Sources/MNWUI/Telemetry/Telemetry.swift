@@ -47,7 +47,6 @@ final class Telemetry {
     private var pending: [TelemetryReport] = []
     private var timer: Task<Void, Never>?
     private var sending: Task<Void, Never>?
-    private var backgroundTask = UIBackgroundTaskIdentifier.invalid
 
     init(configuration: TelemetryConfiguration, bundleVersion: String) {
         self.configuration = configuration
@@ -88,20 +87,7 @@ final class Telemetry {
 
     /// Asks iOS for the time it takes to send.
     func flushInBackground() {
-        endBackgroundTask()
-        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "dev.mnwui.telemetry") { [weak self] in
-            MainActor.assumeIsolated { self?.endBackgroundTask() }
-        }
-        Task {
-            await flush().value
-            endBackgroundTask()
-        }
-    }
-
-    private func endBackgroundTask() {
-        guard backgroundTask != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(backgroundTask)
-        backgroundTask = .invalid
+        finishInBackground("dev.mnwui.telemetry") { await self.flush().value }
     }
 
     private func sendPending() async {

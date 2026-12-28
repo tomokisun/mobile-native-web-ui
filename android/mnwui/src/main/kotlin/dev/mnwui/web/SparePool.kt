@@ -6,6 +6,7 @@ import android.view.View
 import android.webkit.WebChromeClient
 import dev.mnwui.contract.BridgeException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -25,6 +26,8 @@ internal class SparePool(
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
     private val spares = mutableListOf<ScreenWebView>()
+    /** Their screen is gone, and they end once they have said all. */
+    private val finishing = mutableListOf<ScreenWebView>()
     private var failures = 0
 
     val count get() = spares.size
@@ -42,8 +45,14 @@ internal class SparePool(
             failures = 0
             return it to true
         }
-        val spare = spares.removeFirstOrNull() ?: make()
+        var spare = spares.removeFirstOrNull() ?: make()
         spare.awaitWarm()
+        // Android may end the renderer again while the page of a screen that just lost its own is loading.
+        if (spare.state != ScreenWebView.State.Warm && spare.failure == null) {
+            spare.dispose()
+            spare = make()
+            spare.awaitWarm()
+        }
         if (spare.state != ScreenWebView.State.Warm) {
             spare.dispose()
             throw BridgeException("webview_unavailable", spare.failure ?: "the web runtime did not start")
@@ -53,7 +62,13 @@ internal class SparePool(
     }
 
     /** Takes back a WebView whose screen closed or hibernated. The only place screens let go of one. */
-    fun release(webView: ScreenWebView) = webView.dispose()
+    fun release(webView: ScreenWebView, lastCalls: LastCalls? = null) {
+        if (lastCalls == null || !webView.canFinish) return webView.dispose()
+        finishing += webView
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try { webView.finish(lastCalls) } finally { if (finishing.remove(webView)) webView.dispose() }
+        }
+    }
 
     /** Hosts a WebView while it draws a screen that is not on the stack yet, [height] pixels high if that is known. */
     fun park(webView: ScreenWebView, height: Int? = null) = parking.host(webView.webView, height)
@@ -62,6 +77,13 @@ internal class SparePool(
     fun drain() {
         spares.forEach(ScreenWebView::dispose)
         spares.clear()
+    }
+
+    fun close() {
+        drain()
+        val last = finishing.toList()
+        finishing.clear()
+        last.forEach(ScreenWebView::dispose)
     }
 
     fun replenish() {

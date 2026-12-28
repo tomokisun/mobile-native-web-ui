@@ -10,4 +10,4 @@ EDITS=0 realapps/prepare.sh /tmp/apps shadcn-admin             # 手直しなし
 
 手直しは `edits/<アプリ>.mjs` にあります。開発キットを改善したら、不要になった手直しを消します。
 
-Androidエミュレータでの操作は `android/run.mjs` にあり、CIの「Real apps」が実行します。デバッグビルドのWebViewをDevToolsで読んで場所を調べ、`adb` で実際にタッチします。
+Androidエミュレータでの操作は `android/run.mjs` にあり、CIの「Real apps」が実行します。同じCIが、残りの7本もビルドします。デバッグビルドのWebViewをDevToolsで読んで場所を調べ、`adb` で実際にタッチします。

@@ -41,4 +41,8 @@ runs:
         profile: pixel_6
         disable-animations: false
         emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-        script: ${{ inputs.script }}
+        # Right after the start, Android itself is slow enough to ask about apps that do not answer, and that covers the app.
+        script: |
+          adb shell settings put global hide_error_dialogs 1
+          adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
+          ${{ inputs.script }}

@@ -1,7 +1,8 @@
-import { checkModule, type Finding } from '@mnwui/vite/check';
+import { adaptersIn, checkModule, type Finding } from '@mnwui/vite/check';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ENTRIES, dependenciesOf, majorOf, readPackage, sourceFiles } from './project.ts';
+import { appFiles } from './graph.ts';
+import { dependenciesOf, entryOf, majorOf, readPackage, sourceFiles } from './project.ts';
 
 export interface Report {
   files: number;
@@ -17,12 +18,17 @@ export function checkProject(root: string): Report {
   const findings: Report['findings'] = checkVersions(root).map((message) => ({ file: 'package.json', line: 1, rule: 'version', severity: 'error', message }));
   // The app has an entry of its own, made from this one.
   const hasOwnEntry = existsSync(join(root, 'mobile/web'));
-  const files = sourceFiles(root).filter((file) => !(hasOwnEntry && ENTRIES.includes(file)));
+  const entry = hasOwnEntry ? entryOf(root) : undefined;
+  const files = appFiles(root).filter((file) => file !== entry);
   const config = viteConfigs(root);
   const next = config.includes('@mnwui/adapters/next');
-  const isEnvDefined = (name: string) => (next && name.startsWith('NEXT_PUBLIC_')) || (config.includes("'REACT_APP_'") && name.startsWith('REACT_APP_'));
+  const routers = config.includes('@mnwui/adapters/routers');
+  const isEnvDefined = (name: string) => (next && name.startsWith('NEXT_PUBLIC_')) || ['REACT_APP_', 'VITE_'].some((prefix) => config.includes(`'${prefix}'`) && name.startsWith(prefix));
+  const own = join(root, 'mobile/web/src');
+  const adapters = adaptersIn([...files.map((file) => join(root, file)), ...(existsSync(own) ? sourceFiles(own).map((file) => join(own, file)) : [])]
+    .map((path) => readFileSync(path, 'utf8')));
   for (const file of files) {
-    for (const finding of checkModule(readFileSync(join(root, file), 'utf8'), file, { next, isEnvDefined })) findings.push({ file, ...finding });
+    for (const finding of checkModule(readFileSync(join(root, file), 'utf8'), file, { next, routers, isEnvDefined, adapters })) findings.push({ file, ...finding });
   }
   return { files: files.length, findings };
 }

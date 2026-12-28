@@ -840,6 +840,24 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(memo, "kept")
     }
 
+    /// iOS ends several processes at once, also the one of a spare that is still loading.
+    func testCoveredScreenComesBackWhenItsSpareDiesToo() async throws {
+        try await start()
+        try await tap("アイテム 5")
+        try await waitVisible("/items/5")
+        let home = try XCTUnwrap(stack.viewControllers.first as? WebScreenController)
+        let old = try XCTUnwrap(home.webView)
+        shell.pool.drain()
+        shell.pool.replenish()
+        let loading = try XCTUnwrap(SceneDelegate.shared.window?.subviews.first).subviews.compactMap { $0 as? WKWebView }
+        XCTAssertFalse(loading.isEmpty)
+        for webView in [old.webView] + loading { webView.perform(NSSelectorFromString("_killWebContentProcess")) }
+        try await wait("a new page") { home.phase == .failed || home.webView.map { $0 !== old } == true && home.phase == .ready }
+        XCTAssertEqual(home.phase, .ready)
+        stack.popViewController(animated: true)
+        try await waitVisible("/")
+    }
+
     func testReloadedPageComesBackWithItsState() async throws {
         try await start()
         try await tap("アイテム 5")
@@ -876,6 +894,28 @@ final class ShellTests: XCTestCase {
         let (origin, cart) = (try await js("return location.protocol + '//' + location.host") as? String, try await text("#cart"))
         XCTAssertEqual(origin, "mnwui://app")
         XCTAssertEqual(cart, "0")
+    }
+
+    /// The page is busy when its screen closes, so everything it does with the shell comes after that.
+    func testAClosingPageStillChangesDataButOpensNothing() async throws {
+        try await start()
+        try await tap("アイテム 1")
+        try await waitVisible("/items/1")
+        _ = try await js("""
+        const call = (module, method, params) =>
+            window.webkit.messageHandlers.mnwuiBridge.postMessage({ v: 1, kind: 'call', id: 't', module, method, params });
+        setTimeout(async () => {
+            const end = performance.now() + 500;
+            while (performance.now() < end);
+            await call('store', 'set', { key: 'last', value: 'first' });
+            const { error } = await call('navigation', 'push', { url: '/about' });
+            await call('store', 'set', { key: 'last', value: error?.code ?? 'opened' });
+        }, 50);
+        """)
+        stack.popViewController(animated: false)
+        try await wait("the last change") { ![nil, "first"].contains(shell.store["last"] as? String) }
+        XCTAssertEqual(shell.store["last"] as? String, "screen_closed")
+        try await waitVisible("/")
     }
 
     /// The screen asked for its data as the user who has left since.
