@@ -192,9 +192,18 @@ final class TypingTests: XCTestCase {
                 let found = try await place()
                 return found.count == 2 && found[0] <= found[1] + 1 && scrollView.bounds.height < 700
             }
+            // `vh` changes the page again, and where that leaves it is up to the browser.
+            guard url == "/end" else { return }
+            let moves = Moves()
+            let watch = scrollView.observe(\.contentOffset) { scrollView, _ in
+                MainActor.assumeIsolated { moves.seen.append("\(scrollView.contentOffset.y) in \(scrollView.bounds.height) - \(scrollView.adjustedContentInset.bottom) of \(scrollView.contentSize.height)") }
+            }
+            defer { watch.invalidate() }
             _ = try await js("document.activeElement.blur()")
             try await wait("closed") { !isKeyboardShown }
-            try await wait("the end of \(url) again", seconds: 20, found: { "offset \(scrollView.contentOffset.y) of \(end())" }) { abs(scrollView.contentOffset.y - end()) < 1 }
+            try await wait("the end of \(url) again", seconds: 20, found: { "offset \(scrollView.contentOffset.y) of \(end()) \(moves.seen.suffix(30))" }) { abs(scrollView.contentOffset.y - end()) < 1 }
+            try await Task.sleep(for: .milliseconds(500))
+            XCTAssertEqual(scrollView.contentOffset.y, end(), accuracy: 1, "\(moves.seen.suffix(30))")
         }
     }
 
@@ -209,6 +218,9 @@ final class TypingTests: XCTestCase {
         return frames.positions
     }
 }
+
+@MainActor
+private final class Moves { var seen: [String] = [] }
 
 @MainActor
 private final class Frames: NSObject {
