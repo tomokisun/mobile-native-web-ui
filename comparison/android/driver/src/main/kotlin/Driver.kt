@@ -117,8 +117,7 @@ class Driver : Instrumentation() {
             Thread.sleep(1500)
         }
 
-        launch(measured = false)
-        firstTap(toDetail)
+        firstTap(toDetail, launch(measured = false))
         samples["check.frameDelay"] = screen.delays
         return answer().put("blankFrame", blankFrame)
     }
@@ -134,8 +133,8 @@ class Driver : Instrumentation() {
 
     // region Steps
 
-    /** From asking for the app, with its process gone, to its first screen. */
-    private fun launch(measured: Boolean = true) {
+    /** From asking for the app, with its process gone, to its first screen. Returns when it asked. */
+    private fun launch(measured: Boolean = true): Long {
         shell("am force-stop ${app.packageName}")
         key(KeyEvent.KEYCODE_HOME)
         Thread.sleep(2500)
@@ -149,6 +148,7 @@ class Driver : Instrumentation() {
         mark("launch.shown")
         add("launch.shown", from, shown.at)
         if (measured) screen.settle(from, quietMs = 800, same = ::identical)
+        return from
     }
 
     /** For bench/launch/trace.py. */
@@ -158,9 +158,11 @@ class Driver : Instrumentation() {
     }
 
     /** A tap on the first screen as soon as it can be seen. */
-    private fun firstTap(at: Point) {
+    private fun firstTap(at: Point, launchedAt: Long) {
         val from = tap(at)
-        add("firstTap.shown", from, shown(from, "firstTap.missed", ::opened) { tap(at) })
+        val shown = shown(from, "firstTap.missed", ::opened) { tap(at) }
+        add("firstTap.shown", from, shown)
+        add("firstTap.sinceLaunch", launchedAt, shown)
     }
 
     private fun open(name: String, at: Point, settles: Boolean = true) {
