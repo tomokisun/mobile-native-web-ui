@@ -94,7 +94,7 @@ test('unread counts rise in the list and clear by reading', async ({ page }) => 
   await expect.poll(async () => (await control('state')).rooms.find((r: any) => r.id === 'ito').unread).toBe(0);
   await page.goBack();
   await expect(row).toBeVisible();
-  await expect(row.locator('.badge')).toHaveCount(0);
+  await expect(row.getByLabel(/^未読/)).toHaveCount(0);
 });
 
 test('messages written offline wait, survive a restart and arrive once, in order', async ({ page }) => {
@@ -178,26 +178,12 @@ test('missed messages are filled in after a lost connection', async ({ page }) =
 test('a short conversation stays in view above the keyboard', async ({ page }) => {
   await page.goto('/rooms/family');
   await online(page, '家族');
+  const isLong = () => page.evaluate(() => document.documentElement.scrollHeight > document.documentElement.clientHeight);
+  expect(await isLong()).toBe(false);
   await page.setViewportSize({ width: 390, height: 420 });
+  expect(await isLong()).toBe(false);
   await expect(page.locator('.entry').first()).toBeInViewport({ ratio: 1 });
   await expect(field(page)).toBeInViewport({ ratio: 1 });
-});
-
-/** iOS lays the keyboard over the page, and only `visualViewport` gets smaller. */
-test('the room for the keyboard does not make the page longer', async ({ page }) => {
-  await page.goto('/rooms/family');
-  await online(page, '家族');
-  const height = () => page.evaluate(() => document.documentElement.scrollHeight);
-  const before = await height();
-  await page.evaluate(() => {
-    Object.defineProperty(visualViewport, 'height', { value: innerHeight - 300 });
-    visualViewport!.dispatchEvent(new Event('resize'));
-  });
-  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--below'))).toBe('300px');
-  expect(await height()).toBe(before);
-  const bottom = await field(page).evaluate((element) => innerHeight - element.getBoundingClientRect().bottom);
-  expect(bottom).toBeGreaterThanOrEqual(300);
-  expect(bottom).toBeLessThan(330);
 });
 
 test('a refused message can be sent again or dropped from its mark', async ({ page }) => {

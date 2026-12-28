@@ -12,11 +12,9 @@ const LATE = 2000;
 const AHEAD = 3;
 
 const page = () => document.documentElement;
-/** iOS counts the area of the home indicator in `innerHeight` while a page scrolls, and leaves the keyboard out of it at times. */
-const visibleHeight = () => Math.min(window.innerHeight, page().clientHeight, window.visualViewport!.height);
-const end = () => Math.max(0, page().scrollHeight - visibleHeight());
+const end = () => page().scrollHeight - page().clientHeight;
 const distanceToEnd = () => end() - window.scrollY;
-/** Never further than the end: while the keyboard opens, iOS goes past it when told to. */
+/** Never further than the end, because iOS goes past it when told to. */
 const toEnd = () => window.scrollTo(0, end());
 
 /**
@@ -40,7 +38,7 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
     followedAt.current = performance.now();
     toEnd();
   }, []);
-  /** Once the page is still, because iOS scrolls too when a field gets the keyboard. */
+  /** Once the page is still, because a scroll of the system may have ended after the last `follow`. */
   const settle = useCallback(() => {
     if (atEnd.current && !isTouched.current && Math.abs(distanceToEnd()) > 1) toEnd();
   }, []);
@@ -97,15 +95,12 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
         setPlace(atEnd.current ? null : { oldest: conversation.oldest, y: window.scrollY });
       });
     };
-    // The keyboard and the growing text field take room from the messages.
+    // The keyboard takes room from the messages.
     const onResize = () => {
-      const { height, offsetTop } = window.visualViewport!;
-      const keyboard = window.innerHeight - height - offsetTop;
-      const homeIndicator = height > page().clientHeight ? window.innerHeight - page().clientHeight : 0;
-      page().style.setProperty('--below', `${Math.max(0, keyboard, homeIndicator)}px`);
       follow();
       whenStill(settle);
     };
+    // New messages and the growing text field make the page longer.
     const sizes = new ResizeObserver(follow);
     sizes.observe(document.body);
     const onTouch = ({ touches }: TouchEvent) => { isTouched.current = touches.length > 0; };
@@ -116,7 +111,6 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
     for (const type of touches) addEventListener(type, onTouch, { passive: true });
     addEventListener('scroll', onScroll, { passive: true });
     addEventListener('resize', onResize);
-    visualViewport!.addEventListener('resize', onResize);
     return () => {
       clearTimeout(stillness);
       sizes.disconnect();
@@ -124,7 +118,6 @@ export function useScrollToNewest(conversation: Conversation, { messages, unsent
       for (const type of moves) removeEventListener(type, onMove);
       removeEventListener('scroll', onScroll);
       removeEventListener('resize', onResize);
-      visualViewport!.removeEventListener('resize', onResize);
     };
   }, [conversation, look, setPlace, follow, settle]);
 
