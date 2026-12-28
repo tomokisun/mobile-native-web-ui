@@ -964,6 +964,7 @@ class ShellTest {
 
     @Test
     fun tabShowsItsBadge() {
+        fun badge() = onMain { activity ->
             (findAll(activity.shell.view) { it is BottomNavigationView }.single() as BottomNavigationView).getBadge(2)?.let { if (it.hasNumber()) "${it.number}" else it.text }
         }
         assertEquals("ok", call("navigation", "setTabBadge", "{ id: 'settings', text: '3' }"))
@@ -1272,10 +1273,13 @@ class ShellTest {
     @Test
     fun tabsMoveBesideThePageOnAWideDisplay() {
         fun bars() = onMain { activity -> findAll(activity.shell.view) { it is NavigationBarView && it.isShown }.map { it.javaClass } }
+        fun badge() = onMain { activity -> (findAll(activity.shell.view) { it is NavigationBarView }.single() as NavigationBarView).getBadge(2)?.number }
         assertEquals(listOf(BottomNavigationView::class.java), bars())
+        onMain { it.shell.setTabBadge("settings", "3") }
         try {
             resizeDisplay("2208x1840") { width, height -> width > height }
             assertEquals(listOf(NavigationRailView::class.java), bars())
+            assertEquals(3, badge())
             screenshot("rail")
             onMain { activity ->
                 val rail = findAll(activity.shell.view) { it is NavigationRailView }.single() as NavigationRailView
@@ -1288,6 +1292,7 @@ class ShellTest {
             resizeDisplay("reset") { width, height -> width < height }
         }
         assertEquals(listOf(BottomNavigationView::class.java), bars())
+        assertEquals(3, badge())
         assertEquals(2, onMain { activity -> (findAll(activity.shell.view) { it is BottomNavigationView }.single() as BottomNavigationView).selectedItemId })
         waitVisible("/settings")
         assertDrawn("このアプリについて")

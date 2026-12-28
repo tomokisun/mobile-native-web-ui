@@ -188,6 +188,8 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private val overlay = FrameLayout(context)
     /** At the bottom, or a rail at the start where the window is wide or has little height to spare. */
     private var tabBar: NavigationBarView? = null
+    /** By the index of their tab. The bar that takes the place of another one shows them too. */
+    private val badges = mutableMapOf<Int, String>()
 
     private val back = object : OnBackPressedCallback(false) {
         private val canPreview get() = topStack.entries.size > 1 && topStack.top?.guarded != true
@@ -716,7 +718,11 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     fun setTabBadge(id: String, text: String?) {
         val index = manifest.tabs.indexOfFirst { it.id == id }
         if (index < 0) throw BridgeException("bad_params", "no tab $id")
-        val bar = tabBar ?: return
+        if (text == null) badges.remove(index) else badges[index] = text
+        tabBar?.let { showBadge(it, index, text) }
+    }
+
+    private fun showBadge(bar: NavigationBarView, index: Int, text: String?) {
         if (text == null) return bar.removeBadge(index + 1)
         val badge = bar.getOrCreateBadge(index + 1)
         val count = text.toIntOrNull()
@@ -765,6 +771,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         if (manifest.tabs.isEmpty()) return
         val bar = if (isRail) makeRail() else BottomNavigationView(context)
         fillTabBar(bar, old?.selectedItemId ?: (selected + 1))
+        badges.forEach { (index, text) -> showBadge(bar, index, text) }
         old?.let(main::removeView)
         if (isRail) {
             main.addView(bar, 0, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
