@@ -12,6 +12,7 @@ import android.util.Log
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.activity.BackEventCompat
@@ -852,7 +853,11 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         val bar = tabBar ?: return
         // The keyboard would push the bar up and leave little room for the screen.
         val shown = !isKeyboardShown && currentStack.top?.options?.tabBarHidden != true
-        bar.isVisible = shown
+        if (bar.isVisible != shown) {
+            bar.isVisible = shown
+            // Android reports the bar alone. TalkBack may have asked for the tabs while the bar was gone, and would go on taking them for hidden.
+            main.notifySubtreeAccessibilityStateChanged(bar, bar, AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE)
+        }
         stacks.flatMap { it.entries }.forEach { it.layout.bottomIsCovered = shown }
     }
 
