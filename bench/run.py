@@ -68,6 +68,9 @@ class Simulator:
 
 
 class Emulator:
+    KINDS = ['Java Heap', 'Native Heap', 'Code', 'Stack', 'Graphics', 'Private Other', 'System']
+    kinds = []
+
     def install(self, apps, name):
         sh('adb', 'install', '-r', f'{apps}/{name}.apk')
 
@@ -95,9 +98,13 @@ class Emulator:
 
     def memory(self, name):
         """PSS (MB) of the app and of the renderer all its WebViews share."""
-        pss = lambda process: sum(int(kb) for kb in re.findall(r'TOTAL PSS:\s*(\d+)', sh('adb', 'shell', 'dumpsys', 'meminfo', process, check=False))) / 1024
+        report = lambda process: sh('adb', 'shell', 'dumpsys', 'meminfo', process, check=False).partition('App Summary')[2]
+        size = lambda kind, text: sum(int(kb) for kb in re.findall(rf'{kind}:\s*(\d+)', text)) / 1024
+        pss = lambda process: size('TOTAL PSS', report(process))
+        app = report(PREFIX + name)
         renderers = re.findall(r'^\s*(\d+) \S*sandboxed_process\S*$', sh('adb', 'shell', 'ps', '-A', '-o', 'PID,NAME'), re.M)
-        return {'app': pss(PREFIX + name), 'renderer': sum(map(pss, renderers)), 'processes': len(renderers)}
+        kinds = {f'app.{kind}': size(kind, app) for kind in self.kinds}
+        return {'app': size('TOTAL PSS', app), 'renderer': sum(map(pss, renderers)), 'processes': len(renderers), **kinds}
 
 
 def launch(device, name, sections, scale):
@@ -133,6 +140,8 @@ def main(platform, udid, apps, experiment, out):
     names = [v['name'] for v in plan['variants']]
     rounds, sections, scale = plan['rounds'], ','.join(plan.get('sections', ['all'])), str(plan.get('scale', 1))
     device = Simulator(udid) if platform == 'ios' else Emulator()
+    if plan.get('memoryKinds'):
+        device.kinds = Emulator.KINDS
     for name in names:
         device.install(apps, name)
     results, timeouts = [], dict.fromkeys(names, 0)
