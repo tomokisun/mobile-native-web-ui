@@ -130,10 +130,12 @@ internal class ScreenWebView(
         while (state == State.Loading) warm.await()
     }
 
-    fun snapshot(): Bitmap? {
+    /** What the page looks like now, on [background]. */
+    fun draw(background: Int): Bitmap? {
         if (webView.width == 0 || webView.height == 0) return null
         return Bitmap.createBitmap(webView.width, webView.height, Bitmap.Config.ARGB_8888).also { bitmap ->
             val canvas = Canvas(bitmap)
+            canvas.drawColor(background)
             canvas.translate(-webView.scrollX.toFloat(), -webView.scrollY.toFloat())
             webView.draw(canvas)
         }

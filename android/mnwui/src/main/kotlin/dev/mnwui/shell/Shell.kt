@@ -82,6 +82,7 @@ import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
@@ -177,6 +178,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private val launchedAt = Metrics.now()
     internal var routes = RouteTable(manifest.routes)
     private val screens = HashMap<String, Screen>()
+    internal val hibernating = Mutex()
     private val stacks: List<ScreenStack>
     private val modals = mutableListOf<ModalView>()
     private var selected = 0
@@ -503,7 +505,6 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             val hit = ahead != null || pool.warmCount > 0
             screen = ahead ?: makeScreen(params.url, presentation, opener?.id)
             (screen as? WebScreen)?.load()
-            val below = topStack.top as? WebScreen
             val inTime = (screen as? WebScreen)?.awaitSettled(configuration.readyTimeout.inWholeMilliseconds) ?: true
             // The user may have left the opener while its next screen was being drawn.
             if (opener is Screen && (opener.isLeaving || opener.id !in screens)) {
@@ -526,8 +527,6 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
                 if (isFromList && stack.isSplit) stack.replaceDetails(screen) else (if (opener == null) topStack else stack).push(screen)
             }
             stack.openedAt = Metrics.now()
-            // Drawing it blocks the main thread, so not while the user waits for the next screen.
-            below?.saveSnapshot()
         } finally {
             stack.isOpening = false
             replenishSpares()

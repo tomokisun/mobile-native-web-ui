@@ -3,6 +3,8 @@ package dev.mnwui.shell
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.drawable.BitmapDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -36,16 +38,20 @@ import dev.mnwui.web.WebEnvironment
 import dev.mnwui.web.WebViewHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import com.google.android.material.R as MaterialR
 
 /**
  * A screen drawn by React. It owns a WebView while it is in the live window; outside it
- * keeps a snapshot and the state to draw the same screen again.
+ * keeps a picture and the state to draw the same screen again.
  */
 internal class WebScreen(
     private val context: Context, private val shell: Shell,
@@ -55,6 +61,8 @@ internal class WebScreen(
 ) : Screen(context, shell.colors, id, url, route, presentation, openerId, options), ScreenWebViewOwner {
     companion object {
         private const val ENGINE_MS = 3_000L
+        /** Most pages are back sooner, and long before the user can go back to them. */
+        private const val PICTURE_MS = 100L
     }
 
     override var phase = if (restored == null) ScreenPhase.Idle else ScreenPhase.Hibernated
@@ -75,7 +83,10 @@ internal class WebScreen(
     /** The last state the web reported. */
     var state: ScreenState? = restored
         private set
-    private var coverSnapshot: Bitmap? = null
+    /** How the page looked when it hibernated. As a bitmap it takes 10 MB on a phone, so only a screen that may be seen has it as one. */
+    private var picture: ByteArray? = null
+    /** The bitmap another thread reads now. */
+    private var compressing: Bitmap? = null
     private var wantsLive = true
     private var generation = 0
     private val crashes = ArrayDeque<Long>()
@@ -87,7 +98,7 @@ internal class WebScreen(
     private var settled = CompletableDeferred<Unit>()
     private var spinnerJob: Job? = null
 
-    private val snapshotView = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_START }
+    private val pictureView = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_START }
     private val spinner = CircularProgressIndicator(context).apply {
         isIndeterminate = true
         shell.colors?.let { setIndicatorColor(it.primary) }
@@ -112,16 +123,13 @@ internal class WebScreen(
     init {
         layout.keepsBodyClear = !shell.environment.pagesKnowInsets
         refresher.addView(webViewHost, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        layout.body.addView(snapshotView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        layout.body.addView(pictureView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         layout.body.addView(refresher, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         layout.body.addView(spinner, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
         layout.body.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
             val old = oldRight - oldLeft
             // Pictures of the page at another width would show it stretched.
-            if (old > 0 && right - left != old) layout.body.post {
-                coverSnapshot = null
-                snapshotView.setImageBitmap(null)
-            }
+            if (old > 0 && right - left != old) layout.body.post(::dropPicture)
         }
         layout.onTopInsetChanged = { shell.scope.launch { applyTopInset() } }
         layout.onButton = { button, item -> deliver(NativeEvent.ScreenButtonPress(ButtonPressPayload(button, item))) }
@@ -141,6 +149,11 @@ internal class WebScreen(
         hideError()
         updateSpinner()
         shell.scope.launch { draw(current, restoring) }
+        // Decoding it takes the time of the page.
+        if (picture != null) shell.scope.launch {
+            delay(PICTURE_MS)
+            if (generation == current && phase == ScreenPhase.Loading) showPicture()
+        }
     }
 
     private suspend fun draw(current: Int, restoring: Boolean) {
@@ -186,7 +199,7 @@ internal class WebScreen(
         phase = next
         updateSpinner()
         if (next == ScreenPhase.Ready) {
-            snapshotView.setImageBitmap(null)
+            dropPicture()
             webView?.drawn()
             val events = pendingEvents.toList()
             pendingEvents.clear()
@@ -231,7 +244,16 @@ internal class WebScreen(
         val wasLive = wantsLive
         wantsLive = live
         // A failed screen in view keeps its retry button. It loads again when the user comes back to it.
-        if (live) { if (phase != ScreenPhase.Failed || !wasLive) load() } else if (phase == ScreenPhase.Ready) shell.scope.launch { hibernate() }
+        if (live) {
+            if (phase != ScreenPhase.Failed || !wasLive) load()
+        } else if (phase == ScreenPhase.Ready) {
+            shell.scope.launch { hibernate() }
+        } else if (phase == ScreenPhase.Hibernated) {
+            // It may have come to be the one a back gesture shows, or no longer be it.
+            if (layout.isShown) showPicture() else if (shownPicture != null) shell.scope.launch {
+                shell.hibernating.withLock { shownPicture?.let { compress(it) } }
+            }
+        }
     }
 
     /** Its data may be within reach now. */
@@ -244,22 +266,55 @@ internal class WebScreen(
         if (!webViewHost.leavesWindow) setWantsLive(true)
     }
 
-    /** For when it hibernates. By then it is too deep in the stack to draw. */
-    fun saveSnapshot() {
-        if (phase == ScreenPhase.Ready) coverSnapshot = webView?.snapshot()
-    }
-
     private suspend fun hibernate() {
         val current = webView
         if (phase != ScreenPhase.Ready || current == null) return
         runCatching { current.calls.captureState() }.onSuccess { state = it }
-        // The user may have come back while the state was captured.
-        if (wantsLive || phase != ScreenPhase.Ready || webView !== current) return
-        snapshotView.setImageBitmap(coverSnapshot)
-        coverSnapshot = null
-        phase = ScreenPhase.Hibernated
-        detach()
-        shell.metrics.mark("screen.hibernate", "wv" to current.id, source = this)
+        // One bitmap at a time: when memory runs out, several screens hibernate at once.
+        shell.hibernating.withLock {
+            // The user may have come back while the state was captured.
+            if (wantsLive || phase != ScreenPhase.Ready || webView !== current) return
+            val bitmap = current.draw(layout.color)
+            pictureView.setImageBitmap(bitmap)
+            phase = ScreenPhase.Hibernated
+            detach()
+            shell.metrics.mark("screen.hibernate", "wv" to current.id, source = this)
+            if (bitmap != null) compress(bitmap)
+        }
+    }
+
+    private suspend fun compress(bitmap: Bitmap) {
+        // The one right below is what a back gesture shows.
+        if (layout.isShown) return
+        compressing = bitmap
+        val bytes = withContext(Dispatchers.Default) {
+            ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        }
+        compressing = null
+        if (shownPicture !== bitmap) return bitmap.recycle()
+        if (phase != ScreenPhase.Hibernated || layout.isShown) return
+        dropPicture()
+        picture = bytes
+    }
+
+    private val shownPicture get() = (pictureView.drawable as? BitmapDrawable)?.bitmap
+
+    /** For when the screen may come into view before its page is there again. */
+    fun showPicture() {
+        val bytes = picture ?: return
+        picture = null
+        shell.scope.launch {
+            val bitmap = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) } ?: return@launch
+            if (isOpen && phase != ScreenPhase.Ready && phase != ScreenPhase.Failed && bitmap.width == pictureView.width) pictureView.setImageBitmap(bitmap)
+        }
+    }
+
+    private fun dropPicture() {
+        picture = null
+        val shown = shownPicture
+        pictureView.setImageBitmap(null)
+        // Its memory would wait for the next collection.
+        if (shown !== compressing) shown?.recycle()
     }
 
     private fun detach() {
@@ -293,6 +348,7 @@ internal class WebScreen(
         generation++
         spinnerJob?.cancel()
         detach()
+        dropPicture()
         settled.complete(Unit)
         onFirstContent?.invoke()
     }
@@ -382,11 +438,11 @@ internal class WebScreen(
     private fun updateSpinner() {
         spinnerJob?.cancel()
         spinner.isVisible = false
-        if (phase != ScreenPhase.Loading || snapshotView.drawable != null) return
+        if (phase != ScreenPhase.Loading || pictureView.drawable != null) return
         spinnerJob = shell.scope.launch {
             if (onFirstContent != null) withTimeoutOrNull(ENGINE_MS) { adopted.await() }
             delay(300)
-            spinner.isVisible = phase == ScreenPhase.Loading
+            spinner.isVisible = phase == ScreenPhase.Loading && pictureView.drawable == null
             onFirstContent?.invoke()
         }
     }
@@ -395,7 +451,7 @@ internal class WebScreen(
         shell.metrics.mark("screen.failed", "reason" to reason, "message" to message, "error" to thrown?.let { it.name ?: "Error" }, "stack" to thrown?.stack, source = this)
         detach()
         finish(ScreenPhase.Failed)
-        snapshotView.setImageBitmap(null)
+        dropPicture()
         hideError()
         errorView = (if (reason == WebEnvironment.TOO_OLD) makeUpdateView() else makeErrorView(message)).also { layout.body.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
     }

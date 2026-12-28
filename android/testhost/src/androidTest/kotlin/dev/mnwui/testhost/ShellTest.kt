@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.app.NotificationManager
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Debug
@@ -330,6 +331,45 @@ class ShellTest {
         assertEquals(300.0, (js("return window.scrollY") as Number).toDouble(), 3.0)
         val log = text("#log")
         assertTrue("$log", log?.startsWith("appear focus blur disappear") == true)
+    }
+
+    /** Pictures of pages that hibernated. */
+    private fun pictures(activity: MainActivity): List<ImageView> = findAll(activity.shell.view) { view ->
+        ((view as? ImageView)?.drawable as? BitmapDrawable)?.bitmap?.let { it.width > activity.shell.view.width / 2 } == true
+    }.map { it as ImageView }
+
+    @Test
+    fun aHibernatedScreenShowsHowItLookedUntilItIsDrawn() {
+        tap("アイテム 3")
+        waitVisible("/items/3")
+        tap("次へ")
+        waitVisible("/items/31")
+        tap("次へ")
+        waitVisible("/items/311")
+        waitFor("hibernation") { status().hibernatedScreens == 2 }
+        // At full size each takes 10 MB, so not while nobody can see it.
+        waitFor("compressed pictures") { onMain { pictures(it).isEmpty() } }
+
+        // Without a spare it takes a while until the page is there. The screen below hibernates too.
+        onMain { it.shell.debug!!.simulateMemoryWarning() }
+        waitFor("hibernation of the screen below") { status().liveWebViews == 1 }
+        var colours = 0
+        onMain { activity ->
+            val others = pictures(activity).toSet()
+            activity.shell.view.viewTreeObserver.addOnPreDrawListener {
+                (pictures(activity) - others).firstOrNull { it.isShown }?.let { view ->
+                    val bitmap = (view.drawable as BitmapDrawable).bitmap
+                    val seen = (0 until bitmap.height step 7).flatMap { y -> (0 until bitmap.width step 7).map { x -> bitmap.getPixel(x, y) } }
+                    colours = maxOf(colours, seen.distinct().size)
+                }
+                true
+            }
+            val bar = findAll(activity.shell.view) { it is BottomNavigationView }.single() as BottomNavigationView
+            bar.selectedItemId = bar.selectedItemId
+        }
+        waitVisible("/")
+        assertTrue("$colours colours", colours > 20)
+        waitFor("the page in place of its picture") { onMain { pictures(it).isEmpty() } }
     }
 
     @Test

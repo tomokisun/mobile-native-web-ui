@@ -223,6 +223,7 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
         }
         val next = screens[index]
         next.layout.isVisible = true
+        (next as? WebScreen)?.showPicture()
         // It gets the taps from now on, and a text field needs the focus to open the keyboard.
         next.layout.takesFocus = true
         (next as? WebScreen)?.installWebView()
