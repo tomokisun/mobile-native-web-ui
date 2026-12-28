@@ -29,7 +29,7 @@ else
   run test-without-building "-skip-testing:$RESTORED" || STATUS=1
 fi
 
-grep -E "error:|Test Case.*(passed|failed)|Executed" results/test.log | awk '!seen[$0]++'
+grep -E "error:|Test Case.*(passed|failed)|Executed|^measured:" results/test.log | awk '!seen[$0]++'
 echo "::group::Screens at failure"; sed -n '/^=== screen at failure/,/^=== end of screen/p' results/test.log; echo "::endgroup::"
 echo "::group::What the app said"
 xcrun simctl spawn "$UDID" log show --last 1h --style compact --predicate 'process == "Chat" AND eventMessage BEGINSWITH "chat:"' \

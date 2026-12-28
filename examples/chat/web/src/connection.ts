@@ -1,4 +1,4 @@
-import { isNative, useScreenLifecycle } from '@mnwui/react';
+import { useScreenLifecycle } from '@mnwui/react';
 import { useEffect, useSyncExternalStore } from 'react';
 import { saveNew, type Conversation } from './conversation.ts';
 import { noteMessage, refreshRooms } from './rooms.ts';
@@ -89,8 +89,6 @@ export const connection = new Connection();
 export function useConnection(conversation?: Conversation): boolean {
   useEffect(() => {
     connection.conversation = conversation;
-    // Browsers have no `onAppear`.
-    if (!isNative()) connection.open();
     return () => connection.close();
   }, [conversation]);
   useScreenLifecycle({

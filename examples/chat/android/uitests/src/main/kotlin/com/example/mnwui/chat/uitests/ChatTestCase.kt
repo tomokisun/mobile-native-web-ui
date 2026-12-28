@@ -158,6 +158,8 @@ abstract class ChatTestCase {
         val deadline = System.currentTimeMillis() + timeout
         while (System.currentTimeMillis() < deadline) {
             if (runCatching(condition).getOrDefault(false)) return
+            // An accessibility client that missed an event keeps an old tree, although the app has the right one.
+            instrumentation.uiAutomation.clearCache()
             Thread.sleep(200)
         }
         fail(message())
