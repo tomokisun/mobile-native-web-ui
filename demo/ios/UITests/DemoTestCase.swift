@@ -146,6 +146,15 @@ class DemoTestCase: XCTestCase {
         }
     }
 
+    /// For what moves without the shell, such as a page that takes on another text size or the photo picker of iOS.
+    func waitUntilStill(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        eventually("still moving: \(element)", file: file, line: line) {
+            let frame = element.frame
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            return element.frame == frame
+        }
+    }
+
     /// Taps a field and waits for its keyboard.
     func focus(_ field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         expect(field, file: file, line: line)

@@ -94,11 +94,7 @@ final class NativeFeatureTests: DemoTestCase {
         tap("写真")
         let photo = app.images.matching(NSPredicate(format: "identifier BEGINSWITH 'PXGGridLayout'")).firstMatch
         expect(photo)
-        eventually("the photos are still moving") {
-            let frame = photo.frame
-            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-            return photo.frame == frame
-        }
+        waitUntilStill(photo)
         // The grid reports its cells as not hittable, so tap the place instead of the element.
         let place = photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let frame = photo.frame
