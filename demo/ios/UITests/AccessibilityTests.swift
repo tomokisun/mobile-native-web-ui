@@ -19,6 +19,9 @@ final class AccessibilityTests: DemoTestCase {
         launch()
         expect(element("トートバッグ 1"))
         try audit()
+        // The audit tries larger text. A row that is still going back to its size moves under the finger, and WebKit
+        // makes no click of that.
+        waitUntilStill(element("トートバッグ 1"))
         openItem("トートバッグ 1")
         try audit()
         openLab("UIキット")

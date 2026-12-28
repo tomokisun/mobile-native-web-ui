@@ -74,13 +74,28 @@ class DemoTestCase: XCTestCase {
         return isDone
     }
 
+    /// On a simulator iOS itself now and then cancels a tap, about 190 ms after it began. That also happens on its own
+    /// parts, such as the tab bar, and leaves the app nothing to answer. So a tap that changed nothing is made again
+    /// if iOS cancelled it, and the log says so.
+    private func afterTap(_ timeout: TimeInterval, _ wait: (TimeInterval) -> Bool) -> Bool {
+        let first = min(timeout, 5)
+        if wait(first) { return true }
+        guard timeout > first else { return false }
+        let point = debug("cancelled-tap").map { String(decoding: $0, as: UTF8.self).split(separator: " ").compactMap { Double($0) } }
+        if let point, point.count == 2 {
+            print("measured: \(name) taps \(point) again, because iOS cancelled the tap")
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point[0], dy: point[1])).tap()
+        }
+        return wait(timeout - first)
+    }
+
     func expect(_ element: XCUIElement, timeout: TimeInterval = DemoTestCase.patience, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
-        let isThere = timed(file, line) { element.waitForExistence(timeout: timeout) }
+        let isThere = timed(file, line) { afterTap(timeout) { element.waitForExistence(timeout: $0) } }
         XCTAssertTrue(isThere, "\(message) not found: \(element)", file: file, line: line)
     }
 
     func expectGone(_ element: XCUIElement, timeout: TimeInterval = DemoTestCase.patience, file: StaticString = #filePath, line: UInt = #line) {
-        let isGone = timed(file, line) { element.waitForNonExistence(timeout: timeout) }
+        let isGone = timed(file, line) { afterTap(timeout) { element.waitForNonExistence(timeout: $0) } }
         XCTAssertTrue(isGone, "still present: \(element)", file: file, line: line)
     }
 
@@ -99,12 +114,14 @@ class DemoTestCase: XCTestCase {
 
     func eventually(timeout: TimeInterval = DemoTestCase.patience, _ message: String, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) {
         let isTrue = timed(file, line) {
-            let deadline = Date().addingTimeInterval(timeout)
-            while Date() < deadline {
-                if condition() { return true }
-                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            afterTap(timeout) {
+                let deadline = Date().addingTimeInterval($0)
+                while Date() < deadline {
+                    if condition() { return true }
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+                }
+                return false
             }
-            return false
         }
         XCTAssertTrue(isTrue, message, file: file, line: line)
     }
@@ -126,6 +143,15 @@ class DemoTestCase: XCTestCase {
         eventually("the screen is still moving", file: file, line: line) {
             // An app that does not answer is left to the test itself.
             self.debug("state").flatMap { try? JSONDecoder().decode(ShellState.self, from: $0) }?.moving != true
+        }
+    }
+
+    /// For what moves without the shell, such as a page that takes on another text size or the photo picker of iOS.
+    func waitUntilStill(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        eventually("still moving: \(element)", file: file, line: line) {
+            let frame = element.frame
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            return element.frame == frame
         }
     }
 

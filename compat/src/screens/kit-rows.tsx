@@ -28,7 +28,12 @@ function Rows() {
               subtitle={i % 3 === 0 ? '本文のはじめの行' : undefined}
               onPress={() => setLog(`${mail}を開く`)}
               actions={[
-                { title: '削除', destructive: true, onPress: () => remove(mail) },
+                {
+                  title: '削除',
+                  destructive: true,
+                  // One takes a while, as with a server.
+                  onPress: () => mail === 'メール6' ? new Promise((done) => setTimeout(done, 600)).then(() => remove(mail)) : remove(mail),
+                },
                 { title: '確認', color: '#ff9500', onPress: async () => { if (await alert({ title: `${mail}を消しますか`, buttons: [{ id: 'no', title: 'いいえ', style: 'cancel' }, { id: 'yes', title: 'はい' }] }) === 'yes') remove(mail); } },
               ]}
             >

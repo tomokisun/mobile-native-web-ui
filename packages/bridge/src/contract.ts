@@ -719,6 +719,8 @@ export interface ManifestTab {
   systemIcon?: string;
   selectedSystemIcon?: string;
   androidIcon?: string;
+  /** Android: shows the first screen of the tab beside the ones opened from it, where the window is at least 840 dp wide and 480 dp high. */
+  split?: boolean;
 }
 
 export interface ManifestLocale {

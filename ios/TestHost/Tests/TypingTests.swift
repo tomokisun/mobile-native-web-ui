@@ -9,6 +9,8 @@ final class TypingTests: XCTestCase {
     private var shell: Shell!
     private static var isKeyboardUp = false
     private var isKeyboardShown = false
+    /// iOS closed the keyboard because it lost the connection to its process.
+    private var isKeyboardLost = false
     private var observers: [NSObjectProtocol] = []
     /// What the keyboard did, in milliseconds since the start of the test.
     private var keyboardLog: [String] = []
@@ -17,7 +19,12 @@ final class TypingTests: XCTestCase {
         let began = Date()
         for (name, what) in [(UIResponder.keyboardWillShowNotification, "opens"), (UIResponder.keyboardDidShowNotification, "is open"), (UIResponder.keyboardWillHideNotification, "closes"), (UIResponder.keyboardDidHideNotification, "is closed")] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
-                MainActor.assumeIsolated { self?.keyboardLog.append("\(Int(Date().timeIntervalSince(began) * 1000)) \(what)") }
+                let callers = what == "closes" ? Self.callers() : ""
+                let entry = "\(Int(Date().timeIntervalSince(began) * 1000)) \(what)\(callers)"
+                MainActor.assumeIsolated {
+                    self?.keyboardLog.append(entry)
+                    if callers.contains("queue_failedConnection") { self?.isKeyboardLost = true }
+                }
             })
         }
         for (name, shown) in [(UIResponder.keyboardDidShowNotification, true), (UIResponder.keyboardDidHideNotification, false)] {
@@ -29,6 +36,16 @@ final class TypingTests: XCTestCase {
         shell = SceneDelegate.shared.startShell()
         try await wait("first screen") { shell.status.screens.first?.phase == .ready }
         try await startKeyboard()
+    }
+
+    /// Who closes the keyboard.
+    private nonisolated static func callers() -> String {
+        var names = ""
+        for frame in Thread.callStackSymbols.dropFirst(4).prefix(50) {
+            let parts: [Substring] = frame.split(separator: " ", omittingEmptySubsequences: true)
+            names += " < " + parts.dropFirst(3).prefix(2).joined(separator: " ")
+        }
+        return names
     }
 
     /// The keyboard is a process of its own. While it starts on a fresh simulator, iOS can lose the connection to it,
@@ -91,8 +108,18 @@ final class TypingTests: XCTestCase {
 
     /// The code of the page focuses the field, so the shell has to open the keyboard.
     private func focus(_ name: String) async throws -> UITextInput {
-        _ = try await js("setTimeout(() => document.querySelector('[name=\(name)]').focus(), 50)")
-        try await wait("keyboard for \(name)") { try await js("return document.activeElement.name") as? String == name && isKeyboardShown }
+        let field = "document.querySelector('[name=\(name)]')"
+        let active = { try await self.js("return document.activeElement.name || document.activeElement.tagName") as? String }
+        isKeyboardLost = false
+        _ = try await js("setTimeout(() => \(field).focus(), 50)")
+        try await wait("keyboard for \(name)", found: { "active \(try await active() ?? "-")" }) {
+            // A slow simulator can lose it later than in `startKeyboard` too. Nothing else may close it.
+            if isKeyboardLost && !isKeyboardShown {
+                isKeyboardLost = false
+                _ = try await js("\(field).blur(); setTimeout(() => \(field).focus(), 50)")
+            }
+            return try await active() == name && isKeyboardShown
+        }
         return try input()
     }
 
