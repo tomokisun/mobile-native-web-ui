@@ -5,6 +5,7 @@
 - [ガイドの目次](docs/guides/README.md)
 - [導入ガイド](docs/getting-started.md)
 - [対応表](docs/compatibility.md)
+- [テストの書き方](docs/testing.md)
 - [公開API](docs/public-api.md)
 - [Webバンドルの更新を配る](docs/updates.md)
 - [運用ガイド](docs/monitoring.md)
