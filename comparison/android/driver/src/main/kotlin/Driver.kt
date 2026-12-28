@@ -11,6 +11,7 @@ import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.os.Trace
 import android.util.Base64
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -27,7 +28,8 @@ private const val MISSED_MS = 3000L
 
 /**
  * Uses one app the way a person does and times what appears on the screen.
- * `component` is the app's activity; `mode` is `measure`, or `shots` for pictures of the three screens.
+ * `component` is the app's activity; `mode` is `measure`, `launch` for one launch and its memory by kind,
+ * `used` for the memory by kind while it is used, or `shots` for pictures of the three screens.
  * The answer is one line of JSON in the instrumentation's result.
  */
 class Driver : Instrumentation() {
@@ -58,7 +60,12 @@ class Driver : Instrumentation() {
             val displays = context.getSystemService(DisplayManager::class.java)
             val size = Point().also { @Suppress("DEPRECATION") displays.getDisplay(0).getRealSize(it) }
             screen = Screen(displays, size.x / SCALE, size.y / SCALE, context.resources.displayMetrics.densityDpi / SCALE)
-            val answer = if (arguments.getString("mode") == "shots") shots() else measure()
+            val answer = when (arguments.getString("mode")) {
+                "shots" -> shots()
+                "launch" -> launchOnly()
+                "used" -> usedOnly()
+                else -> measure()
+            }
             result.putString("answer", answer.toString())
         } catch (e: Throwable) {
             result.putString("error", e.stackTraceToString().replace('\n', '|'))
@@ -111,33 +118,73 @@ class Driver : Instrumentation() {
             Thread.sleep(1500)
         }
 
-        launch(measured = false)
-        firstTap(toDetail)
+        firstTap(toDetail, launch(measured = false))
         samples["check.frameDelay"] = screen.delays
-        return JSONObject(samples.mapValues { (_, values) -> JSONArray(values.map { Math.round(it * 100) / 100.0 }) } + ("blankFrame" to blankFrame))
+        return answer().put("blankFrame", blankFrame)
     }
+
+    private fun launchOnly(): JSONObject {
+        launch()
+        Thread.sleep(3000)
+        memory("home", detailed = true)
+        return answer()
+    }
+
+    /** Between two collections memory only grows, so one look says more about when the last one was than about the app. */
+    private fun usedOnly(): JSONObject {
+        launch()
+        val toDetail = tapPoint(Colour.ToDetail)
+        Thread.sleep(3000)
+        repeat(10) {
+            repeat(4) {
+                open("detail", toDetail)
+                Thread.sleep(700)
+                back("back")
+                Thread.sleep(600)
+            }
+            memory("used", detailed = true)
+        }
+        for ((name, values) in samples.filterKeys { it.startsWith("memory.used.") }) {
+            samples[name] = mutableListOf(values.average())
+            samples[name.replace("used", "peak")] = mutableListOf(values.max())
+        }
+        return answer()
+    }
+
+    private fun answer() = JSONObject(samples.mapValues { (_, values) -> JSONArray(values.map { Math.round(it * 100) / 100.0 }) })
 
     // region Steps
 
-    /** From asking for the app, with its process gone, to its first screen. */
-    private fun launch(measured: Boolean = true) {
+    /** From asking for the app, with its process gone, to its first screen. Returns when it asked. */
+    private fun launch(measured: Boolean = true): Long {
         shell("am force-stop ${app.packageName}")
         key(KeyEvent.KEYCODE_HOME)
         Thread.sleep(2500)
         foreign = renderers().toSet()
         screen.clear()
         val from = System.nanoTime()
+        mark("launch.asked")
         context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         // The launcher may have some red of its own, but not next to magenta.
         val shown = screen.first(from, 30_000) { home(it) && it[Colour.ToDetail].count > 0 } ?: error("the first screen never appeared")
+        mark("launch.shown")
         add("launch.shown", from, shown.at)
         if (measured) screen.settle(from, quietMs = 800, same = ::identical)
+        return from
+    }
+
+    /** For bench/launch/trace.py. */
+    private fun mark(name: String) {
+        Trace.beginSection(name)
+        Trace.endSection()
     }
 
     /** A tap on the first screen as soon as it can be seen. */
-    private fun firstTap(at: Point) {
+    private fun firstTap(at: Point, launchedAt: Long) {
         val from = tap(at)
-        add("firstTap.shown", from, shown(from, "firstTap.missed", ::opened) { tap(at) })
+        val shown = shown(from, "firstTap.missed", ::opened) { tap(at) }
+        add("firstTap.shown", from, shown)
+        add("firstTap.sinceLaunch", launchedAt, shown)
     }
 
     private fun open(name: String, at: Point, settles: Boolean = true) {
@@ -215,15 +262,22 @@ class Driver : Instrumentation() {
     }
 
     /** PSS in MB of the app, plus the renderer Android starts for its WebViews. */
-    private fun memory(point: String) {
-        fun pss(pids: List<String>) = pids.sumOf { pid ->
-            Regex("TOTAL PSS:\\s*(\\d+)").find(shell("dumpsys meminfo $pid"))?.groupValues?.get(1)?.toDouble() ?: 0.0
-        } / 1024
-        val own = pss(processes { it.startsWith(app.packageName) })
-        val renderer = pss(renderers() - foreign)
-        samples["memory.$point.app"] = mutableListOf(own)
-        samples["memory.$point.renderer"] = mutableListOf(renderer)
-        samples["memory.$point.total"] = mutableListOf(own + renderer)
+    private fun memory(point: String, detailed: Boolean = false) {
+        fun pss(process: String, pids: List<String>): Double {
+            val reports = pids.map { shell("dumpsys meminfo $it").substringAfter("App Summary") }
+            fun sum(kind: String) = reports.sumOf { Regex("$kind:\\s*(\\d+)").find(it)?.groupValues?.get(1)?.toDouble() ?: 0.0 } / 1024
+            if (detailed) {
+                for (kind in listOf("Java Heap", "Native Heap", "Code", "Stack", "Graphics", "Private Other", "System")) {
+                    samples.getOrPut("memory.$point.$process.$kind") { mutableListOf() } += sum(kind)
+                }
+            }
+            return sum("TOTAL PSS")
+        }
+        val own = pss("app", processes { it.startsWith(app.packageName) })
+        val renderer = pss("renderer", renderers() - foreign)
+        for ((process, size) in listOf("app" to own, "renderer" to renderer, "total" to own + renderer)) {
+            samples.getOrPut("memory.$point.$process") { mutableListOf() } += size
+        }
     }
 
     private fun renderers() = processes { "sandboxed_process" in it }

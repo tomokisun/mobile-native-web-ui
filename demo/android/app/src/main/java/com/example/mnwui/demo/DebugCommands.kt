@@ -13,6 +13,7 @@ class DebugCommands(private val shell: Shell) {
     suspend fun run(command: String): String? {
         when (command) {
             "state" -> return state()
+            "focused" -> return shell.activity.hasWindowFocus().toString()
             // Every WebView of an Android app shares one renderer, so this also ends the hidden ones.
             "kill-renderer" -> shell.debug?.killVisibleWebView()
             "touches" -> return webViews(shell.activity.window.decorView).filter { it.isShown }.map { touches(it) }.joinToString("\n")

@@ -13,6 +13,7 @@ import android.util.Size
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.activity.BackEventCompat
@@ -269,6 +270,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     /** Warms the first WebView and draws the first screen. */
     fun start() {
+        (currentStack.top as? WebScreen)?.let(::holdLaunchScreen)
         pool.replenish()
         showSelectedTab()
         // Sheets are placed relative to the size of the shell.
@@ -290,6 +292,23 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
             }
             checkForUpdatesIfDue()
         }
+    }
+
+    /**
+     * Draws nothing until the first screen has something to show, so the system's launch screen, or the last picture
+     * of an activity that is created again, stays instead of an empty shell. The first frames take long, and the main
+     * thread, which the page needs to load, waits for them.
+     */
+    private fun holdLaunchScreen(first: WebScreen) {
+        // The app starts the shell later, in a window that shows something else by now.
+        if (view.isAttachedToWindow && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        // The app may take the shell out of its window before the first screen is there.
+        val hold = ViewTreeObserver.OnPreDrawListener { first.onFirstContent == null || !view.isAttachedToWindow }
+        first.onFirstContent = {
+            first.onFirstContent = null
+            view.viewTreeObserver.removeOnPreDrawListener(hold)
+        }
+        view.viewTreeObserver.addOnPreDrawListener(hold)
     }
 
     // region Updates

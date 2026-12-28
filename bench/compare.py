@@ -16,12 +16,12 @@ MIN_EFFECT = 0.01
 
 
 def higher_is_better(name):
-    return name.endswith('Rate') and name != 'warm.paintedRate' and not name.lower().endswith('blankrate')
+    return name == 'scroll.fps' or name.endswith('Rate') and name != 'warm.paintedRate' and not name.lower().endswith('blankrate')
 
 
 def absolute(name):
     """Rates and near-zero values have no meaningful ratio; they are compared as differences."""
-    return name.endswith(('Rate', '.lateFrameMs', '.processes'))
+    return name.endswith(('Rate', '.lateFrameMs', '.processes', '.missed', 'Percent'))
 
 
 def reduce(name, values):

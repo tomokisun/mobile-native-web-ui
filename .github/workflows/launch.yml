@@ -1,0 +1,116 @@
+name: Launch
+
+# Push bench/launch/experiment.json to run the experiment it describes (bench/launch/README.md).
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['bench/launch/experiment.json']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      variants: ${{ steps.plan.outputs.variants }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Merging main into a branch also "changes" the experiment; only a commit of the branch itself starts one.
+          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE=origin/main
+          shards=$(jq -c '[range(1; .shards + 1)]' bench/launch/experiment.json)
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ -z "$(git log --no-merges --format=%h "$BEFORE..HEAD" ^origin/main -- bench/launch/experiment.json)" ]; then shards='[]'; fi
+          echo "shards=$shards" >> "$GITHUB_OUTPUT"
+          jq -r '"variants=\(.variants | tojson)"' bench/launch/experiment.json >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: ${{ needs.plan.outputs.shards != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        variant: ${{ fromJSON(needs.plan.outputs.variants) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: bench/launch/build.sh "${{ matrix.variant.name }}" "${{ matrix.variant.ref }}" "$PWD/out" "${{ matrix.variant.patch }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launch-apk-${{ matrix.variant.name }}
+          path: |
+            out/*.apk
+            out/sizes
+          retention-days: 3
+
+  measure:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: launch-apk-*
+          merge-multiple: true
+          path: out
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 bench/launch/run.py out bench/launch/experiment.json out/launch-shard-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: launch-shard-${{ matrix.shard }}
+          path: out/launch-shard-*.json
+      - name: Read the traces
+        if: ${{ !cancelled() && matrix.shard == 1 && hashFiles('out/*.pftrace') != '' }}
+        run: |
+          pip install --quiet perfetto
+          python3 bench/launch/trace.py out/*.pftrace
+
+  compare:
+    needs: measure
+    if: ${{ !cancelled() && needs.measure.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: out
+      - run: python3 bench/compare.py "$(jq -r '.variants[0].name' bench/launch/experiment.json)" out/sizes out/launch-shard-*.json | tee -a "$GITHUB_STEP_SUMMARY"

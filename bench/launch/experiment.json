@@ -1,0 +1,11 @@
+{
+  "question": "使い終わったメモリの回収の時期をならすと、起動画面を残す版で、使っている間のメモリは増えるか",
+  "primary": "memory.used.total",
+  "mode": "used",
+  "rounds": 8,
+  "shards": 5,
+  "variants": [
+    { "name": "now", "ref": "bbe5ba04e60fd74094d3f0d8cbbe743acd76f74c" },
+    { "name": "hold", "ref": "b43c4fd268203f6b4e09ad6514f1c4e8afe18696" }
+  ]
+}

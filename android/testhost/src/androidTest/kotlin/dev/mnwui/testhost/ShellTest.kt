@@ -26,17 +26,20 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
 import android.widget.Button
 import android.widget.ImageView
+import android.widget.TextView
 import androidx.core.content.FileProvider
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.children
+import androidx.core.view.doOnAttach
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleCallback
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
@@ -48,6 +51,7 @@ import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.navigation.NavigationBarView
 import com.google.android.material.navigationrail.NavigationRailView
+import com.google.android.material.progressindicator.CircularProgressIndicator
 import dev.mnwui.shell.ScreenPhase
 import dev.mnwui.shell.Shell
 import dev.mnwui.shell.ShellStatus
@@ -1637,6 +1641,54 @@ class ShellTest {
         assertEquals(300.0, (js("return scrollY") as Number).toDouble(), 2.0)
         Espresso.pressBack()
         waitVisible("/")
+    }
+
+    /** Runs [block] once the shell of the activity that [create] brings up is in its window, and has not drawn yet. */
+    private fun beforeFirstFrame(create: () -> Unit, block: (MainActivity) -> Unit) {
+        val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+        val callback = ActivityLifecycleCallback { activity, stage ->
+            if (stage == Stage.CREATED) (activity as MainActivity).shell.view.doOnAttach { block(activity) }
+        }
+        onMain { monitor.addLifecycleCallback(callback) }
+        create()
+        onMain { monitor.removeLifecycleCallback(callback) }
+    }
+
+    private fun recreate() {
+        scenario.recreate()
+    }
+
+    private fun relaunch() {
+        scenario.close()
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+    }
+
+    @Test
+    fun theFirstFrameIsNotAnEmptyShell() {
+        // An activity that is created again keeps its window, and a new one gets a new window.
+        for ((name, create) in listOf("recreate" to ::recreate, "launch" to ::relaunch)) {
+            var first: String? = null
+            beforeFirstFrame(create) { activity ->
+                val view = activity.shell.view
+                view.viewTreeObserver.addOnDrawListener {
+                    val hasSpinner = findAll(view) { it is CircularProgressIndicator && it.isShown }.isNotEmpty()
+                    if (first == null) first = if (hasSpinner) "spinner" else activity.shell.status.screens.first().phase.name
+                }
+            }
+            waitVisible("/")
+            // A slow device may need the spinner.
+            assertTrue("$name: $first", first in listOf(ScreenPhase.Ready.name, "spinner"))
+        }
+    }
+
+    @Test
+    fun anAppThatTakesTheShellAwayWhileItStartsStillDraws() {
+        var frames = 0
+        beforeFirstFrame(::relaunch) { activity ->
+            activity.window.decorView.viewTreeObserver.addOnDrawListener { frames++ }
+            activity.shell.view.post { activity.setContentView(TextView(activity)) }
+        }
+        waitFor("a frame") { frames > 0 }
     }
 
     /** Android takes the state while the activity stops, and the last input can arrive after that. */
