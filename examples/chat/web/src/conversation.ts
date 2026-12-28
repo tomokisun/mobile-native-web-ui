@@ -21,6 +21,7 @@ export class Conversation {
   private readonly listeners = new Set<() => void>();
   private loadingOlder?: Promise<void>;
   private catchingUp?: Promise<void>;
+  private nextCatchUp?: Promise<void>;
 
   private constructor(roomId: string) { this.roomId = roomId; }
 
@@ -63,8 +64,13 @@ export class Conversation {
     return true;
   }
 
+  /** The server may have answered a request on its way before the newest message came, so one more follows it. */
   catchUp(): Promise<void> {
-    return this.catchingUp ??= this.fetchMissed().finally(() => { this.catchingUp = undefined; });
+    if (!this.catchingUp) return this.catchingUp = this.fetchMissed().finally(() => { this.catchingUp = undefined; });
+    return this.nextCatchUp ??= this.catchingUp.catch(() => {}).then(() => {
+      this.nextCatchUp = undefined;
+      return this.catchUp();
+    });
   }
 
   private async fetchMissed(): Promise<void> {
