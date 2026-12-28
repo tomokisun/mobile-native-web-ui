@@ -234,7 +234,7 @@ class MainActivity : ComponentActivity() {
             ShellConfiguration(
                 webAssets = "web",
                 devServer = BuildConfig.DEV_SERVER,
-                session = Session(),
+                session = Session(this),
                 nativeScreens = mapOf("about" to { TextView(this).apply { text = "バージョン 1.0.0" } }),
             ),
         )
@@ -293,6 +293,16 @@ R8の縮小はそのまま使えます。ProGuardのルールを足す必要は�
 
 デバッグビルドでは、SafariのWebインスペクタと `chrome://inspect` でも画面を調べられます。
 
+## 手元のAPIサーバーにつなぐ
+
+パソコンで動かしているAPIは、iOSシミュレータとAndroidのアプリから `http://localhost:8787` のように `localhost` で呼びます。Androidでは、先に端末のポートをパソコンへつなぎます。
+
+```sh
+adb reverse tcp:8787 tcp:8787
+```
+
+Androidのビルドした画面は `https` のページなので、`http://10.0.2.2:8787` のような `localhost` 以外の `http` は止められ、`Failed to fetch` になります。`http` を呼べるのは、`src/debug/AndroidManifest.xml` に `android:usesCleartextTraffic="true"` のあるデバッグビルドだけです。配布するアプリでは `https` を使います。
+
 ## ログイン
 
 トークンはネイティブが持ち、画面は `authFetch` で使います。401が返ると、SDKが `forceRefresh` を付けて1回だけ取り直します。
@@ -300,7 +310,12 @@ R8の縮小はそのまま使えます。ProGuardのルールを足す必要は�
 <!-- examples/starter/ios/Starter/Session.swift -->
 ```swift
 final class Session: SessionProvider {
-    private var token: String?
+    private var token = Keychain.read() {
+        didSet { Keychain.write(token) }
+    }
+
+    /// Decides whose waiting writes these are, so it must differ for every user.
+    var userID: String? { token == nil ? nil : "demo-user" }
 
     func accessToken(forceRefresh: Bool) async throws -> AccessToken {
         AccessToken(token: token)
@@ -319,8 +334,15 @@ final class Session: SessionProvider {
 
 <!-- examples/starter/android/app/src/main/kotlin/com/example/starter/Session.kt -->
 ```kotlin
-class Session : SessionProvider {
-    private var token: String? = null
+class Session(context: Context) : SessionProvider {
+    // Only this app can read the file.
+    private val preferences = context.applicationContext.getSharedPreferences("session", Context.MODE_PRIVATE)
+    private var token: String?
+        get() = preferences.getString("token", null)
+        set(value) = preferences.edit().putString("token", value).apply()
+
+    // Decides whose waiting writes these are, so it must differ for every user.
+    override val userId: String? get() = token?.let { "demo-user" }
 
     override suspend fun accessToken(forceRefresh: Boolean) = AccessToken(token)
 
@@ -334,6 +356,8 @@ class Session : SessionProvider {
     }
 }
 ```
+
+`Keychain` は[ひな形の `Session.swift`](../examples/starter/ios/Starter/Session.swift) にある短い関数です。Reactの画面でログインを促す書き方は[ログイン](guides/login.md)にあります。
 
 APIサーバーには[CORSの設定](public-api.md#apiサーバーの設定)が要ります。
 
@@ -421,25 +445,38 @@ test('商品の一覧を描く', async () => {
 | 「アップデートが必要です」と出る(Android) | 端末のAndroid System WebViewが109より古い。Google Playで更新する。エミュレータではAndroid 13以降のイメージを使う |
 | エラー画面が出る | `onMetric` に届く `runtime.error` と `screen.failed` の `message` |
 | APIだけ失敗する | [CORSの設定](public-api.md#apiサーバーの設定)。iOSとAndroidでオリジンが違います |
-| `must be a literal` というビルドエラー | `defineScreen` の `route` や `options` を、リテラルか同じファイルの定数で書く |
+| ブラウザでは、APIがいつも401を返す | `native.login()` を呼んだか。`startApp` に `browserAccessToken` を渡したか。[ブラウザで試す](guides/login.md#ブラウザで試す) |
+| 足した画面が「合うルートの画面がありません」になる | そのファイルが `src/screens/` にあり、`defineScreen(...)` を `export default` しているか。リンクのパスが `route` と合っているか |
+| ビルドしたアプリだけ、手元のAPIにつながらない | [手元のAPIサーバーにつなぐ](#手元のapiサーバーにつなぐ) |
+| `is missing in startApp({ writes })` | `defineWrite` で作ったものを `startApp` の `writes` に渡したか |
+| 「ビルド時に読むので」というビルドエラー | `defineScreen` の `route` や `options` を、リテラルか同じファイルの定数で書く |
 | Webを更新しても端末で変わらない | `minShellVersion` がアプリに入っているSDKの版より新しくないか |
 
 ## 公開前に試す
 
 このリポジトリを `sdk` に置いた場合の例です。
 
-```sh
-cd sdk && npm ci && node tools/pack-npm.mjs                                  # .release/npm/*.tgz
-cd ../my-app/web && npm install ../../sdk/.release/npm/*.tgz
+**Web**: コマンドを `mnwui-tools` に入れ、新しいアプリを作ります。
 
-cd ../../sdk/android && ./gradlew publishAllPublicationsToLocalRepository    # android/build/maven
-cd ../../my-app/android && ./gradlew -I ../../sdk/tools/local-maven.init.gradle.kts \
+```sh
+(cd sdk && npm ci && node tools/pack-npm.mjs)             # sdk/.release/npm/*.tgz
+mkdir mnwui-tools && (cd mnwui-tools && npm init -y && npm install ../sdk/.release/npm/*.tgz)
+mnwui-tools/node_modules/.bin/mnwui new my-app
+cd my-app/web && npm install ../../sdk/.release/npm/*.tgz
+npm run dev
+```
+
+既存のアプリには、そのフォルダで `../mnwui-tools/node_modules/.bin/mnwui add` を実行します。できた `mobile/web` でも、`npm install` に同じ `*.tgz` を渡します。`*.tgz` を付けない `npm install` は404で止まります。
+
+**Android**: `my-app/web` で `npm run build` を済ませてから、`my-app` の隣で実行します。
+
+```sh
+(cd sdk/android && ./gradlew publishAllPublicationsToLocalRepository)        # sdk/android/build/maven
+cd my-app/android && ./gradlew -I ../../sdk/tools/local-maven.init.gradle.kts \
   -PlocalMaven="$(cd ../../sdk/android/build/maven && pwd)" installDebug
 ```
 
-コマンドは、別のフォルダに `npm install ../sdk/.release/npm/*.tgz` で入れて `npx mnwui new my-app` のように使います。`new` や `add` が作った `web` でも、`npm install` に同じ `*.tgz` を渡します。
-
-iOSは、版のタグが付くまで、Xcodeのパッケージ追加画面でブランチ `main` を選びます。
+**iOS**: 版のタグが付くまで、`ios/project.yml` の `from: 0.1.0` を `branch: main` に変えてから `xcodegen` を実行します。Xcodeのパッケージ追加画面で入れるときも、ブランチ `main` を選びます。
 
 ## 次に読むもの
 

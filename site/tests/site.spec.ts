@@ -120,6 +120,16 @@ test('tabs share the cart', async ({ page }) => {
   await expect(root.locator('.screen[data-state="top"]:not([hidden]) .bar strong')).toHaveText('お店');
 });
 
+test('logging in and out changes the screen', async ({ page }) => {
+  await page.goto('/#login');
+  const { root, content } = phone(page, '/account');
+  await content.getByText('ログイン', { exact: true }).click();
+  await root.getByRole('alertdialog').getByRole('button', { name: 'ログイン' }).click();
+  await expect(content.getByText('ログイン中です')).toBeVisible();
+  await content.getByText('ログアウト').click();
+  await expect(content.getByText('ログインすると注文を見られます')).toBeVisible();
+});
+
 test('only saved state survives hibernation', async ({ page }) => {
   await page.goto('/#state');
   const { root, content } = phone(page, '/state');

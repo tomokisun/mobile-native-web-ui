@@ -12,7 +12,7 @@ cd memo-app/web
 npm install
 ```
 
-npmに公開するまでは、[公開前の手順](../getting-started.md#公開前に試す)でパッケージを入れます。
+まだnpmに公開していないので、いまはこの3行の代わりに[公開前の手順](../getting-started.md#公開前に試す)の「Web」を実行します。
 
 ひな型の画面は使わないので消します。
 

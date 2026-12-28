@@ -98,7 +98,7 @@ describe('newApp', () => {
     expect(read('shop/ios/project.yml')).toMatch(/bundleIdPrefix: com\.starter\n[\s\S]*PRODUCT_BUNDLE_IDENTIFIER: com\.starter\.shop\n[\s\S]*CFBundleDisplayName: "A & 'B'"/);
     expect(read('shop/android/app/src/main/AndroidManifest.xml')).toContain(`android:label="A &#38; \\'B\\'"`);
     expect(read('shop/android/app/src/main/kotlin/com/starter/shop/MainActivity.kt')).toContain('package com.starter.shop\n');
-    expect(existsSync(join(root, 'shop/.gitignore'))).toBe(true);
+    expect(read('shop/.gitignore')).not.toContain('package-lock.json');
     expect(statSync(join(root, 'shop/android/gradlew')).mode & 0o111).not.toBe(0);
   });
 
