@@ -191,6 +191,11 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         min(webView?.webView.frame.maxY ?? .infinity, view.bounds.maxY - view.safeAreaInsets.bottom)
     }
 
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        staysUntil = ContinuousClock.now
+    }
+
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
         beforeLayout = webView.map { ($0.webView.frame.width, pageEnd, $0.webView.scrollView.contentOffset.y) }
@@ -213,13 +218,13 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         keyboardShift += shift
         heldScroll = nil
         startsAtTop = false
-        if distance > 0 { stay(for: .seconds(1)) }
+        if distance > 0 { stay() }
         place(scrollView, at: offset + shift)
     }
 
-    private func stay(for time: Duration) {
-        guard typing.inBar else { return staysUntil = ContinuousClock.now }
-        staysUntil = max(staysUntil, ContinuousClock.now + time)
+    /// WebKit waits for the keyboard and for its page before it scrolls, which takes seconds on a slow device.
+    private func stay() {
+        staysUntil = ContinuousClock.now + (typing.inBar ? .seconds(10) : .zero)
     }
 
     private func place(_ scrollView: UIScrollView, at position: CGFloat) {
@@ -446,12 +451,14 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     }
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         startsAtTop = false
+        staysUntil = ContinuousClock.now
         heldScroll = nil
         removeLastLook()
     }
 
     func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
         heldScroll = nil
+        staysUntil = ContinuousClock.now
         return true
     }
 
@@ -580,13 +587,13 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         case .screenState(let next):
             state = next
         case .screenKeyboard:
-            stay(for: .seconds(2))
+            stay()
             // WebKit opens the keyboard for a field the user touched, or once the page is the first responder.
             if shell.visibleScreen === self { webView?.webView.becomeFirstResponder() }
         case .screenTyping(let next):
             typing = next
             pagePosition = webView?.webView.scrollView.contentOffset.y ?? 0
-            stay(for: .seconds(2))
+            stay()
         case .screenFailed(let error):
             fail("component_error", error.message, error)
         case .screenPan(let pan):
