@@ -380,11 +380,25 @@ it('keeps drawing the data on screen after a logout, and fetches it again', asyn
 
 it('takes the screen down when stopped', async () => {
   document.body.innerHTML = '<div id="root"></div>';
-  const shell = installTestShell({}, { platform: 'ios' });
-  const stop = await startApp({ screens: [entry(defineScreen({ route: '/items/:id', component: () => <p>up</p> }))] });
+  const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  const shell = installTestShell({}, { platform: 'ios', osVersion: '26.0' });
+  const eventsOfFocus = () => {
+    const before = shell.events.length;
+    const input = document.body.appendChild(document.createElement('input'));
+    input.focus();
+    input.remove();
+    return shell.events.length - before;
+  };
+  // Those of the tests before, which nobody stopped.
+  const others = eventsOfFocus();
+  const stop = await startApp({ screens: [entry(defineScreen({ route: '/items/:id', component: () => <input /> }))] });
   await render(shell);
+  expect(eventsOfFocus()).toBeGreaterThan(others);
   stop();
-  expect(text()).toBe('');
+  expect(eventsOfFocus()).toBe(others);
+  expect(document.body.innerHTML).toBe('<div id="root"></div>');
+  expect(document.documentElement.dataset.ios26).toBeUndefined();
+  expect(Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')).toEqual(value);
 });
 
 it('ripples where an Android button is pressed, but not when the finger scrolls', async () => {

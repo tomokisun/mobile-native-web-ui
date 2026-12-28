@@ -75,10 +75,10 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writ
   startStoreSync();
   const stopQuerySync = startQuerySync();
   startAuth();
-  startFocusReturn();
-  startContrast();
+  startFocusReturn(signal);
+  startContrast(signal);
   onPrefetch((url) => runtime.prefetch(url));
-  startTyping();
+  startTyping(signal);
   startOnline();
   // iOS applies :active only when the document listens for touches.
   document.addEventListener('touchstart', () => {}, { passive: true, signal });
@@ -90,6 +90,8 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writ
     stopQuerySync();
     startWrites([]);
     root.unmount();
+    const { dataset } = document.documentElement;
+    for (const key of ['ios26', 'largeTitle', 'opening']) delete dataset[key];
   };
 
   // Native shells never load this chunk.
@@ -106,13 +108,13 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writ
   document.documentElement.dataset.platform = shell().platform;
   if (shell().platform === 'ios') {
     startBelowTheBars();
-    reportPans();
-    followHomeIndicator();
-    startTextSize();
+    reportPans(signal);
+    followHomeIndicator(signal);
+    startTextSize(signal);
     // ui.css follows the look of the system.
     if (parseInt(shell().osVersion) >= 26) document.documentElement.dataset.ios26 = '';
   }
-  if (shell().platform === 'android') startRipples();
+  if (shell().platform === 'android') startRipples(signal);
   const { language } = shell();
   if (language) {
     document.documentElement.lang = language.locale;
@@ -251,7 +253,7 @@ class Runtime {
     const frameVia = await presentedFrame();
     on('screen.focus', () => { delete dataset.opening; });
     const result: RenderResult = { url, receivedAt, committedAt, readyAt: now(), frameVia };
-    if (shell().platform === 'ios') reportBackground();
+    if (shell().platform === 'ios') reportBackground(this.signal);
     emit('screen.ready', result);
     const { signal } = this;
     addEventListener('scroll', () => this.stateChanged(), { passive: true, signal });
