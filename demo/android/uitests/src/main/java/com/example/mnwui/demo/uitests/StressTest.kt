@@ -225,7 +225,7 @@ class StressTest : DemoTest() {
         eventually("keyboard did not open") { keyboardShown() }
         tapUp()
         expectTitle("商品")
-        eventually("keyboard did not close") { !keyboardShown() }
+        awaitKeyboardClosed()
         eventually("the list moved") { abs(expect("トートバッグ 1").visibleBounds.top - top) <= 6 }
         openTab("ラボ")
         expectTitle("ラボ")

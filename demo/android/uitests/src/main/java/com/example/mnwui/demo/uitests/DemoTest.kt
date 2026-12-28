@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -305,7 +306,18 @@ abstract class DemoTest {
     protected fun closeKeyboard() {
         eventually("keyboard did not open") { keyboardShown() }
         device.pressBack()
-        eventually("keyboard did not close") { !keyboardShown() }
+        awaitKeyboardClosed()
+    }
+
+    /**
+     * What the window of the keyboard covers counts as hidden while it slides away, and now and then a client kept the
+     * tab bar that way afterwards.
+     */
+    protected fun awaitKeyboardClosed() {
+        eventually("keyboard did not close") {
+            !keyboardShown() && uiAutomation.windows.none { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+        }
+        uiAutomation.clearCache()
     }
 
     // Debug server of the demo app
