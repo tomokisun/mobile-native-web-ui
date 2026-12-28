@@ -48,6 +48,9 @@ internal class ScreenLayout(context: Context, private val colors: ShellColors?) 
     enum class Navigation { None, Back, Close }
 
     val body = FrameLayout(context)
+    /** What is behind the page. */
+    var color = Color.TRANSPARENT
+        private set
     private val toolbar = MaterialToolbar(context)
     private val appBar = AppBarLayout(context).apply {
         isLiftOnScroll = true
@@ -203,7 +206,8 @@ internal class ScreenLayout(context: Context, private val colors: ShellColors?) 
         toolbar.menu.clear()
         // The first right button is the innermost one, as on iOS.
         options.rightButtons?.forEachIndexed { index, button -> addButton(button, index) }
-        setBackgroundColor(background(options))
+        color = background(options)
+        setBackgroundColor(color)
     }
 
     private fun applyNavigation(buttons: List<BarButton>, navigation: Navigation) {
