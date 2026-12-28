@@ -10,13 +10,13 @@ function movesRight(target: EventTarget | null): boolean {
 }
 
 /** iOS 26 goes back from a swipe anywhere on the page, also from one that is meant for a slider. */
-export function reportPans(): void {
+export function reportPans(signal: AbortSignal): void {
   let active = false;
   const report = (next: boolean) => {
     if (next !== active) emit('screen.pan', { active: active = next });
   };
-  document.addEventListener('touchstart', (event) => report(movesRight(event.target)), { capture: true, passive: true });
+  document.addEventListener('touchstart', (event) => report(movesRight(event.target)), { capture: true, passive: true, signal });
   for (const type of ['touchend', 'touchcancel'] as const) {
-    document.addEventListener(type, (event) => { if (event.touches.length === 0) report(false); }, { capture: true, passive: true });
+    document.addEventListener(type, (event) => { if (event.touches.length === 0) report(false); }, { capture: true, passive: true, signal });
   }
 }
