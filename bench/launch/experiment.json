@@ -2,8 +2,8 @@
   "question": "最初の画面ができるまで空のシェルを描かない版は、今のmainでも起動が速いか。起動直後のタップ、開く速さ、戻る速さ、メモリは悪くならないか",
   "primary": "launch.shown",
   "mode": "measure",
-  "rounds": 12,
-  "shards": 3,
+  "rounds": 10,
+  "shards": 6,
   "variants": [
     { "name": "now", "ref": "0347448318d70b0dfbab605560ec424ea6e0fb45" },
     { "name": "hold", "ref": "559c46807b91198a372a8074185667e857645efb" }
