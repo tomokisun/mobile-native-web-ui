@@ -24,6 +24,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         configuration.onMetric = { metric in
             NSLog("chat: %@", "\(metric.name) " + metric.fields.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " "))
         }
+        for name in [UIApplication.didBecomeActiveNotification, UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification, UIApplication.willEnterForegroundNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in NSLog("chat: %@", name.rawValue) }
+        }
         #endif
 
         let startsFresh = UserDefaults.standard.bool(forKey: "startsFresh")

@@ -121,6 +121,66 @@ final class ChatTests: ChatTestCase {
         XCTAssertFalse(app.webViews.images["送信待ち"].exists)
     }
 
+    func testHomeAfterReading() {
+        launch()
+        openRoom("開発チーム")
+        expect(field)
+        for _ in 0..<4 { app.swipeDown(velocity: .fast) }
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        leave("reading", app)
+    }
+
+    func testHome() {
+        launch()
+        openRoom("伊藤")
+        expect(field)
+        leave("room", app)
+    }
+
+    func testHomeFromSettings() {
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        settings.launch()
+        expect(settings.cells.firstMatch, timeout: 60)
+        leave("settings", settings)
+        settings.terminate()
+    }
+
+    private func leave(_ name: String, _ app: XCUIApplication) {
+        let stamp = DateFormatter()
+        stamp.dateFormat = "HH:mm:ss.SSS"
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func say(_ text: String) { print("\nhome: \(stamp.string(from: Date())) \(text)") }
+        var last = ""
+        func hasLeft(within seconds: TimeInterval) -> Bool {
+            let began = Date()
+            while Date().timeIntervalSince(began) < seconds {
+                let now = "app=\(app.state.rawValue) springboard=\(springboard.state.rawValue) sockets=\(server.sockets)"
+                if now != last { say(now); last = now }
+                if app.state != .runningForeground { return true }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
+            return false
+        }
+        say("case \(name)")
+        say("press")
+        XCUIDevice.shared.press(.home)
+        say("pressed")
+        if hasLeft(within: 40) {
+            say("left")
+            RunLoop.current.run(until: Date().addingTimeInterval(5))
+            return say("sockets=\(server.sockets)")
+        }
+        say("STUCK")
+        picture("stuck-\(name)-\(Int(Date().timeIntervalSince1970))")
+        if let directory = ProcessInfo.processInfo.environment["PICTURES"] { try? "".write(toFile: "\(directory)/stuck", atomically: true, encoding: .utf8) }
+        _ = hasLeft(within: 15)
+        say("press-again")
+        XCUIDevice.shared.press(.home)
+        _ = hasLeft(within: 20)
+        say("end")
+        XCTFail("stuck")
+    }
+
     func testComesBackFromTheBackground() {
         launch()
         openRoom("伊藤")

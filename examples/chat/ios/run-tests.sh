@@ -20,16 +20,42 @@ run build-for-testing || { grep "error:" results/test.log | sort -u; tail -20 re
 xcrun simctl bootstatus "$UDID" > /dev/null
 export TEST_RUNNER_PICTURES="$PWD/results/pictures"
 STATUS=0
-if [ -n "${ONLY:-}" ]; then
-  run test-without-building ${ITERATIONS:+-test-iterations $ITERATIONS} $(printf -- '-only-testing:ChatUITests/ChatTests/%s ' $ONLY) || STATUS=1
-else
-  # First, because a simulator stops keeping the screens of an app once it was ended in front after they came back.
-  RESTORED=ChatUITests/ChatTests/testReturnsToTheSamePlaceAfterTheEndOfTheApp
-  run test-without-building "-only-testing:$RESTORED" || STATUS=1
-  run test-without-building "-skip-testing:$RESTORED" || STATUS=1
-fi
+packed() { echo "packed-begin $(basename "$1") $(wc -l < "$1")"; xz -9 -c "$1" | base64 | fold -w 50000 | sed 's/^/packed /'; echo; echo "packed-end"; }
+# The system's own log around the presses that did nothing, and around one that worked.
+dump() {
+  grep "^home:" results/test.log | tail -n +$((SEEN + 1)) > results/round.log
+  SEEN=$(grep -c "^home:" results/test.log)
+  BAD=$(awk '$3=="press" {t=$2} $3=="STUCK" {print t}' results/round.log | head -2)
+  GOOD=$(awk '$3=="press" {t=$2} $3=="left" {g=t} END {print g}' results/round.log)
+  for time in $BAD $GOOD; do
+    AT="$(date +%Y-%m-%d) ${time%.*}"
+    FROM=$(date -j -v-3S -f "%Y-%m-%d %H:%M:%S" "$AT" "+%Y-%m-%d %H:%M:%S")
+    TO=$(date -j -v+10S -f "%Y-%m-%d %H:%M:%S" "$AT" "+%Y-%m-%d %H:%M:%S")
+    xcrun simctl spawn "$UDID" log show --start "$FROM" --end "$TO" --info --style compact \
+      --predicate 'process IN {"Chat", "Preferences", "SpringBoard", "backboardd", "testmanagerd", "runningboardd"}' | cut -c1-500 > "results/system-${time//:/}.log"
+    packed "results/system-${time//:/}.log"
+  done
+}
+SEEN=0
+only() { run test-without-building -test-iterations "$2" "-only-testing:ChatUITests/ChatTests/$1" || STATUS=1; dump; }
+(while sleep 1; do
+  [ -e results/pictures/stuck ] || continue
+  rm results/pictures/stuck
+  for name in Chat Preferences SpringBoard; do
+    PID=$(pgrep -x "$name" | head -1)
+    [ -n "$PID" ] && sample "$PID" 2 -file "results/sample-$name-$(date +%H%M%S).txt" > /dev/null 2>&1
+  done
+done) &
+WATCH=$!
+only testHomeAfterReading 5
+xcrun simctl shutdown "$UDID"; xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" > /dev/null
+only testHomeFromSettings 6
+only testHome 6
+kill $WATCH
 
 grep -E "error:|Test Case.*(passed|failed)|Executed" results/test.log | awk '!seen[$0]++'
+grep "^home:" results/test.log | tee results/home.log
+for file in results/sample-*; do [ -e "$file" ] && packed "$file"; done
 echo "::group::Screens at failure"; sed -n '/^=== screen at failure/,/^=== end of screen/p' results/test.log; echo "::endgroup::"
 echo "::group::What the app said"
 xcrun simctl spawn "$UDID" log show --last 1h --style compact --predicate 'process == "Chat" AND eventMessage BEGINSWITH "chat:"' \
