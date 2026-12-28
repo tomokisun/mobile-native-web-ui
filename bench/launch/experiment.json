@@ -1,12 +1,11 @@
 {
-  "question": "起動画面を残す版で、使った後の描画プロセスのメモリが約5%増えるのは、どの種類か。quiet は、空のシェルは描くが、起動中のくるくるを出さない版",
-  "primary": "memory.used.renderer",
+  "question": "使い終わったメモリの回収の時期をならすと、起動画面を残す版で、使っている間のメモリは増えるか",
+  "primary": "memory.used.total",
   "mode": "used",
   "rounds": 8,
   "shards": 5,
   "variants": [
-    { "name": "now", "ref": "0347448318d70b0dfbab605560ec424ea6e0fb45" },
-    { "name": "hold", "ref": "85a4b3bdbaf06dfbef6c8778f46ae4e027deff10" },
-    { "name": "quiet", "ref": "85a4b3bdbaf06dfbef6c8778f46ae4e027deff10", "patch": "patches/draw-shell.patch" }
+    { "name": "now", "ref": "bbe5ba04e60fd74094d3f0d8cbbe743acd76f74c" },
+    { "name": "hold", "ref": "b43c4fd268203f6b4e09ad6514f1c4e8afe18696" }
   ]
 }
