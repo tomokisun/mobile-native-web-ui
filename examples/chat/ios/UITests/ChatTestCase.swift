@@ -67,6 +67,15 @@ class ChatTestCase: XCTestCase {
         expect(app.navigationBars[name], timeout: 90)
     }
 
+    /// In its first minutes a simulator can deliver the button a minute late. The app then leaves within seconds,
+    /// so what it has to do in the background is timed from there. Another press would open the app switcher.
+    func goHome(file: StaticString = #filePath, line: UInt = #line) {
+        let pressed = Date()
+        XCUIDevice.shared.press(.home)
+        eventually("still in the foreground", timeout: 180, file: file, line: line) { self.app.state != .runningForeground }
+        print("measured: \(name) left \(Int(Date().timeIntervalSince(pressed))) s after Home")
+    }
+
     func goBack() { app.navigationBars.buttons.element(boundBy: 0).tap() }
     func type(_ text: String) { app.typeText(text) }
 
