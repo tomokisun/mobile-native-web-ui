@@ -43,6 +43,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 class ShellDebug
   fun killVisibleWebView()
   fun simulateMemoryWarning(): Unit
+  fun splitTabs(ids: Set<String>)
 
 // android/mnwui/src/main/kotlin/dev/mnwui/shell/ShellConfiguration.kt
 interface SessionProvider

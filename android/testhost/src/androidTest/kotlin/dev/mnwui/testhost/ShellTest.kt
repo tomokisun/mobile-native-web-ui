@@ -46,6 +46,8 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.navigation.NavigationBarView
+import com.google.android.material.navigationrail.NavigationRailView
 import dev.mnwui.shell.ScreenPhase
 import dev.mnwui.shell.Shell
 import dev.mnwui.shell.ShellStatus
@@ -1273,6 +1275,150 @@ class ShellTest {
         automation.setRotation(UiAutomation.ROTATION_UNFREEZE)
     }
 
+    /** Gives the display another size, as a foldable does when it opens. */
+    private fun resizeDisplay(size: String, isDone: (width: Int, height: Int) -> Boolean) {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("wm size $size").close()
+        waitFor("display $size") { onMain { isDone(it.shell.view.width, it.shell.view.height) } }
+        SystemClock.sleep(1_000)
+    }
+
+    private fun topParagraph() = js(
+        "return [...document.querySelectorAll('p')].findIndex((p) => p.getBoundingClientRect().bottom > 1)",
+    ) as Int
+
+    @Test
+    fun unfoldingKeepsThePageAsItIs() {
+        val before = onMain { it }
+        open("/items/5")
+        waitVisible("/items/5")
+        open("/article")
+        waitVisible("/article")
+        js("window.isSamePage = true; scrollTo(0, 6000)")
+        SystemClock.sleep(500)
+        val paragraph = topParagraph()
+        try {
+            resizeDisplay("2208x1840") { width, height -> width > height }
+            waitVisible("/article")
+            assertTrue("the activity stays", onMain { it } === before)
+            assertEquals(true, js("return window.isSamePage"))
+            assertEquals(paragraph.toDouble(), topParagraph().toDouble(), 1.0)
+            assertDrawn("幅が変わる")
+            screenshot("unfolded")
+            Espresso.pressBack()
+            waitVisible("/items/5")
+            // Nothing told the shell about this text, so only the page itself has it.
+            js("document.querySelector('[name=memo]').value = 'typed'")
+        } finally {
+            resizeDisplay("reset") { width, height -> width < height }
+        }
+        waitVisible("/items/5")
+        assertEquals("typed", js("return document.querySelector('[name=memo]').value"))
+        assertDrawn("メモ")
+    }
+
+    @Test
+    fun tabsMoveBesideThePageOnAWideDisplay() {
+        fun bars() = onMain { activity -> findAll(activity.shell.view) { it is NavigationBarView && it.isShown }.map { it.javaClass } }
+        fun badge() = onMain { activity -> (findAll(activity.shell.view) { it is NavigationBarView }.single() as NavigationBarView).getBadge(2)?.number }
+        assertEquals(listOf(BottomNavigationView::class.java), bars())
+        onMain { it.shell.setTabBadge("settings", "3") }
+        try {
+            resizeDisplay("2208x1840") { width, height -> width > height }
+            assertEquals(listOf(NavigationRailView::class.java), bars())
+            assertEquals(3, badge())
+            screenshot("rail")
+            onMain { activity ->
+                val rail = findAll(activity.shell.view) { it is NavigationRailView }.single() as NavigationRailView
+                assertEquals(1, rail.selectedItemId)
+                assertEquals(rail.right, IntArray(2).also(webView(activity)::getLocationInWindow)[0])
+                rail.selectedItemId = 2
+            }
+            waitVisible("/settings")
+        } finally {
+            resizeDisplay("reset") { width, height -> width < height }
+        }
+        assertEquals(listOf(BottomNavigationView::class.java), bars())
+        assertEquals(3, badge())
+        assertEquals(2, onMain { activity -> (findAll(activity.shell.view) { it is BottomNavigationView }.single() as BottomNavigationView).selectedItemId })
+        waitVisible("/settings")
+        assertDrawn("このアプリについて")
+    }
+
+    @Test
+    fun listAndDetailShareAWideDisplay() {
+        fun shown() = onMain { activity -> findAll(activity.shell.view.children.drop(1).first()) { it is WebView && it.isShown }.map { web -> IntArray(2).also(web::getLocationInWindow)[0] to web.width } }
+        fun urls() = status().screens.filter { it.url != "/settings" }.map { it.url }
+        onMain { activity -> activity.shell.debug!!.splitTabs(setOf("home")) }
+        tap("アイテム 5")
+        waitVisible("/items/5")
+        js("window.isSamePage = true; document.querySelector('[name=memo]').value = 'typed'")
+        val page = onMain { webView(it) }
+        try {
+            resizeDisplay("2208x1840") { width, height -> width > height }
+            waitVisible("/items/5")
+            screenshot("split")
+            val (list, detail) = shown().sortedBy { it.first }.also { assertEquals("$it", 2, it.size) }
+            assertTrue("$list $detail", list.first + list.second <= detail.first && list.second < detail.second)
+            assertEquals(true, js("return window.isSamePage"))
+            assertTrue("the detail keeps its WebView", onMain { webView(it) } === page)
+
+            // Another row takes the place of the detail.
+            onMain { activity ->
+                val webViews = findAll(activity.shell.view.children.drop(1).first()) { it is WebView && it.isShown }
+                (webViews.minBy { IntArray(2).also(it::getLocationInWindow)[0] } as WebView)
+                    .evaluateJavascript("[...document.querySelectorAll('button')].find((b) => b.textContent.includes('アイテム 6')).click()", null)
+            }
+            waitVisible("/items/6")
+            assertEquals(listOf("/", "/items/6"), urls())
+            // From the detail screens go on top of each other, beside the list.
+            tap("次へ")
+            waitVisible("/items/61")
+            assertEquals(listOf("/", "/items/6", "/items/61"), urls())
+            assertEquals(2, status().screens.count { it.isVisible })
+            Espresso.pressBack()
+            waitVisible("/items/6")
+            js("window.isSamePage = true; document.querySelector('[name=memo]').value = 'typed'")
+        } finally {
+            resizeDisplay("reset") { width, height -> width < height }
+        }
+        waitVisible("/items/6")
+        assertEquals("typed", js("return document.querySelector('[name=memo]').value"))
+        assertEquals(listOf("/items/6"), status().screens.filter { it.isVisible }.map { it.url })
+        // The list is still drawn, under the detail, for the back gesture.
+        val whole = 0 to onMain { it.shell.view.width }
+        assertTrue("${shown()}", shown().all { it == whole })
+        Espresso.pressBack()
+        waitVisible("/")
+    }
+
+    @Test
+    fun sheetFitsTheUnfoldedDisplay() {
+        tap("選ぶ")
+        waitVisible("/pick")
+        SystemClock.sleep(600)
+        fun assertMedium() = onMain { activity ->
+            val root = activity.shell.view
+            val view = findAll(root) { (it.layoutParams as? CoordinatorLayout.LayoutParams)?.behavior is BottomSheetBehavior<*> }.last()
+            val density = activity.resources.displayMetrics.density
+            val state = "sheet ${view.left}..${view.right} from ${view.top} in ${root.width}x${root.height}"
+            assertEquals(state, root.height / 2f, view.top.toFloat(), 2f)
+            assertEquals(state, minOf(root.width.toFloat(), 640 * density), view.width.toFloat(), 2f)
+            assertEquals(state, root.width / 2f, (view.left + view.right) / 2f, 2f)
+        }
+        assertMedium()
+        try {
+            resizeDisplay("2208x1840") { width, height -> width > height }
+            assertMedium()
+            screenshot("unfolded-sheet")
+        } finally {
+            resizeDisplay("reset") { width, height -> width < height }
+        }
+        assertMedium()
+        tap("b")
+        waitVisible("/")
+        waitFor("result") { text("#picked") == "b" }
+    }
+
     /** Where the screen on top is while it comes in, frame by frame. */
     private fun entryOffsets(path: String): List<Float> {
         val offsets = mutableListOf<Float>()
@@ -1471,11 +1617,12 @@ class ShellTest {
     fun recreatedActivityShowsTheSameScreens() {
         tap("アイテム 5")
         waitVisible("/items/5")
-        js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true }))")
+        js("const m = document.querySelector('[name=memo]'); m.value = 'kept'; m.dispatchEvent(new Event('input', { bubbles: true })); scrollTo(0, 300)")
         SystemClock.sleep(500)
         scenario.recreate()
         waitVisible("/items/5")
         assertEquals("kept", js("return document.querySelector('[name=memo]').value"))
+        assertEquals(300.0, (js("return scrollY") as Number).toDouble(), 2.0)
         Espresso.pressBack()
         waitVisible("/")
     }

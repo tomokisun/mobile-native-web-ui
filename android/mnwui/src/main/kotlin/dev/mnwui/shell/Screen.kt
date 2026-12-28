@@ -40,7 +40,7 @@ internal abstract class Screen(
     var keepsAwake = false
         set(value) {
             field = value
-            layout.keepScreenOn = value && stack?.top.let { it == null || it === this }
+            layout.keepScreenOn = value && stack?.inView.let { it.isNullOrEmpty() || this in it }
         }
     var navigation = ScreenLayout.Navigation.None
         set(value) {

@@ -9,6 +9,7 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
+import android.util.Size
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.Menu
@@ -80,8 +81,15 @@ internal class ScreenLayout(context: Context, private val colors: ShellColors?) 
     /** True when a tab bar below the screen already covers the system bar. */
     var bottomIsCovered = false
 
+    /** True when a navigation rail beside the screen already covers the system bar and the cutout there. */
+    var startIsCovered = false
+
     /** Keeps the body out from under the system bars, for content that cannot tell where they are. */
     var keepsBodyClear = false
+
+    /** In a split stack the other pane is on this side, so what is at the edge of the window there does not concern this one. */
+    var hasPaneBefore = false
+    var hasPaneAfter = false
 
     init {
         orientation = VERTICAL
@@ -108,11 +116,16 @@ internal class ScreenLayout(context: Context, private val colors: ShellColors?) 
     private fun applyInsets(insets: WindowInsetsCompat): WindowInsetsCompat {
         val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
         val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
-        appBar.setPadding(bars.left, bars.top, bars.right, 0)
+        val isRtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val hasStart = !startIsCovered && !hasPaneBefore
+        val hasEnd = !hasPaneAfter
+        val left = if (if (isRtl) hasEnd else hasStart) bars.left else 0
+        val right = if (if (isRtl) hasStart else hasEnd) bars.right else 0
+        appBar.setPadding(left, bars.top, right, 0)
         val covered = if (bottomIsCovered) bars.bottom else 0
-        val left = Insets.of(bars.left, if (appBar.isVisible) 0 else bars.top, bars.right, if (bottomIsCovered || keyboard.bottom > 0) 0 else bars.bottom)
-        val padding = if (keepsBodyClear) left else Insets.NONE
-        val rest = if (keepsBodyClear) Insets.NONE else left
+        val uncovered = Insets.of(left, if (appBar.isVisible) 0 else bars.top, right, if (bottomIsCovered || keyboard.bottom > 0) 0 else bars.bottom)
+        val padding = if (keepsBodyClear) uncovered else Insets.NONE
+        val rest = if (keepsBodyClear) Insets.NONE else uncovered
         body.setPadding(padding.left, padding.top, padding.right, maxOf(padding.bottom, keyboard.bottom - covered))
         return WindowInsetsCompat.Builder(insets)
             .setInsets(WindowInsetsCompat.Type.systemBars(), rest)
@@ -121,12 +134,18 @@ internal class ScreenLayout(context: Context, private val colors: ShellColors?) 
             .build()
     }
 
-    /** The height the body will have in a space of this size, before the screen is in it. */
-    fun bodyHeight(width: Int, height: Int, insets: WindowInsetsCompat): Int {
+    /** The size of the body, or null before it has one. */
+    fun bodySize(): Size? = sizeOf(body.width, body.height)
+
+    /** The size the body will have in a space of this size, before the screen is in it. */
+    fun bodySize(width: Int, height: Int, insets: WindowInsetsCompat): Size? {
         applyInsets(WindowInsetsCompat.Builder(insets).setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE).build())
         measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
-        return body.measuredHeight - body.paddingTop - body.paddingBottom
+        return sizeOf(body.measuredWidth, body.measuredHeight)
     }
+
+    private fun sizeOf(width: Int, height: Int) =
+        Size(width - body.paddingLeft - body.paddingRight, height - body.paddingTop - body.paddingBottom).takeIf { it.width > 0 && it.height > 0 }
 
     /** Set while the screen slides away. The screen it uncovers gets the taps. */
     var letsTouchesThrough = false

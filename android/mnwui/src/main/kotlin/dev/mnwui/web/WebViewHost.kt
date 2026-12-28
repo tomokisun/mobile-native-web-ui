@@ -1,6 +1,7 @@
 package dev.mnwui.web
 
 import android.content.Context
+import android.util.Size
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewParent
@@ -19,14 +20,18 @@ internal class WebViewHost(context: Context) : FrameLayout(context) {
     /** Whether a WebView leaves the window on its way to another host. It may come back scrolled to the top. */
     val leavesWindow get() = accessibility.isEnabled
 
-    /** With a [height] the page is laid out at once, so what it draws next fits. */
-    fun host(webView: View, height: Int? = null) {
+    /** With a [size] the page is laid out at once, so what it draws next fits. */
+    fun host(webView: View, size: Size? = null) {
         val from = webView.parent
-        val params = LayoutParams(MATCH_PARENT, height ?: MATCH_PARENT)
-        if (from !== this) move(webView, from, params) else if (webView.layoutParams.height != params.height) webView.layoutParams = params
-        if (height == null || height <= 0 || webView.height == height || width == 0) return
-        webView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
-        webView.layout(0, 0, width, height)
+        val params = LayoutParams(size?.width ?: MATCH_PARENT, size?.height ?: MATCH_PARENT)
+        if (from !== this) {
+            move(webView, from, params)
+        } else if (webView.layoutParams.width != params.width || webView.layoutParams.height != params.height) {
+            webView.layoutParams = params
+        }
+        if (size == null || (webView.width == size.width && webView.height == size.height) || width == 0) return
+        webView.measure(MeasureSpec.makeMeasureSpec(size.width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(size.height, MeasureSpec.EXACTLY))
+        webView.layout(0, 0, size.width, size.height)
     }
 
     private fun move(webView: View, from: ViewParent?, params: LayoutParams) {

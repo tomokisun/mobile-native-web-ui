@@ -2,6 +2,7 @@ package dev.mnwui.web
 
 import android.content.Context
 import android.net.Uri
+import android.util.Size
 import android.view.View
 import android.webkit.WebChromeClient
 import dev.mnwui.contract.BridgeException
@@ -70,8 +71,8 @@ internal class SparePool(
         }
     }
 
-    /** Hosts a WebView while it draws a screen that is not on the stack yet, [height] pixels high if that is known. */
-    fun park(webView: ScreenWebView, height: Int? = null) = parking.host(webView.webView, height)
+    /** Hosts a WebView while it draws a screen that is not on the stack yet, in its [size] there if that is known. */
+    fun park(webView: ScreenWebView, size: Size? = null) = parking.host(webView.webView, size)
 
     /** Frees the spares under memory pressure. The next [take] or [replenish] brings them back. */
     fun drain() {

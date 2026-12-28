@@ -5,7 +5,8 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import androidx.core.graphics.ColorUtils
-import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.navigation.NavigationBarView
+import com.google.android.material.navigationrail.NavigationRailView
 import dev.mnwui.contract.ManifestTheme
 import dev.mnwui.contract.ThemeAndroidColors
 
@@ -24,8 +25,9 @@ internal class ShellColors(colors: ThemeAndroidColors) {
     val secondaryContainer = Color.parseColor(colors.secondaryContainer)
     val onSecondaryContainer = Color.parseColor(colors.onSecondaryContainer)
 
-    fun applyTo(bar: BottomNavigationView) {
-        bar.setBackgroundColor(surfaceContainer)
+    fun applyTo(bar: NavigationBarView) {
+        // Material gives a rail the colour of the page beside it.
+        bar.setBackgroundColor(if (bar is NavigationRailView) surface else surfaceContainer)
         bar.itemIconTintList = selected(onSecondaryContainer)
         bar.itemTextColor = selected(onSurface)
         bar.itemActiveIndicatorColor = ColorStateList.valueOf(secondaryContainer)
