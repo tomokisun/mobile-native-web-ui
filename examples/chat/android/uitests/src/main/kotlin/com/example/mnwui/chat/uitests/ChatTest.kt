@@ -110,7 +110,7 @@ class ChatTest : ChatTestCase() {
         eventually("still unread") { ChatServer.unread("person-3") == 0 }
         goBack()
         row("高橋")
-        assertTrue("the tab bar did not come back", device.wait(Until.hasObject(By.pkg(APP).text("設定")), 10_000))
+        assertTrue("the tab bar did not come back", device.wait(Until.hasObject(By.pkg(APP).desc("設定")), 10_000))
         picture("rooms")
     }
 
