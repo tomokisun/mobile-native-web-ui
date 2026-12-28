@@ -7,7 +7,7 @@ import WebKit
 @MainActor
 struct DebugCommands {
     let shell: Shell
-    let window: UIWindow
+    let window: TouchWindow
 
     func run(_ command: String) async -> String? {
         switch command {
@@ -21,6 +21,7 @@ struct DebugCommands {
             """)
         // What the visible page got of a finger.
         case "touches": return await evaluate("demoTouches.join(' ')")
+        case "cancelled-tap": return window.takeCancelledTap()
         default: return nil
         }
         return "ok"

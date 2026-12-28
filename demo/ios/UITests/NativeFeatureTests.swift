@@ -94,9 +94,19 @@ final class NativeFeatureTests: DemoTestCase {
         tap("写真")
         let photo = app.images.matching(NSPredicate(format: "identifier BEGINSWITH 'PXGGridLayout'")).firstMatch
         expect(photo)
+        waitUntilStill(photo)
         // The grid reports its cells as not hittable, so tap the place instead of the element.
-        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let place = photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let frame = photo.frame
+        place.tap()
+        // The picker is a process of its own, so the app does not see a tap there that iOS cancelled. The picker then
+        // stays open, and nothing has reached the page.
+        if !photo.waitForNonExistence(timeout: 20), text(containing: "未実行").exists {
+            print("measured: \(name) taps the photo again, first at \(frame), now at \(photo.frame)")
+            place.tap()
+        }
         expectResult("写真を受け取りました")
+        expectGone(photo)
     }
 
     func testNTV09_locationAllowed() {
