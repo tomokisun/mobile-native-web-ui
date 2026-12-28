@@ -118,6 +118,18 @@ test('a bar at the bottom does not cover the field when the keyboard opens', asy
   }).toBe(true);
 });
 
+test('a field that `vh` moves when the keyboard opens is in view', async ({ shell }) => {
+  const page = await shell.open('/kit-typing');
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<div style="height:60vh"></div><input aria-label="最後"><div style="height:100px"></div>');
+    scrollTo(0, 5000);
+  });
+  const last = field(page, '最後');
+  await last.focus();
+  await page.setViewportSize({ width: 390, height: 844 - 336 });
+  await expect.poll(async () => { const { y, height } = (await last.boundingBox())!; return y >= 0 && y + height <= 844 - 336; }).toBe(true);
+});
+
 test('the page moves with a field in a bar at its bottom', async ({ shell }) => {
   const page = await shell.open('/kit-typing');
   await page.evaluate(() => {

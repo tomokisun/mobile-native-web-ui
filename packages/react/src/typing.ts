@@ -133,7 +133,10 @@ function movePageWithBar(): void {
   /** The keyboard has moved the page. */
   let isMoved = false;
   let held: { top: number; until: number } | undefined;
+  /** Where in the page the field was when it got the focus. */
+  let place = 0;
 
+  const placeOf = (field: Element) => field.getBoundingClientRect().top + scrollY;
   const isAtBottom = (bar: Element) => {
     const { top, bottom } = bar.getBoundingClientRect();
     return page.clientHeight - bottom < top / 2;
@@ -169,6 +172,11 @@ function movePageWithBar(): void {
       held = undefined;
       // At its end the page has moved by itself.
       if (!isIos && scrollY < page.scrollHeight - height - 1) scrollBy(0, change);
+    } else if (change > 0 && isTextField(field)) {
+      const show = () => { if (!isTouched && field === document.activeElement) field.scrollIntoView({ block: 'nearest' }); };
+      // WebKit scrolls to where the field was. It is somewhere else if `vh` made the page above it shorter.
+      if (Math.abs(placeOf(field) - place) > 1) show();
+      setTimeout(show, REVEAL_DELAY);
     }
   };
   /** The field is about to get the keyboard. */
@@ -176,6 +184,7 @@ function movePageWithBar(): void {
     const field = isTextField(target) ? target : target instanceof Element && target.closest('label')?.control;
     if (!isTextField(field)) return;
     const bar = barOf(field);
+    place = placeOf(field);
     const isShort = page.scrollHeight <= page.clientHeight;
     if (isIos) emit('screen.typing', { inBar: !!bar, movesPage: !!bar && !isShort && isAtBottom(bar) });
     // The shell cannot tell how far a page scrolls that did not before.
