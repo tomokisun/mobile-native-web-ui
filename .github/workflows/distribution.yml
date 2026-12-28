@@ -101,6 +101,9 @@ jobs:
           }
           { run build-for-testing && xcrun simctl bootstatus "$UDID" > /dev/null && run test-without-building; } || STATUS=$?
           grep -E "error:|mobile-native-web-ui: |Test Case.*(passed|failed)|\*\* TEST" test.log | sort -u | head -60 || true
+          # When the shell got what the test asked for, and when the test asked.
+          xcrun simctl spawn "$UDID" log show --last 30m --signpost --style compact --predicate 'process == "Starter" AND subsystem == "dev.mnwui"' | tail -40 || true
+          grep -E "^ +t = " test.log | grep -vE "Checking|Capturing" | head -60 || true
           if [ "${STATUS:-0}" != 0 ]; then tail -80 test.log; fi
           exit "${STATUS:-0}"
       - name: Publish, install, drop and roll back web bundles
