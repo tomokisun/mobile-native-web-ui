@@ -1,4 +1,5 @@
 import MNWUI
+import MNWUIDevice
 import UIKit
 
 @main
@@ -17,6 +18,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: "dist", withExtension: nil)!)
+        configuration.extensions = { deviceExtensions($0) }
         #if DEBUG
         configuration.devServer = ProcessInfo.processInfo.environment["DEV_SERVER"].flatMap(URL.init(string:))
         configuration.onMetric = { metric in

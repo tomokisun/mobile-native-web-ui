@@ -17,6 +17,7 @@ targets:
         buildPhase: resources
     dependencies:
       - package: MNWUI
+        products: [MNWUI, MNWUIDevice]
     info:
       path: App/Info.plist
       properties:

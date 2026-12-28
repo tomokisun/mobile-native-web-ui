@@ -141,7 +141,8 @@ final class ChatTests: ChatTestCase {
         var seen: [String] = []
         eventually("the page is empty", timeout: 60) { seen = self.visibleTexts(); return seen.count > 3 }
         XCUIDevice.shared.press(.home)
-        eventually("still in the foreground") { self.app.state != .runningForeground }
+        // The first time after the simulator started takes long.
+        eventually("still in the foreground", timeout: 60) { self.app.state != .runningForeground }
         // The system saves the screens some time after.
         RunLoop.current.run(until: Date().addingTimeInterval(10))
         app.terminate()
@@ -179,6 +180,14 @@ final class ChatTests: ChatTestCase {
         picture("menu")
         copy.tap()
         openKeyboard()
-        XCTAssertEqual(UIPasteboard.general.string, "長押しする")
+        // The system asks a person before a test may read the clipboard, but not before they paste.
+        field.press(forDuration: 1)
+        let paste = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["ペースト", "Paste"])).firstMatch
+        expect(paste)
+        paste.tap()
+        eventually("not copied: \(field.value ?? "")") { self.field.value as? String == "長押しする" }
+        // Leaves no draft for the next test.
+        sendButton.tap()
+        eventually("not sent") { self.field.value as? String != "長押しする" }
     }
 }

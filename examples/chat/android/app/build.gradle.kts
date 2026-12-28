@@ -36,5 +36,6 @@ tasks.named("preBuild") { dependsOn(copyWebBundle) }
 
 dependencies {
     implementation(project(":mnwui"))
+    implementation(project(":device"))
     implementation("com.google.android.material:material:1.12.0")
 }

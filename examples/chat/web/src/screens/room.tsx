@@ -1,5 +1,6 @@
+import { clipboard } from '@mnwui/extras/device';
 import {
-  defineScreen, useAppState, useLoaderData, useNative, useNavigation, useRoute, useScreenLifecycle, useScreenOptions, type LoaderArgs,
+  Badge, defineScreen, useAppState, useLoaderData, useNative, useNavigation, useRoute, useScreenLifecycle, useScreenOptions, type LoaderArgs,
 } from '@mnwui/react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Bubble, entryOf, entryOfUnsent } from '../Bubble.tsx';
@@ -80,7 +81,7 @@ function RoomScreen() {
         ...(entry.unsent ? [{ id: 'discard', title: '送信をやめる', systemIcon: 'trash', destructive: true }] : []),
       ],
     });
-    if (choice === 'copy') await navigator.clipboard.writeText(entry.text!).catch(() => native.toast('コピーできませんでした'));
+    if (choice === 'copy') await clipboard.write(entry.text!);
     if (choice === 'retry') { await retry(entry.unsent!); void connection.sendWaiting(); }
     if (choice === 'discard') await discard(entry.unsent!);
     if (choice === 'retry' || choice === 'discard') await conversation.readUnsent();
@@ -108,7 +109,7 @@ function RoomScreen() {
       <div className="bottom">
         {!isAtEnd && (
           <button type="button" className="to-end" onClick={scrollToEnd} aria-label="最新のメッセージへ">
-            {newest > seen.current && <b className="badge">{newest - seen.current}</b>}
+            <Badge count={newest - seen.current} label={`新着${newest - seen.current}件`} />
           </button>
         )}
         <Composer roomId={id} onSend={(text) => void send({ text })} onPicture={(source) => void sendPictures(source)} />

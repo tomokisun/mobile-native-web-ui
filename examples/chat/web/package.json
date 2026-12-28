@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@mnwui/bridge": "*",
+    "@mnwui/extras": "*",
     "@mnwui/react": "*",
     "idb": "^8.0.4",
     "react": "^19.3.1",
