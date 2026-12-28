@@ -272,7 +272,8 @@ abstract class DemoTest {
     }
 
     protected fun tapUp() {
-        val up = device.wait(Until.findObject(By.desc(Pattern.compile("戻る|Navigate up|Back|上へ移動"))), 5_000)
+        // Android's own bar has a "Back" too while the keyboard is open, and that one only closes the keyboard.
+        val up = device.wait(Until.findObject(By.pkg(APP).desc(Pattern.compile("戻る|Navigate up|Back|上へ移動"))), 5_000)
         assertNotNull("no up button", up)
         press(up)
     }
