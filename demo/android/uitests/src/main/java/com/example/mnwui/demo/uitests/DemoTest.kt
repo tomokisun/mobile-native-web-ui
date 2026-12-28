@@ -147,18 +147,29 @@ abstract class DemoTest {
         fail(message)
     }
 
-    private fun countNodes(node: AccessibilityNodeInfo?): Int =
-        if (node == null) 0 else 1 + (0 until node.childCount).sumOf { countNodes(node.getChild(it)) }
+    private fun nodes(): List<String> {
+        val found = mutableListOf<String>()
+        fun visit(node: AccessibilityNodeInfo?) {
+            node ?: return
+            val label = listOfNotNull(node.text, node.contentDescription).joinToString(" / ").take(60)
+            found += "${node.className?.toString()?.substringAfterLast('.')} \"$label\" ${Rect().also(node::getBoundsInScreen).toShortString()}${if (node.isVisibleToUser) "" else " hidden"}"
+            for (index in 0 until node.childCount) visit(node.getChild(index))
+        }
+        runCatching { visit(uiAutomation.rootInActiveWindow) }
+        return found
+    }
 
     /** An accessibility client that missed an event keeps an old tree, although the app has the right one. */
-    private fun countNodes(): String {
-        val known = runCatching { countNodes(uiAutomation.rootInActiveWindow) }.getOrNull()
+    private fun compareNodes(): String {
+        val known = nodes()
         uiAutomation.clearCache()
-        return "$known known to the client, ${runCatching { countNodes(uiAutomation.rootInActiveWindow) }.getOrNull()} in the app"
+        val actual = nodes()
+        return "${known.size} known to the client, ${actual.size} in the app" +
+            (known - actual.toSet()).take(12).joinToString("") { "\n  only the client: $it" } + (actual - known.toSet()).take(12).joinToString("") { "\n  only the app: $it" }
     }
 
     private fun describeScreen(): String = buildString {
-        appendLine("nodes: ${countNodes()}")
+        appendLine("nodes: ${compareNodes()}")
         appendLine("state: " + runCatching { debug("state") }.getOrElse { it.toString() })
         appendLine("the pages got: " + runCatching { debug("touches") }.getOrElse { it.toString() })
         appendLine("ink: " + runCatching { Pixels().inkRatio(0.0, 0.2, 1.0, 0.6) }.getOrNull())
@@ -222,7 +233,7 @@ abstract class DemoTest {
         var missed = ""
         repeat(8) {
             val target = find(label, if (it == 0) 10_000 else 500)
-            if (it == 0 && target == null) missed = " (nodes before scrolling: ${countNodes()})"
+            if (it == 0 && target == null) missed = " (nodes before scrolling: ${compareNodes()})"
             // The page may redraw between finding a row and pressing it.
             if (runCatching { target!!.visibleBounds.height() > 8 && press(target).let { true } }.getOrDefault(false)) return
             scroll(Direction.DOWN, 0.4f)
