@@ -22,6 +22,8 @@ class ToggleTest : DemoTest() {
             .joinToString { "${it.className?.toString()?.substringAfterLast('.')} checkable ${it.isCheckable} checked ${it.isChecked} state ${it.stateDescription}" }
     }
 
+    private fun rows() = all(uiAutomation.rootInActiveWindow).mapNotNull { (it.text ?: it.contentDescription)?.toString() }.filter { "トートバッグ 1" in it }
+
     private fun follow(label: String, act: () -> Unit) {
         say("$label before: ${describe(label)}")
         act()
@@ -56,8 +58,17 @@ class ToggleTest : DemoTest() {
         openItem("トートバッグ 1")
         tap("お気に入り")
         device.pressBack()
-        val found = device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("トートバッグ 1 お気に入り")), 10_000) ||
-            device.hasObject(androidx.test.uiautomator.By.descContains("トートバッグ 1 お気に入り"))
+        val label = "トートバッグ 1 お気に入り"
+        val found = find(label, 10_000) != null
         say("back at once: ${if (found) "marked" else "LOST"}")
+        if (found) return
+        say("rows: ${rows()}")
+        uiAutomation.clearCache()
+        say("rows after clearing: ${rows()}")
+        Thread.sleep(8_000)
+        uiAutomation.clearCache()
+        say("rows after 8 s: ${rows()}")
+        scroll(androidx.test.uiautomator.Direction.DOWN, 0.2f)
+        say("rows after scrolling: ${rows()}")
     }
 }

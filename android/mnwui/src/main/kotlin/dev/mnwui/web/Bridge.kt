@@ -35,6 +35,7 @@ internal class Bridge(private val scope: CoroutineScope) : WebViewCompat.WebMess
 
     // The WebView only delivers messages from the origins this listener was added for.
     override fun onPostMessage(view: WebView, message: WebMessageCompat, sourceOrigin: Uri, isMainFrame: Boolean, replyProxy: JavaScriptReplyProxy) {
+        if (closed) println("like: native dropped ${message.data?.take(200)}")
         if (!isMainFrame || closed) return
         port = replyProxy
         val envelope = try {
@@ -90,6 +91,7 @@ internal class Bridge(private val scope: CoroutineScope) : WebViewCompat.WebMess
     }
 
     fun close() {
+        println("like: native close")
         closed = true
         delegate = null
         pending.values.forEach { it.completeExceptionally(BridgeException("terminated", "the WebView is gone")) }

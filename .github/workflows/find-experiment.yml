@@ -1,4 +1,4 @@
-# Temporary: finds out why a tap on a button now and then changes nothing. Goes away before this branch merges. A third time.
+# Temporary: finds out why a tap on a button now and then changes nothing. Goes away before this branch merges. A fourth time.
 name: Find experiment
 
 on:
@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [states, atonce-a, atonce-b, atonce-c, waited-a, waited-b]
+        name: [atonce-a, atonce-b, atonce-c, atonce-d]
     steps:
       - uses: actions/checkout@v4
         with:

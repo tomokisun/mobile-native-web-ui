@@ -310,6 +310,7 @@ internal class WebScreen(
 
     override fun deliver(event: NativeEvent) {
         val current = webView
+        if (event is NativeEvent.StoreQueriesInvalidated) println("like: native deliver to $url in $phase")
         // The loader may be waiting for this very data.
         val isAwaited = event is NativeEvent.StoreQueryChanged && phase == ScreenPhase.Loading
         if ((phase == ScreenPhase.Ready || isAwaited) && current != null) return current.bridge.send(event)
