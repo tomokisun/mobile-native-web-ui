@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [like-a, like-b, like-c, like-d, like-before83-a, like-before83-b, like-before83-c]
+        name: [toggle]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,13 +38,13 @@ jobs:
         run: ./gradlew :app:assembleDebug :uitests:assembleDebug
       - uses: ./.github/actions/android-emulator
         env:
-          ONLY: com.example.mnwui.demo.uitests.StateTest#STA02_queryUpdateReachesList
-          REPEAT: 60
+          ONLY: com.example.mnwui.demo.uitests.ToggleTest
+          REPEAT: 2
         with:
           script: bash demo/android/run-tests.sh || true
       - if: always()
         run: |
-          for log in $(grep -l "TestRunner *: failed" demo/android/results/*-logcat.txt) demo/android/results/only-1-logcat.txt; do
+          for log in demo/android/results/*-logcat.txt; do
             echo "== $log"
-            grep -E "like: | MNWUI |TestRunner *: (started|finished|failed)" "$log" | sed 's/ source: .*//' | cut -c1-260 | head -80
+            grep -E "like: |toggle: |TestRunner *: (started|finished|failed)" "$log" | sed 's/ source: .*//' | cut -c1-260 | head -80
           done
