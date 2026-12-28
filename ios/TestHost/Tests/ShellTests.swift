@@ -723,8 +723,9 @@ final class ShellTests: XCTestCase {
     func testATabIsNeverEmptyWhenItComesBack() async throws {
         try await start()
         try await waitVisible("/")
+        // The first page after the simulator has started can take more than a second to reach the screen.
+        try await wait("the first page is drawn", seconds: 10) { textPixels() > 100 }
         try await Task.sleep(for: .milliseconds(1_000))
-        XCTAssertGreaterThan(textPixels(), 100)
         let home = try XCTUnwrap(shell.visibleScreen?.webView?.webView)
         try await shell.selectTab(id: shell.manifest.tabs[1].id)
         try await waitVisible("/settings")
