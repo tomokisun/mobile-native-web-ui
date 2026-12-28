@@ -64,8 +64,8 @@ internal class WebScreen(
         private set
     /** The skeleton is up while the loader still runs. */
     var onFallback: (() -> Unit)? = null
-    /** Set while the app launches. The engine has to start then, which is no reason for a spinner yet. */
-    var onSlowLaunch: (() -> Unit)? = null
+    /** Set while the app launches. The page, its skeleton, an error or the spinner is there now, or the screen has closed. */
+    var onFirstContent: (() -> Unit)? = null
     private val adopted = CompletableDeferred<Unit>()
     var webView: ScreenWebView? = null
         private set
@@ -194,6 +194,7 @@ internal class WebScreen(
             events.forEach { webView?.bridge?.send(it) }
         }
         settled.complete(Unit)
+        onFirstContent?.invoke()
     }
 
     /** True when the screen is drawn or has failed within [timeoutMs]. */
@@ -293,6 +294,7 @@ internal class WebScreen(
         spinnerJob?.cancel()
         detach()
         settled.complete(Unit)
+        onFirstContent?.invoke()
     }
 
     // endregion
@@ -306,7 +308,7 @@ internal class WebScreen(
                 spinnerJob?.cancel()
                 spinner.isVisible = false
                 onFallback?.invoke()
-                onSlowLaunch?.invoke()
+                onFirstContent?.invoke()
             }
             is WebEvent.ScreenState -> {
                 state = event.value
@@ -382,10 +384,10 @@ internal class WebScreen(
         spinner.isVisible = false
         if (phase != ScreenPhase.Loading || snapshotView.drawable != null) return
         spinnerJob = shell.scope.launch {
-            if (onSlowLaunch != null) withTimeoutOrNull(ENGINE_MS) { adopted.await() }
+            if (onFirstContent != null) withTimeoutOrNull(ENGINE_MS) { adopted.await() }
             delay(300)
             spinner.isVisible = phase == ScreenPhase.Loading
-            onSlowLaunch?.invoke()
+            onFirstContent?.invoke()
         }
     }
 

@@ -11,9 +11,9 @@ import android.os.SystemClock
 import android.util.Log
 import android.util.Size
 import android.view.View
-import android.view.ViewTreeObserver
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.activity.BackEventCompat
@@ -75,7 +75,6 @@ import dev.mnwui.web.SparePool
 import dev.mnwui.web.WebEnvironment
 import dev.mnwui.web.isDebuggable
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -296,23 +295,19 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     }
 
     /**
-     * Draws nothing until the first screen is there, so the system's launch screen stays instead of an
-     * empty shell. The first frames take long, and the main thread, which the page needs to load, waits for them.
+     * Draws nothing until the first screen has something to show, so the system's launch screen stays instead of
+     * an empty shell. The first frames take long, and the main thread, which the page needs to load, waits for them.
      */
     private fun holdLaunchScreen(first: WebScreen) {
         // The window is on screen already when the app starts the shell later.
         if (view.isAttachedToWindow) return
-        val hold = ViewTreeObserver.OnPreDrawListener { false }
-        view.viewTreeObserver.addOnPreDrawListener(hold)
-        val release = scope.launch(start = CoroutineStart.LAZY) {
-            first.onSlowLaunch = null
+        // The app may take the shell out of its window before the first screen is there.
+        val hold = ViewTreeObserver.OnPreDrawListener { first.onFirstContent == null || !view.isAttachedToWindow }
+        first.onFirstContent = {
+            first.onFirstContent = null
             view.viewTreeObserver.removeOnPreDrawListener(hold)
         }
-        first.onSlowLaunch = { release.start() }
-        scope.launch {
-            first.awaitSettled(FIRST_SCREEN_MS)
-            release.start()
-        }
+        view.viewTreeObserver.addOnPreDrawListener(hold)
     }
 
     // region Updates
