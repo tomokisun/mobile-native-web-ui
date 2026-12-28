@@ -1,6 +1,7 @@
 import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 import { native, isNative } from '@mnwui/bridge';
 import { cx } from './cx.ts';
+import { useTyped } from './useTyped.ts';
 
 export interface SwitchProps {
   checked: boolean;
@@ -67,6 +68,7 @@ export interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElem
 }
 
 export function SearchField({ value, onChange, placeholder, onSubmit, className, ...rest }: SearchFieldProps) {
+  const { value: shown, typed, ...composition } = useTyped(value, onChange, rest);
   return (
     <form
       role="search"
@@ -79,13 +81,15 @@ export function SearchField({ value, onChange, placeholder, onSubmit, className,
     >
       <input
         {...rest}
+        {...composition}
         type="search"
         enterKeyHint="search"
         autoCorrect="off"
         autoCapitalize="off"
         aria-label={placeholder}
-        {...{ value, placeholder }}
-        onChange={(event) => onChange(event.target.value)}
+        value={shown}
+        placeholder={placeholder}
+        onChange={(event) => typed(event.target.value)}
       />
     </form>
   );

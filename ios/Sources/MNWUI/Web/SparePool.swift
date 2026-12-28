@@ -77,14 +77,16 @@ final class SparePool {
 
     /// Hosts a WebView while it draws a screen that is not on the stack yet.
     func park(_ webView: ScreenWebView) {
-        webView.webView.frame = parking.bounds
         hide(webView)
+        webView.webView.frame = parking.bounds
     }
 
     private func hide(_ webView: ScreenWebView) {
         // The status bar tap only works while a single scroll view in the window asks for it.
         webView.webView.scrollView.scrollsToTop = false
         parking.addSubview(webView.webView)
+        webView.webView.translatesAutoresizingMaskIntoConstraints = true
+        webView.webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     }
 
     /// Frees the spares under memory pressure. The next `take` or `replenish` brings them back.

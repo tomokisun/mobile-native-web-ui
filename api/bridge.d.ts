@@ -567,6 +567,10 @@ export interface Transport {
   }>): Promise<ResultEnvelope>;
   post(envelope: Envelope): void;
 }
+export interface TypingPayload {
+  inBar: boolean;
+  movesPage: boolean;
+}
 export interface UiModule {
   alert(params: AlertParams): ChoiceResult;
   actionSheet(params: MenuParams): ChoiceResult;
@@ -583,6 +587,8 @@ export interface WebEvents {
   'screen.failed': RuntimeErrorPayload;
   'screen.state': ScreenState;
   'screen.pan': PanPayload;
+  'screen.keyboard': EmptyPayload;
+  'screen.typing': TypingPayload;
   'app.mark': MarkPayload;
   'dev.manifest': Manifest;
 }

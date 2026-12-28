@@ -111,7 +111,7 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 
 iOS 26では、画面のどこを右へスワイプしても前の画面に戻ります。`<input type="range">` と、右へ戻せる横スクロールの上では戻りません。自作のスライダーや地図のように指で横に動かす部品には `data-mnwui-pan-x` 属性を付けてください。左端からのスワイプはいつでも効きます。
 
-画面の下端に固定する欄は `position: sticky; bottom: var(--mnwui-bottom-inset)` と書きます。`bottom: 0` では、スクロールの途中でホームインジケータやジェスチャーバーに重なります。
+画面の下端に固定する欄は `position: sticky; bottom: var(--mnwui-bottom-inset)` と書きます。`bottom: 0` では、スクロールの途中でホームインジケータやジェスチャーバーに重なります。キーボードが開いている間は、キーボードの真上に来ます。その欄に文字を入力するときは、上に見えている内容も一緒に動きます。
 
 `systemIcon` はSF Symbolsの名前です。タブでは、`selectedSystemIcon` がなければ塗りつぶしの記号(`.fill`)があるときそれを使います。Androidでは主なものを同梱のアイコンに置き換え、`androidIcon` を書くとアプリのdrawableを使います。
 
@@ -239,7 +239,7 @@ scannerは、iOSでは `NSCameraUsageDescription` が要ります。Androidで�
 | `SegmentedControl` | `value` `options` `onChange` `label` |
 | `SearchField` | `value` `onChange` `placeholder` `onSubmit` |
 | `EmptyState` | `title` `message` `icon` `action` |
-| `TextField` | `label` `value` `onChange` `error` `help` `multiline`(文字に合わせて伸びる) `inputRef` と、`input` の属性。`List` の行としても単独でも使う |
+| `TextField` | `label` `value` `onChange` `error` `help` `multiline`(文字に合わせて伸びる) `inputRef` と、`input` の属性。`List` の行としても単独でも使う。改行キーは `enterKeyHint` で変える |
 | `Checkbox` | `label` `checked` `onChange` `indeterminate` `name` `disabled` |
 | `CheckboxRow` | 行全体がチェックボックスになる `List` の行。`subtitle` と `Checkbox` のprops(`label` の代わりに中身) |
 | `RadioGroup` | `label` `value` `options` `onChange` `name`。`List.Section` の中に置く |

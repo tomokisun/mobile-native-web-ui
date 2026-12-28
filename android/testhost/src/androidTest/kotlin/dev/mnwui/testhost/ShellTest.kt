@@ -475,25 +475,33 @@ class ShellTest {
         assertTrue("${focused()}", focused()!!.startsWith("選ぶ"))
     }
 
-    /** The screen that slides away lies over the one that comes back. */
+    /** The screen that slides away lies over the one that comes back. It is gone when the slower finger goes up. */
     @Test
     fun aTapRightAfterGoingBackReachesTheScreenBelow() {
-        tap("アイテム 3")
-        waitVisible("/items/3")
-        val place = onMain { activity -> findAll(activity.shell.view) { it is WebView && it.isShown }.first().let { web -> IntArray(2).also(web::getLocationOnScreen) } }
-        waitFor("a spare") { status().warmSpareWebViews > 0 }
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        Espresso.pressBack()
-        SystemClock.sleep(60)
-        val down = SystemClock.uptimeMillis()
-        for ((action, at) in listOf(MotionEvent.ACTION_DOWN to 0L, MotionEvent.ACTION_UP to 40L)) {
-            SystemClock.sleep((down + at - SystemClock.uptimeMillis()).coerceAtLeast(0))
-            val event = MotionEvent.obtain(down, down + at, action, place[0] + 300f, onMain { it.shell.view.height } * 0.7f, 0)
-            event.source = InputDevice.SOURCE_TOUCHSCREEN
-            automation.injectInputEvent(event, true)
-            event.recycle()
+        for (held in listOf(40L, 250L)) {
+            tap("アイテム 3")
+            waitVisible("/items/3")
+            val place = onMain { activity -> findAll(activity.shell.view) { it is WebView && it.isShown }.first().let { web -> IntArray(2).also(web::getLocationOnScreen) } }
+            // Asked for now, because the busy main thread would hold the finger down until the tap is a long press.
+            val y = onMain { it.shell.view.height } * 0.7f
+            waitFor("a spare") { status().warmSpareWebViews > 0 }
+            Espresso.pressBack()
+            SystemClock.sleep(60)
+            val down = SystemClock.uptimeMillis()
+            for ((action, at) in listOf(MotionEvent.ACTION_DOWN to 0L, MotionEvent.ACTION_UP to held)) {
+                SystemClock.sleep((down + at - SystemClock.uptimeMillis()).coerceAtLeast(0))
+                val event = MotionEvent.obtain(down, down + at, action, place[0] + 300f, y, 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                automation.injectInputEvent(event, true)
+                event.recycle()
+            }
+            waitFor("the next screen, for a finger held for $held ms") {
+                status().screens.any { it.isVisible && it.url.startsWith("/items/") && it.phase == ScreenPhase.Ready } && status().screens.none { it.url == "/items/3" }
+            }
+            Espresso.pressBack()
+            waitVisible("/")
         }
-        waitFor("the next screen") { status().screens.any { it.isVisible && it.url.startsWith("/items/") && it.phase == ScreenPhase.Ready } && status().screens.none { it.url == "/items/3" } }
     }
 
     /** Drags a finger, in fractions of the screen. */
