@@ -61,6 +61,8 @@ internal class WebScreen(
 ) : Screen(context, shell.colors, id, url, route, presentation, openerId, options), ScreenWebViewOwner {
     companion object {
         private const val ENGINE_MS = 3_000L
+        /** Most pages are back sooner, and long before the user can go back to them. */
+        private const val PICTURE_MS = 100L
     }
 
     override var phase = if (restored == null) ScreenPhase.Idle else ScreenPhase.Hibernated
@@ -145,9 +147,13 @@ internal class WebScreen(
         settled = CompletableDeferred()
         val current = ++generation
         hideError()
-        showPicture()
         updateSpinner()
         shell.scope.launch { draw(current, restoring) }
+        // Decoding it takes the time of the page.
+        if (picture != null) shell.scope.launch {
+            delay(PICTURE_MS)
+            if (generation == current && phase == ScreenPhase.Loading) showPicture()
+        }
     }
 
     private suspend fun draw(current: Int, restoring: Boolean) {
@@ -238,7 +244,16 @@ internal class WebScreen(
         val wasLive = wantsLive
         wantsLive = live
         // A failed screen in view keeps its retry button. It loads again when the user comes back to it.
-        if (live) { if (phase != ScreenPhase.Failed || !wasLive) load() } else if (phase == ScreenPhase.Ready) shell.scope.launch { hibernate() }
+        if (live) {
+            if (phase != ScreenPhase.Failed || !wasLive) load()
+        } else if (phase == ScreenPhase.Ready) {
+            shell.scope.launch { hibernate() }
+        } else if (phase == ScreenPhase.Hibernated) {
+            // It may have come to be the one a back gesture shows, or no longer be it.
+            if (layout.isShown) showPicture() else if (shownPicture != null) shell.scope.launch {
+                shell.hibernating.withLock { shownPicture?.let { compress(it) } }
+            }
+        }
     }
 
     /** Its data may be within reach now. */
