@@ -2,6 +2,7 @@ import type { AnchorHTMLAttributes, Ref } from 'react';
 import { toUrl, type Href } from './href.ts';
 import { useRouter } from './navigation.ts';
 
+export type { Href };
 export interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> {
   href: Href;
   as?: Href;

@@ -175,6 +175,7 @@ data class ScreenOptions(
 }
 
 /** Everything the shell keeps to rebuild a screen after hibernation or a process kill. */
+@InternalMnwuiApi
 data class ScreenState(
     val scrollY: Double,
     /** Values written through `useScreenState`. */
@@ -202,6 +203,7 @@ data class ScreenState(
     }
 }
 
+@InternalMnwuiApi
 data class RenderParams(
     val screenId: String,
     val url: String,
@@ -239,6 +241,32 @@ data class RenderParams(
     }
 }
 
+/** iOS only: the page's own background, drawn behind the bars too. */
+@InternalMnwuiApi
+data class ScreenBackground(
+    /** `#rrggbb` */
+    val color: String,
+    val dark: Boolean,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("color", color)
+        json.put("dark", dark)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): ScreenBackground {
+            val json = JsonField.record(value)
+            return ScreenBackground(
+                color = JsonField.read(json, "color", JsonField::string),
+                dark = JsonField.read(json, "dark", JsonField::boolean),
+            )
+        }
+    }
+}
+
+@InternalMnwuiApi
 enum class FrameSource(val wire: String) {
     Raf("raf"),
     Timeout("timeout"),;
@@ -249,6 +277,7 @@ enum class FrameSource(val wire: String) {
     }
 }
 
+@InternalMnwuiApi
 data class RenderResult(
     val url: String,
     val receivedAt: Double,
@@ -284,7 +313,7 @@ data class OpenParams(
     val url: String,
     /** Overrides the presentation in the route manifest. */
     val presentation: Presentation? = null,
-    /** Epoch milliseconds of the tap, for the tap-to-push metric. */
+    /** Epoch milliseconds of the tap. Tells the second of two fast taps, and how long the push took. */
     val tappedAt: Double? = null,
 ) {
     fun toJson(): JSONObject {
@@ -380,6 +409,29 @@ data class SwitchTabParams(
             val json = JsonField.record(value)
             return SwitchTabParams(
                 id = JsonField.read(json, "id", JsonField::string),
+            )
+        }
+    }
+}
+
+data class TabBadgeParams(
+    val id: String,
+    /** Absent removes the badge. */
+    val text: String? = null,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("id", id)
+        text?.let { json.put("text", it) }
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): TabBadgeParams {
+            val json = JsonField.record(value)
+            return TabBadgeParams(
+                id = JsonField.read(json, "id", JsonField::string),
+                text = JsonField.readOrNull(json, "text", JsonField::string),
             )
         }
     }
@@ -1454,6 +1506,7 @@ data class BadgeParams(
     }
 }
 
+@InternalMnwuiApi
 data class ConfirmBackResult(
     val allow: Boolean,
 ) {
@@ -1646,6 +1699,7 @@ data class QueryChangedPayload(
     }
 }
 
+@InternalMnwuiApi
 data class RuntimeReadyPayload(
     val at: Double,
     val bundleVersion: String,
@@ -1668,6 +1722,7 @@ data class RuntimeReadyPayload(
     }
 }
 
+@InternalMnwuiApi
 data class RuntimeErrorPayload(
     /** The class of the error, such as `TypeError`. */
     val name: String? = null,
@@ -1694,6 +1749,7 @@ data class RuntimeErrorPayload(
     }
 }
 
+@InternalMnwuiApi
 data class MarkPayload(
     val name: String,
     val at: Double,
@@ -1719,6 +1775,52 @@ data class MarkPayload(
     }
 }
 
+@InternalMnwuiApi
+data class PanPayload(
+    val active: Boolean,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("active", active)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): PanPayload {
+            val json = JsonField.record(value)
+            return PanPayload(
+                active = JsonField.read(json, "active", JsonField::boolean),
+            )
+        }
+    }
+}
+
+@InternalMnwuiApi
+data class TypingPayload(
+    /** The field is in a bar, and so in sight wherever the page is. */
+    val inBar: Boolean,
+    /** The bar is at the bottom of a page that scrolls. The page moves with it when the keyboard does. */
+    val movesPage: Boolean,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("inBar", inBar)
+        json.put("movesPage", movesPage)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): TypingPayload {
+            val json = JsonField.record(value)
+            return TypingPayload(
+                inBar = JsonField.read(json, "inBar", JsonField::boolean),
+                movesPage = JsonField.read(json, "movesPage", JsonField::boolean),
+            )
+        }
+    }
+}
+
+@InternalMnwuiApi
 enum class PlatformName(val wire: String) {
     Ios("ios"),
     Android("android"),
@@ -1777,6 +1879,7 @@ data class ShellLanguage(
 }
 
 /** Injected as `window.__MNWUI_SHELL__` before any page script runs. */
+@InternalMnwuiApi
 data class ShellInfo(
     val platform: PlatformName,
     val sdkVersion: String,
@@ -2080,6 +2183,7 @@ data class Manifest(
 }
 
 /** What `mnwui-release` publishes. A shell takes the first release it is eligible for. */
+@InternalMnwuiApi
 data class ReleaseFeed(
     val releases: List<SignedRelease>,
 ) {
@@ -2099,6 +2203,7 @@ data class ReleaseFeed(
     }
 }
 
+@InternalMnwuiApi
 data class SignedRelease(
     /** Base64 of the UTF-8 JSON of a `Release`. */
     val payload: String,
@@ -2123,6 +2228,7 @@ data class SignedRelease(
     }
 }
 
+@InternalMnwuiApi
 data class Release(
     val version: Int,
     val bundleVersion: String,
@@ -2160,6 +2266,7 @@ data class Release(
 }
 
 /** Served as `files/<sha256>` next to the feed, compressed with raw deflate. */
+@InternalMnwuiApi
 data class ReleaseFile(
     val path: String,
     /** Hash and size of the uncompressed file. */
@@ -2191,6 +2298,7 @@ data class ReleaseFile(
 }
 
 /** Served as `deltas/<base>-<sha256 of the file>`, compressed with raw deflate. */
+@InternalMnwuiApi
 data class ReleaseDelta(
     /** Where the earlier bundle has the file. */
     val path: String,
@@ -2220,6 +2328,11 @@ interface NavigationModule {
     suspend fun push(params: OpenParams, screen: ScreenHandle): OpenResult
     /** Opens a URL modally; `presentation` defaults to `modal` unless the manifest says `sheet`. */
     suspend fun present(params: OpenParams, screen: ScreenHandle): OpenResult
+    /**
+     * A finger is on a link to this URL. The shell may draw the screen ahead of `push`, for routes with
+     * `preload` only, and throws it away when `push` does not follow within a second.
+     */
+    suspend fun prepare(params: OpenParams, screen: ScreenHandle)
     /** Swaps the current screen without animation. */
     suspend fun replace(params: ReplaceParams, screen: ScreenHandle): OpenResult
     /** Goes back one screen. Closes the modal when called on its first screen. */
@@ -2230,6 +2343,8 @@ interface NavigationModule {
     /** Stores a result that is delivered however the screen ends up closing. */
     suspend fun setResult(params: CloseParams, screen: ScreenHandle)
     suspend fun switchTab(params: SwitchTabParams, screen: ScreenHandle)
+    /** Shows a short text on the tab, such as an unread count, until it is replaced or the app ends. */
+    suspend fun setTabBadge(params: TabBadgeParams, screen: ScreenHandle)
     /** While enabled, the shell asks `screen.confirmBack` before leaving the screen. */
     suspend fun setBackGuard(params: BackGuardParams, screen: ScreenHandle)
 }
@@ -2333,12 +2448,14 @@ class NativeModuleSet(
         when (method) {
             "navigation.push" -> return this.navigation.push(OpenParams.fromJson(params), screen).toJson()
             "navigation.present" -> return this.navigation.present(OpenParams.fromJson(params), screen).toJson()
+            "navigation.prepare" -> this.navigation.prepare(OpenParams.fromJson(params), screen)
             "navigation.replace" -> return this.navigation.replace(ReplaceParams.fromJson(params), screen).toJson()
             "navigation.pop" -> this.navigation.pop(CloseParams.fromJson(params), screen)
             "navigation.popToRoot" -> this.navigation.popToRoot(screen)
             "navigation.dismiss" -> this.navigation.dismiss(CloseParams.fromJson(params), screen)
             "navigation.setResult" -> this.navigation.setResult(CloseParams.fromJson(params), screen)
             "navigation.switchTab" -> this.navigation.switchTab(SwitchTabParams.fromJson(params), screen)
+            "navigation.setTabBadge" -> this.navigation.setTabBadge(TabBadgeParams.fromJson(params), screen)
             "navigation.setBackGuard" -> this.navigation.setBackGuard(BackGuardParams.fromJson(params), screen)
             "screen.setOptions" -> this.screen.setOptions(ScreenOptions.fromJson(params), screen)
             "ui.alert" -> return this.ui.alert(AlertParams.fromJson(params), screen).toJson()
@@ -2385,6 +2502,7 @@ class NativeModuleSet(
 }
 
 /** Native → web calls on `screen`. */
+@InternalMnwuiApi
 class WebScreenModuleCalls(private val bridge: WebCaller) {
     suspend fun render(params: RenderParams): RenderResult =
         RenderResult.fromJson(bridge.call("screen", "render", params.toJson()))
@@ -2424,20 +2542,30 @@ sealed class NativeEvent(val topic: String, val payload: JSONObject) {
     class StoreQueriesInvalidated(val value: dev.mnwui.contract.QueryInvalidateParams) : NativeEvent("store.queriesInvalidated", value.toJson())
     /** Writes were added, sent, refused or removed, or the screen that was sending is gone. */
     class OutboxChanged : NativeEvent("outbox.changed", JSONObject())
+    /** An event of the app itself. */
+    class Custom(topic: String, payload: JSONObject) : NativeEvent(topic, payload)
 }
 
 /** Web → native events. */
+@InternalMnwuiApi
 sealed class WebEvent {
     /** React, the SDK and the app's shared chunks are evaluated; the WebView can take a screen. */
     class RuntimeReady(val value: dev.mnwui.contract.RuntimeReadyPayload) : WebEvent()
     class RuntimeError(val value: dev.mnwui.contract.RuntimeErrorPayload) : WebEvent()
     /** The screen drew its own skeleton while the loader runs; the shell hides its spinner. */
     class ScreenFallback : WebEvent()
+    class ScreenBackground(val value: dev.mnwui.contract.ScreenBackground) : WebEvent()
     class ScreenReady(val value: dev.mnwui.contract.RenderResult) : WebEvent()
     /** A component threw after `screen.ready`. The shell shows its error view with a retry button. */
     class ScreenFailed(val value: dev.mnwui.contract.RuntimeErrorPayload) : WebEvent()
     /** Sent when scrolling or input settles, so a killed process can be restored. */
     class ScreenState(val value: dev.mnwui.contract.ScreenState) : WebEvent()
+    /** A finger is on something that moves sideways, so swiping there must not go back. iOS only. */
+    class ScreenPan(val value: dev.mnwui.contract.PanPayload) : WebEvent()
+    /** The code of the screen focused a text field, for which the page may not open the keyboard itself. */
+    class ScreenKeyboard : WebEvent()
+    /** The user goes to a text field. iOS only. */
+    class ScreenTyping(val value: dev.mnwui.contract.TypingPayload) : WebEvent()
     class AppMark(val value: dev.mnwui.contract.MarkPayload) : WebEvent()
     /** The routes as they are now. Only pages of a dev server send it, and only shells that load one listen. */
     class DevManifest(val value: dev.mnwui.contract.Manifest) : WebEvent()
@@ -2448,9 +2576,13 @@ sealed class WebEvent {
             "runtime.ready" -> RuntimeReady(dev.mnwui.contract.RuntimeReadyPayload.fromJson(payload))
             "runtime.error" -> RuntimeError(dev.mnwui.contract.RuntimeErrorPayload.fromJson(payload))
             "screen.fallback" -> ScreenFallback()
+            "screen.background" -> ScreenBackground(dev.mnwui.contract.ScreenBackground.fromJson(payload))
             "screen.ready" -> ScreenReady(dev.mnwui.contract.RenderResult.fromJson(payload))
             "screen.failed" -> ScreenFailed(dev.mnwui.contract.RuntimeErrorPayload.fromJson(payload))
             "screen.state" -> ScreenState(dev.mnwui.contract.ScreenState.fromJson(payload))
+            "screen.pan" -> ScreenPan(dev.mnwui.contract.PanPayload.fromJson(payload))
+            "screen.keyboard" -> ScreenKeyboard()
+            "screen.typing" -> ScreenTyping(dev.mnwui.contract.TypingPayload.fromJson(payload))
             "app.mark" -> AppMark(dev.mnwui.contract.MarkPayload.fromJson(payload))
             "dev.manifest" -> DevManifest(dev.mnwui.contract.Manifest.fromJson(payload))
             else -> null
@@ -2463,12 +2595,14 @@ object ContractCapabilities {
     val versions: Map<String, Int> = mapOf(
         "navigation.push" to 1,
         "navigation.present" to 1,
+        "navigation.prepare" to 1,
         "navigation.replace" to 1,
         "navigation.pop" to 1,
         "navigation.popToRoot" to 1,
         "navigation.dismiss" to 1,
         "navigation.setResult" to 1,
         "navigation.switchTab" to 1,
+        "navigation.setTabBadge" to 1,
         "navigation.setBackGuard" to 1,
         "screen.setOptions" to 1,
         "ui.alert" to 1,

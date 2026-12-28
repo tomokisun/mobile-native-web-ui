@@ -1,11 +1,13 @@
 package dev.mnwui.telemetry
 
+import dev.mnwui.contract.InternalMnwuiApi
 import org.json.JSONObject
 
 /**
  * Adds up metric events. Only fields named here get into a report, so a new field of an event stays on the device
  * until someone decides otherwise. iOS has the same rules; packages/bridge/fixtures/telemetry.json tests both.
  */
+@InternalMnwuiApi
 class TelemetryCollector(
     private val marks: Set<String>, private val includeErrorMessages: Boolean,
     /** When the first report starts, in epoch milliseconds. */
@@ -20,7 +22,7 @@ class TelemetryCollector(
     private val timings = LinkedHashMap<Series, Values>()
     private val errors = LinkedHashMap<ErrorKey, Seen>()
 
-    val isEmpty get() = counts.isEmpty() && timings.isEmpty()
+    val isEmpty: Boolean get() = counts.isEmpty() && timings.isEmpty()
 
     fun record(name: String, at: Double, fields: Map<String, Any?>) {
         val route = fields["route"] as? String

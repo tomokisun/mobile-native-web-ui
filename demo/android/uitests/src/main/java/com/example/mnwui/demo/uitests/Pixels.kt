@@ -2,7 +2,6 @@ package com.example.mnwui.demo.uitests
 
 import android.graphics.Bitmap
 import android.util.Base64
-import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
 import kotlin.math.abs
 
@@ -37,6 +36,6 @@ class Pixels(private val bitmap: Bitmap = capture()) {
         }
 
         fun capture(): Bitmap =
-            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+            uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
     }
 }

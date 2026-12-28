@@ -3,6 +3,8 @@ import type { NativeEvents, NativeModules, ShellInfo } from './contract.ts';
 import { BridgeError, type NativeTopic, type ResultEnvelope } from './envelope.ts';
 import { contractCapabilities } from './generated/capabilities.ts';
 
+export { resetBridge };
+
 type MaybePromise<T> = T | Promise<T>;
 export type ShellHandlers = {
   [M in keyof NativeModules]?: {
@@ -20,8 +22,8 @@ export function installHandlers(handlers: ShellHandlers, info: Partial<ShellInfo
         try {
           return { v: 1, kind: 'result', id, ok: true, value: await fn?.(params) };
         } catch (error) {
-          const code = error instanceof BridgeError ? error.code : 'error';
-          return { v: 1, kind: 'result', id, ok: false, error: { code, message: String(error) } };
+          const code = error instanceof BridgeError ? error.code : 'native_error';
+          return { v: 1, kind: 'result', id, ok: false, error: { code, message: error instanceof Error ? error.message : String(error) } };
         }
       },
       post(envelope) {

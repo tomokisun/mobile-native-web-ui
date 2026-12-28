@@ -8,11 +8,13 @@ import dev.mnwui.contract.NativeEvent
 import dev.mnwui.contract.Presentation
 import dev.mnwui.contract.ScreenHandle
 import dev.mnwui.contract.ScreenOptions
+import kotlinx.coroutines.sync.Mutex
 import org.json.JSONObject
 
 /** One entry on a native stack. */
 internal abstract class Screen(
     context: Context,
+    colors: ShellColors?,
     override val id: String,
     override val url: String,
     override val route: String,
@@ -21,8 +23,10 @@ internal abstract class Screen(
     val openerId: String?,
     private val staticOptions: ScreenOptions,
 ) : ScreenHandle, MetricSource {
-    val layout = ScreenLayout(context)
+    val layout = ScreenLayout(context, colors)
     var stack: ScreenStack? = null
+    /** Held by the first of the page's calls that wait for the screen to be on its stack. */
+    val placing = Mutex()
     var result: Any? = null
 
     /** Set once the closing animation starts. */
@@ -31,6 +35,12 @@ internal abstract class Screen(
         set(value) {
             field = value
             stack?.backStateChanged()
+        }
+    /** Android looks at this only while the view is visible, so other tabs and closed screens do not count. */
+    var keepsAwake = false
+        set(value) {
+            field = value
+            layout.keepScreenOn = value && stack?.top.let { it == null || it === this }
         }
     var navigation = ScreenLayout.Navigation.None
         set(value) {
@@ -58,8 +68,8 @@ internal abstract class Screen(
 }
 
 internal class NativeScreen(
-    context: Context, id: String, url: String, route: String, presentation: Presentation, openerId: String?, options: ScreenOptions,
-) : Screen(context, id, url, route, presentation, openerId, options) {
+    context: Context, colors: ShellColors?, id: String, url: String, route: String, presentation: Presentation, openerId: String?, options: ScreenOptions,
+) : Screen(context, colors, id, url, route, presentation, openerId, options) {
     override val phase = ScreenPhase.Native
 
     fun setContent(view: View) = layout.body.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))

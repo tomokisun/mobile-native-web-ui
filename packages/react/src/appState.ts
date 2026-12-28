@@ -1,5 +1,6 @@
 import { native, on, type Json } from '@mnwui/bridge';
 import { useCallback, useSyncExternalStore } from 'react';
+import { useLatest } from './hooks.ts';
 
 const values = new Map<string, Json>();
 const listeners = new Map<string, Set<() => void>>();
@@ -34,10 +35,16 @@ export const appState = {
   },
 };
 
-export function useAppState<T>(key: string, initial: T): [T, (value: T | null) => Promise<void>] {
+/** Like `useScreenState`, shared by every screen. `null` goes back to `initial`. */
+export function useAppState<T>(key: string, initial: T): [T, (next: T | null | ((previous: T) => T | null)) => Promise<void>] {
+  const latest = useLatest(initial);
   const value = useSyncExternalStore(
     useCallback((listener) => appState.subscribe(key, listener), [key]),
     () => appState.get<T>(key),
   );
-  return [value ?? initial, useCallback((next) => appState.set(key, next as Json), [key])];
+  const set = useCallback((next: T | null | ((previous: T) => T | null)) => {
+    const previous = () => appState.get<T>(key) ?? latest.current;
+    return appState.set(key, (typeof next === 'function' ? (next as (previous: T) => T | null)(previous()) : next) as Json);
+  }, [key, latest]);
+  return [value ?? initial, set];
 }

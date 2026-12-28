@@ -32,7 +32,7 @@ function ReviewForm() {
   return (
     <form className="page" onSubmit={(e) => e.preventDefault()}>
       <SegmentedControl label="点数" options={['1', '2', '3', '4', '5'].map((n) => ({ value: n, label: `${n}点` }))} value={rating} onChange={setRating} />
-      <textarea aria-label="コメント" placeholder="コメント" rows={5} value={comment} onChange={(e) => setComment(e.target.value)} />
+      <textarea name="comment" aria-label="コメント" placeholder="コメント" rows={5} value={comment} onChange={(e) => setComment(e.target.value)} />
     </form>
   );
 }

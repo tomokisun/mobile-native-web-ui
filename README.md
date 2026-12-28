@@ -5,12 +5,14 @@
 - [ガイドの目次](docs/guides/README.md)
 - [導入ガイド](docs/getting-started.md)
 - [対応表](docs/compatibility.md)
+- [テストの書き方](docs/testing.md)
 - [公開API](docs/public-api.md)
 - [Webバンドルの更新を配る](docs/updates.md)
 - [運用ガイド](docs/monitoring.md)
 - [公開の手順](docs/releasing.md)
 - [アーキテクチャ設計](docs/architecture.md)
 - [Phase 0 PoC計画](docs/phase0-poc-plan.md)
+- [デモアプリの試し方](demo/README.md)
 
 ## ドキュメントサイト
 

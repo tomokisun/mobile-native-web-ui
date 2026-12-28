@@ -45,7 +45,7 @@ public final class OtlpExporter: @unchecked Sendable {
         if 200..<300 ~= status { return }
         let message = "\(status) from \(request.url!.absoluteString)"
         if 400..<500 ~= status, status != 408, status != 429 { throw UndeliverableReport(message) }
-        throw BridgeError(code: "http_\(status)", message: message)
+        throw URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: message])
     }
 
     // MARK: Format
