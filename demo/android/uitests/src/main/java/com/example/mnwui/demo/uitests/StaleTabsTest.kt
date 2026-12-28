@@ -41,7 +41,6 @@ class StaleTabsTest : DemoTest() {
             if (native("ラボ", 4_000) == null) {
                 stale++
                 say("round $round, tapped at $tapped, now ${SystemClock.uptimeMillis()}")
-                say(compareNodes())
                 say(events.joinToString("\n"))
             }
         }

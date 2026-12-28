@@ -1,4 +1,4 @@
-# Temporary: looks for why tabs under the closing keyboard now and then stay hidden. Goes away before this branch merges.
+# Temporary: finds out why tabs under the closing keyboard now and then stay hidden. Goes away before this branch merges.
 name: Find experiment
 
 on:
