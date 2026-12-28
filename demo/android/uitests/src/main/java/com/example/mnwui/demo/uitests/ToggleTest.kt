@@ -18,8 +18,8 @@ class ToggleTest : DemoTest() {
 
     private fun describe(label: String): String {
         uiAutomation.clearCache()
-        return all(uiAutomation.rootInActiveWindow).filter { it.isCheckable && (it.text ?: it.contentDescription)?.toString() == label }
-            .joinToString { "${it.className?.toString()?.substringAfterLast('.')} checked ${it.isChecked} state ${it.stateDescription}" }
+        return all(uiAutomation.rootInActiveWindow).filter { (it.text ?: it.contentDescription)?.toString() == label }
+            .joinToString { "${it.className?.toString()?.substringAfterLast('.')} checkable ${it.isCheckable} checked ${it.isChecked} state ${it.stateDescription}" }
     }
 
     private fun follow(label: String, act: () -> Unit) {
@@ -41,8 +41,13 @@ class ToggleTest : DemoTest() {
         launch()
         openItem("トートバッグ 1")
         for (round in 1..2) for (label in listOf("お気に入り", "plain")) follow(label) { tap(label) }
+        scroll(androidx.test.uiautomator.Direction.DOWN, 0.2f)
+        say("after scrolling: ${describe("お気に入り")}, ${describe("plain")}")
         launch()
         openLab("UIキット")
         for (round in 1..2) follow("通知") { expectSwitch("通知").click() }
+        launch()
+        openLab("入力の部品")
+        for (label in listOf("牛乳を入れる", "Mサイズ", "在庫あり")) follow(label) { tap(label) }
     }
 }
