@@ -1,0 +1,90 @@
+# Temporary: goes away before this branch merges. Runs the new test against the code before the fix, and STA02 again and again with the fix.
+name: Find experiment
+
+on:
+  push:
+    branches: [claude/project-thread-uagjhw]
+    paths: ['.github/workflows/find-experiment.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  before-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git checkout 2d1f44f0 -- android/mnwui android/contract/src/main && git status --short
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build -w @mnwui/integration-web
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - working-directory: android
+        run: ./gradlew :testhost:assembleDebug :testhost:assembleDebugAndroidTest
+      - uses: ./.github/actions/android-emulator
+        env:
+          ONLY: ShellTest#aClosingPageStillChangesDataButOpensNothing
+          REPEAT: 3
+        with:
+          script: bash android/testhost/run-tests.sh || true
+
+  before-ios:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git checkout 2d1f44f0 -- ios/Sources && git status --short
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build -w @mnwui/integration-web
+      - run: (which xcodegen || brew install xcodegen) > /dev/null; cd ios/TestHost && xcodegen
+      - working-directory: ios/TestHost
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
+          xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" > /dev/null
+          xcodebuild test -project TestHost.xcodeproj -scheme TestHost -destination "id=$UDID" -derivedDataPath DerivedData -parallel-testing-enabled NO \
+            -only-testing:TestHostTests/ShellTests/testAClosingPageStillChangesDataButOpensNothing > test.log 2>&1 || true
+          grep -E "error:|Test Case.*(passed|failed)|Executed|\*\* TEST" test.log | sort -u | head -40
+          grep -A8 "timed out:" test.log | head -20 || true
+
+  sta02:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [sta02-a, sta02-b, sta02-c, sta02-d]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build -w @mnwui/demo-web && node demo/tools/make-releases.mjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - working-directory: demo/android
+        run: ./gradlew :app:assembleDebug :uitests:assembleDebug
+      - uses: ./.github/actions/android-emulator
+        env:
+          ONLY: com.example.mnwui.demo.uitests.StateTest#STA02_queryUpdateReachesList
+          REPEAT: 60
+        with:
+          script: bash demo/android/run-tests.sh || true
