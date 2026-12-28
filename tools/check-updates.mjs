@@ -51,7 +51,7 @@ function configure() {
   edit('ios/Starter/App.swift', [['        configuration.session = Session()\n',
     `        configuration.session = Session()\n        configuration.updates = UpdateConfiguration(url: URL(string: "${FEED}")!, publicKey: "${publicKey}")\n`]]);
   edit('android/app/src/main/kotlin/com/example/starter/MainActivity.kt', [
-    ['                session = Session(),\n', `                session = Session(),\n                updates = UpdateConfiguration(url = "${FEED}", publicKey = "${publicKey}"),\n`],
+    ['                session = Session(this),\n', `                session = Session(this),\n                updates = UpdateConfiguration(url = "${FEED}", publicKey = "${publicKey}"),\n`],
     ['import dev.mnwui.shell.ShellConfiguration\n', 'import dev.mnwui.shell.ShellConfiguration\nimport dev.mnwui.shell.UpdateConfiguration\n'],
   ]);
 }
