@@ -207,7 +207,12 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard let before = beforeLayout, let content = webView?.webView, before.frame.width == content.frame.width else { return }
+        guard let before = beforeLayout, let content = webView?.webView else { return }
+        guard before.frame.width == content.frame.width else {
+            // The page ends somewhere else at another width.
+            keptPosition = nil
+            return
+        }
         let scrollView = content.scrollView
         let isMoved = moveWithKeyboard(before.end - pageEnd, from: before.offset)
         if content.frame.maxY < before.frame.maxY {
