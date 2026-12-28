@@ -1,0 +1,50 @@
+# Temporary: repeats the tests that could not find what is on screen. Goes away before this branch merges.
+name: Find experiment
+
+on:
+  push:
+    branches: [claude/project-thread-uagjhw]
+    paths: ['.github/workflows/find-experiment.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: str12-a, only: StressTest#STR12_goingBackWithTheKeyboardOpen }
+          - { name: str12-b, only: StressTest#STR12_goingBackWithTheKeyboardOpen }
+          - { name: str12-c, only: StressTest#STR12_goingBackWithTheKeyboardOpen }
+          - { name: a11y03, only: AccessibilityTest#A11Y03_auditPasses }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build -w @mnwui/demo-web && node demo/tools/make-releases.mjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - working-directory: demo/android
+        run: ./gradlew :app:assembleDebug :uitests:assembleDebug
+      - uses: ./.github/actions/android-emulator
+        env:
+          ONLY: com.example.mnwui.demo.uitests.${{ matrix.only }}
+          REPEAT: 60
+        with:
+          script: bash demo/android/run-tests.sh
+      - if: always()
+        run: |
+          for log in $(grep -l "TestRunner *: failed" demo/android/results/*-logcat.txt); do
+            echo "== $log"
+            grep -E "ByMatcher|BySelector|UiDevice|QueryController|A11y|Accessibility|MNWUI|InputMethod|ImeTracker|TestRunner *: (started|finished|failed)" "$log" | cut -c1-230 | tail -150
+          done
