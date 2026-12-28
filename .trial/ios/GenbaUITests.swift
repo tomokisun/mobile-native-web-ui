@@ -18,6 +18,19 @@ final class GenbaUITests: XCTestCase {
         app.webViews.buttons["送信"].tap()
     }
 
+    /// The list did not come within a minute once. Slow, stuck, or a tap that got lost?
+    func test0Login() {
+        continueAfterFailure = true
+        app.launch(); print("TRIAL \(Date()) launched")
+        see("ログインしてください", 180); app.webViews.buttons["ログイン"].firstMatch.tap(); print("TRIAL \(Date()) tapped")
+        see("第40工区", 60)
+        if testRun!.failureCount > 0 {
+            see("第40工区", 120)
+            let button = app.webViews.buttons["ログイン"].firstMatch
+            if button.exists { button.tap(); print("TRIAL \(Date()) tapped again"); see("第40工区", 60) }
+        }
+    }
+
     func test1Online() {
         app.launch()
         see("ログインしてください", 120); print("TRIAL buttons \(app.webViews.buttons.matching(identifier: "ログイン").count)"); app.webViews.buttons["ログイン"].firstMatch.tap(); print("TRIAL \(Date()) tapped")

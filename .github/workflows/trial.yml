@@ -7,7 +7,7 @@ on:
 jobs:
   ios:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -29,12 +29,20 @@ jobs:
           xcrun simctl boot "$UDID" &
           run() { xcodebuild "$@" -project Genba.xcodeproj -scheme Genba -destination "id=$UDID" -derivedDataPath DerivedData -scmProvider system -parallel-testing-enabled NO > test.log 2>&1 && ok=0 || ok=1; grep -E "error:|Test Case|^TRIAL|^TREE" test.log | cut -c1-300 | awk '!seen[$0]++' | head -150 || true; [ $ok = 0 ] || { failed=1; grep -E "^ +t = " test.log | grep -vE "Checking|Capturing|Requesting|Find" | tail -25; }; }
           failed=0
-          run build-for-testing; xcrun simctl bootstatus "$UDID" > /dev/null
-          one() { run test-without-building -only-testing:GenbaUITests/GenbaUITests/$1; }
-          node "$repo/.trial/server.mjs" > server.log & server=$!; sleep 2; curl -s -o /dev/null -w '%{http_code}\n' -H 'Authorization: Bearer x' 'http://localhost:8787/reports?offset=0'
-          one test1Online; kill $server; wait $server || true
-          one test2ServerDown
-          node "$repo/.trial/server.mjs" >> server.log & server=$!; sleep 2
-          one test3Back; kill $server; tail -40 server.log
-          xcrun simctl spawn "$UDID" log show --last 20m --style compact --predicate 'process == "Genba" AND (subsystem == "dev.mnwui" OR eventMessage CONTAINS "localhost" OR eventMessage CONTAINS "8787" OR eventMessage CONTAINS "SecItem")' | cut -c1-300 | tail -60 || true
+          run build-for-testing; type=$(xcrun simctl list devices -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(f\"{x['deviceTypeIdentifier']} {k}\" for k in d for x in d[k] if x['udid']=='$UDID'))")
+          xcrun simctl bootstatus "$UDID" > /dev/null; xcrun simctl shutdown "$UDID"
+          node "$repo/.trial/server.mjs" >> server.log & sleep 2
+          # A simulator that has never started before is where it happened.
+          for i in 1 2 3 4 5 6; do
+            UDID=$(xcrun simctl create "trial$i" $type); echo "== $i $(date -u +%T)"
+            xcrun simctl bootstatus "$UDID" -b > /dev/null; echo "booted $(date -u +%T)"
+            : > server.log; before=$failed; failed=0
+            run test-without-building -only-testing:GenbaUITests/GenbaUITests/test0Login; cat server.log
+            if [ $failed = 1 ]; then
+              xcrun simctl spawn "$UDID" log show --last 8m --signpost --style compact --predicate 'process == "Genba" AND subsystem == "dev.mnwui"' | cut -c1-260 | tail -80 || true
+              xcrun simctl spawn "$UDID" log show --last 8m --style compact --predicate '(process == "Genba" OR process CONTAINS "WebKit") AND subsystem == "com.apple.WebKit" AND (category == "Network" OR category == "Loading" OR category == "Process" OR category == "ResourceLoading")' | cut -c1-260 | tail -80 || true
+            fi
+            [ $before = 0 ] || failed=1
+            xcrun simctl shutdown "$UDID"; xcrun simctl delete "$UDID"
+          done
           exit $failed
