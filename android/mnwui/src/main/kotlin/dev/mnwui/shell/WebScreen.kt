@@ -249,7 +249,12 @@ internal class WebScreen(
         val current = webView ?: return
         webView = null
         shell.offline.release(id)
-        shell.pool.release(current)
+        val session = shell.sessions
+        shell.pool.release(current) { method, params ->
+            // The next user must not get what the last one did.
+            if (session != shell.sessions || !shell.outlivesScreen(method)) throw BridgeException("screen_closed", method)
+            shell.dispatch(method, params, this)
+        }
     }
 
     /** The renderer died: draw the same screen again from the last known state. */

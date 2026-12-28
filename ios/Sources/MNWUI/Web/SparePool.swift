@@ -60,10 +60,11 @@ final class SparePool {
     /// Takes back a WebView whose screen closed or hibernated. The only place screens let go of one.
     /// It becomes a spare, long before a replacement would finish launching. The pool may hold one
     /// more than `capacity` for a while, so going back and forth does not launch processes at all.
-    func release(_ webView: ScreenWebView) {
+    func release(_ webView: ScreenWebView, _ lastCalls: ScreenWebView.LastCalls? = nil) {
+        if let lastCalls { webView.leave(lastCalls) }
         guard webView.state == .claimed, webView.hasDrawn, webView.languageVersion == environment.languageVersion,
               !isDrained, parking.window != nil, spares.count <= capacity else {
-            return webView.dispose()
+            return webView.retire()
         }
         // The user may open the next screen right after closing this one, and loading at the same time
         // slows that down. With no other spare warm, the next screen may need this one soon.
@@ -92,7 +93,7 @@ final class SparePool {
     /// Frees the spares under memory pressure. The next `take` or `replenish` brings them back.
     func drain() {
         isDrained = true
-        spares.forEach { $0.dispose() }
+        spares.forEach { $0.retire() }
         spares = []
     }
 

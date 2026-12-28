@@ -18,8 +18,11 @@ import dev.mnwui.contract.WebEvent
 import dev.mnwui.contract.WebScreenModuleCalls
 import dev.mnwui.shell.MetricSource
 import dev.mnwui.shell.Metrics
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
@@ -31,6 +34,9 @@ internal interface ScreenWebViewOwner : MetricSource {
     fun onLink(route: String)
     fun onTerminated()
 }
+
+/** Answers a call of a page that no longer has a screen. */
+internal typealias LastCalls = suspend (method: String, params: JSONObject) -> JSONObject?
 
 /** A WebView with the web runtime loaded. It shows at most one screen in its life. */
 internal class ScreenWebView(
@@ -66,6 +72,8 @@ internal class ScreenWebView(
         })()"""
         /** [TOUCH_ROOT] has ended and Chromium has its new tree. */
         private const val REBUILT_MS = 500L
+        /** How long a page may take to end. */
+        private const val LAST_CALLS_MS = 1_000L
     }
 
     val id = ++nextId
@@ -85,6 +93,9 @@ internal class ScreenWebView(
     val webView = environment.makeWebView(activity, bridge)
     private var isRead = false
     private var isDrawn = false
+    private var lastCalls: LastCalls? = null
+    private val callsUnderWay = MutableStateFlow(0)
+    private var callsAnswered = 0
 
     init {
         bridge.delegate = this
@@ -162,9 +173,38 @@ internal class ScreenWebView(
         withTimeoutOrNull(500) { done.await() }
     }
 
+    /** False when there is no page that could still say something. */
+    val canFinish get() = state == State.Claimed && isDrawn
+
+    /**
+     * Takes the page from its screen. What it sent before can still be on its way here, and the answer may bring the
+     * next call: first a change of the shared data, then word of it to the other screens. Returns once the page has all
+     * its answers and asks for nothing more, or when it takes too long.
+     */
+    suspend fun finish(answer: LastCalls) {
+        lastCalls = answer
+        owner = null
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        withTimeoutOrNull(LAST_CALLS_MS) {
+            do {
+                val answered = callsAnswered
+                callsUnderWay.first { it == 0 }
+                // The page answers in turn, so what it sent before is here by then.
+                try {
+                    calls.captureState()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    break
+                }
+            } while (callsUnderWay.value > 0 || callsAnswered != answered)
+        }
+    }
+
     fun dispose() {
         state = State.Terminated
         owner = null
+        lastCalls = null
         onSpareTerminated = null
         warm.complete(Unit)
         bridge.close()
@@ -181,8 +221,15 @@ internal class ScreenWebView(
     }
 
     override suspend fun onCall(method: String, params: JSONObject): JSONObject? {
-        val owner = owner ?: throw BridgeException("no_screen", "the WebView is not showing a screen")
-        return owner.onCall(method, params)
+        callsUnderWay.value++
+        try {
+            owner?.let { return it.onCall(method, params) }
+            val answer = lastCalls ?: throw BridgeException("no_screen", "the WebView is not showing a screen")
+            return answer(method, params)
+        } finally {
+            callsAnswered++
+            callsUnderWay.value--
+        }
     }
 
     override fun onEvent(topic: String, payload: JSONObject) {

@@ -102,6 +102,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         private const val UNMATCHED = "unmatched"
         private const val FIRST_SCREEN_MS = 60_000L
         private const val SYSTEM_RECREATES_MS = 1_000L
+        private val OUTLIVES_SCREEN = setOf("outbox.add", "navigation.setTabBadge", "notifications.setBadge", "notifications.clear")
         private val ABSOLUTE = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")
 
         /** Loads the WebView engine off the main thread. Call it from `Application.onCreate`. */
@@ -160,6 +161,10 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private val onWritesChanged = { broadcast(NativeEvent.OutboxChanged(), null) }
     internal val modules: NativeModuleSet = defaultModules(this).also(configuration.configureModules)
     private val extensions = ExtensionSet(configuration.extensions(this))
+
+    /** Counts logins and logouts. */
+    internal var sessions = 0
+        private set
 
     private val launchedAt = Metrics.now()
     internal var routes = RouteTable(manifest.routes)
@@ -352,6 +357,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     /** Tell the shell about a login or logout that happened outside the bridge. Either way the next user must not see data of the last one. */
     fun sessionChanged(loggedIn: Boolean) {
+        sessions++
         (modules.session as? ShellSession)?.forgetRefresh()
         store.clearQueries()
         offline.sessionChanged(if (loggedIn) configuration.session?.userId else null)
@@ -410,6 +416,10 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
 
     internal suspend fun dispatch(method: String, params: JSONObject, screen: ScreenHandle): JSONObject? =
         extensions.dispatch(method, params, screen) { modules.dispatch(method, params, screen) }
+
+    /** What changes data still counts when it arrives after its screen has closed. What acts on a screen does not. */
+    internal fun outlivesScreen(method: String) =
+        method in extensions || method.startsWith("store.") || method.startsWith("storage.") || method in OUTLIVES_SCREEN
 
     // endregion
     // region Opening
@@ -925,7 +935,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
         connectivity.close()
         offline.listeners -= onWritesChanged
         allStacks.flatMap { it.entries }.forEach(Screen::close)
-        pool.drain()
+        pool.close()
         scope.cancel()
     }
 
