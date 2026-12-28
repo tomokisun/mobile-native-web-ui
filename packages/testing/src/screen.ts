@@ -1,12 +1,10 @@
 import * as React from 'react';
-import { TestScreen, type MountOptions } from './mount.ts';
+import { MountedScreen, type OpenScreenOptions, type TestScreen } from './mount.ts';
 
-export type { OpenedScreen } from './mount.ts';
+export type { OpenScreenOptions, OpenedScreen, TestScreen } from './mount.ts';
 export type { NativeCall } from './device.ts';
-export type { TestScreen };
-export type OpenScreenOptions = MountOptions;
 
-let current: TestScreen | undefined;
+let current: MountedScreen | undefined;
 let depth = 0;
 
 /** `act` complains unless the environment says that it is a test. */
@@ -35,7 +33,7 @@ export async function openScreen(url: string, options: OpenScreenOptions = {}): 
   closeScreen();
   const root = Object.assign(document.createElement('div'), { id: 'root' });
   document.body.replaceChildren(root);
-  const screen = new TestScreen(url, options, { batch, onMissing: 'fail' });
+  const screen = new MountedScreen(url, options, { batch, onMissing: 'fail' });
   current = screen;
   await screen.mount();
   return screen;

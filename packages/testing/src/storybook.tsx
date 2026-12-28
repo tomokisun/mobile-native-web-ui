@@ -1,6 +1,6 @@
 import type { ScreenOptions } from '@mnwui/bridge';
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
-import { TestScreen, type MountOptions } from './mount.ts';
+import { MountedScreen, type OpenScreenOptions, type TestScreen } from './mount.ts';
 import type { NativeCall } from './device.ts';
 
 export interface ScreenStory {
@@ -14,7 +14,7 @@ export interface ScreenStory {
  * `export const Offline = screenStory('/items/1', { api: { 'POST /cart': offline } })`.
  * What the screen asks of the shell shows up in the Actions panel.
  */
-export function screenStory(url: string, situation: MountOptions = {}): ScreenStory {
+export function screenStory(url: string, situation: OpenScreenOptions = {}): ScreenStory {
   return {
     render: ({ onCall }) => <Phone key={url} {...{ url, situation, onCall }} />,
     argTypes: { onCall: { action: 'native', table: { disable: true } } },
@@ -29,7 +29,7 @@ const PLUMBING = new Set(['screen.setOptions', 'session.getAccessToken', 'store.
 /** The screens share the bridge of the page, so the next one waits for the last one to be gone. */
 let queue: Promise<unknown> = Promise.resolve();
 
-function Phone({ url, situation, onCall }: { url: string; situation: MountOptions; onCall?: (call: NativeCall) => void }) {
+function Phone({ url, situation, onCall }: { url: string; situation: OpenScreenOptions; onCall?: (call: NativeCall) => void }) {
   const [screen, setScreen] = useState<TestScreen>();
   const [options, setOptions] = useState<ScreenOptions>({});
   const [failure, setFailure] = useState<string>();
@@ -38,7 +38,7 @@ function Phone({ url, situation, onCall }: { url: string; situation: MountOption
 
   useEffect(() => {
     let isGone = false;
-    const next: TestScreen = new TestScreen(url, situation, {
+    const next: MountedScreen = new MountedScreen(url, situation, {
       batch: (work) => work(),
       onMissing: 'passThrough',
       onCall: (call) => { if (!PLUMBING.has(call.method)) report.current?.(call); },

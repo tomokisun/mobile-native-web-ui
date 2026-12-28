@@ -74,6 +74,8 @@ VitestとStorybookで効くのは `fetch` だけです。axiosなどを使うア
 | `getPosition` | 東京駅 |
 | 通知の `register` | `test-device` というトークン |
 
+[アプリ独自のモジュール](native-modules.md)は、返事を書いたものだけが `supports()` で `true` になります。
+
 ## 1つの画面を試す
 
 `openScreen` は、`mnwui` プラグインが集めた画面から1つを開きます。`vite.config.ts` に足す設定はありません。

@@ -44,10 +44,12 @@ export class Device {
   get online(): boolean { return this.situation.online ?? true; }
 
   get info(): ShellInfo {
-    const { platform = 'ios', capabilities } = this.situation;
+    const { platform = 'ios', capabilities, native = {} } = this.situation;
+    /** The modules the app adds. */
+    const own = Object.entries(native).flatMap(([module, replies]) => Object.keys(replies).map((method) => [`${module}.${method}`, 1]));
     return {
       platform, sdkVersion: '0.1.0', appVersion: '1.0.0', osVersion: platform === 'ios' ? '26.0' : '16',
-      capabilities: { ...contractCapabilities, ...capabilities },
+      capabilities: { ...Object.fromEntries(own), ...contractCapabilities, ...capabilities },
     };
   }
 

@@ -181,9 +181,7 @@ export class TestApp {
 
   /** Taps a tab, by its title or id. */
   async switchTab(tab: string): Promise<Page> {
-    const index = this.manifest.tabs.findIndex(({ id, title }) => id === tab || title === tab);
-    if (index < 0) throw new BridgeError('bad_params', `no tab ${tab}`);
-    await this.selectTab(index);
+    await this.selectTab(this.tabAt(tab));
     return this.screen;
   }
 
@@ -223,6 +221,11 @@ export class TestApp {
     return this.stack.at(-1)!;
   }
   private routeOf(url: string) { return matchRoute(this.manifest.routes, pathOf(url))?.route; }
+  private tabAt(name: string): number {
+    const index = this.manifest.tabs.findIndex(({ id, title }) => id === name || title === name);
+    if (index < 0) throw new BridgeError('bad_params', `no tab ${name}`);
+    return index;
+  }
   private tabOf(url: string): number { return this.manifest.tabs.findIndex((tab) => pathOf(tab.url) === pathOf(url)); }
   private stackOf(screen: Screen): Screen[] | undefined { return [...this.tabs, ...this.modals].find((stack) => stack.includes(screen)); }
 
@@ -428,6 +431,9 @@ export class TestApp {
       case 'setResult': screen.result = params.result; return undefined;
       case 'setBackGuard': screen.guarded = params.enabled; return undefined;
       case 'switchTab': return this.switchTab(params.id).then(() => undefined);
+      case 'setTabBadge': this.tabAt(params.id); return undefined;
+      // The shell draws the screen ahead, which only makes it faster.
+      case 'prepare': return undefined;
       default: throw new BridgeError('not_found', `navigation.${method}`);
     }
   }

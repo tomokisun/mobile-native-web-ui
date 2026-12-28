@@ -1,4 +1,4 @@
-import { defineScreen, defineWrite, useOnline, useWaitingWrites } from '@mnwui/react';
+import { defineScreen, defineWrite, supports, useOnline, useWaitingWrites } from '@mnwui/react';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -64,7 +64,7 @@ it('refreshes the token after a 401', async () => {
   const seen: string[] = [];
   const api = { 'GET /items/1': ({ headers }: any) => { seen.push(headers.authorization); return headers.authorization === 'Bearer new' ? { name: '本' } : status(401); } };
   const item = await openScreen('/items/1', { api, session: { token: 'old', refreshed: 'new' } });
-    expect(item.title).toBe('本');
+  expect(item.title).toBe('本');
   expect(seen).toEqual(['Bearer old', 'Bearer new']);
   await expect(openScreen('/items/1', { api, session: { token: 'old', refreshed: null } })).rejects.toThrow('HTTP 401');
 });
@@ -100,6 +100,15 @@ it('says what is in the bar when a button is not', async () => {
   const item = await openScreen('/items/1', situation);
   await expect(item.press('保存')).rejects.toThrow('No "保存" in the bar. It has: 削除, その他');
   await expect(item.press('その他')).rejects.toThrow("press('その他', '買う')");
+});
+
+it('has the modules an app adds once they have a reply', async () => {
+  const Speaker = () => <p role="status">{String(supports('everything.make'))}</p>;
+  const screens = [{ pattern: '/', presentation: 'push' as const, load: async () => ({ default: defineScreen({ route: '/', component: Speaker }) }) }];
+  await openScreen('/', { screens });
+  await message('false');
+  await openScreen('/', { screens, native: { everything: { make: { name: 'made' } } } });
+  await message('true');
 });
 
 it('gives fetch back', async () => {
