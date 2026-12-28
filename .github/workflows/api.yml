@@ -1,0 +1,30 @@
+# Stops changes of the public API that nobody meant. `npm run api` writes api/ again after one that is meant.
+name: Public API
+
+on:
+  push:
+    branches: [main]
+    paths: &paths ['packages/**', 'ios/Sources/**', 'android/*/src/main/**', 'api/**', 'tools/api.mjs', 'tools/api/**', 'package.json', 'package-lock.json', '.github/workflows/api.yml']
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --test tools/api/*.test.mjs
+      - run: npm run api:check

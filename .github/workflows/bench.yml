@@ -73,7 +73,7 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b > /dev/null
           bench/measure.sh ios "$UDID" ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         with:
           name: ios-${{ matrix.shard }}
           path: |
@@ -111,7 +111,7 @@ jobs:
         with:
           script: bench/measure.sh android - ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         with:
           name: android-${{ matrix.shard }}
           path: |
@@ -121,7 +121,7 @@ jobs:
   # One job each, because iOS may wait hours for a runner.
   compare-ios:
     needs: ios
-    if: ${{ !cancelled() && needs.ios.result != 'skipped' }}
+    if: ${{ always() && needs.ios.result != 'skipped' }}
     runs-on: ubuntu-latest
     env:
       PLATFORM: ios
@@ -138,7 +138,7 @@ jobs:
 
   compare-android:
     needs: android
-    if: ${{ !cancelled() && needs.android.result != 'skipped' }}
+    if: ${{ always() && needs.android.result != 'skipped' }}
     runs-on: ubuntu-latest
     env:
       PLATFORM: android

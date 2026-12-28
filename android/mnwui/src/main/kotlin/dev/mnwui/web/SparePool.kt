@@ -2,6 +2,7 @@ package dev.mnwui.web
 
 import android.content.Context
 import android.net.Uri
+import android.util.Size
 import android.view.View
 import android.webkit.WebChromeClient
 import dev.mnwui.contract.BridgeException
@@ -55,8 +56,8 @@ internal class SparePool(
     /** Takes back a WebView whose screen closed or hibernated. The only place screens let go of one. */
     fun release(webView: ScreenWebView) = webView.dispose()
 
-    /** Hosts a WebView while it draws a screen that is not on the stack yet. */
-    fun park(webView: ScreenWebView) = parking.host(webView.webView)
+    /** Hosts a WebView while it draws a screen that is not on the stack yet, in its [size] there if that is known. */
+    fun park(webView: ScreenWebView, size: Size? = null) = parking.host(webView.webView, size)
 
     /** Frees the spares under memory pressure. The next [take] or [replenish] brings them back. */
     fun drain() {
@@ -65,10 +66,12 @@ internal class SparePool(
     }
 
     fun replenish() {
+        // The screen that needs a WebView says so.
+        if (environment.webViewProblem() != null) return
         while (spares.size < capacity) spares += make()
     }
 
-    private fun make(): ScreenWebView = ScreenWebView(activity, scope, environment, openExternal, pageUi, ::replace).also(::park)
+    private fun make(): ScreenWebView = ScreenWebView(activity, scope, environment, openExternal, pageUi, ::replace).also { park(it) }
 
     /** Backs off so a bundle that cannot start does not spin. */
     private fun replace(dead: ScreenWebView) {

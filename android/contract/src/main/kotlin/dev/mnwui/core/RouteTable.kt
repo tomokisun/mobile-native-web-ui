@@ -1,14 +1,17 @@
 package dev.mnwui.core
 
+import dev.mnwui.contract.InternalMnwuiApi
 import dev.mnwui.contract.ManifestRoute
 import java.net.URLDecoder
 
+@InternalMnwuiApi
 class RouteMatch(val route: ManifestRoute, val params: Map<String, String>)
 
 /**
  * Finds the manifest route for a URL. The rules match packages/bridge/src/routes.ts and all
  * platforms are tested against packages/bridge/fixtures/routes.json.
  */
+@InternalMnwuiApi
 class RouteTable(routes: List<ManifestRoute>) {
     private val routes = routes.map { it to split(it.pattern) }
 

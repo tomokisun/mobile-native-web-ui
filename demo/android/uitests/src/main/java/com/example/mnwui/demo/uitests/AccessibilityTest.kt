@@ -37,7 +37,7 @@ class AccessibilityTest : DemoTest() {
         val row = expect("トートバッグ 1")
         // TalkBack reads a pane that appears and moves its focus into it.
         val panes = AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_APPEARED or AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_TITLE
-        instrumentation.uiAutomation.executeAndWaitForEvent(
+        uiAutomation.executeAndWaitForEvent(
             { row.click() },
             { event ->
                 event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.contentChangeTypes and panes != 0 &&
@@ -62,7 +62,7 @@ class AccessibilityTest : DemoTest() {
     /** The checks behind Accessibility Scanner. */
     private fun audit() {
         device.waitForIdle()
-        val hierarchy = AccessibilityHierarchyAndroid.newBuilder(instrumentation.uiAutomation.rootInActiveWindow, instrumentation.context).build()
+        val hierarchy = AccessibilityHierarchyAndroid.newBuilder(uiAutomation.rootInActiveWindow, instrumentation.context).build()
         val problems = AccessibilityCheckPreset.getAccessibilityHierarchyChecksForPreset(AccessibilityCheckPreset.LATEST)
             .flatMap { it.runCheckOnHierarchy(hierarchy) }
             .filter { it.type == AccessibilityCheckResultType.ERROR }

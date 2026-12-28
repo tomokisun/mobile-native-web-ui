@@ -3,6 +3,9 @@
 <resources>
     <string name="mnwui_error_title">Chargement impossible</string>
     <string name="mnwui_error_message">Vérifiez votre connexion et réessayez.</string>
+    <string name="mnwui_webview_title">Mise à jour requise</string>
+    <string name="mnwui_webview_message">Mettez à jour Android System WebView, puis rouvrez l’application.</string>
+    <string name="mnwui_webview_update">Mettre à jour</string>
     <string name="mnwui_retry">Réessayer</string>
     <string name="mnwui_cancel">Annuler</string>
     <string name="mnwui_close">Fermer</string>

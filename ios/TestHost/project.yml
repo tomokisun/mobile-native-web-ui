@@ -22,6 +22,7 @@ targets:
         buildPhase: resources
     dependencies:
       - package: MNWUI
+        products: [MNWUI, MNWUIDevice, MNWUIScanner, MNWUIOrganizer]
     info:
       path: App/Info.plist
       properties:
@@ -31,6 +32,7 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        NSCameraUsageDescription: Tests
         # For the tests with tools/dev-server.mjs.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

@@ -166,10 +166,11 @@ export default defineScreen({
 function ItemDetail() {
   const item = useLoaderData();
   const nav = useNavigation();
+  const native = useNative();
   useScreenOptions({
     title: item.name,
-    rightButtons: [{ id: 'share', systemIcon: 'square.and.arrow.up', onPress: () => nav.share(item.url) }],
-  }, [item.name]);
+    rightButtons: [{ id: 'share', systemIcon: 'square.and.arrow.up', onPress: () => native.share({ url: item.url }) }],
+  });
 
   return (
     <List>
@@ -285,6 +286,9 @@ input, textarea, select { font-size: max(16px, 1rem); } /* フォーカス時の
 - `webViewWebContentProcessDidTerminate` を実装して自動復帰する
 - `isInspectable` は開発ビルドだけ有効にする
 - キーボード上の「前へ・次へ・完了」バーは、WKWebViewのサブクラスで `inputAccessoryView` をnilにして消す(公開APIだけで済む)。キーボードはスクロールで閉じられるようにする
+- WKWebViewは、キーボードが開いてもページの高さを変えない(`interactive-widget` に対応するのはiOS 27.3から)。下端に固定した欄は、キーボードの裏か、スクロールの途中では画面の中ほどに来てしまう。そこで、WebViewの下端を `keyboardLayoutGuide` に合わせ、Androidと同じくキーボードの上だけをページにする。指でキーボードを下げるときも、ページの下端がついていく
+- 下端に固定した欄がキーボードで動くときは、読んでいた行を保つために、ページも同じだけスクロールする。`viewDidLayoutSubviews` の中で位置を変えると、キーボードのアニメーションに含まれて一緒に動く。Web側からの `scrollTo` では、行が一度に飛ぶ。またWebKitは、見えている欄でも画面の中央までスクロールする。`focus({ preventScroll: true })` では、タップした欄とiOS 27で止まらない。WebKitはこのスクロールをUIViewのアニメーションの中で行うので、`UIView.inheritedAnimationDuration` で見分けて、同じアニメーションの中で元に戻す
+- WebKitは、日本語の変換中に欄の値が書き換わると、それより後の入力を受け取らなくなる。変換を確定せずに送信し、欄を空にするチャットがその例。SDKは `value` への代入を見て、変換中の欄なら先に編集コマンドで文字を消す。アプリが直接書いた `<input>` でも効く
 
 ### AndroidのWebView設定
 

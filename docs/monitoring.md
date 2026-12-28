@@ -25,7 +25,7 @@ ShellConfiguration(
 |---|---|---|
 | `send` | 必須 | 集計した `TelemetryReport` を届ける関数 |
 | `attributes` | 空 | すべての報告に付ける値 |
-| `interval`(Androidは `intervalMs`) | 60秒 | 送る間隔 |
+| `interval` | 60秒 | 送る間隔 |
 | `marks` | 空 | 集計に入れる `mark()` の名前 |
 | `includeErrorMessages` | `false` | JavaScriptのエラーの文面を送る |
 

@@ -4,8 +4,10 @@
 [dir='rtl'] .mnwui-slider { --towards: -90deg; }
 .mnwui-slider:disabled { opacity: .4; }
 
-[data-platform='android'] .mnwui-slider { --thumb: 4px; height: 48px; }
-[data-platform='android'] .mnwui-slider::-webkit-slider-runnable-track { height: 16px; border-radius: 8px; background: linear-gradient(var(--towards), var(--mnwui-tint) calc(var(--at) - 8px), transparent 0 calc(var(--at) + 8px), var(--mnwui-tonal, var(--mnwui-segment)) 0); }
+[data-platform='android'] .mnwui-slider { --thumb: 4px; --end: calc(100% - 10px); height: 48px; margin: 0; }
+/* No gradient has more colors than Skia draws without an array. See the ripple in ui.css. */
+[data-platform='android'] .mnwui-slider::-webkit-slider-runnable-track { height: 16px; border-radius: 8px; background: radial-gradient(circle 2.25px at var(--end) 50%, var(--mnwui-tint) calc(100% * 1.75 / 2.25), transparent), linear-gradient(var(--towards), var(--mnwui-tint) calc(var(--at) - 8px), transparent 0), linear-gradient(var(--towards), transparent calc(var(--at) + 8px), var(--mnwui-tonal, var(--mnwui-segment)) 0); }
+[data-platform='android'][dir='rtl'] .mnwui-slider { --end: 10px; }
 [data-platform='android'] .mnwui-slider::-webkit-slider-thumb { width: 4px; height: 44px; margin-top: -14px; border-radius: 2px; background: var(--mnwui-tint); box-shadow: none; }
 
 .mnwui-stepper { position: relative; flex: none; display: inline-flex; margin: -4px 0; }

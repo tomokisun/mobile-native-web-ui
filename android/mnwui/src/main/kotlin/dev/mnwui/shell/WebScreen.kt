@@ -1,6 +1,7 @@
 package dev.mnwui.shell
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.view.Gravity
 import android.view.View
@@ -12,6 +13,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.webkit.WebView
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.button.MaterialButton
@@ -29,6 +32,7 @@ import dev.mnwui.contract.ScreenState
 import dev.mnwui.contract.WebEvent
 import dev.mnwui.web.ScreenWebView
 import dev.mnwui.web.ScreenWebViewOwner
+import dev.mnwui.web.WebEnvironment
 import dev.mnwui.web.WebViewHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -48,7 +52,7 @@ internal class WebScreen(
     id: String, url: String, route: String, presentation: Presentation, openerId: String?, options: ScreenOptions,
     /** State saved before the activity was recreated. */
     restored: ScreenState? = null,
-) : Screen(context, id, url, route, presentation, openerId, options), ScreenWebViewOwner {
+) : Screen(context, shell.colors, id, url, route, presentation, openerId, options), ScreenWebViewOwner {
     override var phase = if (restored == null) ScreenPhase.Idle else ScreenPhase.Hibernated
         private set
     /** The web started, but its loader failed. That is the server or the network, not the bundle. */
@@ -79,6 +83,7 @@ internal class WebScreen(
     private val snapshotView = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_START }
     private val spinner = CircularProgressIndicator(context).apply {
         isIndeterminate = true
+        shell.colors?.let { setIndicatorColor(it.primary) }
         visibility = View.GONE
     }
     private var errorView: View? = null
@@ -87,6 +92,10 @@ internal class WebScreen(
     private val webViewHost = WebViewHost(context)
     private val refresher = SwipeRefreshLayout(context).apply {
         isEnabled = false
+        shell.colors?.let {
+            setColorSchemeColors(it.primary)
+            setProgressBackgroundColorSchemeColor(it.surfaceContainer)
+        }
         // A sheet would take this for its scrolling child and leave every drag on the page to it.
         isNestedScrollingEnabled = false
         setOnRefreshListener(::refresh)
@@ -94,6 +103,7 @@ internal class WebScreen(
     }
 
     init {
+        layout.keepsBodyClear = !shell.environment.pagesKnowInsets
         refresher.addView(webViewHost, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         layout.body.addView(snapshotView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         layout.body.addView(refresher, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -148,8 +158,9 @@ internal class WebScreen(
             throw error
         } catch (error: Exception) {
             if (generation == current) {
-                didLoaderFail = (error as? BridgeException)?.code == "loader_failed"
-                fail((error as? BridgeException)?.code ?: "other", (error as? BridgeException)?.let { "${it.code}: ${it.message}" } ?: error.toString())
+                val bridged = error as? BridgeException
+                didLoaderFail = bridged?.code == "loader_failed"
+                fail(bridged?.code ?: "other", bridged?.let { "${it.code}: ${it.message}" } ?: error.toString())
             }
         } finally {
             shell.replenishSpares()
@@ -160,7 +171,7 @@ internal class WebScreen(
         webView = taken
         taken.owner = this
         // A page in a layout that is gone has no size and gets no frames, so it cannot scroll to where it was.
-        if (layout.parent != null && layout.isVisible) installWebView() else shell.pool.park(taken)
+        if (layout.parent != null && layout.isVisible) installWebView() else shell.pool.park(taken, shell.pageSize(this))
     }
 
     private fun finish(next: ScreenPhase) {
@@ -274,7 +285,7 @@ internal class WebScreen(
     // endregion
     // region Bridge
 
-    override suspend fun onCall(method: String, params: JSONObject): JSONObject? = shell.modules.dispatch(method, params, this)
+    override suspend fun onCall(method: String, params: JSONObject): JSONObject? = shell.dispatch(method, params, this)
 
     override fun onEvent(event: WebEvent) {
         when (event) {
@@ -283,10 +294,22 @@ internal class WebScreen(
                 spinner.isVisible = false
                 onFallback?.invoke()
             }
-            is WebEvent.ScreenState -> state = event.value
+            is WebEvent.ScreenState -> {
+                state = event.value
+                shell.stateReported()
+            }
+            is WebEvent.ScreenKeyboard -> showKeyboard()
             is WebEvent.ScreenFailed -> fail("component_error", event.value.message, event.value)
             else -> Unit
         }
+    }
+
+    /** Chromium opens the keyboard only for a field the user touched. */
+    private fun showKeyboard() {
+        val content = webView?.webView ?: return
+        if (shell.topStack.top !== this) return
+        content.requestFocus()
+        WindowInsetsControllerCompat(shell.activity.window, content).show(WindowInsetsCompat.Type.ime())
     }
 
     override fun onLink(route: String) {
@@ -295,7 +318,9 @@ internal class WebScreen(
 
     override fun deliver(event: NativeEvent) {
         val current = webView
-        if (phase == ScreenPhase.Ready && current != null) return current.bridge.send(event)
+        // The loader may be waiting for this very data.
+        val isAwaited = event is NativeEvent.StoreQueryChanged && phase == ScreenPhase.Loading
+        if ((phase == ScreenPhase.Ready || isAwaited) && current != null) return current.bridge.send(event)
         if (event is NativeEvent.SessionChanged) missedSessionChange = true
         pendingEvents += event
     }
@@ -354,7 +379,7 @@ internal class WebScreen(
         finish(ScreenPhase.Failed)
         snapshotView.setImageBitmap(null)
         hideError()
-        errorView = makeErrorView(message).also { layout.body.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+        errorView = (if (reason == WebEnvironment.TOO_OLD) makeUpdateView() else makeErrorView(message)).also { layout.body.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
     }
 
     private fun hideError() {
@@ -363,27 +388,43 @@ internal class WebScreen(
     }
 
     private fun makeErrorView(message: String): View {
+        val explanation = if (shell.devServer == null) context.getText(R.string.mnwui_error_message) else message
+        return makeMessageView(R.string.mnwui_error_title, explanation, R.string.mnwui_retry) {
+            crashes.clear()
+            load()
+        }
+    }
+
+    private fun makeUpdateView(): View =
+        makeMessageView(R.string.mnwui_webview_title, context.getText(R.string.mnwui_webview_message), R.string.mnwui_webview_update) {
+            // Without a store there is nothing to open.
+            runCatching { shell.openExternal(WebEnvironment.updatePage(context)) }
+        }
+
+    private fun makeMessageView(title: Int, message: CharSequence, button: Int, onClick: () -> Unit): View {
         val pad = (24 * context.resources.displayMetrics.density).toInt()
         val text = { text: CharSequence, appearance: Int ->
             TextView(context).apply {
                 setText(text)
                 setTextAppearance(appearance)
                 gravity = Gravity.CENTER
+                shell.colors?.let { setTextColor(it.onSurface) }
             }
         }
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(pad, pad, pad, pad)
-            addView(text(context.getText(R.string.mnwui_error_title), MaterialR.style.TextAppearance_Material3_TitleLarge))
-            addView(text(if (shell.devServer == null) context.getText(R.string.mnwui_error_message) else message, MaterialR.style.TextAppearance_Material3_BodyMedium))
+            addView(text(context.getText(title), MaterialR.style.TextAppearance_Material3_TitleLarge))
+            addView(text(message, MaterialR.style.TextAppearance_Material3_BodyMedium))
             addView(
                 MaterialButton(context).apply {
-                    setText(R.string.mnwui_retry)
-                    setOnClickListener {
-                        crashes.clear()
-                        load()
+                    setText(button)
+                    shell.colors?.let {
+                        backgroundTintList = ColorStateList.valueOf(it.primary)
+                        setTextColor(it.onPrimary)
                     }
+                    setOnClickListener { onClick() }
                 },
                 LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = pad },
             )

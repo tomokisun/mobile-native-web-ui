@@ -4,10 +4,14 @@ import android.app.Activity
 import android.view.View
 import dev.mnwui.contract.AccessToken
 import dev.mnwui.contract.Manifest
+import dev.mnwui.contract.NativeExtension
 import dev.mnwui.contract.NativeModuleSet
 import dev.mnwui.contract.ScreenHandle
 import dev.mnwui.push.PushProvider
 import dev.mnwui.telemetry.TelemetryConfiguration
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Issues access tokens and runs the app's login flow. */
 interface SessionProvider {
@@ -39,7 +43,7 @@ class UpdateConfiguration(
     /** The key printed by `mnwui-release keygen`. */
     val publicKey: String,
     /** Checks run after launch and when the app returns to the foreground, at most this often. */
-    val checkIntervalMs: Long = 3_600_000,
+    val checkInterval: Duration = 1.hours,
 )
 
 class ShellConfiguration(
@@ -52,7 +56,7 @@ class ShellConfiguration(
     /** Resolves relative URLs of `external` routes. */
     val externalBaseUrl: String? = null,
     /** The push starts after this long even if the screen has not reported ready. */
-    val readyTimeoutMs: Long = 150,
+    val readyTimeout: Duration = 150.milliseconds,
     /** Screens from the top of each stack that keep their WebView. */
     val liveWindow: Int = 2,
     /** WebViews waiting with the runtime evaluated. */
@@ -64,10 +68,14 @@ class ShellConfiguration(
     val push: PushProvider? = null,
     /** Shows notifications that arrive while the app is in front. */
     val showsNotificationsInForeground: Boolean = true,
+    /** Colours the bars like the web, when `mnwui({ theme })` is set. False keeps the colours of the app's theme. */
+    val followsWebTheme: Boolean = true,
     /** Native screens by the `native` name in the manifest. The shell draws the bar above them. */
     val nativeScreens: Map<String, (NativeScreenContext) -> View> = emptyMap(),
     /** Replaces or wraps bridge modules. */
     val configureModules: (NativeModuleSet) -> Unit = {},
+    /** The app's own bridge modules. */
+    val extensions: (Shell) -> List<NativeExtension> = { emptyList() },
     val onMetric: ((ShellMetric) -> Unit)? = null,
     /** Sends speed and errors in production. Nothing is sent without it, or from a dev server. */
     val telemetry: TelemetryConfiguration? = null,

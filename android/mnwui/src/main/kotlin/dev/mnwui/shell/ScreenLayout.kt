@@ -1,7 +1,7 @@
 package dev.mnwui.shell
 
+import android.animation.ObjectAnimator
 import android.content.Context
-import android.content.res.Configuration
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.Drawable
@@ -9,21 +9,26 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
+import android.util.Size
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.Toolbar
+import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.children
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import com.google.android.material.appbar.AppBarLayout
@@ -39,7 +44,7 @@ import com.google.android.material.R as MaterialR
 import dev.mnwui.contract.MenuItem as BridgeMenuItem
 
 /** The app bar and the body under it, shared by web and native screens. */
-internal class ScreenLayout(context: Context) : LinearLayout(context) {
+internal class ScreenLayout(context: Context, private val colors: ShellColors?) : LinearLayout(context) {
     enum class Navigation { None, Back, Close }
 
     val body = FrameLayout(context)
@@ -50,14 +55,15 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
     }
     private val title = TextView(context).apply {
         setTextAppearance(MaterialR.style.TextAppearance_Material3_HeadlineMedium)
-        setTextColor(MaterialColors.getColor(this, MaterialR.attr.colorOnSurface))
+        setTextColor(colors?.onSurface ?: MaterialColors.getColor(this, MaterialR.attr.colorOnSurface))
         gravity = Gravity.BOTTOM or Gravity.START
-        setPaddingRelative(dp(16), 0, dp(16), dp(24))
+        setPaddingRelative(dp(16), 0, dp(16), dp(20))
         isSingleLine = true
         ellipsize = TextUtils.TruncateAt.END
         isVisible = false
         ViewCompat.setAccessibilityHeading(this, true)
     }
+    private val titleMargin = toolbar.titleMarginStart
     private var options = ScreenOptions()
     private var scrolled = 0
     private val leftViews = mutableListOf<View>()
@@ -78,8 +84,16 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
     /** True when a navigation rail beside the screen already covers the system bar and the cutout there. */
     var startIsCovered = false
 
+    /** Keeps the body out from under the system bars, for content that cannot tell where they are. */
+    var keepsBodyClear = false
+
     init {
         orientation = VERTICAL
+        colors?.let {
+            appBar.setBackgroundColor(it.surface)
+            toolbar.setTitleTextColor(it.onSurface)
+            toolbar.setNavigationIconTint(it.onSurface)
+        }
         // Screens overlap during transitions; taps must not reach the one below.
         isClickable = true
         addView(appBar, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -87,6 +101,9 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
         content.addView(body, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         content.addView(title, FrameLayout.LayoutParams(MATCH_PARENT, 0))
         addView(content, LayoutParams(MATCH_PARENT, 0, 1f))
+        // The title lies over the page, and TalkBack would read it somewhere in between.
+        body.id = View.generateViewId()
+        title.accessibilityTraversalBefore = body.id
         toolbar.setNavigationOnClickListener { onNavigate() }
         ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets -> applyInsets(insets) }
     }
@@ -100,14 +117,35 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
         val right = if (startIsCovered && isRtl) 0 else bars.right
         appBar.setPadding(left, bars.top, right, 0)
         val covered = if (bottomIsCovered) bars.bottom else 0
-        body.setPadding(0, 0, 0, maxOf(0, keyboard.bottom - covered))
-        val rest = Insets.of(left, if (appBar.isVisible) 0 else bars.top, right, if (bottomIsCovered || keyboard.bottom > 0) 0 else bars.bottom)
+        val uncovered = Insets.of(left, if (appBar.isVisible) 0 else bars.top, right, if (bottomIsCovered || keyboard.bottom > 0) 0 else bars.bottom)
+        val padding = if (keepsBodyClear) uncovered else Insets.NONE
+        val rest = if (keepsBodyClear) Insets.NONE else uncovered
+        body.setPadding(padding.left, padding.top, padding.right, maxOf(padding.bottom, keyboard.bottom - covered))
         return WindowInsetsCompat.Builder(insets)
             .setInsets(WindowInsetsCompat.Type.systemBars(), rest)
             .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.NONE)
             .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
             .build()
     }
+
+    /** The size of the body, or null before it has one. */
+    fun bodySize(): Size? = sizeOf(body.width, body.height)
+
+    /** The size the body will have in a space of this size, before the screen is in it. */
+    fun bodySize(width: Int, height: Int, insets: WindowInsetsCompat): Size? {
+        applyInsets(WindowInsetsCompat.Builder(insets).setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE).build())
+        measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+        return sizeOf(body.measuredWidth, body.measuredHeight)
+    }
+
+    private fun sizeOf(width: Int, height: Int) =
+        Size(width - body.paddingLeft - body.paddingRight, height - body.paddingTop - body.paddingBottom).takeIf { it.width > 0 && it.height > 0 }
+
+    /** Set while the screen slides away. The screen it uncovers gets the taps. */
+    var letsTouchesThrough = false
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+        if (letsTouchesThrough && event.actionMasked == MotionEvent.ACTION_DOWN) false else super.dispatchTouchEvent(event)
 
     /** Follows the web's scroll position, in pixels. */
     fun onScroll(y: Int) {
@@ -116,14 +154,27 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
         title.translationY = -minOf(y, topInset).toFloat()
         title.isVisible = topInset > 0 && !collapsed
         val shown = if (collapsed) options.title else null
-        if (toolbar.title?.toString() != shown) toolbar.title = shown
-        appBar.isLifted = y > topInset
+        if (toolbar.title?.toString() != shown) {
+            toolbar.title = shown
+            toolbar.children.filter { it is TextView && it !is Button }.forEach { ViewCompat.setAccessibilityHeading(it, true) }
+        }
+        lift(y > topInset)
+    }
+
+    private fun lift(isLifted: Boolean) {
+        val changes = isLifted != appBar.isLifted
+        appBar.isLifted = isLifted
+        // The bar only knows how to fade between the colours of the app's theme.
+        if (changes && colors != null) {
+            val (from, to) = if (isLifted) colors.surface to colors.surfaceContainer else colors.surfaceContainer to colors.surface
+            ObjectAnimator.ofArgb(appBar, "backgroundColor", from, to).setDuration(LIFT_MS).start()
+        }
     }
 
     private fun applyTitle() {
         title.text = options.title
         val line = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 36f, resources.displayMetrics).toInt()
-        val inset = if (options.largeTitle == true && options.headerShown != false) line + dp(28) else 0
+        val inset = if (options.largeTitle == true && options.headerShown != false) maxOf(dp(88), line + dp(28)) else 0
         if (inset != topInset) {
             topInset = inset
             title.updateLayoutParams { height = inset }
@@ -167,6 +218,9 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
             Navigation.Close -> R.drawable.mnwui_close to R.string.mnwui_close
         }
         if (icon == 0) toolbar.navigationIcon = null else toolbar.setNavigationIcon(icon)
+        // The button already keeps the distance that Material asks for.
+        toolbar.titleMarginStart = if (icon == 0) titleMargin else 0
+        toolbar.setNavigationIconTint(MaterialColors.getColor(toolbar, MaterialR.attr.colorOnSurface))
         if (label == 0) toolbar.navigationContentDescription = null else toolbar.setNavigationContentDescription(label)
         toolbar.setNavigationOnClickListener { onNavigate() }
     }
@@ -179,6 +233,10 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
             icon = image
             contentDescription = button.accessibilityLabel ?: button.title
             isEnabled = button.disabled != true
+            if (colors != null) {
+                setTextColor(withDisabled(colors.primary))
+                iconTint = withDisabled(colors.onSurfaceVariant)
+            }
             if (button.style == BarButtonStyle.Destructive) {
                 val color = MaterialColors.getColor(this, AppCompatR.attr.colorError)
                 setTextColor(color)
@@ -226,17 +284,29 @@ internal class ScreenLayout(context: Context) : LinearLayout(context) {
         item.contentDescription = button.accessibilityLabel ?: title
         item.isEnabled = button.disabled != true
         item.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        if (colors != null && button.style != BarButtonStyle.Destructive) {
+            icon?.mutate()?.setTintList(withDisabled(colors.onSurfaceVariant))
+            if (icon == null && button.disabled != true) {
+                item.title = SpannableString(title).apply { setSpan(ForegroundColorSpan(colors.primary), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+            }
+        }
         if (button.style == BarButtonStyle.Destructive) {
             icon?.setTint(MaterialColors.getColor(this, AppCompatR.attr.colorError))
         }
     }
 
+    private fun withDisabled(color: Int) =
+        ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(ColorUtils.setAlphaComponent(color, 0x61), color))
+
     private fun background(options: ScreenOptions): Int {
-        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val night = context.isNight
         val hex = if (night) options.backgroundColorDark ?: options.backgroundColor else options.backgroundColor ?: options.backgroundColorDark
-        return hex?.let { runCatching { Color.parseColor(it) }.getOrNull() } ?: MaterialColors.getColor(this, android.R.attr.colorBackground)
+        return hex?.let { runCatching { Color.parseColor(it) }.getOrNull() } ?: colors?.background
+            ?: MaterialColors.getColor(this, android.R.attr.colorBackground)
     }
 }
+
+private const val LIFT_MS = 150L
 
 /** Popup menus have no style for destructive items, so the title carries the colour. */
 internal fun BridgeMenuItem.menuTitle(view: View): CharSequence {

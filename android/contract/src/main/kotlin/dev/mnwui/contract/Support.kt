@@ -3,6 +3,12 @@ package dev.mnwui.contract
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** Marks what the modules of the SDK share with each other. Apps cannot use it, and it changes without notice. */
+@RequiresOptIn("This belongs to the inside of the SDK.")
+@Retention(AnnotationRetention.BINARY)
+@Target(AnnotationTarget.CLASS, AnnotationTarget.CONSTRUCTOR, AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY)
+annotation class InternalMnwuiApi
+
 /** A failure that crosses the bridge with a machine-readable code. */
 class BridgeException(val code: String, override val message: String) : Exception(message)
 
@@ -13,12 +19,27 @@ interface ScreenHandle {
 }
 
 /** Sends a native → web call and returns the result object (empty when there is none). */
+@InternalMnwuiApi
 interface WebCaller {
     suspend fun call(module: String, method: String, params: JSONObject): JSONObject
 }
 
+/**
+ * A module an app or a library adds to the bridge. Write its TypeScript contract, let `mnwui-codegen`
+ * turn it into an interface, and list an implementation in `ShellConfiguration.extensions`. The
+ * interface already contains everything below.
+ */
+interface NativeExtension {
+    /** `scanner` in `native.scanner.scan()`. */
+    val extensionName: String
+
+    /** Capability version of every method. */
+    val extensionVersions: Map<String, Int>
+    suspend fun dispatch(method: String, params: JSONObject, screen: ScreenHandle): JSONObject?
+}
+
 /** Field access shared by the generated types. */
-internal object JsonField {
+object JsonField {
     private fun invalid(key: String): Nothing = throw BridgeException("bad_params", "missing or invalid field: $key")
 
     private fun present(json: JSONObject, key: String): Any? = json.opt(key).takeUnless { it == null || it == JSONObject.NULL }

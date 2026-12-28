@@ -157,18 +157,18 @@ final class Bench {
         await open("/")
     }
 
-    /// Taps on rows of a page. The next screen needs 150 ms to fetch its data.
+    /// Taps on rows of a page. The first screens need 150 ms to fetch their data, the last ones have 200 rows to draw.
     private func touch() async {
         await waitForSpare()
         await open("/links")
         await settle(1000)
-        for i in 0..<8 {
+        for i in Array(0..<8) + Array(10..<18) {
             await waitForSpare()
             await settle(300)
             let before = events.count
             shell.store["touch"] = i
             _ = await event("push", after: before)
-            record(push: "touch", since: await event("touch.up", after: before).at, after: before)
+            record(push: i < 10 ? "touch" : "touchList", since: await event("touch.up", after: before).at, after: before)
             await settle(600)
             stack.popViewController(animated: false)
         }
