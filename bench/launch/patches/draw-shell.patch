@@ -1,0 +1,13 @@
+diff --git a/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt b/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt
+index 0e920fea..4a0563c4 100644
+--- a/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt
++++ b/android/mnwui/src/main/kotlin/dev/mnwui/shell/Shell.kt
+@@ -303,7 +303,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
+         // The app starts the shell later, in a window that shows something else by now.
+         if (view.isAttachedToWindow && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+         // The app may take the shell out of its window before the first screen is there.
+-        val hold = ViewTreeObserver.OnPreDrawListener { first.onFirstContent == null || !view.isAttachedToWindow }
++        val hold = ViewTreeObserver.OnPreDrawListener { true }
+         first.onFirstContent = {
+             first.onFirstContent = null
+             view.viewTreeObserver.removeOnPreDrawListener(hold)
