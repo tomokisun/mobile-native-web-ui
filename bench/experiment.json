@@ -1,11 +1,12 @@
 {
-  "question": "休眠するときに初めて画面の画像を描き、圧縮して持つと、4階層開いたときのメモリは減るか。復元とpushは遅くならないか",
+  "question": "休眠するときに初めて画面の画像を描き、圧縮して持つと、4階層開いたときのメモリは減るか。復元とpushは遅くならないか(2回目)",
   "primary": "memory.deep.app",
-  "rounds": 10,
-  "shards": {"android": 4},
+  "rounds": 12,
+  "shards": { "android": 6 },
+  "memoryKinds": true,
   "sections": ["push", "touch", "restore"],
   "variants": [
     { "name": "now", "ref": "6312003ca1b66c055a1933fcb728a2c688aebfc8" },
-    { "name": "late", "ref": "f802c1a0e168e217c7a935ab10de6de7430ab12f" }
+    { "name": "late", "ref": "ed309608ce1bf279b691a739c5981baec5701250" }
   ]
 }
