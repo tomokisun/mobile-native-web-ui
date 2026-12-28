@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Launches every variant in turn on the connected emulator: run.py <apks dir> <experiment.json> <out.json>
+"""Launches, or uses, every variant in turn on the connected emulator: run.py <apks dir> <experiment.json> <out.json>
 
 Round 0 only warms caches. The traces come last, because recording one takes time itself.
 """
@@ -40,13 +40,15 @@ def record(name, out):
 def main(apks, experiment, out):
     plan = json.loads(Path(experiment).read_text())
     names = [v['name'] for v in plan['variants']]
+    mode = plan.get('mode', 'launch')
     comparison.APPS = {name: f'dev.mnwui.compare.{name}/dev.mnwui.compare.sdk.MainActivity' for name in names}
     comparison.prepare(apks)
     results = []
     for i in range(plan['rounds'] + 1):
         for position, name in enumerate(comparison.order(names, i)):
-            samples = comparison.drive(name, 'launch')
+            samples = comparison.drive(name, mode)
             if i and samples:
+                samples.pop('blankFrame', None)
                 results.append({'round': i, 'position': position, 'variant': name, 'samples': samples})
                 Path(out).write_text(json.dumps(results))
         print(f'round {i}', flush=True)

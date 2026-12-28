@@ -1,12 +1,11 @@
 {
-  "question": "見えない行の描画を省くのを画面が開き終わるまでにすると、開く速さを保ったまま白抜けがなくなるか",
-  "primary": "fling.blankRate",
-  "rounds": 10,
+  "question": "最初の画面ができるまで空のシェルを描かない版で、アプリの中から測った起動、タブ、開く速さ、復元が悪くならないか",
+  "primary": "launch.firstReady",
+  "rounds": 12,
   "shards": { "android": 2 },
-  "sections": ["push", "list", "scroll", "fling", "restore"],
+  "sections": ["launch", "tab", "push", "touch", "burst", "restore"],
   "variants": [
-    { "name": "now", "ref": "0b606e3" },
-    { "name": "opening", "ref": "1f7f590" },
-    { "name": "plain", "ref": "0b606e3", "patch": "patches/android-no-content-visibility.patch" }
+    { "name": "now", "ref": "0347448318d70b0dfbab605560ec424ea6e0fb45" },
+    { "name": "hold", "ref": "559c46807b91198a372a8074185667e857645efb" }
   ]
 }
