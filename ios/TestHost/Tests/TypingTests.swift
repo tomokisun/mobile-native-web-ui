@@ -29,8 +29,8 @@ final class TypingTests: XCTestCase {
     // MARK: Helpers
 
     /// A busy simulator can take over a minute to launch a WebContent process.
-    private func wait(_ what: String, line: UInt = #line, found: () async throws -> String = { "" }, _ condition: () async throws -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(120)
+    private func wait(_ what: String, seconds: Double = 120, line: UInt = #line, found: () async throws -> String = { "" }, _ condition: () async throws -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
             if try await condition() { return }
             try await Task.sleep(for: .milliseconds(30))
@@ -176,6 +176,26 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(scrollView.contentOffset.y, start, accuracy: 1)
         XCTAssertTrue(zip(closing, closing.dropFirst()).allSatisfy { $1 < $0 + 1 }, "from \(end) to \(start): \(closing)")
         XCTAssertGreaterThanOrEqual(closing.min()!, start - 1)
+    }
+
+    func testAFieldAtTheEndOfItsPageIsInViewAndSoIsTheEndAfterwards() async throws {
+        for url in ["/end", "/end?vh"] {
+            try await open(url)
+            let scrollView = page.scrollView
+            let end = { scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height }
+            _ = try await js("scrollTo(0, 5000)")
+            try await wait("the end of \(url)") { scrollView.contentOffset.y > 0 && abs(scrollView.contentOffset.y - end()) < 1 }
+
+            _ = try await focus("last")
+            let place = { try await self.js("return [document.activeElement.getBoundingClientRect().bottom, document.documentElement.clientHeight]") as? [Double] ?? [] }
+            try await wait("the field of \(url)", seconds: 20, found: { "\(try await place()), offset \(scrollView.contentOffset.y) of \(end())" }) {
+                let found = try await place()
+                return found.count == 2 && found[0] <= found[1] + 1 && scrollView.bounds.height < 700
+            }
+            _ = try await js("document.activeElement.blur()")
+            try await wait("closed") { !isKeyboardShown }
+            try await wait("the end of \(url) again", seconds: 20, found: { "offset \(scrollView.contentOffset.y) of \(end())" }) { abs(scrollView.contentOffset.y - end()) < 1 }
+        }
     }
 
     /// Where the page is seen in every frame.
