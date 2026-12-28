@@ -42,7 +42,7 @@
 
 | 項目 | 意味 | シミュレータでの扱い |
 |---|---|---|
-| `launch.sdk` | SDKが動き出してから最初の画面まで | 起動の変更はこれで判定する |
+| `launch.sdk` | SDKが動き出してから最初の画面まで | 起動の変更はこれで判定する。Androidでは、最初のフレームを描く時間を含まない。描く時刻を変える変更は、[外から測る起動](launch/README.md)で判定する |
 | `launch.step.*` | `launch.sdk` の内訳。順に、ページを開く `open`、HTMLが届く `html`、JSを頼む `parse`、JSが届く `script`、JSを評価し始める `evaluate`、ランタイムの準備 `warm`、描画の依頼が届く `request`、Reactの反映 `commit`、描画 `paint`、Nativeへの通知 `settle` | 起動のどこを直すかを探す |
 | `launch.scene` / `.warm` / `.firstReady` | プロセス開始から、アプリの起動処理 / 最初の `runtime.ready` / 最初の画面のreadyまで | 変更前後の比較に使う |
 | `warm.total` | 予備のWebViewの準備 | 変更前後の比較に使う |

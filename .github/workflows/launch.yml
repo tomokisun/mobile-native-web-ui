@@ -98,7 +98,7 @@ jobs:
           name: launch-shard-${{ matrix.shard }}
           path: out/launch-shard-*.json
       - name: Read the traces
-        if: ${{ !cancelled() && matrix.shard == 1 }}
+        if: ${{ !cancelled() && matrix.shard == 1 && hashFiles('out/*.pftrace') != '' }}
         run: |
           pip install --quiet perfetto
           python3 bench/launch/trace.py out/*.pftrace
