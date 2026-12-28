@@ -37,7 +37,7 @@ dump() {
   done
 }
 SEEN=0
-only() { run test-without-building -test-iterations "$2" "-only-testing:ChatUITests/ChatTests/$1" || STATUS=1; dump; }
+only() { run test-without-building "-only-testing:ChatUITests/ChatTests/$1" || STATUS=1; dump; }
 (while sleep 1; do
   [ -e results/pictures/stuck ] || continue
   rm results/pictures/stuck
@@ -48,8 +48,8 @@ only() { run test-without-building -test-iterations "$2" "-only-testing:ChatUITe
 done) &
 WATCH=$!
 for round in 1 2 3 4 5; do
-  only testHomeAfterReading 1
-  only testHome 1
+  only testHomeAfterReading
+  only testHome
   [ $round = 5 ] && break
   xcrun simctl shutdown "$UDID"; xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" > /dev/null
 done
