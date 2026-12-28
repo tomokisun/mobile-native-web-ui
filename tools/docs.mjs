@@ -11,6 +11,7 @@ export const SITE = [
   { title: '使い方', docs: ['screens', 'navigation', 'data', 'offline', 'state', 'native', 'components', 'languages', 'accessibility'].map((name) => `docs/guides/${name}.md`).concat('docs/native-modules.md', 'docs/testing.md') },
   { title: '配る', docs: ['docs/updates.md', 'docs/monitoring.md'] },
   { title: '調べる', docs: ['docs/public-api.md'] },
+  { title: 'ストアに出す', docs: ['docs/store-review.md'] },
 ];
 
 /** The anchor GitHub gives a heading. */
