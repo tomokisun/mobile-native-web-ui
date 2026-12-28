@@ -335,7 +335,8 @@ final class ShellTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(700))
         let scrollView = try XCTUnwrap(shell.visibleScreen?.webView?.webView.scrollView)
         let bar = stack.navigationBar.frame
-        let state = "\(url): offset \(scrollView.contentOffset.y), inset \(scrollView.adjustedContentInset.top), bar \(bar)"
+        let safeArea = shell.visibleScreen!.view.safeAreaInsets.top
+        let state = "\(url): offset \(scrollView.contentOffset.y), inset \(scrollView.adjustedContentInset.top), safe area \(safeArea), bar \(bar)"
         XCTAssertEqual(scrollView.contentOffset.y, -scrollView.adjustedContentInset.top, accuracy: 1, state, line: line)
         XCTAssertEqual(scrollView.adjustedContentInset.top, bar.maxY, accuracy: 1, state, line: line)
         XCTAssertGreaterThan(bar.height, minimumBar, state, line: line)
