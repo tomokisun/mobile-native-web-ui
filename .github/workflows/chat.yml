@@ -1,0 +1,120 @@
+# Runs examples/chat, an app close to a real one, on both platforms.
+name: Chat example
+
+# macOS runners are few, so changes to the SDK alone are checked here on main only.
+on:
+  push:
+    branches: [main]
+    paths: ['ios/Sources/**', 'android/**', 'packages/**', 'examples/chat/**', '.github/workflows/chat.yml']
+  pull_request:
+    paths: ['examples/chat/**', '.github/workflows/chat.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium-headless-shell
+        working-directory: examples/chat/web
+      - run: npm test -- --trace off
+        working-directory: examples/chat/web
+
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ios-key: ${{ steps.ios.outputs.key }}
+      ios-change: ${{ steps.ios.outputs.change }}
+      ios-run: ${{ steps.ios.outputs.run }}
+      android-key: ${{ steps.android.outputs.key }}
+      android-change: ${{ steps.android.outputs.change }}
+      android-run: ${{ steps.android.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: ios
+        uses: ./.github/actions/tested
+        with:
+          name: chat-ios
+          paths: ios/Sources ios/Package.swift examples/chat/ios examples/chat/server examples/chat/web packages/bridge packages/extras packages/react packages/vite package.json package-lock.json .github/workflows/chat.yml
+      - id: android
+        uses: ./.github/actions/tested
+        with:
+          name: chat-android
+          paths: android examples/chat/android examples/chat/server examples/chat/web packages/bridge packages/extras packages/react packages/vite package.json package-lock.json .github/workflows/chat.yml
+
+  ios:
+    needs: [web, changes]
+    if: needs.changes.outputs.ios-run == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build -w @mnwui/example-chat-web
+      - run: |
+          (which xcodegen || brew install xcodegen) > /dev/null
+          cd examples/chat/ios && xcodegen
+      - run: examples/chat/ios/run-tests.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chat-ios-results
+          path: examples/chat/ios/results
+      - uses: ./.github/actions/tested/record
+        with:
+          key: ${{ needs.changes.outputs.ios-key }}
+          change: ${{ needs.changes.outputs.ios-change }}
+
+  android:
+    needs: [web, changes]
+    if: needs.changes.outputs.android-run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build -w @mnwui/example-chat-web
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - run: ./gradlew :app:assembleDebug :uitests:assembleDebug
+        working-directory: examples/chat/android
+      - run: which convert || (sudo apt-get update && sudo apt-get install -y imagemagick) > /dev/null
+      - uses: ./.github/actions/android-emulator
+        with:
+          script: bash examples/chat/android/run-tests.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chat-android-results
+          path: examples/chat/android/results
+      - uses: ./.github/actions/tested/record
+        with:
+          key: ${{ needs.changes.outputs.android-key }}
+          change: ${{ needs.changes.outputs.android-change }}

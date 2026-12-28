@@ -45,6 +45,7 @@ class ExtensionTest {
         assertEquals(null, call("everything.take", """{"name":"a"}"""))
         assertEquals(listOf("a/here"), module.taken)
         assertEquals("sdk", call("ui.alert")?.getString("from"))
+        assertEquals(listOf(true, false), listOf("everything.make", "ui.alert").map { it in set })
     }
 
     @Test

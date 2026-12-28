@@ -270,11 +270,14 @@ scannerは、iOSでは `NSCameraUsageDescription` が要ります。Androidで�
 
 | import | 使い方 |
 |---|---|
-| `@mnwui/adapters/react-router` | `<BrowserRouter>` を `<ScreenRouter>` に、`<RouterProvider router={createBrowserRouter(routes)}>` を `<ScreenRouterProvider routes={routes}>` に替える |
-| `@mnwui/adapters/tanstack-router` | `<RouterProvider router={router}>` を `<ScreenRouterProvider router={router}>` に替える |
+| `@mnwui/adapters/routers` | Viteの `plugins` に `routerAdapter()` を足す。`<BrowserRouter>`、`createBrowserRouter`、`history`、TanStack Routerの `<RouterProvider>` を、アプリのコードを変えずに画面で動かす。`mnwui add` は最初から足す |
+| `@mnwui/adapters/react-router` | `routerAdapter()` を使わずに書く場合。`<BrowserRouter>` を `<ScreenRouter>` に、`<RouterProvider router={createBrowserRouter(routes)}>` を `<ScreenRouterProvider routes={routes}>` に替える |
+| `@mnwui/adapters/tanstack-router` | 同じく、`<RouterProvider router={router}>` を `<ScreenRouterProvider router={router}>` に替える |
 | `@mnwui/adapters/wouter` | ルートを `<ScreenRouter>` で囲む |
 | `@mnwui/adapters/next` | Viteの `plugins` に `nextAdapter()` を足す。`next/link` などのimportはそのままで動く |
 | `@mnwui/adapters/next/page` | `nextPage(Page)`。`params` と `searchParams` を受け取るページを画面の `component` にする |
+| `@mnwui/adapters/api` | `connectApi({ '/api': 'https://shop.example.com' })` を `startApp` の前に呼ぶ。`fetch('/api/…')` やaxiosの通信をそのサーバーへ送る。`{ auth: true }` でトークンも付ける。`/shop.v1.` のように点で終わる接頭辞は、gRPC-Webの `/shop.v1.Cart/Get` にも当たる。サーバーには[CORSの設定](#apiサーバーの設定)が要る |
+| `@mnwui/adapters/queries` | `shareQueries(new QueryClient())`。TanStack Queryのキャッシュを全画面でそろえ、`invalidateQueries` をほかの画面にも届ける |
 | `@mnwui/adapters/stores` | `shareStore(name, store, keys)` で、ZustandやReduxの指定した値を全画面でそろえる。値はJSONにできるものに限る。Reduxは `sharedReducer(rootReducer)` も使う。Jotaiは `atomWithStorage(key, 初期値, sharedStorage())` |
 
 ```ts
@@ -292,7 +295,7 @@ shareStore('cart', useCart, ['items']);
 
 `new` と `add` は `--title` でアプリの名前、`--id` でBundle IDと `applicationId` を決めます。
 
-`check` と同じ検査はViteプラグインにも入っていて、開発サーバーとビルドで警告します。`mnwui({ check: false })` で止まります。1か所だけ止めるときは、その行か1つ上の行に `// mnwui-ignore` と書きます。`mnwui({ jsxInJs: true })` は `.js` ファイルの中のJSXを通します。
+`check` と同じ検査はViteプラグインにも入っていて、開発サーバーとビルドで警告します。画面を開けない書き間違い(`src/screens/` で `defineScreen` を使わずに default export したファイル、画面のないタブ、画面が1つもないこと)も警告します。`mnwui({ check: false })` で止まります。1か所だけ止めるときは、その行か1つ上の行に `// mnwui-ignore` と書きます。`mnwui({ jsxInJs: true })` は `.js` ファイルの中のJSXを通します。
 
 対応する言語とタイトルの翻訳は `mnwui({ locales })` に書きます。[多言語と右から左の表示](guides/languages.md)を参照してください。
 

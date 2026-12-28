@@ -1,4 +1,4 @@
-# Runs `mnwui add` in public React apps and drives two of the results on an Android emulator. See realapps/README.md.
+# Runs `mnwui add` in public React apps, builds all of them and drives two on an Android emulator. See realapps/README.md.
 name: Real apps
 
 on:
@@ -14,6 +14,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Without an app it only installs the command line tool, which the others then share.
+      - run: realapps/prepare.sh "$RUNNER_TEMP/apps"
+      - name: Build the apps that are not on the emulator
+        run: >-
+          echo bulletproof-react memos cypress-realworld-app chatbot-ui koodo-reader excalidraw linkwarden
+          | xargs -n 1 -P 3 realapps/prepare.sh "$RUNNER_TEMP/apps"
+
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 40

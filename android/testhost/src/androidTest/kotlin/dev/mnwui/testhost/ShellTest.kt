@@ -846,6 +846,25 @@ class ShellTest {
     }
 
     @Test
+    fun screenIsDrawnWhenTheRendererEndsWhileItsPageLoads() {
+        onMain { activity ->
+            activity.shell.debug!!.simulateMemoryWarning()
+            val others = findAll(activity.shell.view) { it is WebView }
+            activity.shell.open(Uri.parse("app:///items/5"))
+            fun killTheNextPage() {
+                val page = findAll(activity.shell.view) { it is WebView && it !in others }.firstOrNull() as WebView?
+                if (page == null) activity.shell.view.post(::killTheNextPage) else page.webViewRenderProcess!!.terminate()
+            }
+            killTheNextPage()
+        }
+        // The page of a screen names its route here, and one that is still loading has no screen.
+        waitFor("a crash of the new page") { onMain { activity -> activity.metrics.any { it.name == "webview.terminated" && "url" !in it.fields } } }
+        waitVisible("/items/5")
+        Espresso.pressBack()
+        waitVisible("/")
+    }
+
+    @Test
     fun leavingTheAppReportsWhatHappenedWithoutPersonalData() {
         open("/items/secret-7")
         waitVisible("/items/secret-7")
@@ -911,6 +930,33 @@ class ShellTest {
             "app:items" to "/", "app:items?a=b" to "/?a=b", "app:https://evil.example/" to "/",
         )
         for ((url, route) in routes) assertEquals(url, route, Shell.routeFrom(Uri.parse(url)))
+    }
+
+    /** The page is busy when its screen closes, so everything it does with the shell comes after that. */
+    @Test
+    fun aClosingPageStillChangesDataButOpensNothing() {
+        tap("アイテム 1")
+        waitVisible("/items/1")
+        val script = """
+            const port = window.mnwuiBridge, receive = port.onmessage;
+            const call = (id, module, method, params) => port.postMessage(JSON.stringify({ v: 1, kind: 'call', id, module, method, params }));
+            port.onmessage = (event) => {
+                const { id, error } = JSON.parse(event.data);
+                if (id === 'first') call('push', 'navigation', 'push', { url: '/about' });
+                else if (id === 'push') call('last', 'store', 'set', { key: 'last', value: error?.code ?? 'opened' });
+                else receive(event);
+            };
+            const end = performance.now() + 700;
+            while (performance.now() < end);
+            call('first', 'store', 'set', { key: 'last', value: 'first' });
+        """
+        onMain {
+            webView(it).evaluateJavascript("setTimeout(() => { $script })", null)
+            it.onBackPressedDispatcher.onBackPressed()
+        }
+        waitFor("the last change") { onMain { it.shell.store["last"] } !in listOf(null, "first") }
+        assertEquals("screen_closed", onMain { it.shell.store["last"] })
+        waitVisible("/")
     }
 
     /** The screen asked for its data as the user who has left since. */

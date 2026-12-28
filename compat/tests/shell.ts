@@ -18,10 +18,12 @@ export class NativeShell {
   /** The last state a screen reported, which the native shell keeps to open it again. */
   state: unknown;
   private readonly store: Record<string, unknown> = {};
+  private readonly queries = new Map<string, { hash: string; data: string; updatedAt: number }>();
   private readonly context: BrowserContext;
   private readonly origin: string;
   private readonly platform: 'ios' | 'android';
   private nextId = 0;
+  private isOpening = false;
 
   constructor(context: BrowserContext, origin: string, platform: 'ios' | 'android' = 'android') {
     this.platform = platform;
@@ -82,20 +84,27 @@ export class NativeShell {
     await draw();
     isDrawn = true;
     // Like the native shells, the screen joins the stack once it is drawn.
-    if (replaced) this.close(replaced);
+    const covered = this.top as Page | undefined;
+    // What is on top by now, like the native shells.
+    if (replaced) this.remove(this.top);
     this.stack.push(page);
     this.urls.push(url);
-    for (const topic of ['screen.appear', 'screen.focus']) await this.post(page, { v: 1, kind: 'event', topic, payload: {} });
+    if (covered && !replaced) await this.tell(covered, 'screen.blur', 'screen.disappear');
+    await this.tell(page, 'screen.appear', 'screen.focus');
     return page;
   }
 
   /** Goes back as the user does, without the page asking for it. */
   async back(): Promise<void> {
-    this.close(this.top);
-    for (const topic of ['screen.appear', 'screen.focus']) await this.post(this.top, { v: 1, kind: 'event', topic, payload: {} });
+    this.remove(this.top);
+    await this.tell(this.top, 'screen.appear', 'screen.focus');
   }
 
-  private close(page: Page): void {
+  private async tell(page: Page, ...topics: string[]): Promise<void> {
+    for (const topic of topics) await this.post(page, { v: 1, kind: 'event', topic, payload: {} });
+  }
+
+  private remove(page: Page): void {
     this.stack.splice(this.stack.indexOf(page), 1);
     // A native shell removes the page after the animation. The click that left the screen has ended by then too.
     setTimeout(() => void page.close(), 350);
@@ -107,27 +116,45 @@ export class NativeShell {
       .catch((error) => { if (!page.isClosed()) throw error; });
   }
 
+  private async broadcast(from: Page, topic: string, payload: unknown): Promise<void> {
+    await Promise.all(this.stack.filter((page) => page !== from).map((page) => this.post(page, { v: 1, kind: 'event', topic, payload })));
+  }
+
   private async answer(page: Page, method: string, params: any): Promise<unknown> {
     this.calls.push({ method, params });
     switch (method) {
       case 'navigation.push':
       case 'navigation.present':
-        await this.open(params.url);
+        // One at a time: the native shells drop what comes while a screen is being drawn.
+        if (this.isOpening) return {};
+        this.isOpening = true;
+        try { await this.open(params.url); } finally { this.isOpening = false; }
         return { screenId: `s${this.nextId}` };
       case 'navigation.pop':
-        this.close(page);
+        if (!this.stack.includes(page)) return {};
+        this.remove(page);
+        await this.tell(this.top, 'screen.appear', 'screen.focus');
         return {};
       case 'navigation.replace':
         if (this.top !== page) throw new Error('not_visible');
         await this.open(params.url, { replaced: page });
         return { screenId: `s${this.nextId}` };
+      case 'session.getAccessToken':
+        return { token: 'shell-token' };
+      case 'store.getQuery':
+        return { entry: this.queries.get(params.hash) };
+      case 'store.setQuery':
+        this.queries.set(params.hash, params);
+        await this.broadcast(page, 'store.queryChanged', { hash: params.hash, updatedAt: params.updatedAt });
+        return {};
+      case 'store.invalidateQueries':
+        for (const hash of this.queries.keys()) if (hash.startsWith(params.keyPrefix.slice(0, -1))) this.queries.delete(hash);
+        await this.broadcast(page, 'store.queriesInvalidated', params);
+        return {};
       case 'store.set':
         this.store[params.key] = params.value;
-        await Promise.all(this.stack.filter((other) => other !== page)
-          .map((other) => this.post(other, { v: 1, kind: 'event', topic: 'store.changed', payload: params })));
+        await this.broadcast(page, 'store.changed', params);
         return {};
-      case 'session.getAccessToken':
-        return { token: 'token-5678' };
       default:
         return {};
     }

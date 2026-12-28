@@ -23,6 +23,9 @@ class ExtensionSet(extensions: List<NativeExtension>) {
         module.extensionVersions.map { (method, version) -> "${module.extensionName}.$method" to version }
     }
 
+    /** Whether `module.method` is one of the app's. */
+    operator fun contains(method: String): Boolean = method.substringBefore('.') in modules
+
     /** Answers `module.method`, or passes it on when the module is not one of these. */
     suspend fun dispatch(method: String, params: JSONObject, screen: ScreenHandle, otherwise: suspend () -> JSONObject?): JSONObject? {
         val module = modules[method.substringBefore('.')] ?: return otherwise()

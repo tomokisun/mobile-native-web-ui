@@ -13,8 +13,12 @@ export interface Finding {
 export interface CheckOptions {
   /** `@mnwui/adapters/next` is in the Vite config. */
   next?: boolean;
+  /** `@mnwui/adapters/routers` is in the Vite config. */
+  routers?: boolean;
   /** Is `process.env.<name>` given a value at build time? */
   isEnvDefined?: (name: string) => boolean;
+  /** Adapters the app uses in any of its files. */
+  adapters?: Set<string>;
 }
 
 type Rule = Pick<Finding, 'severity' | 'message'>;
@@ -25,6 +29,10 @@ const NEXT_ADAPTED = /^next\/(link|navigation|router|image|dynamic|head)(\.js)?$
 const URL_HOOKS = '画面は常に「/」に置かれるので、URLは読めません。`useRoute()` の `url`、`params`、`query` を使います';
 const HISTORY = '画面の履歴はネイティブが持ちます。`useNavigation()` の `push`、`replace`、`pop` を使います';
 const STORE = 'ストアは画面ごとに別の実体になります。画面をまたぐ値は `@mnwui/adapters/stores` の `shareStore` で共有します';
+
+const QUERIES = '画面ごとに別のキャッシュになり、ほかの画面での更新が届きません。`@mnwui/adapters/queries` の `shareQueries` で囲みます';
+const ORIGIN = 'アプリの中の `location.origin` はサーバーのURLではありません。APIなら `@mnwui/adapters/api` の `connectApi` を、共有用のURLなら環境変数を使います';
+const API = '相対パスのAPIは、アプリの中ではサーバーに届きません。`@mnwui/adapters/api` の `connectApi` で送り先を決めます';
 
 const PACKAGES: [RegExp, string, Rule][] = [
   [/^(server-only|next\/(server|headers|cache|og|script|form|font(\/.*)?))$/, 'server', error('Next.jsのサーバーで動く機能は、アプリの中では動きません。結果をAPIから受け取ります')],
@@ -37,12 +45,13 @@ const PACKAGES: [RegExp, string, Rule][] = [
 const IMPORTS: { from: RegExp; names: string[]; adapter: string; rule: string; result: Rule }[] = [
   {
     from: /^react-router(-dom)?(\/dom)?$/, names: ['BrowserRouter', 'HashRouter', 'createBrowserRouter', 'createHashRouter'], rule: 'router', adapter: '@mnwui/adapters/react-router',
-    result: error('このルーターはページのURLを見るので、どの画面でも一致しません。`@mnwui/adapters/react-router` の `ScreenRouter` か `ScreenRouterProvider` に替えます'),
+    result: error('このルーターはページのURLを見るので、どの画面でも一致しません。Viteの設定に `routerAdapter()`(`@mnwui/adapters/routers`)を足すと動きます'),
   },
   {
     from: /^@tanstack\/react-router$/, names: ['RouterProvider'], rule: 'router', adapter: '@mnwui/adapters/tanstack-router',
-    result: error('このルーターはページのURLを見るので、どの画面でも一致しません。`@mnwui/adapters/tanstack-router` の `ScreenRouterProvider` に替えます'),
+    result: error('このルーターはページのURLを見るので、どの画面でも一致しません。Viteの設定に `routerAdapter()`(`@mnwui/adapters/routers`)を足すと動きます'),
   },
+  { from: /^@tanstack\/react-query$/, names: ['QueryClient'], rule: 'queries', adapter: '@mnwui/adapters/queries', result: warning(QUERIES) },
   { from: /^zustand$/, names: ['create', 'createStore'], rule: 'store', adapter: '@mnwui/adapters/stores', result: warning(STORE) },
   { from: /^(@reduxjs\/toolkit|redux)$/, names: ['configureStore', 'createStore'], rule: 'store', adapter: '@mnwui/adapters/stores', result: warning(STORE) },
 ];
@@ -55,7 +64,7 @@ const GLOBALS: [RegExp, string, Rule][] = [
   [/^document\.cookie(\.|$)/, 'cookie', error('アプリの中の画面にはCookieがありません。ログインは `authFetch()`、保存は `useNative().storage` を使います')],
   [/^navigator\.serviceWorker(\.|$)/, 'service-worker', error('アプリの中ではService Workerは動きません。画面の資産は最初から同梱されています')],
   [/^(Notification|PushManager)(\.|$)/, 'notification', error('Webの通知はアプリの中では動きません。許可は `useNative().requestPermission()`、受信は `useNative().notifications` と `useScreenLifecycle()` を使います')],
-  [/^navigator\.(geolocation|share|mediaDevices)(\.|$)/, 'device', warning('OSによって動きが違います。`useNative()` の `getPosition`、`share`、`pickImage` を使うと、両OSで同じように動きます')],
+  [/^navigator\.(geolocation|share)(\.|$)/, 'device', warning('OSによって動きが違います。`useNative()` の `getPosition` と `share` を使うと、両OSで同じように動きます')],
   [/^sessionStorage(\.|$)/, 'session-storage', warning('画面をまたぐ値の受け渡しには使えません。`useAppState()` か `@mnwui/adapters/stores` を使います')],
   [/^require(\.|$)/, 'require', error('Viteは `require()` を変換しません。`import` に替えます')],
 ];
@@ -67,7 +76,7 @@ const EVENTS: Record<string, [string, Rule]> = {
 };
 
 /** Cheap test before parsing. Most modules use nothing of this. */
-const SUSPECT = /\blocation\b|\bhistory\b|cookie|serviceWorker|Notification|PushManager|geolocation|\.share\b|mediaDevices|sessionStorage|\brequire\b|popstate|hashchange|beforeunload|process\.env|use server|['"](server-only|next|next\/|@remix-run|@react-router\/|gatsby|astro|react-native|expo|react-router|@tanstack\/react-router|zustand|redux|@reduxjs)/;
+const SUSPECT = /\blocation\b|\bhistory\b|cookie|serviceWorker|Notification|PushManager|geolocation|\.share\b|sessionStorage|\brequire\b|popstate|hashchange|beforeunload|process\.env|use server|['"](server-only|next|next\/|@remix-run|@react-router\/|gatsby|astro|react-native|expo|react-router|@tanstack\/react-router|zustand|redux|@reduxjs)|\bQueryClient\b|\bopen\s*\(|\bfetch\s*\(|\baxios\b|\bbaseURL\b/;
 
 /**
  * Finds what works on the web but not in a screen of the app. A name the module declares itself
@@ -81,6 +90,7 @@ export function checkModule(code: string, file: string, options: CheckOptions = 
   if (errors.length > 0) return [];
   const lines = code.split('\n');
   const findings: Finding[] = [];
+  const isUsed = (adapter: string) => options.adapters?.has(adapter) || imported.has(adapter);
   const imported = new Set((program.body as unknown as Node[]).filter((n) => n.type === 'ImportDeclaration').map((n) => n.source.value as string));
 
   const report = (node: Node, rule: string, result: Rule) => {
@@ -97,10 +107,11 @@ export function checkModule(code: string, file: string, options: CheckOptions = 
       if (!options.next) report(node, 'next', error('Viteの設定に `nextAdapter()`(`@mnwui/adapters/next`)を足すと動きます'));
       return;
     }
+    if (options.next && /^next\/font\//.test(source)) return;
     const known = PACKAGES.find(([pattern]) => pattern.test(source));
     if (known) return report(node, known[1], known[2]);
     for (const { from, names, adapter, rule, result } of IMPORTS) {
-      if (!from.test(source) || imported.has(adapter)) continue;
+      if (!from.test(source) || isUsed(adapter) || (rule === 'router' && options.routers)) continue;
       const found = (node.specifiers as Node[] | undefined)?.find((s) => s.type === 'ImportSpecifier' && s.importKind !== 'type' && names.includes(s.imported.name));
       if (found) report(found, rule, result);
     }
@@ -114,6 +125,10 @@ export function checkModule(code: string, file: string, options: CheckOptions = 
         const event = EVENTS[node.arguments[0]?.value];
         if (event) report(node, ...event);
       }
+      if (node.type === 'CallExpression' && !options.routers && !options.next && node.callee.object?.name === 'window' && node.callee.property.name === 'open' && /^#?\//.test(textOf(node.arguments[0]))) report(node, 'history', error('アプリの中の画面は `window.open` では開きません。`useNavigation()` の `push` か、ルーターの移動を使います'));
+      if (isUsed('@mnwui/adapters/api')) return;
+      if (node.type === 'CallExpression' && /^(fetch|axios(\.\w+)?)$/.test(nameOf(node.callee)) && isPath(node.arguments[0])) report(node, 'api', error(API));
+      if (node.type === 'Property' && node.key.name === 'baseURL' && isPath(node.value)) report(node, 'api', error(API));
     },
     global(name, node, isWritten) {
       // Going somewhere by assignment opens a screen, like a link.
@@ -122,12 +137,22 @@ export function checkModule(code: string, file: string, options: CheckOptions = 
       if (env && env !== 'NODE_ENV' && !options.isEnvDefined?.(env)) {
         report(node, 'env', error('Viteには `process.env` がなく、実行時に止まります。`import.meta.env.VITE_…` に替えます'));
       }
+      if (/^location\.(origin|host|hostname)$/.test(name) && !isUsed('@mnwui/adapters/api')) report(node, 'api', error(ORIGIN));
       const known = GLOBALS.find(([pattern]) => pattern.test(name));
       if (known) report(node, known[1], known[2]);
     },
   });
   return findings.sort((a, b) => a.line - b.line);
 }
+
+const nameOf = (node: Node): string => (node.type === 'MemberExpression' ? `${nameOf(node.object)}.${node.property.name}` : node.name ?? '').replace(/^(window|globalThis)\./, '');
+/** `'/api/items'` or `/api/items/${id}`, but not `//cdn.example.com`. */
+const isPath = (node?: Node) => /^\/(?!\/)/.test(textOf(node));
+const textOf = (node?: Node): string => (node?.type === 'TemplateLiteral' ? node.quasis[0].value.raw : typeof node?.value === 'string' ? node.value : '');
+
+/** The adapters that modules import, for `CheckOptions.adapters`. */
+export const adaptersIn = (modules: Iterable<string>): Set<string> =>
+  new Set([...modules].flatMap((code) => [...code.matchAll(/from\s*['"](@mnwui\/adapters\/(?:stores|queries|api))['"]/g)].map(([, name]) => name)));
 
 interface Visitor {
   enter(node: Node): void;

@@ -26,6 +26,8 @@ public final class Shell {
     let connectivity = Connectivity()
     private(set) var modules: NativeModuleSet!
     private var extensions: ExtensionSet!
+    /// Counts logins and logouts.
+    private(set) var sessions = 0
     private(set) var routes: RouteTable
     private weak var window: UIWindow?
     private let tabController: UITabBarController?
@@ -160,6 +162,24 @@ public final class Shell {
     /// Return this from the scene delegate's `stateRestorationActivity(for:)`.
     public var stateRestorationActivity: NSUserActivity {
         SavedStacks(tab: tabController?.selectedIndex ?? 0, stacks: stacks.map(save), modals: modalStacks.filter { !$0.isBeingDismissed }.map(save)).activity
+    }
+
+    /// iOS asks for the screens once, about a second after the app has left. A page that is busy by then tells its last
+    /// input later, so iOS has to ask again.
+    func stateChanged() {
+        guard let scene = window?.windowScene, scene.activationState == .background else { return }
+        UIApplication.shared.requestSceneSessionRefresh(scene.session)
+        // It asks a moment later.
+        finishInBackground("dev.mnwui.save") { try? await Task.sleep(for: .seconds(1)) }
+    }
+
+    /// Gives busy pages the time to tell their last input.
+    private func waitForStates() {
+        let pages = screens.values.compactMap { $0.viewController as? WebScreenController }.filter { $0.phase == .ready }.compactMap(\.webView)
+        finishInBackground("dev.mnwui.state") {
+            // What a page has to tell comes before its answer.
+            for page in pages { _ = try? await page.calls.captureState() }
+        }
     }
 
     private func save(_ stack: StackController) -> [SavedStacks.Screen] {
@@ -329,6 +349,7 @@ public final class Shell {
     /// Tell the shell about a login or logout that happened outside the bridge. Either way the next user must not see
     /// data of the last one.
     public func sessionChanged(loggedIn: Bool) {
+        sessions += 1
         (modules.session as? ShellSession)?.forgetRefresh()
         store.clearQueries()
         offline.sessionChanged(user: loggedIn ? configuration.session?.userID : nil)
@@ -401,6 +422,12 @@ public final class Shell {
     func dispatch(_ method: String, _ params: [String: Any], from screen: ScreenHandle) async throws -> [String: Any]? {
         guard let target = extensions.find(method) else { return try await modules.dispatch(method, params, from: screen) }
         return try await target.module.dispatch(target.method, params, from: screen)
+    }
+
+    /// What changes data still counts when it arrives after its screen has closed. What acts on a screen does not.
+    func outlivesScreen(_ method: String) -> Bool {
+        extensions.find(method) != nil || method.hasPrefix("store.") || method.hasPrefix("storage.")
+            || ["outbox.add", "navigation.setTabBadge", "notifications.setBadge", "notifications.clear"].contains(method)
     }
 
     // MARK: Opening
@@ -779,7 +806,10 @@ public final class Shell {
         // The first check waits for the first screen.
         observe(UIApplication.didBecomeActiveNotification) { if $0.lastUpdateCheck != nil { $0.checkForUpdatesIfDue() } }
         // The process can end at any time from then on.
-        observe(UIApplication.didEnterBackgroundNotification) { $0.metrics.telemetry?.flushInBackground() }
+        observe(UIApplication.didEnterBackgroundNotification) {
+            $0.metrics.telemetry?.flushInBackground()
+            $0.waitForStates()
+        }
         observe(UIApplication.didReceiveMemoryWarningNotification) { $0.handleMemoryWarning() }
     }
 

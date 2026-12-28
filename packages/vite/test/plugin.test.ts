@@ -1,12 +1,12 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import react from '@vitejs/plugin-react';
-import { build } from 'vite';
+import { build, createLogger } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mnwui } from '../src/index.ts';
+import { mnwui, type MnwuiOptions } from '../src/index.ts';
 import { readScreenMeta } from '../src/screenMeta.ts';
 import { untranslated } from '../src/translations.ts';
 
@@ -116,5 +116,42 @@ describe('build', () => {
       const imported = files.filter((f) => f !== screen && code.includes(f));
       expect(loadedAtStart).toEqual(expect.arrayContaining(imported));
     }
+  });
+});
+
+describe('screens that cannot be reached', () => {
+  const root = mkdtempSync(join(import.meta.dirname, 'tmp-'));
+  afterAll(() => rmSync(root, { recursive: true }));
+
+  /** What the build of these screens warns about. */
+  async function warnings(screens: Record<string, string>, options: MnwuiOptions = {}): Promise<string> {
+    const app = mkdtempSync(join(root, 'app-'));
+    mkdirSync(join(app, 'src/screens'), { recursive: true });
+    writeFileSync(join(app, 'index.html'), '<script type="module" src="/src/main.ts"></script>');
+    writeFileSync(join(app, 'src/main.ts'), `import { screens } from 'virtual:mnwui/screens'; console.log(screens);`);
+    for (const [name, code] of Object.entries(screens)) writeFileSync(join(app, 'src/screens', name), code);
+    const said: string[] = [];
+    const customLogger = { ...createLogger(), info() {}, warn: (message: string) => void said.push(message), warnOnce: (message: string) => void said.push(message) };
+    await build({ root: app, configFile: false, customLogger, plugins: [mnwui(options)] });
+    return said.join('\n');
+  }
+  const home = `const defineScreen = (screen) => screen;\nexport default defineScreen({ route: '/', component: () => null });`;
+  const tab = (url: string) => ({ id: url, title: 'アカウント', url });
+
+  it('names a component that was meant to be a screen', async () => {
+    const said = await warnings({ 'home.ts': home, 'account.ts': 'export default function Account() { return null; }', 'format.ts': 'export const yen = (n) => `${n}円`;' });
+    expect(said).toContain('src/screens/account.ts は画面になりません');
+    expect(said).not.toContain('format.ts');
+  });
+
+  it('names a tab without a screen', async () => {
+    const said = await warnings({ 'home.ts': home }, { tabs: [tab('/?from=tab'), tab('/acount'), tab('/help/a')], routes: [{ pattern: '/help/*', presentation: 'external' }] });
+    expect(said.match(/を開く画面がありません/g)).toHaveLength(1);
+    expect(said).toContain('`/acount`');
+  });
+
+  it('says when there is no screen at all', async () => {
+    expect(await warnings({}, { tabs: [tab('/')] })).toMatch(/^.*src\/screens に画面がありません.*$/);
+    expect(await warnings({}, { check: false })).toBe('');
   });
 });

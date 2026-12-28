@@ -548,7 +548,12 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         pageBottom = nil
         shell.offline.release(handle.id)
         current.webView.scrollView.delegate = nil
-        shell.pool.release(current)
+        let session = shell.sessions
+        shell.pool.release(current) { [weak shell = self.shell, handle = self.handle] method, params in
+            // The next user must not get what the last one did.
+            guard let shell, shell.sessions == session, shell.outlivesScreen(method) else { throw BridgeError(code: "screen_closed", message: method) }
+            return try await shell.dispatch(method, params, from: handle)
+        }
     }
 
     /// The WebContent process died: draw the same screen again from the last known state.
@@ -620,6 +625,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             if isViewLoaded { applyBackground() }
         case .screenState(let next):
             state = next
+            shell.stateChanged()
         case .screenKeyboard:
             stay()
             // WebKit opens the keyboard for a field the user touched, or once the page is the first responder.
