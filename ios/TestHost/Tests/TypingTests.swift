@@ -153,24 +153,9 @@ final class TypingTests: XCTestCase {
         try await wait("confirmed") { try await value("plain") == "次" }
     }
 
-    private nonisolated static func trace(_ text: String) {
-        print("TRACE \(Int(Date().timeIntervalSince1970 * 1000) % 10_000_000) \(text)")
-    }
-
     /// WebKit scrolls to the field too, and what that does to the page is only seen in between.
     func testThePageMovesInTheAnimationOfTheKeyboard() async throws {
-        var tokens: [NSObjectProtocol] = []
-        for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification, UIResponder.keyboardWillHideNotification, UIResponder.keyboardDidHideNotification, UIResponder.keyboardWillChangeFrameNotification] {
-            tokens.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
-                Self.trace("\(name.rawValue) \(note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] ?? "")")
-            })
-        }
         try await open("/composer")
-        Self.trace("opened")
-        let watch = page.scrollView.observe(\.contentOffset, options: [.old, .new]) { _, change in
-            MainActor.assumeIsolated { Self.trace("offset \(change.oldValue?.y ?? -1) to \(change.newValue?.y ?? -1) in \(UIView.inheritedAnimationDuration)") }
-        }
-        defer { watch.invalidate(); tokens.forEach(NotificationCenter.default.removeObserver) }
         let scrollView = page.scrollView
         _ = try await js("scrollTo(0, 500)")
         try await wait("scrolled") { abs(scrollView.contentOffset.y + scrollView.adjustedContentInset.top - 500) < 1 }
@@ -187,16 +172,7 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(gap), 0, accuracy: 1)
 
         let closing = try await positions(of: scrollView) {
-            Self.trace("blur")
             _ = try await js("document.activeElement.blur()")
-            for _ in 0..<12 where isKeyboardShown {
-                try await Task.sleep(for: .seconds(1))
-                let active = try await js("return document.activeElement.tagName + ' ' + document.activeElement.name + ' ' + document.hasFocus() + ' ' + document.documentElement.clientHeight") as? String
-                let content = try input() as? UIView
-                let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).map { "\(type(of: $0)) \($0.isKeyWindow)" }
-                let guide = shell.visibleScreen!.view.keyboardLayoutGuide.layoutFrame
-                Self.trace("open, active \(active ?? "-"), first responder \(content?.isFirstResponder == true), guide \(guide), windows \(windows)")
-            }
             try await wait("closed") { !isKeyboardShown }
         }
         XCTAssertEqual(scrollView.contentOffset.y, start, accuracy: 1)

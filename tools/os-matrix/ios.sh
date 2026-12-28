@@ -76,7 +76,7 @@ for want in "$@"; do
   python3 push-server.py "$udid" dev.mnwui.TestHost &
   push=$!
   # xcodebuild can wait for good after a test that hung, and then nobody would see its log.
-  (sleep "${LIMIT:-1500}" && echo "The tests take longer than ${LIMIT:-2100} s" && pkill -x xcodebuild) &
+  (sleep "${LIMIT:-2100}" && echo "The tests take longer than ${LIMIT:-2100} s" && pkill -x xcodebuild) &
   watcher=$!
   xcodebuild test-without-building -project TestHost.xcodeproj -scheme TestHost -destination "id=$udid" \
     -derivedDataPath DerivedData -parallel-testing-enabled NO -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 \
@@ -90,7 +90,6 @@ for want in "$@"; do
   failed=$(sed -n '/^Failing tests:/,/^$/s/^[[:space:]][[:space:]]*//p' "$log" | sort -u | paste -sd, -)
   echo "iOS $version on ${type##*.}: $result ${failed}"
   grep -E "error:|Fatal error|Executed|\*\* TEST" "$log" | sort -u | head -60
-  grep -E "TRACE|Test Case" "$log" | cut -c1-600 | head -700
   if [ "$result" = NG ]; then grep -A16 "timed out:" "$log" | head -80; echo "::group::log tail"; tail -40 "$log"; echo "::endgroup::"; fi
   echo "| $version | ${type##*.} | $result | ${failed} |" >> "$summary"
 done
