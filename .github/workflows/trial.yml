@@ -1,0 +1,60 @@
+# Temporary: an app made by following the guides, offline and with a local API server.
+name: Trial
+on:
+  push:
+    branches: [claude/project-thread-47d20g]
+    paths: ['.trial/**', '.github/workflows/trial.yml']
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: bash .trial/make.sh "$RUNNER_TEMP/t"
+      - run: ./gradlew publishAllPublicationsToLocalRepository
+        working-directory: android
+      - run: |
+          mkdir -p out; cd "$RUNNER_TEMP/t/genba/web"
+          for host in localhost 10.0.2.2; do
+            VITE_API=http://$host:8787 npm run build
+            (cd ../android && ./gradlew -I "$GITHUB_WORKSPACE/tools/local-maven.init.gradle.kts" -PlocalMaven="$GITHUB_WORKSPACE/android/build/maven" assembleDebug)
+            cp ../android/app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/out/$host.apk"
+          done
+      - uses: ./.github/actions/android-emulator
+        with:
+          script: python3 .trial/drive.py out/localhost.apk out/10.0.2.2.apk out
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: bash .trial/make.sh "$RUNNER_TEMP/t" && cd "$RUNNER_TEMP/t/genba/web" && npm run build
+      - name: Stand in for the tagged repository
+        run: |
+          version=$(sed -n 's/^VERSION_NAME=//p' android/gradle.properties)
+          git clone --quiet --bare . "$RUNNER_TEMP/release.git"
+          git -C "$RUNNER_TEMP/release.git" tag -f "$version" "$(git rev-parse HEAD)"
+          git config --global url."file://$RUNNER_TEMP/release.git".insteadOf https://github.com/tomokisun/mobile-native-web-ui
+      - run: |
+          (which xcodegen || brew install xcodegen) > /dev/null
+          repo="$PWD"; cd "$RUNNER_TEMP/t/genba/ios"
+          cp "$repo/.trial/ios/GenbaUITests.swift" GenbaUITests/GenbaUITests.swift
+          xcodegen
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
+          xcrun simctl boot "$UDID" &
+          run() { xcodebuild "$@" -project Genba.xcodeproj -scheme Genba -destination "id=$UDID" -derivedDataPath DerivedData -scmProvider system -parallel-testing-enabled NO > test.log 2>&1 || { grep -E "error:|Test Case" test.log | sort -u | head -40; tail -60 test.log; return 1; }; grep -E "Test Case.*(passed|failed)" test.log || true; }
+          run build-for-testing; xcrun simctl bootstatus "$UDID" > /dev/null
+          one() { run test-without-building -only-testing:GenbaUITests/GenbaUITests/$1; }
+          node "$repo/.trial/server.mjs" > server.log & server=$!; sleep 2
+          one test1Online; kill $server; wait $server || true
+          one test2ServerDown
+          node "$repo/.trial/server.mjs" >> server.log & server=$!; sleep 2
+          one test3Back; kill $server; cat server.log | tail -30
