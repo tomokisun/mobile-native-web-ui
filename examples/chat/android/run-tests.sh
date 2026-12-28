@@ -13,7 +13,9 @@ adb install -r uitests/build/outputs/apk/debug/uitests-debug.apk
 adb logcat -G 16M; adb logcat -c
 class=$APP.uitests.ChatTest
 [ -n "${ONLY:-}" ] && class=$(printf "$class#%s," $ONLY | sed 's/,$//')
-adb shell am instrument -w -r -e class "$class" $APP.uitests/androidx.test.runner.AndroidJUnitRunner > results/tests.txt
+for round in $(seq 14); do
+  adb shell am instrument -w -r -e class "$class#staysInPlaceWhileMessagesCome" $APP.uitests/androidx.test.runner.AndroidJUnitRunner >> results/tests.txt
+done
 adb logcat -d > results/logcat.txt
 adb pull /sdcard/Pictures/chat results/pictures
 
@@ -27,6 +29,7 @@ for block in re.split(r'INSTRUMENTATION_STATUS_CODE: ', open('results/tests.txt'
 PY
 tail -5 results/tests.txt
 echo "::group::What the app said"
+grep -c "^OK (" results/tests.txt; grep "ChatTest *:" results/logcat.txt
 grep -E " Chat *: | chromium: .*CONSOLE|AndroidRuntime" results/logcat.txt | cut -c1-400 | tail -700
 echo "::endgroup::"
 echo "::group::Pictures"
@@ -35,4 +38,4 @@ for file in results/pictures/*.png; do
   echo "picture $(basename "$file" .png) $(base64 -w0 "${file%.png}.jpg")"
 done
 echo "::endgroup::"
-grep -q '^OK (' results/tests.txt
+! grep -q FAILURES results/tests.txt
