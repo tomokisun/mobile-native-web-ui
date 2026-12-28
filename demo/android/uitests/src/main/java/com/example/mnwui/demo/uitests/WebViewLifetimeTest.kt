@@ -146,5 +146,7 @@ class WebViewLifetimeTest : DemoTest() {
         openTab("商品")
         expect("トートバッグ 1")
         Log.i("WVW07", "end ${seconds()}")
+        // The recorder starts a little after the time the script notes, so its last frames would be of the closed app.
+        Thread.sleep(1_000)
     }
 }
