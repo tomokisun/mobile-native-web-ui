@@ -1631,36 +1631,48 @@ class ShellTest {
         waitVisible("/")
     }
 
-    /** Creates the activity again, and runs [block] once its shell is in a window that has not drawn yet. */
-    private fun recreate(block: (MainActivity) -> Unit) {
+    /** Runs [block] once the shell of the activity that [create] brings up is in its window, and has not drawn yet. */
+    private fun beforeFirstFrame(create: () -> Unit, block: (MainActivity) -> Unit) {
         val monitor = ActivityLifecycleMonitorRegistry.getInstance()
         val callback = ActivityLifecycleCallback { activity, stage ->
             if (stage == Stage.CREATED) (activity as MainActivity).shell.view.doOnAttach { block(activity) }
         }
         onMain { monitor.addLifecycleCallback(callback) }
-        scenario.recreate()
+        create()
         onMain { monitor.removeLifecycleCallback(callback) }
+    }
+
+    private fun recreate() {
+        scenario.recreate()
+    }
+
+    private fun relaunch() {
+        scenario.close()
+        scenario = ActivityScenario.launch(MainActivity::class.java)
     }
 
     @Test
     fun theFirstFrameIsNotAnEmptyShell() {
-        var first: String? = null
-        recreate { activity ->
-            val view = activity.shell.view
-            view.viewTreeObserver.addOnDrawListener {
-                val hasSpinner = findAll(view) { it is CircularProgressIndicator && it.isShown }.isNotEmpty()
-                if (first == null) first = if (hasSpinner) "spinner" else activity.shell.status.screens.first().phase.name
+        // An activity that is created again keeps its window, and a new one gets a new window.
+        for ((name, create) in listOf("recreate" to ::recreate, "launch" to ::relaunch)) {
+            var first: String? = null
+            beforeFirstFrame(create) { activity ->
+                val view = activity.shell.view
+                view.viewTreeObserver.addOnDrawListener {
+                    val hasSpinner = findAll(view) { it is CircularProgressIndicator && it.isShown }.isNotEmpty()
+                    if (first == null) first = if (hasSpinner) "spinner" else activity.shell.status.screens.first().phase.name
+                }
             }
+            waitVisible("/")
+            // A slow device may need the spinner.
+            assertTrue("$name: $first", first in listOf(ScreenPhase.Ready.name, "spinner"))
         }
-        waitVisible("/")
-        // A slow device may need the spinner.
-        assertTrue("$first", first in listOf(ScreenPhase.Ready.name, "spinner"))
     }
 
     @Test
     fun anAppThatTakesTheShellAwayWhileItStartsStillDraws() {
         var frames = 0
-        recreate { activity ->
+        beforeFirstFrame(::relaunch) { activity ->
             activity.window.decorView.viewTreeObserver.addOnDrawListener { frames++ }
             activity.shell.view.post { activity.setContentView(TextView(activity)) }
         }
