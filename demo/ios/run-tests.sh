@@ -83,6 +83,7 @@ RECORDED=MNWUIDemoUITests/WebViewLifetimeTests/testWVW07_transitionsForRecording
 # The test runner is just as slow the first time, so the warm-up is a test of its own that covers no item.
 xcodebuild test-without-building -project MNWUIDemo.xcodeproj -scheme MNWUIDemo -destination "id=$UDID" \
   -derivedDataPath DerivedData -parallel-testing-enabled NO -only-testing:MNWUIDemoUITests/WarmUp > results/warm-up.log 2>&1
+grep "measured: warm-up" results/warm-up.log
 
 # ONLY="Class/test Class/test" runs just those, REPEAT times each.
 if [ -n "${ONLY:-}" ]; then

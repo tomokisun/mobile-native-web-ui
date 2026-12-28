@@ -162,6 +162,24 @@ public final class Shell {
         SavedStacks(tab: tabController?.selectedIndex ?? 0, stacks: stacks.map(save), modals: modalStacks.filter { !$0.isBeingDismissed }.map(save)).activity
     }
 
+    /// iOS asks for the screens once, about a second after the app has left. A page that is busy by then tells its last
+    /// input later, so iOS has to ask again.
+    func stateChanged() {
+        guard let scene = window?.windowScene, scene.activationState == .background else { return }
+        UIApplication.shared.requestSceneSessionRefresh(scene.session)
+        // It asks a moment later.
+        finishInBackground("dev.mnwui.save") { try? await Task.sleep(for: .seconds(1)) }
+    }
+
+    /// Gives busy pages the time to tell their last input.
+    private func waitForStates() {
+        let pages = screens.values.compactMap { $0.viewController as? WebScreenController }.filter { $0.phase == .ready }.compactMap(\.webView)
+        finishInBackground("dev.mnwui.state") {
+            // What a page has to tell comes before its answer.
+            for page in pages { _ = try? await page.calls.captureState() }
+        }
+    }
+
     private func save(_ stack: StackController) -> [SavedStacks.Screen] {
         stack.viewControllers.compactMap { controller in
             controller.screenHandle.map {
@@ -779,7 +797,10 @@ public final class Shell {
         // The first check waits for the first screen.
         observe(UIApplication.didBecomeActiveNotification) { if $0.lastUpdateCheck != nil { $0.checkForUpdatesIfDue() } }
         // The process can end at any time from then on.
-        observe(UIApplication.didEnterBackgroundNotification) { $0.metrics.telemetry?.flushInBackground() }
+        observe(UIApplication.didEnterBackgroundNotification) {
+            $0.metrics.telemetry?.flushInBackground()
+            $0.waitForStates()
+        }
         observe(UIApplication.didReceiveMemoryWarningNotification) { $0.handleMemoryWarning() }
     }
 
