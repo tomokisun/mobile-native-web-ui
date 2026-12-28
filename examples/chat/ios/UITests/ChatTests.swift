@@ -127,6 +127,8 @@ final class ChatTests: ChatTestCase {
         expect(field)
         for _ in 0..<4 { app.swipeDown(velocity: .fast) }
         RunLoop.current.run(until: Date().addingTimeInterval(3))
+        var seen: [String] = []
+        eventually("the page is empty", timeout: 60) { seen = self.visibleTexts(); return seen.count > 3 }
         leave("reading", app)
     }
 

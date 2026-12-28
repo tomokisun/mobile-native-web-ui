@@ -30,9 +30,9 @@ dump() {
   for time in $BAD $GOOD; do
     AT="$(date +%Y-%m-%d) ${time%.*}"
     FROM=$(date -j -v-3S -f "%Y-%m-%d %H:%M:%S" "$AT" "+%Y-%m-%d %H:%M:%S")
-    TO=$(date -j -v+10S -f "%Y-%m-%d %H:%M:%S" "$AT" "+%Y-%m-%d %H:%M:%S")
+    TO=$(date -j -v+45S -f "%Y-%m-%d %H:%M:%S" "$AT" "+%Y-%m-%d %H:%M:%S")
     xcrun simctl spawn "$UDID" log show --start "$FROM" --end "$TO" --info --style compact \
-      --predicate 'process IN {"Chat", "Preferences", "SpringBoard", "backboardd", "testmanagerd", "runningboardd"}' | cut -c1-500 > "results/system-${time//:/}.log"
+      --predicate 'process IN {"Chat", "Preferences", "SpringBoard", "backboardd", "testmanagerd", "runningboardd"}' | cut -c1-500 | grep -vE ' (I |Db) +(testmanagerd|backboardd)' > "results/system-${time//:/}.log"
     packed "results/system-${time//:/}.log"
   done
 }
@@ -47,10 +47,12 @@ only() { run test-without-building -test-iterations "$2" "-only-testing:ChatUITe
   done
 done) &
 WATCH=$!
-only testHomeAfterReading 5
-xcrun simctl shutdown "$UDID"; xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" > /dev/null
-only testHomeFromSettings 6
-only testHome 6
+for round in 1 2 3 4 5; do
+  only testHomeAfterReading 1
+  only testHome 1
+  [ $round = 5 ] && break
+  xcrun simctl shutdown "$UDID"; xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" > /dev/null
+done
 kill $WATCH
 
 grep -E "error:|Test Case.*(passed|failed)|Executed" results/test.log | awk '!seen[$0]++'
