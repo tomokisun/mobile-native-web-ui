@@ -298,7 +298,7 @@ export interface TagProps {
   tone?: 'neutral' | 'tint' | 'success' | 'warning' | 'destructive';
   children: ReactNode;
 }
-export function TextField({ label, value, onChange, error, help, multiline, inputRef, placeholder, className, ...rest }: TextFieldProps): import("react").JSX.Element;
+export function TextField({ label, value, onChange, error, help, multiline, inputRef, placeholder, className, onFocus, ...rest }: TextFieldProps): import("react").JSX.Element;
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> {
   label: string;
   value: string;

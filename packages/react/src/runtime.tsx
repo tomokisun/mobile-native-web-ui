@@ -24,6 +24,7 @@ import type { ScreenDefinition, ScreenEntry } from './screen.ts';
 import { startScreenHandlers } from './screenHandlers.ts';
 import { startTextSize } from './textSize.ts';
 import { startRipples } from './ui/ripple.ts';
+import { startTyping } from './typing.ts';
 import { startWrites, type Write } from './writes.ts';
 
 export interface AppConfig {
@@ -74,6 +75,7 @@ export async function startApp({ screens, bundleVersion = '0.0.0', wrapper, writ
   startFocusReturn();
   startContrast();
   onPrefetch((url) => runtime.prefetch(url));
+  startTyping();
   startOnline();
   // iOS applies :active only when the document listens for touches.
   document.addEventListener('touchstart', () => {}, { passive: true });
