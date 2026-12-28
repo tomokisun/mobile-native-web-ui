@@ -7,10 +7,19 @@ import XCTest
 @MainActor
 final class TypingTests: XCTestCase {
     private var shell: Shell!
+    private static var isKeyboardUp = false
     private var isKeyboardShown = false
     private var observers: [NSObjectProtocol] = []
+    /// What the keyboard did, in milliseconds since the start of the test.
+    private var keyboardLog: [String] = []
 
     override func setUp() async throws {
+        let began = Date()
+        for (name, what) in [(UIResponder.keyboardWillShowNotification, "opens"), (UIResponder.keyboardDidShowNotification, "is open"), (UIResponder.keyboardWillHideNotification, "closes"), (UIResponder.keyboardDidHideNotification, "is closed")] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                MainActor.assumeIsolated { self?.keyboardLog.append("\(Int(Date().timeIntervalSince(began) * 1000)) \(what)") }
+            })
+        }
         for (name, shown) in [(UIResponder.keyboardDidShowNotification, true), (UIResponder.keyboardDidHideNotification, false)] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.isKeyboardShown = shown }
@@ -19,6 +28,25 @@ final class TypingTests: XCTestCase {
         try await wait("scene") { SceneDelegate.shared != nil }
         shell = SceneDelegate.shared.startShell()
         try await wait("first screen") { shell.status.screens.first?.phase == .ready }
+        try await startKeyboard()
+    }
+
+    /// The keyboard is a process of its own. While it starts on a fresh simulator, iOS can lose the connection to it,
+    /// and then takes the focus away from the field and closes the keyboard.
+    private func startKeyboard() async throws {
+        guard !Self.isKeyboardUp else { return }
+        let field = UITextField()
+        SceneDelegate.shared.window!.addSubview(field)
+        defer { field.removeFromSuperview() }
+        try await wait("a keyboard that stays open") {
+            field.becomeFirstResponder()
+            for _ in 0..<100 where !isKeyboardShown { try await Task.sleep(for: .milliseconds(100)) }
+            try await Task.sleep(for: .seconds(2))
+            return isKeyboardShown && field.isFirstResponder
+        }
+        field.resignFirstResponder()
+        try await wait("no keyboard") { !isKeyboardShown }
+        Self.isKeyboardUp = true
     }
 
     override func tearDown() async throws {
@@ -29,14 +57,18 @@ final class TypingTests: XCTestCase {
     // MARK: Helpers
 
     /// A busy simulator can take over a minute to launch a WebContent process.
-    private func wait(_ what: String, line: UInt = #line, found: () async throws -> String = { "" }, _ condition: () async throws -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(120)
+    private func wait(_ what: String, seconds: Double = 120, line: UInt = #line, found: () async throws -> String = { "" }, _ condition: () async throws -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
             if try await condition() { return }
             try await Task.sleep(for: .milliseconds(30))
         }
         let state = try await found()
-        XCTFail("timed out: \(what) \(state)", line: line)
+        let screen: WebScreenController? = shell?.visibleScreen
+        let content = screen?.webView?.webView
+        let isFirst = content?.scrollView.subviews.contains { $0.isFirstResponder } == true
+        let place: CGRect = screen?.view.keyboardLayoutGuide.layoutFrame ?? .zero
+        XCTFail("timed out: \(what) \(state), page \(content?.frame ?? .zero), first responder \(isFirst), keyboard at \(place) \(keyboardLog)", line: line)
         throw BridgeError(code: "timeout", message: what)
     }
 
@@ -178,6 +210,35 @@ final class TypingTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(closing.min()!, start - 1)
     }
 
+    func testAFieldAtTheEndOfItsPageIsInViewAndSoIsTheEndAfterwards() async throws {
+        for url in ["/end", "/end?vh"] {
+            try await open(url)
+            let scrollView = page.scrollView
+            let end = { scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height }
+            _ = try await js("scrollTo(0, 5000)")
+            try await wait("the end of \(url)") { scrollView.contentOffset.y > 0 && abs(scrollView.contentOffset.y - end()) < 1 }
+
+            _ = try await focus("last")
+            let place = { try await self.js("return [document.activeElement.getBoundingClientRect().bottom, document.documentElement.clientHeight]") as? [Double] ?? [] }
+            try await wait("the field of \(url)", seconds: 20, found: { "\(try await place()), offset \(scrollView.contentOffset.y) of \(end())" }) {
+                let found = try await place()
+                return found.count == 2 && found[0] <= found[1] + 1 && scrollView.bounds.height < 700
+            }
+            // `vh` changes the page again, and where that leaves it is up to the browser.
+            guard url == "/end" else { return }
+            let moves = Moves()
+            let watch = scrollView.observe(\.contentOffset) { scrollView, _ in
+                MainActor.assumeIsolated { moves.seen.append("\(scrollView.contentOffset.y) in \(scrollView.bounds.height) - \(scrollView.adjustedContentInset.bottom) of \(scrollView.contentSize.height)") }
+            }
+            defer { watch.invalidate() }
+            _ = try await js("document.activeElement.blur()")
+            try await wait("closed") { !isKeyboardShown }
+            try await wait("the end of \(url) again", seconds: 20, found: { "offset \(scrollView.contentOffset.y) of \(end()) \(moves.seen.suffix(30))" }) { abs(scrollView.contentOffset.y - end()) < 1 }
+            try await Task.sleep(for: .milliseconds(500))
+            XCTAssertEqual(scrollView.contentOffset.y, end(), accuracy: 1, "\(moves.seen.suffix(30))")
+        }
+    }
+
     /// Where the page is seen in every frame.
     private func positions(of scrollView: UIScrollView, during action: () async throws -> Void) async throws -> [CGFloat] {
         let frames = Frames(scrollView.layer)
@@ -189,6 +250,9 @@ final class TypingTests: XCTestCase {
         return frames.positions
     }
 }
+
+@MainActor
+private final class Moves { var seen: [String] = [] }
 
 @MainActor
 private final class Frames: NSObject {
