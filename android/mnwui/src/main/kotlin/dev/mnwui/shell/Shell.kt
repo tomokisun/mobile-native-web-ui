@@ -851,7 +851,7 @@ class Shell(val activity: ComponentActivity, val configuration: ShellConfigurati
     private fun applyTabBar() {
         val bar = tabBar ?: return
         // The keyboard would push the bar up and leave little room for the screen.
-        val shown = !isKeyboardShown && currentStack.top?.options?.tabBarHidden != true
+        val shown = !isKeyboardShown && currentStack.entries.lastOrNull { !it.isLeaving }?.options?.tabBarHidden != true
         bar.isVisible = shown
         stacks.flatMap { it.entries }.forEach { it.layout.bottomIsCovered = shown }
     }

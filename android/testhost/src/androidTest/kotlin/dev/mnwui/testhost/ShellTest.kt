@@ -145,6 +145,8 @@ class ShellTest {
     private fun findAll(view: View, match: (View) -> Boolean): List<View> =
         (if (match(view)) listOf(view) else emptyList()) + ((view as? ViewGroup)?.children?.flatMap { findAll(it, match) }?.toList() ?: emptyList())
 
+    private fun tabBarShown() = onMain { activity -> findAll(activity.shell.view) { it is BottomNavigationView && it.isShown }.isNotEmpty() }
+
     /** The WebView of the visible screen is the last one shown outside the parking layer. */
     private fun webView(activity: MainActivity): WebView =
         (activity.shell.view.children.drop(1).flatMap { findAll(it) { view -> view is WebView && view.isShown } }.last()) as WebView
@@ -719,7 +721,6 @@ class ShellTest {
         waitVisible("/items/5")
         val ime = WindowInsetsCompat.Type.ime()
         fun keyboard() = onMain { ViewCompat.getRootWindowInsets(it.shell.view)?.getInsets(ime)?.bottom ?: 0 }
-        fun tabBarShown() = onMain { activity -> findAll(activity.shell.view) { it is BottomNavigationView && it.isShown }.isNotEmpty() }
         /** Everything between the end of the page and the bottom of the screen. */
         fun below() = onMain { activity ->
             val web = webView(activity)
@@ -782,6 +783,17 @@ class ShellTest {
         val button = onMain { activity -> findAll(activity.shell.view) { it is Button && it.isShown && it.text.toString() == "編集" }.single() }
         onMain { button.performClick() }
         waitFor("press") { js("return document.querySelector('[role=switch]').checked") == true }
+    }
+
+    @Test
+    fun tabBarFollowsTheScreenInView() {
+        assertTrue("at first", tabBarShown())
+        open("/sticky")
+        waitVisible("/sticky")
+        assertFalse("over a screen that hides it", tabBarShown())
+        Espresso.pressBack()
+        waitVisible("/")
+        assertTrue("after going back", tabBarShown())
     }
 
     @Test
