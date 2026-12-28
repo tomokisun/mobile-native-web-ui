@@ -7,6 +7,7 @@ import XCTest
 @MainActor
 final class TypingTests: XCTestCase {
     private var shell: Shell!
+    private static var isKeyboardUp = false
     private var isKeyboardShown = false
     private var observers: [NSObjectProtocol] = []
     /// What the keyboard did, in milliseconds since the start of the test.
@@ -16,10 +17,7 @@ final class TypingTests: XCTestCase {
         let began = Date()
         for (name, what) in [(UIResponder.keyboardWillShowNotification, "opens"), (UIResponder.keyboardDidShowNotification, "is open"), (UIResponder.keyboardWillHideNotification, "closes"), (UIResponder.keyboardDidHideNotification, "is closed")] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
-                var entry = "\(Int(Date().timeIntervalSince(began) * 1000)) \(what)"
-                if what == "closes" { entry += Self.callers() }
-                let line = entry
-                MainActor.assumeIsolated { self?.keyboardLog.append(line) }
+                MainActor.assumeIsolated { self?.keyboardLog.append("\(Int(Date().timeIntervalSince(began) * 1000)) \(what)") }
             })
         }
         for (name, shown) in [(UIResponder.keyboardDidShowNotification, true), (UIResponder.keyboardDidHideNotification, false)] {
@@ -30,15 +28,25 @@ final class TypingTests: XCTestCase {
         try await wait("scene") { SceneDelegate.shared != nil }
         shell = SceneDelegate.shared.startShell()
         try await wait("first screen") { shell.status.screens.first?.phase == .ready }
+        try await startKeyboard()
     }
 
-    private nonisolated static func callers() -> String {
-        var names = ""
-        for frame in Thread.callStackSymbols.dropFirst(4).prefix(50) {
-            let parts: [Substring] = frame.split(separator: " ", omittingEmptySubsequences: true)
-            names += " < " + parts.dropFirst(3).prefix(2).joined(separator: " ")
+    /// The keyboard is a process of its own. While it starts on a fresh simulator, iOS can lose the connection to it,
+    /// and then takes the focus away from the field and closes the keyboard.
+    private func startKeyboard() async throws {
+        guard !Self.isKeyboardUp else { return }
+        let field = UITextField()
+        SceneDelegate.shared.window!.addSubview(field)
+        defer { field.removeFromSuperview() }
+        try await wait("a keyboard that stays open") {
+            field.becomeFirstResponder()
+            for _ in 0..<100 where !isKeyboardShown { try await Task.sleep(for: .milliseconds(100)) }
+            try await Task.sleep(for: .seconds(2))
+            return isKeyboardShown && field.isFirstResponder
         }
-        return names
+        field.resignFirstResponder()
+        try await wait("no keyboard") { !isKeyboardShown }
+        Self.isKeyboardUp = true
     }
 
     override func tearDown() async throws {
