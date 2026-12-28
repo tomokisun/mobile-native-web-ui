@@ -2,11 +2,7 @@ import { useState } from 'react';
 import { defineScreen, List, query, queryClient, useAppState, useLoaderData, useNavigation, useScreenOptions } from '@mnwui/react';
 import { api } from '../api';
 
-const loader = () => query(['items'], async () => {
-  const items = await api.listItems();
-  console.log(`like: list fetch ${items[0]?.liked}`);
-  return items;
-});
+const loader = () => query(['items'], () => api.listItems());
 
 export default defineScreen({
   route: '/',
@@ -18,7 +14,6 @@ export default defineScreen({
 
 function Items() {
   const items = useLoaderData<typeof loader>();
-  console.log(`like: list render ${items[0]?.liked}`);
   const nav = useNavigation();
   const [stockOnly] = useAppState('filter.stockOnly', false);
   const [refreshed, setRefreshed] = useState(0);

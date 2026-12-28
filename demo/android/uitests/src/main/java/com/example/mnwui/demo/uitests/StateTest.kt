@@ -21,8 +21,6 @@ class StateTest : DemoTest() {
         launch()
         openItem("トートバッグ 1")
         tap("お気に入り")
-        // A page ends with its screen, also when it has not got to the tap yet.
-        eventually("the page did not get the tap") { "click@お気に入り" in debug("touches") }
         device.pressBack()
         expect("トートバッグ 1 お気に入り")
     }

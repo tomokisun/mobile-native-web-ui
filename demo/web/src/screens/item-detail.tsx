@@ -29,15 +29,10 @@ function ItemDetail() {
     rightButtons: [{ id: 'share', systemIcon: 'square.and.arrow.up', accessibilityLabel: '共有', onPress: () => void native.share({ text: item.name }) }],
   });
 
-  console.log(`like: render ${item.id} ${item.liked}`);
   const like = async () => {
-    console.log(`like: start ${item.liked}`);
     queryClient.setQueryData<Item>(['item', String(item.id)], { ...item, liked: !item.liked });
-    console.log(`like: set ${queryClient.getQueryData<Item>(['item', String(item.id)])?.liked}`);
     await api.setLiked(item.id, !item.liked);
-    console.log('like: stored');
     await invalidateQueries(['items']);
-    console.log('like: invalidated');
   };
   const review = async () => {
     const result = await nav.present<{ rating: string }>(`/items/${item.id}/review`);

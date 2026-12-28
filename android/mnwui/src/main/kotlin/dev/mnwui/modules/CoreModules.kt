@@ -173,7 +173,6 @@ internal class ShellStore(shell: Shell) : StoreModule {
     }
 
     override suspend fun invalidateQueries(params: QueryInvalidateParams, screen: ScreenHandle) {
-        println("like: native invalidate ${params.keyPrefix}")
         store.invalidateQueries(params.keyPrefix, screen)
         offline.post { queries.invalidate(params.keyPrefix) }
     }

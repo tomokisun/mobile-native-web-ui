@@ -1,4 +1,4 @@
-import { queryClient, startApp } from '@mnwui/react';
+import { startApp } from '@mnwui/react';
 import { bundleVersion, screens } from 'virtual:mnwui/screens';
 import './app.css';
 
@@ -14,20 +14,3 @@ for (const type of ['touchstart', 'touchend', 'touchcancel', 'contextmenu', 'cli
   }, { capture: true, passive: true });
 }
 Object.assign(window, { demoTouches: touches });
-
-// Temporary: what happens to an item after a tap.
-queryClient.getQueryCache().subscribe((event) => {
-  if (event.query.queryKey[0] !== 'item' || event.type !== 'updated') return;
-  const { data, dataUpdatedAt } = event.query.state;
-  console.log(`like: ${event.action.type} ${(data as { liked?: boolean } | undefined)?.liked} of ${dataUpdatedAt} at ${Date.now()}`);
-});
-addEventListener('click', (event) => console.log(`like: click ${(event.target as Element).outerHTML.slice(0, 90)} ${event.defaultPrevented}`));
-
-const plain = document.createElement('button');
-plain.textContent = 'plain';
-plain.setAttribute('aria-pressed', 'false');
-plain.style.cssText = 'position:fixed;bottom:4px;left:4px;width:120px;height:44px;z-index:99';
-plain.onclick = () => plain.setAttribute('aria-pressed', String(plain.getAttribute('aria-pressed') !== 'true'));
-document.body.append(plain);
-new MutationObserver((changes) => changes.forEach(({ target }) => console.log(`like: attribute ${target.textContent} ${(target as Element).getAttribute('aria-pressed')}`)))
-  .observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['aria-pressed'] });
