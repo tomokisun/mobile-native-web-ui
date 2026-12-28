@@ -1,4 +1,4 @@
-# Temporary: looks for why the first test after a boot now and then does not see the app. Goes away before this branch merges.
+# Temporary: looks for why tabs under the closing keyboard now and then stay hidden. Goes away before this branch merges.
 name: Find experiment
 
 on:
@@ -10,14 +10,18 @@ permissions:
   contents: read
 
 jobs:
-  cold:
+  keyboard:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        name: [cold-a, cold-b, cold-c, cold-d, cold-e]
+        include:
+          - { name: keyboard, only: StaleTabsTest#STALE_windowOfTheKeyboard, repeat: 3 }
+          - { name: fixed-a, only: StaleTabsTest#STALE_tabsAfterGoingBack, repeat: 12 }
+          - { name: fixed-b, only: StaleTabsTest#STALE_tabsAfterGoingBack, repeat: 12 }
+          - { name: fixed-c, only: StaleTabsTest#STALE_tabsAfterGoingBack, repeat: 12 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,5 +37,10 @@ jobs:
       - working-directory: demo/android
         run: ./gradlew :app:assembleDebug :uitests:assembleDebug
       - uses: ./.github/actions/android-emulator
+        env:
+          ONLY: com.example.mnwui.demo.uitests.${{ matrix.only }}
+          REPEAT: ${{ matrix.repeat }}
         with:
-          script: bash demo/android/cold-starts.sh
+          script: bash demo/android/run-tests.sh || true
+      - if: always()
+        run: grep -h "StaleTabs *:" demo/android/results/*-logcat.txt | cut -c1-260 | tail -900 || true
