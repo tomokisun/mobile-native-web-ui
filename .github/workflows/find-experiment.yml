@@ -1,0 +1,37 @@
+# Temporary: looks for why the first test after a boot now and then does not see the app. Goes away before this branch merges.
+name: Find experiment
+
+on:
+  push:
+    branches: [claude/project-thread-uagjhw]
+    paths: ['.github/workflows/find-experiment.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  cold:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [cold-a, cold-b, cold-c, cold-d, cold-e]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build -w @mnwui/demo-web && node demo/tools/make-releases.mjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - working-directory: demo/android
+        run: ./gradlew :app:assembleDebug :uitests:assembleDebug
+      - uses: ./.github/actions/android-emulator
+        with:
+          script: bash demo/android/cold-starts.sh
