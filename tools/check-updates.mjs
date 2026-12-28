@@ -60,7 +60,7 @@ function configure() {
 
 const devices = {
   ios: () => {
-    const id = 'com.example.Starter';
+    const id = 'com.example.starter';
     const simctl = (...args) => sh('xcrun', ['simctl', ...args]);
     const quietly = (...args) => { try { simctl(...args); } catch { /* not running or not installed */ } };
     quietly('uninstall', 'booted', id);
