@@ -27,7 +27,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         NSLog("demo: scene connects, session %@, saved screens: %@", session.persistentIdentifier, session.stateRestorationActivity?.activityType ?? "none")
         shell = Shell(configuration: configuration, restoring: isFresh ? nil : session.stateRestorationActivity)
 
+        #if DEBUG
+        let window = TouchWindow(windowScene: scene)
+        #else
         let window = UIWindow(windowScene: scene)
+        #endif
         window.rootViewController = shell.rootViewController
         window.makeKeyAndVisible()
         self.window = window
