@@ -1,4 +1,4 @@
-import { native, supports, type AlertParams, type ImpactStyle, type MenuItem, type NotificationFeedback, type PermissionName, type PickImageParams, type Rect, type ShareParams, type ToastDuration, type DatePickerParams } from '@mnwui/bridge';
+import { native, type AlertParams, type ImpactStyle, type MenuItem, type NotificationFeedback, type PermissionName, type PickImageParams, type Rect, type ShareParams, type ToastDuration, type DatePickerParams } from '@mnwui/bridge';
 
 export interface MenuOptions {
   title?: string;
@@ -16,7 +16,6 @@ const rectOf = (anchor: MenuOptions['anchor']): Rect | undefined => {
 };
 
 const api = {
-  supports,
   /** Resolves with the id of the pressed button. */
   alert: async (params: Omit<AlertParams, 'buttons'> & { buttons?: AlertParams['buttons'] }) =>
     (await native.ui.alert({ buttons: [{ id: 'ok', title: 'OK' }], ...params })).id,

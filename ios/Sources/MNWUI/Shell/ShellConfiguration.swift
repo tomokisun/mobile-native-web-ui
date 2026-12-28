@@ -17,26 +17,27 @@ extension SessionProvider {
     public var userID: String? { nil }
 }
 
-/// Text the shell shows itself. Defaults follow the device language (Japanese or English).
+/// Text the shell shows itself.
 public struct ShellStrings {
     public var errorTitle: String
     public var errorMessage: String
     public var retry: String
     public var cancel: String
     public var done: String
+    public var close: String
 
-    public init(errorTitle: String, errorMessage: String, retry: String, cancel: String, done: String) {
+    public init(errorTitle: String, errorMessage: String, retry: String, cancel: String, done: String, close: String) {
         self.errorTitle = errorTitle
         self.errorMessage = errorMessage
         self.retry = retry
         self.cancel = cancel
         self.done = done
+        self.close = close
     }
 
-    public static var standard: ShellStrings {
-        Locale.preferredLanguages.first?.hasPrefix("ja") == true
-            ? ShellStrings(errorTitle: "表示できません", errorMessage: "通信状況を確認して、もう一度お試しください。", retry: "再試行", cancel: "キャンセル", done: "完了")
-            : ShellStrings(errorTitle: "Can’t Load", errorMessage: "Check your connection and try again.", retry: "Try Again", cancel: "Cancel", done: "Done")
+    /// The words in a language of the SDK, or in English when it does not have `locale`.
+    public static func standard(for locale: String) -> ShellStrings {
+        all[Languages.bestMatch(Array(all.keys), for: locale) ?? "en"]!
     }
 }
 
@@ -88,11 +89,17 @@ public struct ShellConfiguration {
     public var nativeScreens: [String: @MainActor (NativeScreenContext) -> UIViewController] = [:]
     /// Replaces or wraps bridge modules.
     public var configureModules: (@MainActor (inout NativeModuleSet) -> Void)?
+    /// The app's own bridge modules. Keep the shell `unowned` in them.
+    public var extensions: (@MainActor (Shell) -> [any NativeExtension])?
     public var onMetric: ((ShellMetric) -> Void)?
     /// Sends speed and errors in production. Nothing is sent without it, or from a dev server.
     public var telemetry: TelemetryConfiguration?
-    public var strings = ShellStrings.standard
+    /// The shell's own words in a language, given as a tag such as `en` or `zh-Hant`.
+    public var strings: (_ locale: String) -> ShellStrings = ShellStrings.standard(for:)
+    /// Comes before the colour of the web's theme.
     public var tintColor: UIColor?
+    /// Colours the bars like the web, when `mnwui({ theme })` is set.
+    public var followsWebTheme = true
 
     public init(webDirectory: URL) {
         self.webDirectory = webDirectory

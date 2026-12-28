@@ -55,7 +55,8 @@ final class SparePool {
     /// It becomes a spare, long before a replacement would finish launching. The pool may hold one
     /// more than `capacity` for a while, so going back and forth does not launch processes at all.
     func release(_ webView: ScreenWebView) {
-        guard webView.state == .claimed, webView.hasDrawn, !isDrained, parking.window != nil, spares.count <= capacity else {
+        guard webView.state == .claimed, webView.hasDrawn, webView.languageVersion == environment.languageVersion,
+              !isDrained, parking.window != nil, spares.count <= capacity else {
             return webView.dispose()
         }
         // The user may open the next screen right after closing this one, and loading at the same time
@@ -70,14 +71,16 @@ final class SparePool {
 
     /// Hosts a WebView while it draws a screen that is not on the stack yet.
     func park(_ webView: ScreenWebView) {
-        webView.webView.frame = parking.bounds
         hide(webView)
+        webView.webView.frame = parking.bounds
     }
 
     private func hide(_ webView: ScreenWebView) {
         // The status bar tap only works while a single scroll view in the window asks for it.
         webView.webView.scrollView.scrollsToTop = false
         parking.addSubview(webView.webView)
+        webView.webView.translatesAutoresizingMaskIntoConstraints = true
+        webView.webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     }
 
     /// Frees the spares under memory pressure. The next `take` or `replenish` brings them back.
@@ -85,6 +88,12 @@ final class SparePool {
         isDrained = true
         spares.forEach { $0.dispose() }
         spares = []
+    }
+
+    /// Swaps the spares for ones in the new language.
+    func languageChanged() {
+        drain()
+        replenish()
     }
 
     func replenish() {

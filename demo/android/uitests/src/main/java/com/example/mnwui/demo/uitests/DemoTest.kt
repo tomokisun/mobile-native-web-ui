@@ -1,15 +1,20 @@
 package com.example.mnwui.demo.uitests
 
+import android.app.UiAutomation
 import android.content.Context
 import android.content.Intent
 import android.graphics.Point
 import android.net.Uri
 import android.graphics.Rect
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
@@ -25,6 +30,10 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.rules.TestRule
 import org.junit.runners.model.Statement
+
+/** Asking for it with other flags would start it anew, and end the `ScreenReader`. */
+internal val uiAutomation: UiAutomation
+    get() = InstrumentationRegistry.getInstrumentation().getUiAutomation(Configurator.getInstance().uiAutomationFlags)
 
 /** Drives the demo app from a separate process and finds elements by what TalkBack would perceive. */
 abstract class DemoTest {
@@ -73,6 +82,9 @@ abstract class DemoTest {
         extras.forEach { (key, value) -> intent.putExtra(key, value) }
         context.startActivity(intent)
         assertTrue("app did not start", device.wait(Until.hasObject(By.pkg(APP)), 20_000))
+        // The first launch on a new emulator takes three times as long, which is not for the tests to wait for.
+        if (!isWarm) device.wait(Until.hasObject(By.clazz("android.widget.Button").inWebView()), 30_000)
+        isWarm = true
     }
 
     // Finding. WebView content appears as text or content description depending on the element.
@@ -135,9 +147,20 @@ abstract class DemoTest {
         fail(message)
     }
 
+    private fun countNodes(node: AccessibilityNodeInfo?): Int =
+        if (node == null) 0 else 1 + (0 until node.childCount).sumOf { countNodes(node.getChild(it)) }
+
+    /** An accessibility client that missed an event keeps an old tree, although the app has the right one. */
+    private fun countNodes(): String {
+        val known = runCatching { countNodes(uiAutomation.rootInActiveWindow) }.getOrNull()
+        uiAutomation.clearCache()
+        return "$known known to the client, ${runCatching { countNodes(uiAutomation.rootInActiveWindow) }.getOrNull()} in the app"
+    }
+
     private fun describeScreen(): String = buildString {
-        InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
+        appendLine("nodes: ${countNodes()}")
         appendLine("state: " + runCatching { debug("state") }.getOrElse { it.toString() })
+        appendLine("the pages got: " + runCatching { debug("touches") }.getOrElse { it.toString() })
         appendLine("ink: " + runCatching { Pixels().inkRatio(0.0, 0.2, 1.0, 0.6) }.getOrNull())
         var left = 70
         fun visit(node: AccessibilityNodeInfo, indent: String) {
@@ -155,7 +178,7 @@ abstract class DemoTest {
             }
             for (index in 0 until node.childCount) node.getChild(index)?.let { visit(it, if (shown) "$indent " else indent) }
         }
-        InstrumentationRegistry.getInstrumentation().uiAutomation.windows.forEach { window ->
+        uiAutomation.windows.forEach { window ->
             val root = window.root ?: return@forEach
             if (root.packageName == "com.android.systemui") return@forEach
             appendLine("window ${root.packageName}")
@@ -180,14 +203,31 @@ abstract class DemoTest {
         fail("not found while scrolling: $label")
     }
 
+    /**
+     * `click()` lifts the finger only after the app has taken it down. On a busy machine that can take longer
+     * than a long press, which moves the focus to a row and opens nothing.
+     */
+    private fun press(target: UiObject2) {
+        val (x, y) = target.visibleCenter.run { x.toFloat() to y.toFloat() }
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            uiAutomation.injectInputEvent(event, action == MotionEvent.ACTION_UP)
+            event.recycle()
+        }
+    }
+
     protected fun tap(label: String) {
+        var missed = ""
         repeat(8) {
             val target = find(label, if (it == 0) 10_000 else 500)
+            if (it == 0 && target == null) missed = " (nodes before scrolling: ${countNodes()})"
             // The page may redraw between finding a row and pressing it.
-            if (runCatching { target!!.visibleBounds.height() > 8 && target.click().let { true } }.getOrDefault(false)) return
+            if (runCatching { target!!.visibleBounds.height() > 8 && press(target).let { true } }.getOrDefault(false)) return
             scroll(Direction.DOWN, 0.4f)
         }
-        fail("could not tap: $label")
+        fail("could not tap: $label$missed")
     }
 
     /** The control itself; its row carries the same label. Chromium reports switches as toggle buttons. */
@@ -205,7 +245,7 @@ abstract class DemoTest {
         repeat(3) {
             val target = native(text, where = where)
             assertNotNull("no native control: $text", target)
-            if (runCatching { target!!.click() }.isSuccess) return
+            if (runCatching { press(target!!) }.isSuccess) return
         }
         fail("could not tap: $text")
     }
@@ -223,7 +263,7 @@ abstract class DemoTest {
     protected fun tapUp() {
         val up = device.wait(Until.findObject(By.desc(Pattern.compile("戻る|Navigate up|Back|上へ移動"))), 5_000)
         assertNotNull("no up button", up)
-        up.click()
+        press(up)
     }
 
     /** Edge swipe through the system back gesture. A held drag that returns to the edge cancels it. */
@@ -237,7 +277,15 @@ abstract class DemoTest {
     protected fun type(text: String) {
         val field = device.wait(Until.findObject(By.clazz("android.widget.EditText").focused(true)), 10_000)
         assertNotNull("no focused field", field)
+        skipKeyboardIntro()
         field.text = text
+    }
+
+    /** Gboard asks for a layout the first time it opens on a device, and covers the page. */
+    private fun skipKeyboardIntro() {
+        if (keyboardIntroduced) return
+        device.wait(Until.findObject(By.pkg(Pattern.compile(".*inputmethod.*")).text("スキップ")), 5_000)?.click()
+        keyboardIntroduced = true
     }
 
     protected fun keyboardShown() = device.executeShellCommand("dumpsys input_method").contains("mInputShown=true")
@@ -272,5 +320,7 @@ abstract class DemoTest {
 
     companion object {
         const val APP = "com.example.mnwui.demo"
+        private var keyboardIntroduced = false
+        private var isWarm = false
     }
 }

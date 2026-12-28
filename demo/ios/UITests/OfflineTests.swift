@@ -30,16 +30,16 @@ final class OfflineTests: DemoTestCase {
     }
 }
 
-/// Answers every request on 127.0.0.1:8787 with the same text.
+/// Answers every request on 127.0.0.1:8787 with the same text, or hangs up in the middle of it.
 final class NewsServer {
     private let listener: NWListener
 
-    init(text: String, contentType: String = "text/plain") throws {
+    init(text: String, contentType: String = "text/plain", isCut: Bool = false) throws {
         listener = try NWListener(using: .tcp, on: 8787)
         listener.newConnectionHandler = { connection in
             connection.start(queue: .global())
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { _, _, _, _ in
-                let head = "HTTP/1.1 200 OK\r\nContent-Type: \(contentType); charset=utf-8\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: \(text.utf8.count)\r\nConnection: close\r\n\r\n"
+                let head = "HTTP/1.1 200 OK\r\nContent-Type: \(contentType); charset=utf-8\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: \(text.utf8.count * (isCut ? 2 : 1))\r\nConnection: close\r\n\r\n"
                 connection.send(content: Data((head + text).utf8), completion: .contentProcessed { _ in connection.cancel() })
             }
         }

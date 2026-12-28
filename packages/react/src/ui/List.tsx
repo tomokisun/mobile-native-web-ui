@@ -1,5 +1,6 @@
-import { Children, isValidElement, useContext, useId, useMemo, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { Children, isValidElement, useContext, useId, useMemo, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
 import { useLatest, useNavigation } from '../hooks.ts';
+import { prefetch } from '../prefetch.ts';
 import { cx } from './cx.ts';
 import { InList } from './ListItem.tsx';
 import { ReorderContext, ReorderHandle } from './reorder.tsx';
@@ -20,7 +21,7 @@ function ListRoot({ plain, className, children, ...rest }: ListProps) {
   );
 }
 
-export interface SectionProps {
+export interface ListSectionProps {
   header?: ReactNode;
   footer?: ReactNode;
   /**
@@ -31,7 +32,7 @@ export interface SectionProps {
   children?: ReactNode;
 }
 
-function Section({ header, footer, onMove, children }: SectionProps) {
+function Section({ header, footer, onMove, children }: ListSectionProps) {
   const headerId = useId();
   /** Where a row went, for screen readers. */
   const [said, announce] = useState('');
@@ -49,7 +50,7 @@ function Section({ header, footer, onMove, children }: SectionProps) {
   );
 }
 
-export interface RowProps {
+export interface ListRowProps {
   children: ReactNode;
   subtitle?: ReactNode;
   /** Trailing text, such as a current value. */
@@ -66,10 +67,16 @@ export interface RowProps {
   actions?: RowAction[];
 }
 
-function Row({ children, subtitle, detail, leading, accessory, to, onPress, destructive, disabled, actions }: RowProps) {
+function Row({ children, subtitle, detail, leading, accessory, to, onPress, destructive, disabled, actions }: ListRowProps) {
   const nav = useNavigation();
   const movable = useContext(ReorderContext) !== undefined;
-  const press = onPress ?? (to === undefined ? undefined : () => void nav.push(to));
+  const open = (event: MouseEvent<HTMLButtonElement>) => {
+    const { dataset } = event.currentTarget;
+    dataset.opened = '';
+    const closed = () => { delete dataset.opened; };
+    nav.push(to!).then(closed, (error) => { closed(); throw error; });
+  };
+  const press = onPress ? () => onPress() : to === undefined ? undefined : open;
   const content = (
     <>
       {leading && <span className="mnwui-row-leading">{leading}</span>}
@@ -84,7 +91,17 @@ function Row({ children, subtitle, detail, leading, accessory, to, onPress, dest
   );
   const className = cx('mnwui-row', destructive && 'mnwui-destructive');
   const row = press
-    ? <button type="button" className={cx(className, 'mnwui-pressable')} disabled={disabled} onClick={press}>{content}</button>
+    ? (
+      <button
+        type="button"
+        className={cx(className, 'mnwui-pressable')}
+        disabled={disabled}
+        onPointerDown={to === undefined ? undefined : () => prefetch(to)}
+        onClick={press}
+      >
+        {content}
+      </button>
+    )
     : <div className={className}>{content}</div>;
   if (movable) return <div role="listitem" className="mnwui-row-item mnwui-movable">{row}<ReorderHandle title={children} /></div>;
   if (actions?.length) return <SwipeRow actions={actions}>{row}</SwipeRow>;

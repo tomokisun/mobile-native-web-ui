@@ -33,9 +33,12 @@ jobs:
     timeout-minutes: 5
     outputs:
       key: ${{ steps.tested.outputs.key }}
+      change: ${{ steps.tested.outputs.change }}
       run: ${{ steps.tested.outputs.run }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - id: tested
         uses: ./.github/actions/tested
         with:
@@ -48,7 +51,7 @@ jobs:
     runs-on: macos-26
     # A run in progress finishes, because its results are worth more than the time it holds a runner.
     concurrency: demo-ios-${{ github.ref }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -74,10 +77,7 @@ jobs:
           path: |
             demo/ios/results
             !demo/ios/results/*.xcresult
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/tested/record
         with:
-          name: ${{ needs.changes.outputs.key }}
-          path: .github/actions/tested/action.yml
-          include-hidden-files: true
-          retention-days: 3
-          overwrite: true
+          key: ${{ needs.changes.outputs.key }}
+          change: ${{ needs.changes.outputs.change }}

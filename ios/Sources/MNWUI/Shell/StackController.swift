@@ -7,6 +7,10 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
     private var known: [UIViewController]
     /// True while the next screen is being prepared; more taps are ignored until it is pushed.
     var isOpening = false
+    /// True while the top screen is being replaced; screens opened meanwhile wait for the new one.
+    var isReplacing = false
+    /// When the last screen opened from here slid in.
+    var openedAt = 0.0
 
     init(screens: [UIViewController], shell: Shell) {
         self.shell = shell
@@ -15,6 +19,7 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
         viewControllers = screens
         delegate = self
         navigationBar.prefersLargeTitles = true
+        applyDirection()
     }
 
     @available(*, unavailable)
@@ -22,8 +27,15 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        applyDirection()
         // Keeps swipe-back working on screens without a bar, and lets the back guard answer it.
         interactivePopGestureRecognizer?.delegate = self
+    }
+
+    /// Decides where bar items sit, where pushes come from and which edge swipes back.
+    func applyDirection() {
+        viewIfLoaded?.semanticContentAttribute = shell.semanticContentAttribute
+        navigationBar.semanticContentAttribute = shell.semanticContentAttribute
     }
 
     var isModal: Bool { presentingViewController != nil && tabBarController == nil }
@@ -77,7 +89,7 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
         screen.navigationItem.backAction = guarded
             ? UIAction { [weak self, weak screen] _ in self?.leaveIfAllowed(screen) }
             : nil
-        if #available(iOS 26, *) { interactiveContentPopGestureRecognizer?.isEnabled = !guarded }
+        if #available(iOS 26, *) { interactiveContentPopGestureRecognizer?.isEnabled = !guarded && (screen as? WebScreenController)?.isPanning != true }
         isModalInPresentation = viewControllers.contains { $0.screenHandle?.guarded == true }
     }
 
@@ -102,6 +114,22 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
     }
 
     // MARK: Modal
+
+    /// The two-finger scrub of VoiceOver. It asks a guarded screen first, as the back button does.
+    override func accessibilityPerformEscape() -> Bool {
+        if viewControllers.count > 1 {
+            guard transitionCoordinator == nil, !isOpening else { return true }
+            leaveIfAllowed(topViewController)
+            return true
+        }
+        guard isModal else { return super.accessibilityPerformEscape() }
+        if isModalInPresentation, let presentationController {
+            presentationControllerDidAttemptToDismiss(presentationController)
+        } else {
+            shell.dismiss(self)
+        }
+        return true
+    }
 
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
         shell.didDismiss(self)

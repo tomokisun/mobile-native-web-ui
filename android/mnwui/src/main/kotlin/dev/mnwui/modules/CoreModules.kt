@@ -35,11 +35,13 @@ import dev.mnwui.contract.ScreenModule
 import dev.mnwui.contract.ScreenOptions
 import dev.mnwui.contract.SessionModule
 import dev.mnwui.contract.SessionResult
+import dev.mnwui.contract.SetLocaleParams
 import dev.mnwui.contract.StoreKeyParams
 import dev.mnwui.contract.StoreModule
 import dev.mnwui.contract.StoreSetParams
 import dev.mnwui.contract.StoreValue
 import dev.mnwui.contract.SwitchTabParams
+import dev.mnwui.contract.TabBadgeParams
 import dev.mnwui.contract.WriteOutcomeParams
 import dev.mnwui.contract.WriteParams
 import dev.mnwui.core.Outbox
@@ -70,6 +72,7 @@ internal class ShellNavigation(private val shell: Shell) : NavigationModule {
 
     override suspend fun push(params: OpenParams, screen: ScreenHandle): OpenResult = shell.open(params, placed(screen), forcePresent = false)
     override suspend fun present(params: OpenParams, screen: ScreenHandle): OpenResult = shell.open(params, placed(screen), forcePresent = true)
+    override suspend fun prepare(params: OpenParams, screen: ScreenHandle) = shell.prepare(params, screen as Screen)
     override suspend fun replace(params: ReplaceParams, screen: ScreenHandle): OpenResult = shell.replace(placed(screen), params.url)
     override suspend fun pop(params: CloseParams, screen: ScreenHandle) = shell.close(placed(screen), params.result)
     override suspend fun popToRoot(screen: ScreenHandle) {
@@ -81,6 +84,7 @@ internal class ShellNavigation(private val shell: Shell) : NavigationModule {
         (screen as Screen).result = params.result
     }
 
+    override suspend fun setTabBadge(params: TabBadgeParams, screen: ScreenHandle) = shell.setTabBadge(params.id, params.text)
     override suspend fun switchTab(params: SwitchTabParams, screen: ScreenHandle) = shell.selectTab(params.id)
     override suspend fun setBackGuard(params: BackGuardParams, screen: ScreenHandle) {
         (screen as Screen).guarded = params.enabled
@@ -203,6 +207,8 @@ internal class ShellApp(private val shell: Shell) : AppModule {
         if (url.scheme == null) throw BridgeException("bad_params", "not an absolute URL: ${params.url}")
         shell.openExternal(url)
     }
+
+    override suspend fun setLocale(params: SetLocaleParams, screen: ScreenHandle) = shell.setLocale(params.locale)
 
     override suspend fun openSettings(screen: ScreenHandle) {
         val app = Uri.fromParts("package", shell.activity.packageName, null)

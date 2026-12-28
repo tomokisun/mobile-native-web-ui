@@ -1,10 +1,13 @@
 package dev.mnwui.telemetry
 
+import dev.mnwui.contract.InternalMnwuiApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 /** Adds up what happens in the app and hands it to [send]. Without it nothing leaves the device. */
 class TelemetryConfiguration(
@@ -13,7 +16,7 @@ class TelemetryConfiguration(
     /** Added to every report, for example `deployment.environment.name`. Do not put anything about the user here. */
     val attributes: Map<String, String> = emptyMap(),
     /** Reports go out this often while something happens, and when the app leaves the screen. */
-    val intervalMs: Long = 60_000,
+    val interval: Duration = 1.minutes,
     /** Names of the app's own `mark()` events to include. Of their data only a numeric `ms` is used. */
     val marks: Set<String> = emptySet(),
     /** The messages of JavaScript errors. They can contain what the user typed or was shown. */
@@ -24,6 +27,7 @@ class TelemetryConfiguration(
 class UndeliverableReportException(message: String) : Exception(message)
 
 /** Collects and sends for one shell. Use it from one thread; [scope] must run there too. */
+@InternalMnwuiApi
 class Telemetry(
     private val configuration: TelemetryConfiguration,
     resource: Map<String, String>,
@@ -41,7 +45,7 @@ class Telemetry(
         collector.record(name, at, fields)
         if (timer != null || collector.isEmpty) return
         timer = scope.launch {
-            delay(configuration.intervalMs)
+            delay(configuration.interval)
             timer = null
             flush()
         }

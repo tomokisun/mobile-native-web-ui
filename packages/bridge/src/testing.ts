@@ -22,8 +22,8 @@ export function installHandlers(handlers: ShellHandlers, info: Partial<ShellInfo
         try {
           return { v: 1, kind: 'result', id, ok: true, value: await fn?.(params) };
         } catch (error) {
-          const code = error instanceof BridgeError ? error.code : 'error';
-          return { v: 1, kind: 'result', id, ok: false, error: { code, message: String(error) } };
+          const code = error instanceof BridgeError ? error.code : 'native_error';
+          return { v: 1, kind: 'result', id, ok: false, error: { code, message: error instanceof Error ? error.message : String(error) } };
         }
       },
       post(envelope) {

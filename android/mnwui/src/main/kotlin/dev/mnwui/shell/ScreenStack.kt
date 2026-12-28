@@ -3,9 +3,11 @@ package dev.mnwui.shell
 import android.content.Context
 import android.graphics.Outline
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewOutlineProvider
 import android.view.animation.PathInterpolator
+import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import androidx.activity.BackEventCompat
 import androidx.core.view.ViewCompat
@@ -23,6 +25,11 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
 
     /** True while the next screen is being prepared; more taps are ignored until it is pushed. */
     var isOpening = false
+    /** True while the top screen is being replaced; screens opened meanwhile wait for the new one. */
+    var isReplacing = false
+
+    /** When the last screen opened from here had arrived. */
+    var openedAt = 0.0
     private var isAnimating = false
     /** The push under way. Going back waits for it. */
     private var opening: CompletableDeferred<Unit>? = null
@@ -49,7 +56,8 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
             if (isActive) top?.deliver(if (value) NativeEvent.ScreenBlur() else NativeEvent.ScreenFocus())
         }
 
-    private val shift = 96 * resources.displayMetrics.density
+    /** How far screens move while they come and go. Against the reading direction it is negative. */
+    private val shift get() = 96 * density * if (layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1
     private val density = resources.displayMetrics.density
 
     fun setInitial(initial: List<Screen>) {
@@ -114,9 +122,14 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
         if (index < 0 || index >= screens.lastIndex || isAnimating) return
         val leaving = screens.subList(index + 1, screens.size).toList()
         val last = leaving.last()
-        leaving.forEach { it.isLeaving = true }
+        leaving.forEach {
+            it.isLeaving = true
+            it.layout.letsTouchesThrough = true
+        }
         val next = screens[index]
         next.layout.isVisible = true
+        // It gets the taps from now on, and a text field needs the focus to open the keyboard.
+        next.layout.takesFocus = true
         (next as? WebScreen)?.installWebView()
         // Screens in between would show through while the top one fades.
         leaving.dropLast(1).forEach { it.layout.isVisible = false }
@@ -136,6 +149,7 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
             closed.complete(Unit)
         }
         screens.removeAll(leaving)
+        passFocus(last.layout, next)
         leaving.forEach { removeView(it.layout) }
         settle()
         if (isActive) next.deliver(NativeEvent.ScreenFocus())
@@ -145,6 +159,7 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
     fun replaceTop(next: Screen) {
         val old = screens.removeAt(screens.lastIndex)
         attach(next)
+        passFocus(old.layout, next)
         removeView(old.layout)
         old.close()
         settle()
@@ -163,10 +178,13 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
                 translationX = 0f
                 alpha = 1f
                 resetPreview(this)
+                keepScreenOn = screen.keepsAwake && !covered
                 importantForAccessibility =
                     if (covered) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                takesFocus = !covered
             }
         }
+        top?.let { shown -> screens.dropLast(1).forEach { passFocus(it.layout, shown) } }
         screens.takeLast(2).forEach { (it as? WebScreen)?.installWebView() }
         // TalkBack announces the new screen and moves its focus to the top.
         top?.let { ViewCompat.setAccessibilityPaneTitle(it.layout, it.options.title) }
@@ -231,6 +249,28 @@ internal class ScreenStack(context: Context, private val shell: Shell) : FrameLa
         const val CLOSE_MS = 250L
         val EMPHASIZED = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
     }
+}
+
+/** A covered view stays in the window, where the keys of a keyboard would still reach it. */
+internal var ViewGroup.takesFocus: Boolean
+    get() = descendantFocusability != ViewGroup.FOCUS_BLOCK_DESCENDANTS
+    set(value) { descendantFocusability = if (value) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS }
+
+/** The focus goes on to [to] when it was in [from], which is covered or about to go away. */
+internal fun passFocus(from: View, to: Screen) {
+    if (!from.hasFocus()) return
+    from.closeKeyboard()
+    if (!to.takeFocus()) from.clearFocus()
+}
+
+/** For a view that hands the focus on. Android closes the keyboard only when the focus goes nowhere. */
+internal fun View.closeKeyboard() {
+    context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
+}
+
+internal fun Screen.takeFocus(): Boolean {
+    layout.takesFocus = true
+    return layout.body.requestFocus()
 }
 
 internal suspend fun View.awaitAnimation(duration: Long, configure: (android.view.ViewPropertyAnimator) -> android.view.ViewPropertyAnimator) =

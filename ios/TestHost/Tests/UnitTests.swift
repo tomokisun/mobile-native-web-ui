@@ -20,6 +20,46 @@ final class UnitTests: XCTestCase {
         }
     }
 
+    func testLanguagesMatchTheSharedFixture() throws {
+        struct Fixture: Decodable {
+            struct Case: Decodable {
+                let name: String, locales: [String], preferred: [String], chosen: String?, clock: String?
+                let locale: String, direction: String, formatLocale: String
+            }
+            let cases: [Case]
+        }
+        let url = Bundle(for: Self.self).url(forResource: "locales", withExtension: "json")!
+        for item in try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url)).cases {
+            let language = Languages.pick(item.locales, preferred: item.preferred, chosen: item.chosen, clock: item.clock)
+            XCTAssertEqual(language?.locale, item.locale, item.name)
+            XCTAssertEqual(language?.direction.rawValue, item.direction, item.name)
+            XCTAssertEqual(language?.formatLocale, item.formatLocale, item.name)
+            XCTAssertEqual(language?.chosen, item.chosen.flatMap { item.locales.contains($0) ? $0 : nil }, item.name)
+        }
+        XCTAssertNil(Languages.pick([], preferred: ["ar"], chosen: nil, clock: nil))
+    }
+
+    func testTitlesOfTheManifestAreTranslated() {
+        let button = BarButton(id: "a", accessibilityLabel: "共有", menu: [MenuItem(id: "d", title: "削除")])
+        let manifest = Manifest(
+            version: 1, bundleVersion: "1", minShellVersion: "1", tabs: [ManifestTab(id: "s", title: "設定", url: "/")],
+            routes: [ManifestRoute(pattern: "/", presentation: .tabRoot, options: ScreenOptions(title: "設定", rightButtons: [button]))],
+            locales: [ManifestLocale(tag: "ja", strings: [:]), ManifestLocale(tag: "en", strings: ["設定": "Settings", "削除": "Delete"])]
+        )
+        let english = manifest.translated(to: "en")
+        XCTAssertEqual(english.tabs[0].title, "Settings")
+        XCTAssertEqual(english.routes[0].options?.title, "Settings")
+        XCTAssertEqual(english.routes[0].options?.rightButtons?[0].accessibilityLabel, "共有")
+        XCTAssertEqual(english.routes[0].options?.rightButtons?[0].menu?[0].title, "Delete")
+        XCTAssertEqual(manifest.translated(to: "ja").tabs[0].title, "設定")
+    }
+
+    func testStringsFollowTheLanguage() {
+        XCTAssertEqual(ShellStrings.standard(for: "zh-TW").retry, "再試一次")
+        XCTAssertEqual(ShellStrings.standard(for: "ar-EG").retry, "إعادة المحاولة")
+        XCTAssertEqual(ShellStrings.standard(for: "sw").retry, "Try Again")
+    }
+
     func testContractRoundTrip() throws {
         let options = ScreenOptions(
             title: "x", largeTitle: true, rightButtons: [BarButton(id: "a", style: .prominent, menu: [MenuItem(id: "m", title: "M")])], sheetDetents: [.medium]
@@ -29,6 +69,26 @@ final class UnitTests: XCTestCase {
         XCTAssertThrowsError(try OpenParams(json: ["url": 1])) { XCTAssertEqual(($0 as? BridgeError)?.code, "bad_params") }
         XCTAssertThrowsError(try ImpactParams(json: ["style": "unknown"]))
         XCTAssertNil(try OpenParams(json: ["url": "/", "tappedAt": NSNull()]).tappedAt)
+    }
+
+    func testEveryFieldOfAnExtensionSurvivesARoundTrip() async throws {
+        let sent = Everything(
+            text: "t", count: 2, ratio: 1.5, is: true, any: NSNull(), record: ["a": [1]], records: [["b": true]], tags: ["x"], kind: .code128, kinds: [._2d, .in],
+            parts: [Part(name: "p")], rect: Rect(x: 1, y: 2, width: 3, height: 4), images: []
+        )
+        let module = EverythingEcho()
+        let screen = ScreenHandle(url: "/", route: "/", presentation: .push, openerID: nil)
+        let set = ExtensionSet([module])
+        let target = try XCTUnwrap(set.find("everything.echo"))
+        let echoed = try await target.module.dispatch(target.method, sent.json, from: screen)
+        XCTAssertEqual(try XCTUnwrap(echoed) as NSDictionary, sent.json as NSDictionary)
+        XCTAssertNil(set.find("ui.alert"))
+        XCTAssertEqual(set.capabilities["everything.echo"], 3)
+        XCTAssertEqual(NativeEvent.everythingChanged(Part(name: "p")).topic, "everything.changed")
+        do {
+            _ = try await module.dispatch("take", [:], from: screen)
+            XCTFail("a missing field was accepted")
+        } catch { XCTAssertEqual((error as? BridgeError)?.code, "bad_params") }
     }
 
     func testAssetsStayInsideTheirDirectories() throws {
@@ -46,10 +106,9 @@ final class UnitTests: XCTestCase {
         let routes = [
             "app://items/1?a=b": "/items/1?a=b", "app:///items/1": "/items/1", "https://example.com": "/",
             "https://example.com//evil.example/x": "/evil.example/x", "app:////evil.example": "/evil.example",
+            "app:": "/", "app:items": "/", "app:items?a=b": "/?a=b", "app:https://evil.example/": "/",
         ]
         for (url, route) in routes { XCTAssertEqual(Shell.route(from: URL(string: url)!), route, url) }
-        // Whether Foundation sees a path here differs between versions. An address of its own it must never be.
-        XCTAssertTrue(Shell.route(from: URL(string: "app:https://evil.example/")!).hasPrefix("/"))
     }
 
     func testStoreBroadcastsAndInvalidates() {
@@ -185,4 +244,11 @@ final class UnitTests: XCTestCase {
         XCTAssertEqual(Shell.route(from: URL(string: "https://example.com/items/1")!), "/items/1")
         XCTAssertEqual(Shell.route(from: URL(string: "https://example.com")!), "/")
     }
+}
+
+private final class EverythingEcho: EverythingModule {
+    func echo(_ params: Everything, from screen: ScreenHandle) -> Everything { params }
+    func nothing(from screen: ScreenHandle) {}
+    func take(_ params: Part, from screen: ScreenHandle) {}
+    func make(from screen: ScreenHandle) -> Part { Part(name: "made") }
 }

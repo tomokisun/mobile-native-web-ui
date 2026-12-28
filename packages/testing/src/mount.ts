@@ -145,7 +145,7 @@ export class TestScreen {
             this.settings.onChange?.();
             return { v: 1, kind: 'result', id, ok: true, value: copy(value) };
           } catch (error) {
-            const code = error instanceof BridgeError ? error.code : 'error';
+            const code = error instanceof BridgeError ? error.code : 'native_error';
             return { v: 1, kind: 'result', id, ok: false, error: { code, message: error instanceof Error ? error.message : String(error) } };
           }
         },

@@ -49,6 +49,27 @@ for (const platform of ['ios', 'android']) {
       await expect(log(page)).toHaveText('最後の操作: メール4を開く');
     });
 
+    test('the actions reach the edge while a row pulled too far goes back', async ({ page }) => {
+      const mail = row(page, 'メール2');
+      const actions = mail.locator('.mnwui-actions');
+      const own = await actions.evaluate((el) => (el as HTMLElement).offsetWidth);
+      await drag(page, mail, -own - 45, 0, false);
+      await actions.evaluate((el) => {
+        const seen: number[] = [];
+        const look = () => {
+          seen.push(el.closest('.mnwui-swipable')!.getBoundingClientRect().right - el.getBoundingClientRect().right);
+          requestAnimationFrame(look);
+        };
+        addEventListener('pointerup', () => requestAnimationFrame(look), { once: true });
+        Object.assign(window, { seen });
+      });
+      await page.mouse.up();
+      await expect.poll(() => shift(mail)).toBe(-own);
+      const gaps = await page.evaluate(() => (window as unknown as { seen: number[] }).seen);
+      expect(gaps.length).toBeGreaterThan(5);
+      expect(Math.max(...gaps)).toBeLessThan(1);
+    });
+
     test('a tap on the open row closes it, and a short swipe does not open it', async ({ page }) => {
       const mail = row(page, 'メール2');
       await drag(page, mail, -30);
@@ -60,6 +81,27 @@ for (const platform of ['ios', 'android']) {
       await drag(page, mail, 100);
       expect(await shift(mail)).toBe(0);
       await expect(log(page)).toHaveText('最後の操作: なし');
+    });
+
+    test('from right to left a row is swiped to the right', async ({ page }) => {
+      await page.evaluate(() => { document.documentElement.dir = 'rtl'; });
+      const mail = row(page, 'メール2');
+      const pull = async (dx: number) => {
+        const { x, y, height } = (await mail.boundingBox())!;
+        await page.mouse.move(x + 60, y + height / 2);
+        await page.mouse.down();
+        await page.mouse.move(x + 60 + dx, y + height / 2, { steps: 12 });
+        await page.mouse.up();
+      };
+      await pull(-50);
+      expect(await shift(mail)).toBe(0);
+      await pull(100);
+      const actions = await mail.locator('.mnwui-actions').evaluate((el) => (el as HTMLElement).offsetWidth);
+      await expect.poll(() => shift(mail)).toBe(actions);
+      await expect(mail.getByRole('button', { name: '削除' })).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await mail.getByRole('button', { name: '削除' }).click();
+      await expect(mail).toHaveCount(0);
     });
 
     test('opening a row closes the other one', async ({ page }) => {

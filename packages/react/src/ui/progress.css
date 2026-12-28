@@ -1,15 +1,25 @@
-.mnwui-progress { position: relative; overflow: hidden; height: 4px; border-radius: 2px; background: var(--mnwui-fill); }
-.mnwui-progress::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--mnwui-tint); transform: translateX(calc((var(--done) - 1) * 100%)); transition: transform .25s; }
+/* `--side` is where the bar grows to. */
+.mnwui-progress { --side: 1; position: relative; overflow: hidden; height: 4px; border-radius: 2px; background: var(--mnwui-fill); }
+.mnwui-progress::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--mnwui-tint); transform: translateX(calc((var(--done) - 1) * 100% * var(--side))); transition: transform .25s; }
 .mnwui-progress-busy::before { width: 40%; animation: mnwui-slide 1.4s ease-in-out infinite; }
-@keyframes mnwui-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-[data-platform='android'] .mnwui-progress { background: var(--mnwui-tonal, var(--mnwui-segment)); }
+@keyframes mnwui-slide { from { transform: translateX(calc(-100% * var(--side))); } to { transform: translateX(calc(250% * var(--side))); } }
+[dir='rtl'] .mnwui-progress { --side: -1; }
+[data-platform='android'] .mnwui-progress-busy { background: var(--mnwui-tonal, var(--mnwui-segment)); }
+/* The bar and the rest of its track stand apart, and a dot marks the end. */
+[data-platform='android'] .mnwui-progress:not(.mnwui-progress-busy) { background: none; }
+[data-platform='android'] .mnwui-progress:not(.mnwui-progress-busy)::before { inset-inline-end: calc((1 - var(--done)) * 100% - 2px); transform: none; transition: inset .25s; }
+[data-platform='android'] .mnwui-progress:not(.mnwui-progress-busy)::after { content: ''; position: absolute; inset-block: 0; inset-inline: calc(var(--done) * 100% + 6px) 0; border-radius: inherit; background: radial-gradient(circle 2.2px, var(--mnwui-tint) calc(100% * 1.8 / 2.2), transparent) right / 4px 4px no-repeat var(--mnwui-tonal, var(--mnwui-segment)); transition: inset .25s; }
+[data-platform='android'] [dir='rtl'] .mnwui-progress::after, [data-platform='android'][dir='rtl'] .mnwui-progress::after { background-position: left; }
 
 .mnwui-spinner { --size: 20px; flex: none; display: inline-block; width: var(--size); height: var(--size); border-radius: 50%; vertical-align: middle; }
 .mnwui-spinner-large { --size: 37px; }
 .mnwui-spinner svg { display: block; stroke: var(--mnwui-secondary); stroke-width: 2.2; stroke-linecap: round; animation: mnwui-turn .8s steps(8) infinite; }
-[data-platform='android'] .mnwui-spinner svg { display: none; }
-[data-platform='android'] .mnwui-spinner { --size: 24px; border: 3px solid var(--mnwui-tint); mask: conic-gradient(#000 75%, transparent 0); animation: mnwui-turn 1s linear infinite; }
-[data-platform='android'] .mnwui-spinner-large { --size: 48px; border-width: 4px; }
+:root:not([data-platform='android']) .mnwui-spinner-arc, [data-platform='android'] .mnwui-spinner-spokes { display: none; }
+[data-platform='android'] .mnwui-spinner { --size: 24px; }
+[data-platform='android'] .mnwui-spinner-arc { fill: none; stroke: var(--mnwui-tint); stroke-width: 10%; stroke-linecap: round; animation: mnwui-turn 1.5s linear infinite; }
+[data-platform='android'] .mnwui-spinner-arc circle { animation: mnwui-arc 6s ease-in-out infinite; }
+@keyframes mnwui-arc { from, to { stroke-dasharray: 10 100; } 50% { stroke-dasharray: 87 100; } }
+[data-platform='android'] .mnwui-spinner-large { --size: 40px; }
 @keyframes mnwui-turn { to { transform: rotate(1turn); } }
 
 .mnwui-skeleton { display: inline-block; width: 100%; height: .8em; border-radius: 4px; vertical-align: middle; background: color-mix(in srgb, var(--mnwui-label) 9%, transparent); animation: mnwui-pulse 1s ease-in-out infinite alternate; }

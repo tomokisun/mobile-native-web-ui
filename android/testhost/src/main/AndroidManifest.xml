@@ -3,6 +3,7 @@
     <application
         android:enableOnBackInvokedCallback="true"
         android:label="MNWUI Test Host"
+        android:supportsRtl="true"
         android:theme="@style/Theme.TestHost">
         <activity
             android:name=".MainActivity"
@@ -14,5 +15,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".TestKeyboard"
+            android:exported="true"
+            android:label="Test keyboard"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/test_keyboard" />
+        </service>
     </application>
 </manifest>

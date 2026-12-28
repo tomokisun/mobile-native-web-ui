@@ -39,11 +39,9 @@ import dev.mnwui.contract.ScreenHandle
 import dev.mnwui.contract.ShareParams
 import dev.mnwui.contract.ShareResult
 import dev.mnwui.shell.Shell
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import java.util.UUID
 import kotlin.math.max
 
 /** Only for the camera; its own class so it cannot clash with the app's FileProvider. */
@@ -57,16 +55,7 @@ internal class ShellDevice(private val shell: Shell) : DeviceModule {
     private val activity get() = shell.activity
     private val asked by lazy { activity.getSharedPreferences("dev.mnwui.permissions", Context.MODE_PRIVATE) }
 
-    internal suspend fun <I, O> launch(contract: ActivityResultContract<I, O>, input: I): O {
-        val result = CompletableDeferred<O>()
-        val launcher = activity.activityResultRegistry.register(UUID.randomUUID().toString(), contract) { result.complete(it) }
-        try {
-            launcher.launch(input)
-            return result.await()
-        } finally {
-            launcher.unregister()
-        }
-    }
+    internal suspend fun <I, O> launch(contract: ActivityResultContract<I, O>, input: I): O = shell.launch(contract, input)
 
     override suspend fun share(params: ShareParams, screen: ScreenHandle): ShareResult {
         val text = listOfNotNull(params.text, params.url).joinToString("\n")

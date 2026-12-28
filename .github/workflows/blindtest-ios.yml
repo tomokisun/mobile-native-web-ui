@@ -1,0 +1,29 @@
+# Captures the same screens drawn natively and by the SDK (blindtest/README.md).
+name: Blind test iOS
+
+# macOS runners are few, so this runs only for a push that changes blindtest/ios.
+# To capture other changes, edit the reason in blindtest/ios/capture-for.txt.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['blindtest/ios/**']
+  workflow_dispatch:
+
+concurrency:
+  group: blindtest-ios-${{ github.ref }}
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npx vite build blindtest/web --config blindtest/web/vite.config.ts
+      - run: (which xcodegen || brew install xcodegen) > /dev/null
+      - run: blindtest/ios/capture.sh out
+      - if: ${{ !cancelled() }}
+        run: pip3 install --break-system-packages pillow > /dev/null && python3 blindtest/to-log.py out

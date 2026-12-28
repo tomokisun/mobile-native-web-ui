@@ -22,11 +22,13 @@ android {
 
 kotlin {
     compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    compilerOptions.optIn.add("dev.mnwui.contract.InternalMnwuiApi")
 }
 
 dependencies {
     api(project(":contract"))
     api("androidx.activity:activity-ktx:1.10.1")
+    implementation("androidx.core:core:1.16.0")
     implementation("androidx.webkit:webkit:1.18.0")
     implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")

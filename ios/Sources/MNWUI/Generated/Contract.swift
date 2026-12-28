@@ -178,26 +178,26 @@ public struct ScreenOptions: JSONModel {
 }
 
 /// Everything the shell keeps to rebuild a screen after hibernation or a process kill.
-public struct ScreenState: JSONModel {
-    public var scrollY: Double
+struct ScreenState: JSONModel {
+    var scrollY: Double
     /// Values written through `useScreenState`.
-    public var values: [String: Any]
+    var values: [String: Any]
     /// Form controls keyed by `name` or `id`.
-    public var fields: [String: Any]
+    var fields: [String: Any]
 
-    public init(scrollY: Double, values: [String: Any], fields: [String: Any]) {
+    init(scrollY: Double, values: [String: Any], fields: [String: Any]) {
         self.scrollY = scrollY
         self.values = values
         self.fields = fields
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         scrollY = try JSONField.value(json, "scrollY")
         values = try JSONField.value(json, "values")
         fields = try JSONField.value(json, "fields")
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["scrollY"] = scrollY
         json["values"] = values
@@ -206,18 +206,18 @@ public struct ScreenState: JSONModel {
     }
 }
 
-public struct RenderParams: JSONModel {
-    public var screenId: String
-    public var url: String
-    public var presentation: Presentation
+struct RenderParams: JSONModel {
+    var screenId: String
+    var url: String
+    var presentation: Presentation
     /// Present when the screen is being restored.
-    public var state: ScreenState?
+    var state: ScreenState?
     /// Shared state at render time, so the first frame needs no round trip.
-    public var store: [String: Any]
+    var store: [String: Any]
     /// As in `app.network`. Absent when the shell does not know.
-    public var online: Bool?
+    var online: Bool?
 
-    public init(screenId: String, url: String, presentation: Presentation, state: ScreenState? = nil, store: [String: Any], online: Bool? = nil) {
+    init(screenId: String, url: String, presentation: Presentation, state: ScreenState? = nil, store: [String: Any], online: Bool? = nil) {
         self.screenId = screenId
         self.url = url
         self.presentation = presentation
@@ -226,7 +226,7 @@ public struct RenderParams: JSONModel {
         self.online = online
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         screenId = try JSONField.value(json, "screenId")
         url = try JSONField.value(json, "url")
         presentation = try JSONField.model(json, "presentation", Presentation.self)
@@ -235,7 +235,7 @@ public struct RenderParams: JSONModel {
         online = try JSONField.valueIfPresent(json, "online")
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["screenId"] = screenId
         json["url"] = url
@@ -247,19 +247,43 @@ public struct RenderParams: JSONModel {
     }
 }
 
-public enum FrameSource: String, CaseIterable, Sendable, JSONEnum {
+/// iOS only: the page's own background, drawn behind the bars too.
+struct ScreenBackground: JSONModel {
+    /// `#rrggbb`
+    var color: String
+    var dark: Bool
+
+    init(color: String, dark: Bool) {
+        self.color = color
+        self.dark = dark
+    }
+
+    init(json: [String: Any]) throws {
+        color = try JSONField.value(json, "color")
+        dark = try JSONField.value(json, "dark")
+    }
+
+    var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["color"] = color
+        json["dark"] = dark
+        return json
+    }
+}
+
+enum FrameSource: String, CaseIterable, Sendable, JSONEnum {
     case raf
     case timeout
 }
 
-public struct RenderResult: JSONModel {
-    public var url: String
-    public var receivedAt: Double
-    public var committedAt: Double
-    public var readyAt: Double
-    public var frameVia: FrameSource
+struct RenderResult: JSONModel {
+    var url: String
+    var receivedAt: Double
+    var committedAt: Double
+    var readyAt: Double
+    var frameVia: FrameSource
 
-    public init(url: String, receivedAt: Double, committedAt: Double, readyAt: Double, frameVia: FrameSource) {
+    init(url: String, receivedAt: Double, committedAt: Double, readyAt: Double, frameVia: FrameSource) {
         self.url = url
         self.receivedAt = receivedAt
         self.committedAt = committedAt
@@ -267,7 +291,7 @@ public struct RenderResult: JSONModel {
         self.frameVia = frameVia
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         url = try JSONField.value(json, "url")
         receivedAt = try JSONField.value(json, "receivedAt")
         committedAt = try JSONField.value(json, "committedAt")
@@ -275,7 +299,7 @@ public struct RenderResult: JSONModel {
         frameVia = try JSONField.model(json, "frameVia", FrameSource.self)
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["url"] = url
         json["receivedAt"] = receivedAt
@@ -290,7 +314,7 @@ public struct OpenParams: JSONModel {
     public var url: String
     /// Overrides the presentation in the route manifest.
     public var presentation: Presentation?
-    /// Epoch milliseconds of the tap, for the tap-to-push metric.
+    /// Epoch milliseconds of the tap. Tells the second of two fast taps, and how long the push took.
     public var tappedAt: Double?
 
     public init(url: String, presentation: Presentation? = nil, tappedAt: Double? = nil) {
@@ -384,6 +408,29 @@ public struct SwitchTabParams: JSONModel {
     public var json: [String: Any] {
         var json: [String: Any] = [:]
         json["id"] = id
+        return json
+    }
+}
+
+public struct TabBadgeParams: JSONModel {
+    public var id: String
+    /// Absent removes the badge.
+    public var text: String?
+
+    public init(id: String, text: String? = nil) {
+        self.id = id
+        self.text = text
+    }
+
+    public init(json: [String: Any]) throws {
+        id = try JSONField.value(json, "id")
+        text = try JSONField.valueIfPresent(json, "text")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["id"] = id
+        if let text { json["text"] = text }
         return json
     }
 }
@@ -1337,6 +1384,25 @@ public struct OpenUrlParams: JSONModel {
     }
 }
 
+public struct SetLocaleParams: JSONModel {
+    /// One of the manifest's `locales`. Absent to follow the device again.
+    public var locale: String?
+
+    public init(locale: String? = nil) {
+        self.locale = locale
+    }
+
+    public init(json: [String: Any]) throws {
+        locale = try JSONField.valueIfPresent(json, "locale")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        if let locale { json["locale"] = locale }
+        return json
+    }
+}
+
 public enum PushService: String, CaseIterable, Sendable, JSONEnum {
     case apns
     case fcm
@@ -1384,18 +1450,18 @@ public struct BadgeParams: JSONModel {
     }
 }
 
-public struct ConfirmBackResult: JSONModel {
-    public var allow: Bool
+struct ConfirmBackResult: JSONModel {
+    var allow: Bool
 
-    public init(allow: Bool) {
+    init(allow: Bool) {
         self.allow = allow
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         allow = try JSONField.value(json, "allow")
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["allow"] = allow
         return json
@@ -1571,21 +1637,21 @@ public struct QueryChangedPayload: JSONModel {
     }
 }
 
-public struct RuntimeReadyPayload: JSONModel {
-    public var at: Double
-    public var bundleVersion: String
+struct RuntimeReadyPayload: JSONModel {
+    var at: Double
+    var bundleVersion: String
 
-    public init(at: Double, bundleVersion: String) {
+    init(at: Double, bundleVersion: String) {
         self.at = at
         self.bundleVersion = bundleVersion
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         at = try JSONField.value(json, "at")
         bundleVersion = try JSONField.value(json, "bundleVersion")
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["at"] = at
         json["bundleVersion"] = bundleVersion
@@ -1593,25 +1659,25 @@ public struct RuntimeReadyPayload: JSONModel {
     }
 }
 
-public struct RuntimeErrorPayload: JSONModel {
+struct RuntimeErrorPayload: JSONModel {
     /// The class of the error, such as `TypeError`.
-    public var name: String?
-    public var message: String
-    public var stack: String?
+    var name: String?
+    var message: String
+    var stack: String?
 
-    public init(name: String? = nil, message: String, stack: String? = nil) {
+    init(name: String? = nil, message: String, stack: String? = nil) {
         self.name = name
         self.message = message
         self.stack = stack
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         name = try JSONField.valueIfPresent(json, "name")
         message = try JSONField.value(json, "message")
         stack = try JSONField.valueIfPresent(json, "stack")
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         if let name { json["name"] = name }
         json["message"] = message
@@ -1620,24 +1686,24 @@ public struct RuntimeErrorPayload: JSONModel {
     }
 }
 
-public struct MarkPayload: JSONModel {
-    public var name: String
-    public var at: Double
-    public var data: Any?
+struct MarkPayload: JSONModel {
+    var name: String
+    var at: Double
+    var data: Any?
 
-    public init(name: String, at: Double, data: Any? = nil) {
+    init(name: String, at: Double, data: Any? = nil) {
         self.name = name
         self.at = at
         self.data = data
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         name = try JSONField.value(json, "name")
         at = try JSONField.value(json, "at")
         data = json["data"]
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["name"] = name
         json["at"] = at
@@ -1646,44 +1712,135 @@ public struct MarkPayload: JSONModel {
     }
 }
 
-public enum PlatformName: String, CaseIterable, Sendable, JSONEnum {
+struct PanPayload: JSONModel {
+    var active: Bool
+
+    init(active: Bool) {
+        self.active = active
+    }
+
+    init(json: [String: Any]) throws {
+        active = try JSONField.value(json, "active")
+    }
+
+    var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["active"] = active
+        return json
+    }
+}
+
+struct TypingPayload: JSONModel {
+    /// The field is in a bar, and so in sight wherever the page is.
+    var inBar: Bool
+    /// The bar is at the bottom of a page that scrolls. The page moves with it when the keyboard does.
+    var movesPage: Bool
+
+    init(inBar: Bool, movesPage: Bool) {
+        self.inBar = inBar
+        self.movesPage = movesPage
+    }
+
+    init(json: [String: Any]) throws {
+        inBar = try JSONField.value(json, "inBar")
+        movesPage = try JSONField.value(json, "movesPage")
+    }
+
+    var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["inBar"] = inBar
+        json["movesPage"] = movesPage
+        return json
+    }
+}
+
+enum PlatformName: String, CaseIterable, Sendable, JSONEnum {
     case ios
     case android
     case browser
 }
 
-/// Injected as `window.__MNWUI_SHELL__` before any page script runs.
-public struct ShellInfo: JSONModel {
-    public var platform: PlatformName
-    public var sdkVersion: String
-    public var appVersion: String
-    public var osVersion: String
-    /// Capability versions, for example `ui.datePicker: 1`.
-    public var capabilities: [String: Any]
+public enum TextDirection: String, CaseIterable, Sendable, JSONEnum {
+    case ltr
+    case rtl
+}
 
-    public init(platform: PlatformName, sdkVersion: String, appVersion: String, osVersion: String, capabilities: [String: Any]) {
+/// The language the shell picked for the app. It stays the same as long as the page lives.
+public struct ShellLanguage: JSONModel {
+    /// One of `locales`.
+    public var locale: String
+    public var direction: TextDirection
+    /// `locale` with the region and the clock of the device, for `Intl`.
+    public var formatLocale: String
+    /// What the bundle is translated into.
+    public var locales: [String]
+    /// The language chosen for this app. Absent while it follows the device.
+    public var chosen: String?
+
+    public init(locale: String, direction: TextDirection, formatLocale: String, locales: [String], chosen: String? = nil) {
+        self.locale = locale
+        self.direction = direction
+        self.formatLocale = formatLocale
+        self.locales = locales
+        self.chosen = chosen
+    }
+
+    public init(json: [String: Any]) throws {
+        locale = try JSONField.value(json, "locale")
+        direction = try JSONField.model(json, "direction", TextDirection.self)
+        formatLocale = try JSONField.value(json, "formatLocale")
+        locales = try JSONField.value(json, "locales")
+        chosen = try JSONField.valueIfPresent(json, "chosen")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["locale"] = locale
+        json["direction"] = direction.jsonValue
+        json["formatLocale"] = formatLocale
+        json["locales"] = locales
+        if let chosen { json["chosen"] = chosen }
+        return json
+    }
+}
+
+/// Injected as `window.__MNWUI_SHELL__` before any page script runs.
+struct ShellInfo: JSONModel {
+    var platform: PlatformName
+    var sdkVersion: String
+    var appVersion: String
+    var osVersion: String
+    /// Capability versions, for example `ui.datePicker: 1`.
+    var capabilities: [String: Any]
+    /// Absent when the manifest has no `locales`.
+    var language: ShellLanguage?
+
+    init(platform: PlatformName, sdkVersion: String, appVersion: String, osVersion: String, capabilities: [String: Any], language: ShellLanguage? = nil) {
         self.platform = platform
         self.sdkVersion = sdkVersion
         self.appVersion = appVersion
         self.osVersion = osVersion
         self.capabilities = capabilities
+        self.language = language
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         platform = try JSONField.model(json, "platform", PlatformName.self)
         sdkVersion = try JSONField.value(json, "sdkVersion")
         appVersion = try JSONField.value(json, "appVersion")
         osVersion = try JSONField.value(json, "osVersion")
         capabilities = try JSONField.value(json, "capabilities")
+        language = try JSONField.modelIfPresent(json, "language", ShellLanguage.self)
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["platform"] = platform.jsonValue
         json["sdkVersion"] = sdkVersion
         json["appVersion"] = appVersion
         json["osVersion"] = osVersion
         json["capabilities"] = capabilities
+        if let language { json["language"] = language.jsonValue }
         return json
     }
 }
@@ -1759,6 +1916,30 @@ public struct ManifestTab: JSONModel {
         if let systemIcon { json["systemIcon"] = systemIcon }
         if let selectedSystemIcon { json["selectedSystemIcon"] = selectedSystemIcon }
         if let androidIcon { json["androidIcon"] = androidIcon }
+        return json
+    }
+}
+
+public struct ManifestLocale: JSONModel {
+    /// BCP 47, for example `en` or `zh-Hant`.
+    public var tag: String
+    /// Translations of the titles in the manifest, by the title as it is written there.
+    public var strings: [String: Any]
+
+    public init(tag: String, strings: [String: Any]) {
+        self.tag = tag
+        self.strings = strings
+    }
+
+    public init(json: [String: Any]) throws {
+        tag = try JSONField.value(json, "tag")
+        strings = try JSONField.value(json, "strings")
+    }
+
+    public var json: [String: Any] {
+        var json: [String: Any] = [:]
+        json["tag"] = tag
+        json["strings"] = strings
         return json
     }
 }
@@ -1908,16 +2089,19 @@ public struct Manifest: JSONModel {
     public var builtAt: Double?
     public var tabs: [ManifestTab]
     public var routes: [ManifestRoute]
+    /// Languages of the bundle. The first one is used when the device has none of them.
+    public var locales: [ManifestLocale]?
     /// Without it the bars keep the colours of the app.
     public var theme: ManifestTheme?
 
-    public init(version: Int, bundleVersion: String, minShellVersion: String, builtAt: Double? = nil, tabs: [ManifestTab], routes: [ManifestRoute], theme: ManifestTheme? = nil) {
+    public init(version: Int, bundleVersion: String, minShellVersion: String, builtAt: Double? = nil, tabs: [ManifestTab], routes: [ManifestRoute], locales: [ManifestLocale]? = nil, theme: ManifestTheme? = nil) {
         self.version = version
         self.bundleVersion = bundleVersion
         self.minShellVersion = minShellVersion
         self.builtAt = builtAt
         self.tabs = tabs
         self.routes = routes
+        self.locales = locales
         self.theme = theme
     }
 
@@ -1928,6 +2112,7 @@ public struct Manifest: JSONModel {
         builtAt = try JSONField.valueIfPresent(json, "builtAt")
         tabs = try JSONField.array(json, "tabs", ManifestTab.self)
         routes = try JSONField.array(json, "routes", ManifestRoute.self)
+        locales = try JSONField.arrayIfPresent(json, "locales", ManifestLocale.self)
         theme = try JSONField.modelIfPresent(json, "theme", ManifestTheme.self)
     }
 
@@ -1939,47 +2124,48 @@ public struct Manifest: JSONModel {
         if let builtAt { json["builtAt"] = builtAt }
         json["tabs"] = tabs.map(\.jsonValue)
         json["routes"] = routes.map(\.jsonValue)
+        if let locales { json["locales"] = locales.map(\.jsonValue) }
         if let theme { json["theme"] = theme.jsonValue }
         return json
     }
 }
 
 /// What `mnwui-release` publishes. A shell takes the first release it is eligible for.
-public struct ReleaseFeed: JSONModel {
-    public var releases: [SignedRelease]
+struct ReleaseFeed: JSONModel {
+    var releases: [SignedRelease]
 
-    public init(releases: [SignedRelease]) {
+    init(releases: [SignedRelease]) {
         self.releases = releases
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         releases = try JSONField.array(json, "releases", SignedRelease.self)
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["releases"] = releases.map(\.jsonValue)
         return json
     }
 }
 
-public struct SignedRelease: JSONModel {
+struct SignedRelease: JSONModel {
     /// Base64 of the UTF-8 JSON of a `Release`.
-    public var payload: String
+    var payload: String
     /// Base64 of DER ECDSA (P-256, SHA-256) signatures over the decoded payload, one per key. A shell needs the one of its key.
-    public var signatures: [String]
+    var signatures: [String]
 
-    public init(payload: String, signatures: [String]) {
+    init(payload: String, signatures: [String]) {
         self.payload = payload
         self.signatures = signatures
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         payload = try JSONField.value(json, "payload")
         signatures = try JSONField.value(json, "signatures")
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["payload"] = payload
         json["signatures"] = signatures
@@ -1987,17 +2173,17 @@ public struct SignedRelease: JSONModel {
     }
 }
 
-public struct Release: JSONModel {
-    public var version: Int
-    public var bundleVersion: String
-    public var minShellVersion: String
+struct Release: JSONModel {
+    var version: Int
+    var bundleVersion: String
+    var minShellVersion: String
     /// Epoch milliseconds. Only releases newer than the running bundle are installed.
-    public var createdAt: Double
+    var createdAt: Double
     /// Share of devices that get the release, 0 to 1.
-    public var rollout: Double
-    public var files: [ReleaseFile]
+    var rollout: Double
+    var files: [ReleaseFile]
 
-    public init(version: Int, bundleVersion: String, minShellVersion: String, createdAt: Double, rollout: Double, files: [ReleaseFile]) {
+    init(version: Int, bundleVersion: String, minShellVersion: String, createdAt: Double, rollout: Double, files: [ReleaseFile]) {
         self.version = version
         self.bundleVersion = bundleVersion
         self.minShellVersion = minShellVersion
@@ -2006,7 +2192,7 @@ public struct Release: JSONModel {
         self.files = files
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         version = try JSONField.value(json, "version")
         bundleVersion = try JSONField.value(json, "bundleVersion")
         minShellVersion = try JSONField.value(json, "minShellVersion")
@@ -2015,7 +2201,7 @@ public struct Release: JSONModel {
         files = try JSONField.array(json, "files", ReleaseFile.self)
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["version"] = version
         json["bundleVersion"] = bundleVersion
@@ -2028,29 +2214,29 @@ public struct Release: JSONModel {
 }
 
 /// Served as `files/<sha256>` next to the feed, compressed with raw deflate.
-public struct ReleaseFile: JSONModel {
-    public var path: String
+struct ReleaseFile: JSONModel {
+    var path: String
     /// Hash and size of the uncompressed file.
-    public var sha256: String
-    public var size: Int
+    var sha256: String
+    var size: Int
     /// Smaller downloads for shells that have an earlier version of the file.
-    public var deltas: [ReleaseDelta]?
+    var deltas: [ReleaseDelta]?
 
-    public init(path: String, sha256: String, size: Int, deltas: [ReleaseDelta]? = nil) {
+    init(path: String, sha256: String, size: Int, deltas: [ReleaseDelta]? = nil) {
         self.path = path
         self.sha256 = sha256
         self.size = size
         self.deltas = deltas
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         path = try JSONField.value(json, "path")
         sha256 = try JSONField.value(json, "sha256")
         size = try JSONField.value(json, "size")
         deltas = try JSONField.arrayIfPresent(json, "deltas", ReleaseDelta.self)
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["path"] = path
         json["sha256"] = sha256
@@ -2061,23 +2247,23 @@ public struct ReleaseFile: JSONModel {
 }
 
 /// Served as `deltas/<base>-<sha256 of the file>`, compressed with raw deflate.
-public struct ReleaseDelta: JSONModel {
+struct ReleaseDelta: JSONModel {
     /// Where the earlier bundle has the file.
-    public var path: String
+    var path: String
     /// First 16 digits of the SHA-256 of the earlier file.
-    public var base: String
+    var base: String
 
-    public init(path: String, base: String) {
+    init(path: String, base: String) {
         self.path = path
         self.base = base
     }
 
-    public init(json: [String: Any]) throws {
+    init(json: [String: Any]) throws {
         path = try JSONField.value(json, "path")
         base = try JSONField.value(json, "base")
     }
 
-    public var json: [String: Any] {
+    var json: [String: Any] {
         var json: [String: Any] = [:]
         json["path"] = path
         json["base"] = base
@@ -2091,6 +2277,9 @@ public protocol NavigationModule: AnyObject {
     func push(_ params: OpenParams, from screen: ScreenHandle) async throws -> OpenResult
     /// Opens a URL modally; `presentation` defaults to `modal` unless the manifest says `sheet`.
     func present(_ params: OpenParams, from screen: ScreenHandle) async throws -> OpenResult
+    /// A finger is on a link to this URL. The shell may draw the screen ahead of `push`, for routes with
+    /// `preload` only, and throws it away when `push` does not follow within a second.
+    func prepare(_ params: OpenParams, from screen: ScreenHandle) async throws
     /// Swaps the current screen without animation.
     func replace(_ params: ReplaceParams, from screen: ScreenHandle) async throws -> OpenResult
     /// Goes back one screen. Closes the modal when called on its first screen.
@@ -2101,6 +2290,8 @@ public protocol NavigationModule: AnyObject {
     /// Stores a result that is delivered however the screen ends up closing.
     func setResult(_ params: CloseParams, from screen: ScreenHandle) async throws
     func switchTab(_ params: SwitchTabParams, from screen: ScreenHandle) async throws
+    /// Shows a short text on the tab, such as an unread count, until it is replaced or the app ends.
+    func setTabBadge(_ params: TabBadgeParams, from screen: ScreenHandle) async throws
     /// While enabled, the shell asks `screen.confirmBack` before leaving the screen.
     func setBackGuard(_ params: BackGuardParams, from screen: ScreenHandle) async throws
 }
@@ -2182,6 +2373,8 @@ public protocol AppModule: AnyObject {
     /// In-app browser: SFSafariViewController or Custom Tabs.
     func openExternal(_ params: OpenUrlParams, from screen: ScreenHandle) async throws
     func openSettings(from screen: ScreenHandle) async throws
+    /// Keeps the language for the next launches and draws every screen again in it.
+    func setLocale(_ params: SetLocaleParams, from screen: ScreenHandle) async throws
 }
 
 @MainActor
@@ -2229,6 +2422,9 @@ public struct NativeModuleSet {
             return try await self.navigation.push(OpenParams(json: params), from: screen).json
         case "navigation.present":
             return try await self.navigation.present(OpenParams(json: params), from: screen).json
+        case "navigation.prepare":
+            try await self.navigation.prepare(OpenParams(json: params), from: screen)
+            return nil
         case "navigation.replace":
             return try await self.navigation.replace(ReplaceParams(json: params), from: screen).json
         case "navigation.pop":
@@ -2245,6 +2441,9 @@ public struct NativeModuleSet {
             return nil
         case "navigation.switchTab":
             try await self.navigation.switchTab(SwitchTabParams(json: params), from: screen)
+            return nil
+        case "navigation.setTabBadge":
+            try await self.navigation.setTabBadge(TabBadgeParams(json: params), from: screen)
             return nil
         case "navigation.setBackGuard":
             try await self.navigation.setBackGuard(BackGuardParams(json: params), from: screen)
@@ -2334,6 +2533,9 @@ public struct NativeModuleSet {
         case "app.openSettings":
             try await self.app.openSettings(from: screen)
             return nil
+        case "app.setLocale":
+            try await self.app.setLocale(SetLocaleParams(json: params), from: screen)
+            return nil
         case "notifications.register":
             return try await self.notifications.register(from: screen).json
         case "notifications.setBadge":
@@ -2397,6 +2599,8 @@ public enum NativeEvent {
     case storeQueriesInvalidated(QueryInvalidateParams)
     /// Writes were added, sent, refused or removed, or the screen that was sending is gone.
     case outboxChanged
+    /// An event of the app itself.
+    case custom(topic: String, payload: [String: Any])
 
     public var topic: String {
         switch self {
@@ -2417,6 +2621,7 @@ public enum NativeEvent {
         case .storeQueryChanged: return "store.queryChanged"
         case .storeQueriesInvalidated: return "store.queriesInvalidated"
         case .outboxChanged: return "outbox.changed"
+        case .custom(let topic, _): return topic
         }
     }
 
@@ -2439,35 +2644,47 @@ public enum NativeEvent {
         case .storeQueryChanged(let payload): return payload.json
         case .storeQueriesInvalidated(let payload): return payload.json
         case .outboxChanged: return [:]
+        case .custom(_, let payload): return payload
         }
     }
 }
 
 /// Web → native events.
-public enum WebEvent {
+enum WebEvent {
     /// React, the SDK and the app's shared chunks are evaluated; the WebView can take a screen.
     case runtimeReady(RuntimeReadyPayload)
     case runtimeError(RuntimeErrorPayload)
     /// The screen drew its own skeleton while the loader runs; the shell hides its spinner.
     case screenFallback
+    case screenBackground(ScreenBackground)
     case screenReady(RenderResult)
     /// A component threw after `screen.ready`. The shell shows its error view with a retry button.
     case screenFailed(RuntimeErrorPayload)
     /// Sent when scrolling or input settles, so a killed process can be restored.
     case screenState(ScreenState)
+    /// A finger is on something that moves sideways, so swiping there must not go back. iOS only.
+    case screenPan(PanPayload)
+    /// The code of the screen focused a text field, for which the page may not open the keyboard itself.
+    case screenKeyboard
+    /// The user goes to a text field. iOS only.
+    case screenTyping(TypingPayload)
     case appMark(MarkPayload)
     /// The routes as they are now. Only pages of a dev server send it, and only shells that load one listen.
     case devManifest(Manifest)
 
     /// `nil` for topics this shell does not know.
-    public init?(topic: String, payload: [String: Any]) throws {
+    init?(topic: String, payload: [String: Any]) throws {
         switch topic {
         case "runtime.ready": self = .runtimeReady(try RuntimeReadyPayload(json: payload))
         case "runtime.error": self = .runtimeError(try RuntimeErrorPayload(json: payload))
         case "screen.fallback": self = .screenFallback
+        case "screen.background": self = .screenBackground(try ScreenBackground(json: payload))
         case "screen.ready": self = .screenReady(try RenderResult(json: payload))
         case "screen.failed": self = .screenFailed(try RuntimeErrorPayload(json: payload))
         case "screen.state": self = .screenState(try ScreenState(json: payload))
+        case "screen.pan": self = .screenPan(try PanPayload(json: payload))
+        case "screen.keyboard": self = .screenKeyboard
+        case "screen.typing": self = .screenTyping(try TypingPayload(json: payload))
         case "app.mark": self = .appMark(try MarkPayload(json: payload))
         case "dev.manifest": self = .devManifest(try Manifest(json: payload))
         default: return nil
@@ -2480,12 +2697,14 @@ public enum ContractCapabilities {
     public static let versions: [String: Int] = [
         "navigation.push": 1,
         "navigation.present": 1,
+        "navigation.prepare": 1,
         "navigation.replace": 1,
         "navigation.pop": 1,
         "navigation.popToRoot": 1,
         "navigation.dismiss": 1,
         "navigation.setResult": 1,
         "navigation.switchTab": 1,
+        "navigation.setTabBadge": 1,
         "navigation.setBackGuard": 1,
         "screen.setOptions": 1,
         "ui.alert": 1,
@@ -2521,6 +2740,7 @@ public enum ContractCapabilities {
         "device.requestPermission": 1,
         "app.openExternal": 1,
         "app.openSettings": 1,
+        "app.setLocale": 1,
         "notifications.register": 1,
         "notifications.setBadge": 1,
         "notifications.clear": 1,

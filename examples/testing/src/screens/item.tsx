@@ -44,8 +44,8 @@ function Item() {
         <List.Row detail={`${cart}点`}>カート</List.Row>
         {review && <List.Row detail={`★${review.stars}`}>{review.text}</List.Row>}
       </List.Section>
-      <Button onClick={addToCart}>カートに入れる</Button>
-      <Button onClick={async () => setReview(await nav.present<any>(`/items/${params.id}/review`))}>レビューを書く</Button>
+      <Button onPress={addToCart}>カートに入れる</Button>
+      <Button onPress={async () => setReview(await nav.present<any>(`/items/${params.id}/review`))}>レビューを書く</Button>
     </List>
   );
 }

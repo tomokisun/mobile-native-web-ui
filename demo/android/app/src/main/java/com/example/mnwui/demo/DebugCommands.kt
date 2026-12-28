@@ -1,6 +1,11 @@
 package com.example.mnwui.demo
 
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
 import dev.mnwui.shell.Shell
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 import org.json.JSONObject
 
 /** What the UI tests can ask of the running app. */
@@ -10,11 +15,23 @@ class DebugCommands(private val shell: Shell) {
             "state" -> return state()
             // Every WebView of an Android app shares one renderer, so this also ends the hidden ones.
             "kill-renderer" -> shell.debug?.killVisibleWebView()
+            "touches" -> return webViews(shell.activity.window.decorView).filter { it.isShown }.map { touches(it) }.joinToString("\n")
             "memory-warning" -> shell.debug?.simulateMemoryWarning()
             "check-updates" -> return runCatching { shell.checkForUpdates().name }.getOrDefault("error")
             else -> return null
         }
         return "ok"
+    }
+
+    /** What a page got of a finger. */
+    private suspend fun touches(page: WebView): String = suspendCoroutine { continuation ->
+        page.evaluateJavascript("window.demoTouches?.join(' ')") { continuation.resume(it) }
+    }
+
+    private fun webViews(view: View): List<WebView> = when (view) {
+        is WebView -> listOf(view)
+        is ViewGroup -> (0 until view.childCount).flatMap { webViews(view.getChildAt(it)) }
+        else -> emptyList()
     }
 
     private fun state(): String {

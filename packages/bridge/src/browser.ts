@@ -1,31 +1,63 @@
 import { receive } from './bridge.ts';
-import type { AccessToken, BarButton, Json, NativeEvents, PendingWrite, QueryEntry, ScreenOptions, StoreSetParams } from './contract.ts';
+import type { AccessToken, BarButton, Json, Manifest, ManifestRoute, ManifestTab, NativeEvents, PendingWrite, QueryEntry, ScreenOptions, StoreSetParams } from './contract.ts';
 import { BridgeError, type NativeTopic } from './envelope.ts';
-import { installHandlers } from './testing.ts';
+import { contractCapabilities } from './generated/capabilities.ts';
+import { pickLanguage, translateOptions } from './locales.ts';
+import { installHandlers, type ShellHandlers } from './testing.ts';
 
 export interface BrowserShellOptions {
-  /** Static options for a path, normally from the route table. */
-  optionsFor?: (path: string) => ScreenOptions | undefined;
+  /** The route of a path, normally from the route table. */
+  routeFor?: (path: string) => Pick<ManifestRoute, 'presentation' | 'options'> | undefined;
+  /** Asked for only while logged in. */
   accessToken?: () => AccessToken | Promise<AccessToken>;
+  /** For the app's own modules. */
+  handlers?: ShellHandlers;
+  tabs?: ManifestTab[];
+  /** The languages of the manifest. */
+  locales?: Manifest['locales'];
 }
 
 const send = <T extends NativeTopic>(topic: T, payload: NativeEvents[T]) => void receive({ v: 1, kind: 'event', topic, payload });
 const STORE = 'mnwui.store';
 const RESULT = 'mnwui.result';
+const LOCALE = 'mnwui.locale';
 const QUERIES = 'mnwui.queries';
 const OUTBOX = 'mnwui.outbox';
+const LOGGED_IN = 'mnwui.loggedIn';
+const TAB = 'mnwui.tab';
+const BADGES = 'mnwui.badges';
+const TAB_BAR_HEIGHT = 50;
 
 /**
  * Stands in for the native shell in a plain browser, so screens can be developed and
  * tested without a device. Every navigation is a page load: one screen, one JS context,
  * as in the app.
  */
-export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOptions = {}): { store: Record<string, Json> } {
+export function installBrowserShell({ routeFor, accessToken, tabs = [], locales = [], handlers = {} }: BrowserShellOptions = {}): { store: Record<string, Json> } {
   const store = readJson<Record<string, Json>>(localStorage, STORE) ?? {};
-  let current: ScreenOptions = optionsFor?.(location.pathname) ?? {};
+  const language = pickLanguage(locales.map(({ tag }) => tag), [...navigator.languages], localStorage.getItem(LOCALE) ?? undefined);
+  const strings = locales.find(({ tag }) => tag === language?.locale)?.strings ?? {};
+  const translate = (title: string) => (strings[title] as string | undefined) ?? title;
+  const route = routeFor?.(location.pathname);
+  let current = translateOptions(route?.options ?? {}, translate);
   let guarded = false;
+  // Tabs keep no stacks here, only which one was opened last.
+  const rootTab = tabs.find(({ url }) => new URL(url, location.origin).pathname === location.pathname);
+  if (rootTab) sessionStorage.setItem(TAB, rootTab.id);
+  const tab = tabs.find(({ id }) => id === sessionStorage.getItem(TAB)) ?? tabs[0];
+  const isModal = route?.presentation === 'modal' || route?.presentation === 'sheet';
   const bar = createBar();
-  const draw = () => drawBar(bar, current, back);
+  const tabBar = tabs.length > 0 && !isModal ? createTabBar() : undefined;
+  const badges = () => readJson<Record<string, string>>(sessionStorage, BADGES) ?? {};
+  const draw = () => {
+    drawBar(bar, current, rootTab ? undefined : back);
+    if (tabBar) drawTabBar(tabBar, tabs.map((each) => ({ ...each, title: translate(each.title), badge: badges()[each.id], selected: each === tab })), current.tabBarHidden);
+  };
+  const findTab = (id: string) => {
+    const found = tabs.find((each) => each.id === id);
+    if (!found) throw new BridgeError('bad_params', `no tab ${id}`);
+    return found;
+  };
   draw();
 
   async function back(): Promise<void> {
@@ -34,7 +66,7 @@ export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOpt
       if (reply?.ok && !(reply.value as { allow: boolean }).allow) return;
     }
     if (history.length > 1) history.back();
-    else location.assign('/');
+    else location.assign(tab?.url ?? '/');
   }
   const open = (url: string) => { location.assign(url); return {}; };
   const close = (result?: Json) => {
@@ -62,6 +94,9 @@ export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOpt
   });
   document.addEventListener('visibilitychange', () => send('app.state', { state: document.hidden ? 'background' : 'active' }));
 
+  const appear = () => { send('screen.appear', {}); send('screen.focus', {}); };
+  addEventListener('pagehide', () => { send('screen.blur', {}); send('screen.disappear', {}); });
+  addEventListener('pageshow', (event) => { if (event.persisted) appear(); });
   for (const type of ['online', 'offline']) addEventListener(type, () => send('app.network', { online: navigator.onLine }));
 
   const saved = () => readJson<Record<string, QueryEntry>>(localStorage, QUERIES) ?? {};
@@ -74,6 +109,7 @@ export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOpt
   const removeWrite = (id: string) => setWaiting(waiting().filter((write) => write.id !== id));
   /** The next user must not see anything of the last one. */
   const sessionChanged = (loggedIn: boolean) => {
+    if (loggedIn) localStorage.setItem(LOGGED_IN, 'true'); else localStorage.removeItem(LOGGED_IN);
     localStorage.removeItem(QUERIES);
     setWaiting([]);
     send('session.changed', { loggedIn });
@@ -85,8 +121,14 @@ export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOpt
       present: ({ url }) => open(url),
       replace: ({ url }) => { location.replace(url); return {}; },
       pop: ({ result }) => close(result),
+      prepare: () => {},
       dismiss: ({ result }) => close(result),
-      popToRoot: () => void open('/'),
+      popToRoot: () => void open(tab?.url ?? '/'),
+      switchTab: ({ id }) => void open(findTab(id).url),
+      setTabBadge: ({ id, text }) => {
+        sessionStorage.setItem(BADGES, JSON.stringify({ ...badges(), [findTab(id).id]: text }));
+        draw();
+      },
       setResult: ({ result }) => setResult(result),
       setBackGuard: ({ enabled }) => { guarded = enabled; },
     },
@@ -101,14 +143,14 @@ export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOpt
       actionSheet: choose,
       menu: choose,
       datePicker: ({ title, value }) => {
-        const text = prompt(title ?? '日付', new Date(value ?? Date.now()).toISOString());
+        const text = prompt(title ?? '', new Date(value ?? Date.now()).toISOString());
         const time = text ? Date.parse(text) : NaN;
         return Number.isNaN(time) ? {} : { value: time };
       },
       toast: ({ message }) => console.info(`[toast] ${message}`),
     },
     session: {
-      getAccessToken: () => accessToken?.() ?? {},
+      getAccessToken: () => (localStorage.getItem(LOGGED_IN) ? accessToken?.() : undefined) ?? {},
       login: () => { sessionChanged(true); return { loggedIn: true }; },
       logout: () => sessionChanged(false),
     },
@@ -152,17 +194,32 @@ export function installBrowserShell({ optionsFor, accessToken }: BrowserShellOpt
       pickImage: async ({ multiple }) => ({ images: await pickFiles(multiple ?? false) }),
       getPosition: () => new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(
         ({ coords, timestamp }) => resolve({ latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy, timestamp }),
-        (error) => reject(new Error(error.message)),
+        (error) => reject(new BridgeError(error.code === error.PERMISSION_DENIED ? 'permission_denied' : 'location_failed', error.message)),
       )),
       authenticate: ({ reason }) => ({ success: confirm(reason) }),
       getPermission: () => ({ status: 'granted' }),
       requestPermission: () => ({ status: 'granted' }),
     },
     notifications: { register: () => { throw new BridgeError('unavailable', 'a browser has no push notifications'); } },
-    app: { openExternal: ({ url }) => void window.open(url, '_blank', 'noopener') },
-  });
+    app: {
+      openExternal: ({ url }) => void window.open(url, '_blank', 'noopener'),
+      setLocale: ({ locale }) => {
+        if (locale === undefined) localStorage.removeItem(LOCALE);
+        else if (locales.some(({ tag }) => tag === locale)) localStorage.setItem(LOCALE, locale);
+        else throw new BridgeError('bad_params', `${locale} is not in the manifest`);
+        // The server may have answered in the last language.
+        localStorage.removeItem(QUERIES);
+        location.reload();
+      },
+    },
+    ...handlers,
+  }, { language, capabilities: { ...contractCapabilities, ...capabilitiesOf(handlers) } }, (topic) => { if (topic === 'screen.ready') setTimeout(appear); });
   return { store };
 }
+
+const capabilitiesOf = (handlers: ShellHandlers) => Object.fromEntries(
+  Object.entries(handlers).flatMap(([module, methods]) => Object.keys(methods).map((method) => [`${module}.${method}`, 1])),
+);
 
 function choose({ title, items }: { title?: string; items: { id: string; title: string; disabled?: boolean }[] }) {
   const enabled = items.filter((i) => !i.disabled);
@@ -195,7 +252,7 @@ function createBar(): HTMLElement {
   return bar;
 }
 
-function drawBar(bar: HTMLElement, options: ScreenOptions, back: () => void): void {
+function drawBar(bar: HTMLElement, options: ScreenOptions, back?: () => void): void {
   bar.hidden = options.headerShown === false;
   bar.style.display = bar.hidden ? 'none' : 'flex';
   document.title = options.title ?? '';
@@ -212,5 +269,27 @@ function drawBar(bar: HTMLElement, options: ScreenOptions, back: () => void): vo
     list.map((b) => button(b.title ?? b.accessibilityLabel ?? b.systemIcon ?? b.id, press(b), b.disabled));
   const title = Object.assign(document.createElement('strong'), { textContent: options.title ?? '' });
   title.style.cssText = 'flex:1;text-align:center';
-  bar.replaceChildren(button('‹', back), ...buttons(options.leftButtons), title, ...buttons(options.rightButtons));
+  bar.replaceChildren(...(back ? [button('‹', back)] : []), ...buttons(options.leftButtons), title, ...buttons(options.rightButtons));
+}
+
+function createTabBar(): HTMLElement {
+  const bar = document.createElement('nav');
+  bar.dataset.mnwuiBrowserTabs = '';
+  bar.style.cssText = `position:fixed;inset:auto 0 0;z-index:1000;height:${TAB_BAR_HEIGHT}px;`
+    + 'background:Canvas;color:CanvasText;border-top:1px solid color-mix(in srgb,CanvasText 15%,transparent)';
+  document.body.append(bar);
+  return bar;
+}
+
+function drawTabBar(bar: HTMLElement, tabs: { title: string; url: string; badge?: string; selected: boolean }[], hidden = false): void {
+  bar.style.display = hidden ? 'none' : 'flex';
+  // In the app the page ends above the tab bar.
+  document.body.style.paddingBottom = hidden ? '' : `${TAB_BAR_HEIGHT}px`;
+  document.documentElement.style.setProperty('--mnwui-bottom-inset', hidden ? '0px' : `${TAB_BAR_HEIGHT}px`);
+  bar.replaceChildren(...tabs.map(({ title, url, badge, selected }) => {
+    const link = Object.assign(document.createElement('a'), { href: url, textContent: badge === undefined ? title : `${title} ${badge || '•'}` });
+    link.style.cssText = `flex:1;display:grid;place-items:center;text-decoration:none;color:${selected ? 'LinkText' : 'inherit'}`;
+    if (selected) link.setAttribute('aria-current', 'page');
+    return link;
+  }));
 }

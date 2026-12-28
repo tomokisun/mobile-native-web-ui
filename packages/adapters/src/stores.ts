@@ -21,7 +21,7 @@ const HYDRATE = 'mnwui/hydrate';
  * Keeps the named parts of a store the same on every screen. Each screen has its own copy of the
  * store; the shell holds the truth and tells the others about changes. The values must be JSON.
  *
- * Call it once, next to where the store is made. A Redux store also needs `shared(rootReducer)`.
+ * Call it once, next to where the store is made. A Redux store also needs `sharedReducer(rootReducer)`.
  */
 export function shareStore<S extends object>(name: string, store: SettableStore<S> | DispatchStore<S>, keys: (keyof S & string)[]): () => void {
   const receiving = new Set<string>();
@@ -56,7 +56,7 @@ export function shareStore<S extends object>(name: string, store: SettableStore<
 }
 
 /** Lets a Redux reducer take the changes other screens made. */
-export function shared<S, A extends { type: string }>(reducer: (state: S | undefined, action: A) => S): (state: S | undefined, action: A) => S {
+export function sharedReducer<S, A extends { type: string }>(reducer: (state: S | undefined, action: A) => S): (state: S | undefined, action: A) => S {
   return (state, action) => reducer(action.type === HYDRATE && state ? { ...state, ...(action as unknown as { payload: Partial<S> }).payload } : state, action);
 }
 

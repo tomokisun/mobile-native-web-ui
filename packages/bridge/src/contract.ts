@@ -82,6 +82,13 @@ export interface RenderParams {
   online?: boolean;
 }
 
+/** iOS only: the page's own background, drawn behind the bars too. */
+export interface ScreenBackground {
+  /** `#rrggbb` */
+  color: string;
+  dark: boolean;
+}
+
 export type FrameSource = 'raf' | 'timeout';
 
 export interface RenderResult {
@@ -100,7 +107,7 @@ export interface OpenParams {
   url: string;
   /** Overrides the presentation in the route manifest. */
   presentation?: Presentation;
-  /** Epoch milliseconds of the tap, for the tap-to-push metric. */
+  /** Epoch milliseconds of the tap. Tells the second of two fast taps, and how long the push took. */
   tappedAt?: number;
 }
 
@@ -122,6 +129,12 @@ export interface SwitchTabParams {
   id: string;
 }
 
+export interface TabBadgeParams {
+  id: string;
+  /** Absent removes the badge. */
+  text?: string;
+}
+
 export interface BackGuardParams {
   enabled: boolean;
 }
@@ -131,6 +144,11 @@ export interface NavigationModule {
   push(params: OpenParams): OpenResult;
   /** Opens a URL modally; `presentation` defaults to `modal` unless the manifest says `sheet`. */
   present(params: OpenParams): OpenResult;
+  /**
+   * A finger is on a link to this URL. The shell may draw the screen ahead of `push`, for routes with
+   * `preload` only, and throws it away when `push` does not follow within a second.
+   */
+  prepare(params: OpenParams): void;
   /** Swaps the current screen without animation. */
   replace(params: ReplaceParams): OpenResult;
   /** Goes back one screen. Closes the modal when called on its first screen. */
@@ -141,6 +159,8 @@ export interface NavigationModule {
   /** Stores a result that is delivered however the screen ends up closing. */
   setResult(params: CloseParams): void;
   switchTab(params: SwitchTabParams): void;
+  /** Shows a short text on the tab, such as an unread count, until it is replaced or the app ends. */
+  setTabBadge(params: TabBadgeParams): void;
   /** While enabled, the shell asks `screen.confirmBack` before leaving the screen. */
   setBackGuard(params: BackGuardParams): void;
 }
@@ -446,10 +466,17 @@ export interface OpenUrlParams {
   url: string;
 }
 
+export interface SetLocaleParams {
+  /** One of the manifest's `locales`. Absent to follow the device again. */
+  locale?: string;
+}
+
 export interface AppModule {
   /** In-app browser: SFSafariViewController or Custom Tabs. */
   openExternal(params: OpenUrlParams): void;
   openSettings(): void;
+  /** Keeps the language for the next launches and draws every screen again in it. */
+  setLocale(params: SetLocaleParams): void;
 }
 
 export type PushService = 'apns' | 'fcm';
@@ -603,17 +630,35 @@ export interface MarkPayload {
   data?: Json;
 }
 
+export interface PanPayload {
+  active: boolean;
+}
+
+export interface TypingPayload {
+  /** The field is in a bar, and so in sight wherever the page is. */
+  inBar: boolean;
+  /** The bar is at the bottom of a page that scrolls. The page moves with it when the keyboard does. */
+  movesPage: boolean;
+}
+
 export interface WebEvents {
   /** React, the SDK and the app's shared chunks are evaluated; the WebView can take a screen. */
   'runtime.ready': RuntimeReadyPayload;
   'runtime.error': RuntimeErrorPayload;
   /** The screen drew its own skeleton while the loader runs; the shell hides its spinner. */
   'screen.fallback': EmptyPayload;
+  'screen.background': ScreenBackground;
   'screen.ready': RenderResult;
   /** A component threw after `screen.ready`. The shell shows its error view with a retry button. */
   'screen.failed': RuntimeErrorPayload;
   /** Sent when scrolling or input settles, so a killed process can be restored. */
   'screen.state': ScreenState;
+  /** A finger is on something that moves sideways, so swiping there must not go back. iOS only. */
+  'screen.pan': PanPayload;
+  /** The code of the screen focused a text field, for which the page may not open the keyboard itself. */
+  'screen.keyboard': EmptyPayload;
+  /** The user goes to a text field. iOS only. */
+  'screen.typing': TypingPayload;
   'app.mark': MarkPayload;
   /** The routes as they are now. Only pages of a dev server send it, and only shells that load one listen. */
   'dev.manifest': Manifest;
@@ -625,6 +670,21 @@ export interface WebEvents {
 
 export type PlatformName = 'ios' | 'android' | 'browser';
 
+export type TextDirection = 'ltr' | 'rtl';
+
+/** The language the shell picked for the app. It stays the same as long as the page lives. */
+export interface ShellLanguage {
+  /** One of `locales`. */
+  locale: string;
+  direction: TextDirection;
+  /** `locale` with the region and the clock of the device, for `Intl`. */
+  formatLocale: string;
+  /** What the bundle is translated into. */
+  locales: string[];
+  /** The language chosen for this app. Absent while it follows the device. */
+  chosen?: string;
+}
+
 /** Injected as `window.__MNWUI_SHELL__` before any page script runs. */
 export interface ShellInfo {
   platform: PlatformName;
@@ -633,6 +693,8 @@ export interface ShellInfo {
   osVersion: string;
   /** Capability versions, for example `ui.datePicker: 1`. */
   capabilities: Record<string, Json>;
+  /** Absent when the manifest has no `locales`. */
+  language?: ShellLanguage;
 }
 
 // ---------------------------------------------------------------------------
@@ -657,6 +719,13 @@ export interface ManifestTab {
   systemIcon?: string;
   selectedSystemIcon?: string;
   androidIcon?: string;
+}
+
+export interface ManifestLocale {
+  /** BCP 47, for example `en` or `zh-Hant`. */
+  tag: string;
+  /** Translations of the titles in the manifest, by the title as it is written there. */
+  strings: Record<string, Json>;
 }
 
 /** Colours of the native parts, as `#rrggbb`. */
@@ -702,6 +771,8 @@ export interface Manifest {
   builtAt?: number;
   tabs: ManifestTab[];
   routes: ManifestRoute[];
+  /** Languages of the bundle. The first one is used when the device has none of them. */
+  locales?: ManifestLocale[];
   /** Without it the bars keep the colours of the app. */
   theme?: ManifestTheme;
 }

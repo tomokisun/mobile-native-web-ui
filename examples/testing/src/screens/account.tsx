@@ -13,6 +13,6 @@ function Account() {
   const login = async () => { if (await native.login()) setName((await api.me()).name); };
   const logout = async () => { await native.logout(); setName(undefined); };
   return name
-    ? <EmptyState title={`${name}さん`} action={<Button onClick={logout}>ログアウト</Button>} />
-    : <EmptyState title="ログインしていません" action={<Button onClick={login}>ログイン</Button>} />;
+    ? <EmptyState title={`${name}さん`} action={<Button onPress={logout}>ログアウト</Button>} />
+    : <EmptyState title="ログインしていません" action={<Button onPress={login}>ログイン</Button>} />;
 }
