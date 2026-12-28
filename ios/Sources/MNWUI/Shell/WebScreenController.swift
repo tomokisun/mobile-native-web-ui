@@ -52,7 +52,9 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     private var isPlacing = false
     /// How far the keyboard has moved the page.
     private var keyboardShift: CGFloat = 0
-    private var beforeLayout: (width: CGFloat, end: CGFloat, offset: CGFloat)?
+    /// Where the page was when the keyboard closed.
+    private var keptPosition: (y: CGFloat, until: ContinuousClock.Instant)?
+    private var beforeLayout: (frame: CGRect, end: CGFloat, offset: CGFloat)?
     private let spinner = UIActivityIndicatorView(style: .medium)
     private var errorView: UIView?
     /// What the page looked like when it left the screen. WebKit gives up the drawn page of a hidden
@@ -200,28 +202,45 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
 
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
-        beforeLayout = webView.map { ($0.webView.frame.width, pageEnd, $0.webView.scrollView.contentOffset.y) }
+        beforeLayout = webView.map { ($0.webView.frame, pageEnd, $0.webView.scrollView.contentOffset.y) }
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard let before = beforeLayout, before.width == webView?.webView.frame.width, abs(before.end - pageEnd) > 0.5 else { return }
-        moveWithKeyboard(before.end - pageEnd, from: before.offset)
+        guard let before = beforeLayout, let content = webView?.webView, before.frame.width == content.frame.width else { return }
+        let scrollView = content.scrollView
+        let isMoved = moveWithKeyboard(before.end - pageEnd, from: before.offset)
+        if content.frame.maxY < before.frame.maxY {
+            keptPosition = nil
+        } else if content.frame.maxY > before.frame.maxY, !scrollView.isTracking {
+            let position = isMoved ? scrollView.contentOffset.y : max(before.offset, keptPosition?.y ?? before.offset)
+            keptPosition = (position, ContinuousClock.now + .seconds(10))
+            keepEnd(scrollView)
+        }
+    }
+
+    /// The page gets its bottom inset back only after the keyboard has made room for it. In between its end is
+    /// higher up, and a page at its end is moved there.
+    private func keepEnd(_ scrollView: UIScrollView) {
+        guard let keptPosition, ContinuousClock.now < keptPosition.until, !isPlacing, !scrollView.isTracking, !scrollView.isDecelerating else { return }
+        let end = scrollView.contentSize.height - scrollView.bounds.height
+        if keptPosition.y > end, abs(scrollView.contentOffset.y - end) < 1 { place(scrollView, at: keptPosition.y) }
     }
 
     /// Moves the page as far as the keyboard moves the bar in which the user types, so that the lines above
     /// the bar stay there. UIKit lays the view out in the animation of the keyboard, which this is then part of.
-    private func moveWithKeyboard(_ distance: CGFloat, from offset: CGFloat) {
-        guard followsKeyboard, let scrollView = webView?.webView.scrollView else { return }
+    private func moveWithKeyboard(_ distance: CGFloat, from offset: CGFloat) -> Bool {
+        guard abs(distance) > 0.5, followsKeyboard, let scrollView = webView?.webView.scrollView else { return false }
         // A finger that drags the keyboard away moves the page itself.
         if scrollView.isTracking { keyboardShift = 0 }
-        guard !scrollView.isTracking, distance > 0 ? typing.movesPage : keyboardShift > 0 else { return }
+        guard !scrollView.isTracking, distance > 0 ? typing.movesPage : keyboardShift > 0 else { return false }
         let shift = max(distance, -keyboardShift)
         keyboardShift += shift
         heldScroll = nil
         startsAtTop = false
         if distance > 0 { stay() }
         place(scrollView, at: offset + shift)
+        return true
     }
 
     /// WebKit waits for the keyboard and for its page before it scrolls, which takes seconds on a slow device.
@@ -293,6 +312,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         webView = taken
         typing = TypingPayload(inBar: false, movesPage: false)
         keyboardShift = 0
+        keptPosition = nil
         startsAtTop = (state?.scrollY ?? 0) <= 0
         taken.screen = self
         taken.onTerminate = { [weak self] _ in self?.recover() }
@@ -446,14 +466,20 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
         keepAtTop()
     }
 
-    func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) { keepPosition() }
+    func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) {
+        keepEnd(scrollView)
+        keepPosition()
+    }
+
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         undoScrollToField(scrollView)
+        keepEnd(scrollView)
         keepPosition()
     }
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         startsAtTop = false
         staysUntil = ContinuousClock.now
+        keptPosition = nil
         heldScroll = nil
         removeLastLook()
     }
@@ -461,6 +487,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
     func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
         heldScroll = nil
         staysUntil = ContinuousClock.now
+        keptPosition = nil
         return true
     }
 
