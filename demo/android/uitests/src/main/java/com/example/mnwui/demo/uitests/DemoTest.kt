@@ -160,7 +160,7 @@ abstract class DemoTest {
     }
 
     /** An accessibility client that missed an event keeps an old tree, although the app has the right one. */
-    private fun compareNodes(): String {
+    protected fun compareNodes(): String {
         val known = nodes()
         uiAutomation.clearCache()
         val actual = nodes()

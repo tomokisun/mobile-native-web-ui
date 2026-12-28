@@ -19,13 +19,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let scene = scene as? UIWindowScene else { return }
         var configuration = ShellConfiguration(webDirectory: Bundle.main.url(forResource: "dist", withExtension: nil)!)
         configuration.session = Session()
+        configuration.onMetric = { metric in say("\(metric.at / 1000) \(metric.name) \(metric.fields)") }
         configuration.nativeScreens["about"] = { _ in UIHostingController(rootView: AboutView()) }
         #if DEBUG
         configuration.devServer = ProcessInfo.processInfo.environment["DEV_SERVER"].flatMap(URL.init(string:))
         #endif
 
         let shell = Shell(configuration: configuration, restoring: session.stateRestorationActivity)
-        let window = UIWindow(windowScene: scene)
+        let window = LoggingWindow(windowScene: scene)
         window.rootViewController = shell.rootViewController
         window.makeKeyAndVisible()
         shell.start(in: window)
@@ -40,5 +41,17 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? {
         shell?.stateRestorationActivity
+    }
+}
+
+/// Temporary: what the app gets, and when.
+private func say(_ text: String) { NSLog("%@", "starter: \(text)" as NSString) }
+
+private final class LoggingWindow: UIWindow {
+    override func sendEvent(_ event: UIEvent) {
+        for touch in event.allTouches ?? [] where touch.phase != .moved && touch.phase != .stationary {
+            say("\(Date().timeIntervalSince1970) touch phase \(touch.phase.rawValue)")
+        }
+        super.sendEvent(event)
     }
 }
