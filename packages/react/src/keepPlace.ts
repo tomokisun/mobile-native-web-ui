@@ -11,6 +11,8 @@ interface Place {
 const SETTLE = 150;
 /** WebKit reports a new size in steps while the window animates to it. */
 const RESIZE_SETTLE = 300;
+/** `innerWidth` can still be the old one when WebKit sends `resize`, and nothing tells when it changes. */
+const pageWidth = () => document.documentElement.clientWidth;
 
 /**
  * Text wraps differently at another width, so the same `scrollY` shows another part of the page.
@@ -24,8 +26,8 @@ export function keepPlace(): void {
   let resized: ReturnType<typeof setTimeout> | undefined;
 
   const read = () => {
-    // The page already has another size, and `resize` is still to come.
-    if (resized || (place && place.width !== innerWidth)) return;
+    // The page already has another width, and `followed` is still to run.
+    if (resized || (place && place.width !== pageWidth())) return;
     if (place?.scrollY !== undefined && Math.abs(place.scrollY - scrollY) < 2) return;
     place = scrollY > 0 ? topmost() : undefined;
   };
@@ -40,22 +42,25 @@ export function keepPlace(): void {
     }
     const { top, height } = place.element.getBoundingClientRect();
     scrollTo(0, scrollY + top + place.passed * height);
-    place.width = innerWidth;
+    place.width = pageWidth();
     place.scrollY = scrollY;
   };
 
-  read();
-  addEventListener('scroll', scrolled, { passive: true });
-  addEventListener('resize', () => {
-    // The keyboard changes only the height.
-    if (!place || (!resized && place.width === innerWidth)) return;
+  const followed = () => {
+    // The keyboard and new content change only the height.
+    if (!place || (!resized && place.width === pageWidth())) return;
     clearTimeout(resized);
     resized = setTimeout(() => {
       resized = undefined;
       restore();
     }, RESIZE_SETTLE);
     restore();
-  });
+  };
+
+  read();
+  addEventListener('scroll', scrolled, { passive: true });
+  addEventListener('resize', followed);
+  new ResizeObserver(followed).observe(document.documentElement);
   addEventListener('touchstart', () => {
     if (!resized) return;
     // The finger decides from here on.
@@ -75,7 +80,7 @@ function topmost(): Place | undefined {
   const rects = hits.map((element) => element.getBoundingClientRect());
   const best = rects.reduce((least, { height }, i) => (height < rects[least].height ? i : least), 0);
   const { top, height } = rects[best];
-  return { element: hits[best], passed: height > 0 ? -top / height : 0, width: innerWidth };
+  return { element: hits[best], passed: height > 0 ? -top / height : 0, width: pageWidth() };
 }
 
 /** A header that stays in view says nothing about the place on the page. */
