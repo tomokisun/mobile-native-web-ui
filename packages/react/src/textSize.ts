@@ -5,7 +5,7 @@ const BODY = 17;
  * Text in `em` follows the text size of iOS through the font of the body. `rem` counts from the root,
  * which does not follow, and most CSS frameworks use it. Android scales every text by itself.
  */
-export function startTextSize(): void {
+export function startTextSize(signal: AbortSignal): void {
   const root = document.documentElement;
   const own = parseFloat(getComputedStyle(root).fontSize);
   const probe = document.createElement('div');
@@ -20,6 +20,12 @@ export function startTextSize(): void {
   document.body.append(probe);
   // It grows as soon as the user picks another size. Inside the callback a change that resizes the rest
   // of the page raises an error.
-  new ResizeObserver(() => void setTimeout(apply)).observe(probe);
+  const observer = new ResizeObserver(() => void setTimeout(apply));
+  observer.observe(probe);
+  signal.addEventListener('abort', () => {
+    observer.disconnect();
+    probe.remove();
+    root.style.fontSize = '';
+  });
   apply();
 }
