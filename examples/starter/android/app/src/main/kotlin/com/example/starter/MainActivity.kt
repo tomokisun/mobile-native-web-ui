@@ -22,7 +22,7 @@ class MainActivity : ComponentActivity() {
             ShellConfiguration(
                 webAssets = "web",
                 devServer = BuildConfig.DEV_SERVER,
-                session = Session(),
+                session = Session(this),
                 nativeScreens = mapOf("about" to { TextView(this).apply { text = "バージョン 1.0.0" } }),
             ),
         )

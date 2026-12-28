@@ -74,4 +74,4 @@ export const getOrders = async () => {
 };
 ```
 
-トークンを返す側は[ログイン](../getting-started.md#ログイン)、サーバー側は[APIサーバーの設定](../public-api.md#apiサーバーの設定)にあります。
+トークンを返す側と、ログインを促す画面は[ログイン](login.md)、サーバー側は[APIサーバーの設定](../public-api.md#apiサーバーの設定)にあります。

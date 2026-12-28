@@ -32,7 +32,7 @@ export function readScreenMeta(code: string, file: string): ManifestRoute | unde
     if (FIELDS.includes(key)) meta[key] = evaluate(property.value, key);
   }
   if (typeof meta.route !== 'string' || !meta.route.startsWith('/')) {
-    throw new Error(`${file}: defineScreen needs a \`route\` that starts with "/"`);
+    throw new Error(`${file}: defineScreen の \`route\` には、「/」で始まるパスを書いてください`);
   }
   const { route, presentation = 'push', ...rest } = meta;
   return { pattern: route, presentation, ...rest } as ManifestRoute;
@@ -56,6 +56,6 @@ export function readScreenMeta(code: string, file: string): ManifestRoute | unde
 
   function invalid(node: Node, path: string): Error {
     const line = code.slice(0, node.start).split('\n').length;
-    return new Error(`${file}:${line}: \`${path}\` must be a literal, because it goes into the route manifest at build time`);
+    return new Error(`${file}:${line}: \`${path}\` はビルド時に読むので、リテラルか同じファイルの定数で書いてください。表示中に変える値は useScreenOptions() に渡します`);
   }
 }

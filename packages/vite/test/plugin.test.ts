@@ -25,7 +25,7 @@ describe('readScreenMeta', () => {
 
   it('points at values that are not literals', () => {
     expect(() => readScreenMeta(`export default defineScreen({\n  route: '/a',\n  options: { title: t('x') },\n})`, 'a.tsx'))
-      .toThrow('a.tsx:3: `options.title` must be a literal');
+      .toThrow('a.tsx:3: `options.title` はビルド時に読むので');
   });
 });
 

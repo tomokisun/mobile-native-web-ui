@@ -96,7 +96,7 @@ export function mnwui(options: MnwuiOptions = {}): Plugin[] {
     const seen = new Map<string, string>();
     for (const { file, meta } of screens) {
       const other = seen.get(meta.pattern);
-      if (other) throw new Error(`${meta.pattern} is defined by both ${relative(config.root, other)} and ${relative(config.root, file)}`);
+      if (other) throw new Error(`${relative(config.root, other)} と ${relative(config.root, file)} の \`route\` が、どちらも ${meta.pattern} です。片方を変えてください`);
       seen.set(meta.pattern, file);
     }
     return screens;
