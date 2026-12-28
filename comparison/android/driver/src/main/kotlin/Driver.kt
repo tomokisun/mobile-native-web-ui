@@ -29,7 +29,7 @@ private const val MISSED_MS = 3000L
 /**
  * Uses one app the way a person does and times what appears on the screen.
  * `component` is the app's activity; `mode` is `measure`, `launch` for one launch and its memory by kind,
- * `used` for the memory by kind after some use, or `shots` for pictures of the three screens.
+ * `used` for the memory by kind while it is used, or `shots` for pictures of the three screens.
  * The answer is one line of JSON in the instrumentation's result.
  */
 class Driver : Instrumentation() {
@@ -83,7 +83,23 @@ class Driver : Instrumentation() {
         Thread.sleep(3000)
         memory("home")
 
-        use(toDetail)
+        repeat(6) {
+            open("detail", toDetail)
+            Thread.sleep(700)
+            back("back")
+            Thread.sleep(1500)
+        }
+        // Straight into the next screen again: while the last one is still leaving, and just after it left.
+        for ((name, pause) in listOf("again" to 100L, "soon" to 400L)) {
+            repeat(6) {
+                open(name, toDetail, settles = false)
+                Thread.sleep(600)
+                back("$name.back", settles = false)
+                Thread.sleep(pause)
+            }
+            quiet()
+        }
+        Thread.sleep(2000)
         memory("used")
 
         repeat(3) { round ->
@@ -107,27 +123,6 @@ class Driver : Instrumentation() {
         return answer().put("blankFrame", blankFrame)
     }
 
-    /** Opens the detail and goes back, again and again. */
-    private fun use(toDetail: Point) {
-        repeat(6) {
-            open("detail", toDetail)
-            Thread.sleep(700)
-            back("back")
-            Thread.sleep(1500)
-        }
-        // Straight into the next screen again: while the last one is still leaving, and just after it left.
-        for ((name, pause) in listOf("again" to 100L, "soon" to 400L)) {
-            repeat(6) {
-                open(name, toDetail, settles = false)
-                Thread.sleep(600)
-                back("$name.back", settles = false)
-                Thread.sleep(pause)
-            }
-            quiet()
-        }
-        Thread.sleep(2000)
-    }
-
     private fun launchOnly(): JSONObject {
         launch()
         Thread.sleep(3000)
@@ -135,12 +130,24 @@ class Driver : Instrumentation() {
         return answer()
     }
 
+    /** Between two collections memory only grows, so one look says more about when the last one was than about the app. */
     private fun usedOnly(): JSONObject {
         launch()
         val toDetail = tapPoint(Colour.ToDetail)
         Thread.sleep(3000)
-        use(toDetail)
-        memory("used", detailed = true)
+        repeat(10) {
+            repeat(4) {
+                open("detail", toDetail)
+                Thread.sleep(700)
+                back("back")
+                Thread.sleep(600)
+            }
+            memory("used", detailed = true)
+        }
+        for ((name, values) in samples.filterKeys { it.startsWith("memory.used.") }) {
+            samples[name] = mutableListOf(values.average())
+            samples[name.replace("used", "peak")] = mutableListOf(values.max())
+        }
         return answer()
     }
 
@@ -261,16 +268,16 @@ class Driver : Instrumentation() {
             fun sum(kind: String) = reports.sumOf { Regex("$kind:\\s*(\\d+)").find(it)?.groupValues?.get(1)?.toDouble() ?: 0.0 } / 1024
             if (detailed) {
                 for (kind in listOf("Java Heap", "Native Heap", "Code", "Stack", "Graphics", "Private Other", "System")) {
-                    samples["memory.$point.$process.$kind"] = mutableListOf(sum(kind))
+                    samples.getOrPut("memory.$point.$process.$kind") { mutableListOf() } += sum(kind)
                 }
             }
             return sum("TOTAL PSS")
         }
         val own = pss("app", processes { it.startsWith(app.packageName) })
         val renderer = pss("renderer", renderers() - foreign)
-        samples["memory.$point.app"] = mutableListOf(own)
-        samples["memory.$point.renderer"] = mutableListOf(renderer)
-        samples["memory.$point.total"] = mutableListOf(own + renderer)
+        for ((process, size) in listOf("app" to own, "renderer" to renderer, "total" to own + renderer)) {
+            samples.getOrPut("memory.$point.$process") { mutableListOf() } += size
+        }
     }
 
     private fun renderers() = processes { "sandboxed_process" in it }
