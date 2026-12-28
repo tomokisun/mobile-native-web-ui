@@ -21,6 +21,8 @@ class StateTest : DemoTest() {
         launch()
         openItem("トートバッグ 1")
         tap("お気に入り")
+        // A page ends with its screen, also when it has not got to the tap yet.
+        eventually("not marked") { expectSwitch("お気に入り").isChecked }
         device.pressBack()
         expect("トートバッグ 1 お気に入り")
     }
