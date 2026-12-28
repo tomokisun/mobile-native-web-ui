@@ -1,0 +1,50 @@
+# Temporary: finds out why a tap on a button now and then changes nothing. Goes away before this branch merges.
+name: Find experiment
+
+on:
+  push:
+    branches: [claude/project-thread-uagjhw]
+    paths: ['.github/workflows/find-experiment.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  like:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [like-a, like-b, like-c, like-d, like-before83-a, like-before83-b, like-before83-c]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - if: contains(matrix.name, 'before83')
+        run: git checkout a188652f -- packages android && git status --short | head -40
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build -w @mnwui/demo-web && node demo/tools/make-releases.mjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - working-directory: demo/android
+        run: ./gradlew :app:assembleDebug :uitests:assembleDebug
+      - uses: ./.github/actions/android-emulator
+        env:
+          ONLY: com.example.mnwui.demo.uitests.StateTest#STA02_queryUpdateReachesList
+          REPEAT: 60
+        with:
+          script: bash demo/android/run-tests.sh || true
+      - if: always()
+        run: |
+          for log in $(grep -l "TestRunner *: failed" demo/android/results/*-logcat.txt) demo/android/results/only-1-logcat.txt; do
+            echo "== $log"
+            grep -E "like: | MNWUI |TestRunner *: (started|finished|failed)" "$log" | sed 's/ source: .*//' | cut -c1-260 | head -80
+          done

@@ -1,4 +1,4 @@
-import { startApp } from '@mnwui/react';
+import { queryClient, startApp } from '@mnwui/react';
 import { bundleVersion, screens } from 'virtual:mnwui/screens';
 import './app.css';
 
@@ -14,3 +14,11 @@ for (const type of ['touchstart', 'touchend', 'touchcancel', 'contextmenu', 'cli
   }, { capture: true, passive: true });
 }
 Object.assign(window, { demoTouches: touches });
+
+// Temporary: what happens to an item after a tap.
+queryClient.getQueryCache().subscribe((event) => {
+  if (event.query.queryKey[0] !== 'item' || event.type !== 'updated') return;
+  const { data, dataUpdatedAt } = event.query.state;
+  console.log(`like: ${event.action.type} ${(data as { liked?: boolean } | undefined)?.liked} of ${dataUpdatedAt} at ${Date.now()}`);
+});
+addEventListener('click', (event) => console.log(`like: click ${(event.target as Element).outerHTML.slice(0, 90)} ${event.defaultPrevented}`));
