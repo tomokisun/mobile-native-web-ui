@@ -1,5 +1,5 @@
+import { Avatar } from '@mnwui/react';
 import { memo } from 'react';
-import { Avatar } from './Avatar.tsx';
 import type { Unsent } from './db.ts';
 import { ME, server, type Message, type Picture } from './server.ts';
 import { dayOf, isSameDay, timeOf } from './time.ts';
@@ -50,7 +50,7 @@ export const Bubble = memo(function Bubble({ entry, previous, next, isGroup }: B
     <li className="entry">
       {(!previous || !isSameDay(previous.at, at)) && <h2 className="day">{dayOf(at)}</h2>}
       <div className={`line ${isMine ? 'mine' : 'theirs'}${startsRun ? ' starts' : ''}`}>
-        {!isMine && isGroup && (startsRun ? <Avatar name={sender} small /> : <span className="avatar-small" />)}
+        {!isMine && isGroup && <span className="face">{startsRun && <Avatar name={sender} size={30} />}</span>}
         <div className="column">
           {startsRun && <span className={isMine || !isGroup ? 'unseen' : 'sender'}>{isMine ? '自分' : sender}</span>}
           {picture
