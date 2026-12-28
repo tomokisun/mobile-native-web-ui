@@ -8,7 +8,7 @@
 /* The bar and the rest of its track stand apart, and a dot marks the end. */
 [data-platform='android'] .mnwui-progress:not(.mnwui-progress-busy) { background: none; }
 [data-platform='android'] .mnwui-progress:not(.mnwui-progress-busy)::before { inset-inline-end: calc((1 - var(--done)) * 100% - 2px); transform: none; transition: inset .25s; }
-[data-platform='android'] .mnwui-progress:not(.mnwui-progress-busy)::after { content: ''; position: absolute; inset-block: 0; inset-inline: calc(var(--done) * 100% + 6px) 0; border-radius: inherit; background: radial-gradient(circle, var(--mnwui-tint) 1.8px, transparent 2.2px) right / 4px 4px no-repeat var(--mnwui-tonal, var(--mnwui-segment)); transition: inset .25s; }
+[data-platform='android'] .mnwui-progress:not(.mnwui-progress-busy)::after { content: ''; position: absolute; inset-block: 0; inset-inline: calc(var(--done) * 100% + 6px) 0; border-radius: inherit; background: radial-gradient(circle 2.2px, var(--mnwui-tint) calc(100% * 1.8 / 2.2), transparent) right / 4px 4px no-repeat var(--mnwui-tonal, var(--mnwui-segment)); transition: inset .25s; }
 [data-platform='android'] [dir='rtl'] .mnwui-progress::after, [data-platform='android'][dir='rtl'] .mnwui-progress::after { background-position: left; }
 
 .mnwui-spinner { --size: 20px; flex: none; display: inline-block; width: var(--size); height: var(--size); border-radius: 50%; vertical-align: middle; }
