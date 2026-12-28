@@ -62,6 +62,7 @@ enum Languages {
     // MARK: Device
 
     /// iOS keeps the language of an app under this key, and shows it in the app's settings.
+    /// PrivacyInfo.xcprivacy only allows the app's own value here. The device's languages come from `Locale`.
     private static let key = "AppleLanguages"
 
     static func current(of manifest: Manifest) -> ShellLanguage? {
@@ -72,7 +73,7 @@ enum Languages {
         default: "h23"
         }
         return pick(
-            locales, preferred: UserDefaults.standard.stringArray(forKey: key) ?? Locale.preferredLanguages,
+            locales, preferred: Locale.preferredLanguages,
             chosen: own?.first.flatMap { bestMatch(locales, for: $0) }, clock: clock
         )
     }
@@ -84,8 +85,7 @@ enum Languages {
         }
         // The device's languages stay behind it, because its region comes from them.
         UserDefaults.standard.removeObject(forKey: key)
-        let device = UserDefaults.standard.stringArray(forKey: key) ?? []
-        UserDefaults.standard.set([tag] + device, forKey: key)
+        UserDefaults.standard.set([tag] + Locale.preferredLanguages, forKey: key)
     }
 }
 

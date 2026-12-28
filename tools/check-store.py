@@ -11,15 +11,21 @@ import sys
 import zipfile
 from pathlib import Path
 
-# Symbols and strings of the APIs that need a reason in a privacy manifest.
+# Symbols and selectors of the APIs that need a reason in a privacy manifest, by the category the manifest names.
 # https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api
-REASON_SYMBOLS = {
-    "_OBJC_CLASS_$_NSUserDefaults", "_mach_absolute_time", "_stat", "_fstat", "_fstatat", "_lstat", "_getattrlist", "_getattrlistbulk",
-    "_fgetattrlist", "_getattrlistat", "_statfs", "_statvfs", "_fstatfs", "_fstatvfs", "_NSFileCreationDate", "_NSFileModificationDate",
-    "_NSFileSystemFreeSize", "_NSFileSystemSize", "_NSURLContentModificationDateKey", "_NSURLCreationDateKey",
-    "_NSURLVolumeAvailableCapacityKey", "_NSURLVolumeAvailableCapacityForImportantUsageKey", "_NSURLVolumeTotalCapacityKey",
+REASON_APIS = {
+    "UserDefaults": {"_OBJC_CLASS_$_NSUserDefaults"},
+    "SystemBootTime": {"_mach_absolute_time", "systemUptime"},
+    "ActiveKeyboards": {"activeInputModes"},
+    "FileTimestamp": {
+        "_stat", "_fstat", "_fstatat", "_lstat", "_getattrlist", "_getattrlistbulk", "_fgetattrlist", "_getattrlistat", "fileModificationDate",
+        "_NSFileCreationDate", "_NSFileModificationDate", "_NSURLContentModificationDateKey", "_NSURLCreationDateKey",
+    },
+    "DiskSpace": {
+        "_statfs", "_statvfs", "_fstatfs", "_fstatvfs", "_NSFileSystemFreeSize", "_NSFileSystemSize", "_NSURLVolumeAvailableCapacityKey",
+        "_NSURLVolumeAvailableCapacityForImportantUsageKey", "_NSURLVolumeAvailableCapacityForOpportunisticUsageKey", "_NSURLVolumeTotalCapacityKey",
+    },
 }
-REASON_SELECTORS = {"systemUptime", "activeInputModes", "fileModificationDate"}
 # Only debug builds may contain these.
 PRIVATE_SELECTORS = {"_killWebContentProcess"}
 ORIENTATIONS = {f"UIInterfaceOrientation{name}" for name in ("Portrait", "PortraitUpsideDown", "LandscapeLeft", "LandscapeRight")}
@@ -51,15 +57,19 @@ def check_ios(app: Path) -> None:
     manifests = list(app.glob("**/PrivacyInfo.xcprivacy"))
     print("privacy manifests:", [str(path.relative_to(app)) for path in manifests])
     expect(manifests, "the SDK's privacy manifest is missing")
-    declared = [entry for path in manifests for entry in plistlib.loads(path.read_bytes())["NSPrivacyAccessedAPITypes"]]
+    declared = {
+        entry["NSPrivacyAccessedAPIType"].removeprefix("NSPrivacyAccessedAPICategory")
+        for path in manifests for entry in plistlib.loads(path.read_bytes())["NSPrivacyAccessedAPITypes"] if entry["NSPrivacyAccessedAPITypeReasons"]
+    }
 
     binary = str(app / info["CFBundleExecutable"])
     symbols = {line.split()[-1] for line in run("nm", "-u", binary).splitlines() if line.strip()}
     strings = set(run("strings", "-a", binary).splitlines())
     expect(len(symbols) > 100 and "requestLocation" in strings, "the SDK is not in this binary, so nothing was checked")
-    reasons = (symbols & REASON_SYMBOLS) | (strings & REASON_SELECTORS)
-    print("APIs that need a reason:", sorted(reasons), "declared:", declared)
-    expect(declared or not reasons, f"PrivacyInfo.xcprivacy gives no reason for {sorted(reasons)}")
+    used = {category: sorted(apis & (symbols | strings)) for category, apis in REASON_APIS.items() if apis & (symbols | strings)}
+    print("APIs that need a reason:", used, "declared:", sorted(declared))
+    for category in used.keys() - declared:
+        expect(False, f"PrivacyInfo.xcprivacy gives no reason for {category}: {used[category]}")
     expect(not strings & PRIVATE_SELECTORS, f"private API in a release build: {sorted(strings & PRIVATE_SELECTORS)}")
 
 

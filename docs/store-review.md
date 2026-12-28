@@ -46,13 +46,15 @@ npx @mnwui/cli store
 
 説明文がない機能を画面から呼ぶと、SDKは `unavailable` のエラーを返します。
 
+`MNWUIOrganizer` の連絡先とカレンダーは、OSの画面を使うので利用者に許可を求めません。アップロードのあとに説明文を求めるメール(ITMS-90683)が届いたら、メールにあるキーを `Info.plist` に足して出し直します。
+
 ### プッシュ通知を使わないとき
 
 SDKにはプッシュ通知の登録のコードがあります。使わないアプリを出すと、通知の権限がないという注意のメール(ITMS-90078)が届くことがありますが、提出は止まりません。
 
 ### プライバシーマニフェスト
 
-SDKには `PrivacyInfo.xcprivacy` が入っています。SDKは追跡をせず、理由の申告が要るAPIも使いません。データを送るのは、アプリが[`telemetry`](#telemetry-を使うとき)を設定したときだけです。アプリ自身のコードで `UserDefaults` などを使うときは、アプリ側にも[マニフェスト](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files)を置きます。
+SDKには `PrivacyInfo.xcprivacy` が入っています。SDKは追跡をしません。理由の申告が要るAPIのうち使うのは `UserDefaults` だけで、アプリの中で選んだ言語を残すためです(理由 `CA92.1`)。データを送るのは、アプリが[`telemetry`](#telemetry-を使うとき)を設定したときだけです。アプリ自身のコードで `UserDefaults` などを使うときは、アプリ側にも[マニフェスト](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files)を置きます。
 
 ### telemetry を使うとき
 
@@ -91,7 +93,18 @@ SDKが使う暗号は、HTTPS、キーチェーン、更新の署名の検証だ
 - [ ] 2023-11-13より後に作った個人の開発者アカウントでは、12人以上が14日続けて参加するクローズドテストを終えた([要件](https://support.google.com/googleplay/android-developer/answer/14151465))
 - [ ] ネイティブのライブラリ(`.so`)を足したなら、16KBのページサイズに対応している。2027-02-01からは、対応していない更新を出せない([要件](https://developer.android.com/guide/practices/page-sizes))
 
-SDKは `.so` を含みません。データを送るのは、[`telemetry`](#telemetry-を使うとき)を設定したときだけです。SDKが足す権限は `INTERNET`、`ACCESS_NETWORK_STATE`、`USE_BIOMETRIC` で、どれも利用者に許可を求めません。
+SDKの本体は `.so` を含みません。データを送るのは、[`telemetry`](#telemetry-を使うとき)を設定したときだけです。本体が足す権限は `INTERNET`、`ACCESS_NETWORK_STATE`、`USE_BIOMETRIC` で、どれも利用者に許可を求めません。
+
+### Googleの部品を使うとき
+
+次の2つは、中で使うGoogleの部品がデータを集めます。足したアプリでは、データセーフティにその分も書きます。
+
+| 足すもの | 集めるデータ | Googleの説明 |
+|---|---|---|
+| `mnwui-fcm` | アプリの版、FirebaseのインストールID | [Firebase](https://firebase.google.com/docs/android/play-data-disclosure) |
+| `mnwui-scanner` | 端末の機種とOSの版、アプリの名前と版、処理の速さ、エラー | [ML Kit](https://developers.google.com/ml-kit/android-data-disclosure) |
+
+`mnwui-fcm` は、通知を出す権限 `POST_NOTIFICATIONS` も足します。
 
 ## Webバンドルの更新で配れるもの
 
