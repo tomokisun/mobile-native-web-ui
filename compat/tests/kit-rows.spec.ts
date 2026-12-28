@@ -22,6 +22,25 @@ async function drag(page: Page, from: Locator, dx: number, dy = 0, release = tru
   if (release) await page.mouse.up();
 }
 
+/** Notes in each frame after the finger is up whether a touch at the end of the row would meet an action. */
+const watchEdge = (item: Locator) => item.evaluate((el) => {
+  const { right, top, height } = el.getBoundingClientRect();
+  const reached: boolean[] = [];
+  const look = () => {
+    if (!el.isConnected) return;
+    reached.push(!!document.elementFromPoint(right - 1, top + height / 2)?.closest('.mnwui-actions'));
+    requestAnimationFrame(look);
+  };
+  addEventListener('pointerup', () => requestAnimationFrame(look), { once: true });
+  Object.assign(window, { reached });
+});
+
+async function expectNoGap(page: Page): Promise<void> {
+  const reached = await page.evaluate(() => (window as unknown as { reached: boolean[] }).reached);
+  expect(reached.length).toBeGreaterThan(5);
+  expect(reached).not.toContain(false);
+}
+
 for (const platform of ['ios', 'android']) {
   test.describe(platform, () => {
     test.beforeEach(async ({ page }) => {
@@ -51,23 +70,23 @@ for (const platform of ['ios', 'android']) {
 
     test('the actions reach the edge while a row pulled too far goes back', async ({ page }) => {
       const mail = row(page, 'メール2');
-      const actions = mail.locator('.mnwui-actions');
-      const own = await actions.evaluate((el) => (el as HTMLElement).offsetWidth);
+      const own = await mail.locator('.mnwui-actions').evaluate((el) => (el as HTMLElement).offsetWidth);
       await drag(page, mail, -own - 45, 0, false);
-      await actions.evaluate((el) => {
-        const seen: number[] = [];
-        const look = () => {
-          seen.push(el.closest('.mnwui-swipable')!.getBoundingClientRect().right - el.getBoundingClientRect().right);
-          requestAnimationFrame(look);
-        };
-        addEventListener('pointerup', () => requestAnimationFrame(look), { once: true });
-        Object.assign(window, { seen });
-      });
+      await watchEdge(mail);
       await page.mouse.up();
       await expect.poll(() => shift(mail)).toBe(-own);
-      const gaps = await page.evaluate(() => (window as unknown as { seen: number[] }).seen);
-      expect(gaps.length).toBeGreaterThan(5);
-      expect(Math.max(...gaps)).toBeLessThan(1);
+      await expectNoGap(page);
+    });
+
+    test('the actions reach the edge while a full swipe waits, without motion too', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const mail = row(page, 'メール6');
+      await drag(page, mail, -270, 0, false);
+      await watchEdge(mail);
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+      await expectNoGap(page);
+      await expect(mail).toHaveCount(0);
     });
 
     test('a tap on the open row closes it, and a short swipe does not open it', async ({ page }) => {
