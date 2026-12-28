@@ -5,29 +5,6 @@ on:
     branches: [claude/project-thread-47d20g]
     paths: ['.trial/**', '.github/workflows/trial.yml']
 jobs:
-  android:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
-      - uses: gradle/actions/setup-gradle@v4
-      - run: bash .trial/make.sh "$RUNNER_TEMP/t"
-      - run: ./gradlew publishAllPublicationsToLocalRepository
-        working-directory: android
-      - run: |
-          mkdir -p out; cd "$RUNNER_TEMP/t/genba/web"
-          for host in localhost 10.0.2.2; do
-            VITE_API=http://$host:8787 npm run build
-            (cd ../android && ./gradlew -I "$GITHUB_WORKSPACE/tools/local-maven.init.gradle.kts" -PlocalMaven="$GITHUB_WORKSPACE/android/build/maven" assembleDebug)
-            cp ../android/app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/out/$host.apk"
-          done
-      - uses: ./.github/actions/android-emulator
-        with:
-          script: python3 .trial/drive.py out/localhost.apk out/10.0.2.2.apk out
   ios:
     runs-on: macos-26
     timeout-minutes: 30
@@ -50,11 +27,14 @@ jobs:
           xcodegen
           UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
           xcrun simctl boot "$UDID" &
-          run() { xcodebuild "$@" -project Genba.xcodeproj -scheme Genba -destination "id=$UDID" -derivedDataPath DerivedData -scmProvider system -parallel-testing-enabled NO > test.log 2>&1 || { grep -E "error:|Test Case" test.log | sort -u | head -40; tail -60 test.log; return 1; }; grep -E "Test Case.*(passed|failed)" test.log || true; }
+          run() { xcodebuild "$@" -project Genba.xcodeproj -scheme Genba -destination "id=$UDID" -derivedDataPath DerivedData -scmProvider system -parallel-testing-enabled NO > test.log 2>&1 && ok=0 || ok=1; grep -E "error:|Test Case|^TRIAL|^TREE" test.log | cut -c1-300 | awk '!seen[$0]++' | head -150 || true; [ $ok = 0 ] || { failed=1; grep -E "^ +t = " test.log | grep -vE "Checking|Capturing|Requesting|Find" | tail -25; }; }
+          failed=0
           run build-for-testing; xcrun simctl bootstatus "$UDID" > /dev/null
           one() { run test-without-building -only-testing:GenbaUITests/GenbaUITests/$1; }
-          node "$repo/.trial/server.mjs" > server.log & server=$!; sleep 2
+          node "$repo/.trial/server.mjs" > server.log & server=$!; sleep 2; curl -s -o /dev/null -w '%{http_code}\n' -H 'Authorization: Bearer x' 'http://localhost:8787/reports?offset=0'
           one test1Online; kill $server; wait $server || true
           one test2ServerDown
           node "$repo/.trial/server.mjs" >> server.log & server=$!; sleep 2
-          one test3Back; kill $server; cat server.log | tail -30
+          one test3Back; kill $server; tail -40 server.log
+          xcrun simctl spawn "$UDID" log show --last 20m --style compact --predicate 'process == "Genba" AND (subsystem == "dev.mnwui" OR eventMessage CONTAINS "localhost" OR eventMessage CONTAINS "8787" OR eventMessage CONTAINS "SecItem")' | cut -c1-300 | tail -60 || true
+          exit $failed

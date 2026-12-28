@@ -4,7 +4,7 @@ const seen = new Set();
 http.createServer(async (q, r) => {
   let b=''; for await (const c of q) b+=c;
   const h={'Access-Control-Allow-Origin': q.headers.origin ?? '*','Access-Control-Allow-Headers':'Authorization, Content-Type, Idempotency-Key','Access-Control-Allow-Methods':'GET,POST,DELETE','Content-Type':'application/json'};
-  const send=(s,o)=>{console.log(q.method,q.url,s,q.headers.authorization??'-');r.writeHead(s,h);r.end(o===undefined?'':JSON.stringify(o));};
+  const send=(s,o)=>{console.log(new Date().toISOString(),q.method,q.url,s,q.headers.authorization??'-');r.writeHead(s,h);r.end(o===undefined?'':JSON.stringify(o));};
   if(q.method==='OPTIONS') return send(204);
   if(!q.headers.authorization || q.headers.authorization==='Bearer ') return send(401,{message:'login'});
   const u=new URL(q.url,'http://x'); const p=u.pathname.split('/').filter(Boolean);

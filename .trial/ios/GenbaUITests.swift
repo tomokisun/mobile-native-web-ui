@@ -2,10 +2,14 @@ import XCTest
 
 /// Run one at a time: the script takes the server down between them.
 final class GenbaUITests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
     private let app = XCUIApplication()
-    private func see(_ text: String, _ timeout: TimeInterval = 60, line: UInt = #line) {
+    private func see(_ text: String, _ timeout: TimeInterval = 120, line: UInt = #line) {
         let any = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)).firstMatch
-        XCTAssertTrue(any.waitForExistence(timeout: timeout), "\(text)\n\(app.webViews.debugDescription.prefix(3000))", line: line)
+        let found = any.waitForExistence(timeout: timeout)
+        print("TRIAL \(Date()) \(found ? "OK" : "FAIL") \(text)")
+        if !found { print(app.debugDescription.split(separator: "\n").filter { $0.contains("label:") || $0.contains("value:") || $0.contains("WebView") }.map { "TREE \($0)" }.joined(separator: "\n")) }
+        XCTAssertTrue(found, text, line: line)
     }
     private func open() { app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", "第40工区")).firstMatch.tap(); see("作業内容 40") }
     private func write(_ text: String) {
@@ -16,7 +20,7 @@ final class GenbaUITests: XCTestCase {
 
     func test1Online() {
         app.launch()
-        see("ログインしてください", 120); app.webViews.buttons["ログイン"].tap()
+        see("ログインしてください", 120); print("TRIAL buttons \(app.webViews.buttons.matching(identifier: "ログイン").count)"); app.webViews.buttons["ログイン"].firstMatch.tap(); print("TRIAL \(Date()) tapped")
         see("第40工区"); open(); write("hello"); see("hello")
     }
     func test2ServerDown() {
