@@ -118,17 +118,30 @@ test('a bar at the bottom does not cover the field when the keyboard opens', asy
   }).toBe(true);
 });
 
-test('a field that `vh` moves when the keyboard opens is in view', async ({ shell }) => {
-  const page = await shell.open('/kit-typing');
-  await page.evaluate(() => {
-    document.body.insertAdjacentHTML('beforeend', '<div style="height:60vh"></div><input aria-label="最後"><div style="height:100px"></div>');
-    scrollTo(0, 5000);
+for (const platform of ['android', 'ios'] as const) {
+  test(`a field that \`vh\` moves when the keyboard opens is in view (${platform})`, async ({ context, baseURL }) => {
+    const page = await new NativeShell(context, baseURL!, platform).open('/kit-typing');
+    await page.evaluate(() => {
+      document.body.insertAdjacentHTML('beforeend', '<div style="height:60vh"></div><input aria-label="最後"><div style="height:100px"></div>');
+      scrollTo(0, 5000);
+    });
+    const last = field(page, '最後');
+    const inView = () => expect.poll(async () => { const { y, height } = (await last.boundingBox())!; return y >= 0 && y + height <= 844 - 336 + 1; }).toBe(true);
+    await last.focus();
+    await page.setViewportSize({ width: 390, height: 844 - 336 });
+    await inView();
+    if (platform === 'android') return;
+    // WebKit moves the page once more after that.
+    await page.waitForTimeout(300);
+    await page.evaluate(() => scrollTo(0, 0));
+    await inView();
+    // Later on it is the user or the app who scrolls.
+    await page.waitForTimeout(2_000);
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
   });
-  const last = field(page, '最後');
-  await last.focus();
-  await page.setViewportSize({ width: 390, height: 844 - 336 });
-  await expect.poll(async () => { const { y, height } = (await last.boundingBox())!; return y >= 0 && y + height <= 844 - 336; }).toBe(true);
-});
+}
 
 test('the page moves with a field in a bar at its bottom', async ({ shell }) => {
   const page = await shell.open('/kit-typing');

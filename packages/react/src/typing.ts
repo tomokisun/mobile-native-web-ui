@@ -8,6 +8,8 @@ const REVEAL_DELAY = 100;
 const REVEAL_GAP = 8;
 /** WebKit scrolls to a field in an animation. */
 const HOLD_TIME = 500;
+/** How long a page still moves after it got less room, on a slow device. */
+const SETTLE_TIME = 2_000;
 
 export const isTextField = (target: unknown): target is Field => target instanceof Element && target.matches(TEXT_FIELDS);
 
@@ -100,22 +102,23 @@ function deleteText(field: Field): void {
 /** Browsers scroll a field into the view, also when a bar at the bottom of the page covers it there. */
 function keepClearOfBars(): void {
   let timer: ReturnType<typeof setTimeout>;
-  const reveal = () => {
-    const field = document.activeElement;
-    if (!isTextField(field)) return;
-    const { left, width, top: fieldTop, bottom } = field.getBoundingClientRect();
-    const hit = document.elementFromPoint(left + width / 2, bottom - 1);
-    const bar = hit && !hit.contains(field) && !field.contains(hit) ? barOf(hit) : undefined;
-    const barTop = bar && !bar.contains(field) ? bar.getBoundingClientRect().top : 0;
-    // One that starts at the top of the page is a header or covers all of it, as a dialog does.
-    if (barTop > 0) scrollBy(0, Math.min(fieldTop, bottom - barTop + REVEAL_GAP));
-  };
   const later = () => {
     clearTimeout(timer);
-    timer = setTimeout(reveal, REVEAL_DELAY);
+    timer = setTimeout(uncover, REVEAL_DELAY);
   };
   addEventListener('focusin', later);
   window.visualViewport?.addEventListener('resize', later);
+}
+
+function uncover(): void {
+  const field = document.activeElement;
+  if (!isTextField(field)) return;
+  const { left, width, top: fieldTop, bottom } = field.getBoundingClientRect();
+  const hit = document.elementFromPoint(left + width / 2, bottom - 1);
+  const bar = hit && !hit.contains(field) && !field.contains(hit) ? barOf(hit) : undefined;
+  const barTop = bar && !bar.contains(field) ? bar.getBoundingClientRect().top : 0;
+  // One that starts at the top of the page is a header or covers all of it, as a dialog does.
+  if (barTop > 0) scrollBy(0, Math.min(fieldTop, bottom - barTop + REVEAL_GAP));
 }
 
 /**
@@ -133,10 +136,19 @@ function movePageWithBar(): void {
   /** The keyboard has moved the page. */
   let isMoved = false;
   let held: { top: number; until: number } | undefined;
-  /** Where in the page the field was when it got the focus. */
-  let place = 0;
+  /** Until then a field without a bar stays in sight. */
+  let showsUntil = 0;
 
-  const placeOf = (field: Element) => field.getBoundingClientRect().top + scrollY;
+  /**
+   * WebKit scrolls to where the field was before the page had less room. That is the wrong place if `vh` made the
+   * page above it shorter, and the browser then moves the page once more to keep its content where it was.
+   */
+  const show = () => {
+    const field = document.activeElement;
+    if (isTouched || performance.now() > showsUntil || !isTextField(field)) return;
+    field.scrollIntoView({ block: 'nearest' });
+    uncover();
+  };
   const isAtBottom = (bar: Element) => {
     const { top, bottom } = bar.getBoundingClientRect();
     return page.clientHeight - bottom < top / 2;
@@ -161,6 +173,7 @@ function movePageWithBar(): void {
     if (isTurned || isTouched || change === 0) return;
     const field = document.activeElement;
     const bar = isTextField(field) ? barOf(field) : undefined;
+    showsUntil = change > 0 && !bar ? performance.now() + SETTLE_TIME : 0;
     if (change > 0 && bar) {
       const moves = isAtBottom(bar);
       isMoved ||= moves;
@@ -172,10 +185,7 @@ function movePageWithBar(): void {
       held = undefined;
       // At its end the page has moved by itself.
       if (!isIos && scrollY < page.scrollHeight - height - 1) scrollBy(0, change);
-    } else if (change > 0 && isTextField(field)) {
-      const show = () => { if (!isTouched && field === document.activeElement) field.scrollIntoView({ block: 'nearest' }); };
-      // WebKit scrolls to where the field was. It is somewhere else if `vh` made the page above it shorter.
-      if (Math.abs(placeOf(field) - place) > 1) show();
+    } else if (change > 0) {
       setTimeout(show, REVEAL_DELAY);
     }
   };
@@ -184,7 +194,6 @@ function movePageWithBar(): void {
     const field = isTextField(target) ? target : target instanceof Element && target.closest('label')?.control;
     if (!isTextField(field)) return;
     const bar = barOf(field);
-    place = placeOf(field);
     const isShort = page.scrollHeight <= page.clientHeight;
     if (isIos) emit('screen.typing', { inBar: !!bar, movesPage: !!bar && !isShort && isAtBottom(bar) });
     // The shell cannot tell how far a page scrolls that did not before.
@@ -194,12 +203,16 @@ function movePageWithBar(): void {
   addEventListener('focusin', ({ target }) => begin(target));
   // Before the field gets the focus. One that has it may still have no keyboard, after a finger dragged that away.
   addEventListener('mousedown', ({ target }) => begin(target), true);
-  addEventListener('touchstart', () => { isTouched = true; start = undefined; }, { capture: true, passive: true });
+  addEventListener('touchstart', () => { isTouched = true; start = undefined; showsUntil = 0; }, { capture: true, passive: true });
   for (const type of ['touchend', 'touchcancel'] as const) {
     addEventListener(type, ({ touches }) => { isTouched = touches.length > 0; }, { capture: true, passive: true });
   }
   addEventListener('resize', resized);
-  addEventListener('scroll', keep, { passive: true });
+  addEventListener('scroll', () => {
+    keep();
+    // Chromium scrolls to the field step by step, and to the right place.
+    if (isIos) show();
+  }, { passive: true });
 }
 
 function barOf(element: Element): Element | undefined {
