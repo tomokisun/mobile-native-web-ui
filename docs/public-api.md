@@ -8,11 +8,12 @@ SDKを使うアプリが触れる面を1枚にまとめたものです。アプ�
 
 | 場所 | 中身 |
 |---|---|
-| `packages/bridge` | `@mnwui/bridge`。ブリッジの定義(`contract.ts`)、通信路、ブラウザ用シェル、テスト用シェル。アプリが直接使うのは `@mnwui/bridge/testing` だけ |
+| `packages/bridge` | `@mnwui/bridge`。ブリッジの定義(`contract.ts`)、通信路、ブラウザ用シェル。アプリは直接使わない |
 | `packages/react` | `@mnwui/react`。画面の定義、フック、UIキット、ランタイム |
 | `packages/vite` | `@mnwui/vite`。画面を集めて `mnwui.json`(ルートマニフェスト)を作るViteプラグイン |
 | `packages/adapters` | `@mnwui/adapters`。React Router、TanStack Router、wouter、Next.jsのコードを画面で動かす部品と、ストアの共有 |
 | `packages/extras` | `@mnwui/extras`。クリップボード、ファイル、画面の点灯維持、コードの読み取り、連絡先、カレンダー |
+| `packages/testing` | `@mnwui/testing`。Vitest、Playwright、Storybookでネイティブの代わりをするテスト用シェル |
 | `packages/cli` | `@mnwui/cli`。新しいアプリの作成、既存のReactアプリへの追加、動かない書き方の検査 |
 | `packages/release` | `mnwui-release`。Webバンドルの署名、段階配信、ロールバックをするCLI |
 | `packages/codegen` | `@mnwui/codegen`。`contract.ts` とアプリ独自の契約からSwift・Kotlinを生成 |
@@ -20,6 +21,7 @@ SDKを使うアプリが触れる面を1枚にまとめたものです。アプ�
 | `android` | Gradleプロジェクト。`:mnwui`(minSdk 29)と、Android SDKなしでテストできる `:contract` |
 | `demo` | 全機能を使うデモアプリ |
 | `compat` | 主なライブラリと既存アプリの形を、画面と同じ条件で動かすテスト |
+| `examples/testing` | テストの見本。1つのアプリをVitest、Playwright、Storybookで試す |
 | `examples/starter` | リポジトリの外から組み込む最小のアプリ。導入ガイドのコードの元 |
 
 npmはリポジトリ直下のworkspacesです。`npm install` は直下で1回だけ実行し、`demo/*` にロックファイルを置きません。
@@ -111,7 +113,7 @@ TypeScriptの設定では、`types` に `@mnwui/vite/client` を足します。�
 
 iOS 26では、画面のどこを右へスワイプしても前の画面に戻ります。`<input type="range">` と、右へ戻せる横スクロールの上では戻りません。自作のスライダーや地図のように指で横に動かす部品には `data-mnwui-pan-x` 属性を付けてください。左端からのスワイプはいつでも効きます。
 
-画面の下端に固定する欄は `position: sticky; bottom: var(--mnwui-bottom-inset)` と書きます。`bottom: 0` では、スクロールの途中でホームインジケータやジェスチャーバーに重なります。
+画面の下端に固定する欄は `position: sticky; bottom: var(--mnwui-bottom-inset)` と書きます。`bottom: 0` では、スクロールの途中でホームインジケータやジェスチャーバーに重なります。キーボードが開いている間は、キーボードの真上に来ます。その欄に文字を入力するときは、上に見えている内容も一緒に動きます。
 
 `systemIcon` はSF Symbolsの名前です。タブでは、`selectedSystemIcon` がなければ塗りつぶしの記号(`.fill`)があるときそれを使います。Androidでは主なものを同梱のアイコンに置き換え、`androidIcon` を書くとアプリのdrawableを使います。
 
@@ -239,7 +241,7 @@ scannerは、iOSでは `NSCameraUsageDescription` が要ります。Androidで�
 | `SegmentedControl` | `value` `options` `onChange` `label` |
 | `SearchField` | `value` `onChange` `placeholder` `onSubmit` |
 | `EmptyState` | `title` `message` `icon` `action` |
-| `TextField` | `label` `value` `onChange` `error` `help` `multiline`(文字に合わせて伸びる) `inputRef` と、`input` の属性。`List` の行としても単独でも使う |
+| `TextField` | `label` `value` `onChange` `error` `help` `multiline`(文字に合わせて伸びる) `inputRef` と、`input` の属性。`List` の行としても単独でも使う。改行キーは `enterKeyHint` で変える |
 | `Checkbox` | `label` `checked` `onChange` `indeterminate` `name` `disabled` |
 | `CheckboxRow` | 行全体がチェックボックスになる `List` の行。`subtitle` と `Checkbox` のprops(`label` の代わりに中身) |
 | `RadioGroup` | `label` `value` `options` `onChange` `name`。`List.Section` の中に置く |
@@ -309,7 +311,7 @@ void startApp({
 });
 ```
 
-単体テストでは `@mnwui/bridge/testing` の `installTestShell()` を使います。
+テストには `@mnwui/testing` を使います。書き方は[テストの書き方](testing.md)にあります。
 
 ## iOS
 

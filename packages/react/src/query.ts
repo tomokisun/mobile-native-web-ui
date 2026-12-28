@@ -39,6 +39,8 @@ export const queryClient = new QueryClient({
   },
 });
 
+/** Counts the changes of the user, so that nothing of the last one arrives late. */
+let users = 0;
 let applyingShared = false;
 /** Set while a loader starts a fetch. It has looked for saved data before. */
 let fetchingForLoader = false;
@@ -89,11 +91,11 @@ function arrival(hash: string): Promise<void> {
 
 /** Gives a query of `useQuery` or `useInfiniteQuery` its saved data while the fetch is on its way. */
 async function restoreSaved(query: Query): Promise<void> {
+  const user = users;
   const { entry } = (await native.store.getQuery({ hash: query.queryHash, offline: true }).catch(() => undefined)) ?? {};
   if (!entry) return;
   if (entry.updatedAt === 0 && onlineManager.isOnline()) await Promise.race([query.promise?.catch(() => {}) ?? savedDelay(), savedDelay()]);
-  // Logging out clears the cache, and the next user must not see this.
-  if (query.state.data !== undefined || queryClient.getQueryCache().get(query.queryHash) !== query) return;
+  if (user !== users || query.state.data !== undefined || queryClient.getQueryCache().get(query.queryHash) !== query) return;
   applyShared(query.queryKey, entry.data, entry.updatedAt);
   // The fetch on its way knows of no pages and would bring back only the first.
   const { pages } = queryClient.getQueryData<{ pages?: unknown[] }>(query.queryKey) ?? {};
@@ -107,9 +109,9 @@ export function invalidateQueries(keyPrefix: QueryKey): Promise<void> {
 }
 
 /** Connects this WebView's query cache to the shared one. */
-export function startQuerySync(): void {
+export function startQuerySync(): () => void {
   const cache = queryClient.getQueryCache();
-  cache.subscribe((event) => {
+  const unsubscribe = cache.subscribe((event) => {
     if (event.type === 'added' && event.query.meta?.offline === true && !applyingShared && !fetchingForLoader) void restoreSaved(event.query);
     if (applyingShared || event.type !== 'updated' || event.action.type !== 'success') return;
     const { queryHash: hash, state, meta } = event.query;
@@ -123,11 +125,13 @@ export function startQuerySync(): void {
     if (entry) applyShared(known.queryKey, entry.data, entry.updatedAt);
   });
   on('store.queriesInvalidated', ({ keyPrefix }) => void queryClient.invalidateQueries({ queryKey: JSON.parse(keyPrefix) }));
-  on('session.changed', async ({ loggedIn }) => {
-    if (!loggedIn) return queryClient.clear();
-    // Someone else may have logged in. What is on screen stays until its new data is there.
+  on('session.changed', async () => {
+    users += 1;
+    // Nobody or someone else is logged in now. A mounted screen still draws its data, so that stays until
+    // it is fetched again; taking it away would break the screen.
     queryClient.removeQueries({ type: 'inactive' });
     await queryClient.cancelQueries();
     await queryClient.invalidateQueries();
   });
+  return unsubscribe;
 }

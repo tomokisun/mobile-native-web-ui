@@ -567,6 +567,10 @@ export interface Transport {
   }>): Promise<ResultEnvelope>;
   post(envelope: Envelope): void;
 }
+export interface TypingPayload {
+  inBar: boolean;
+  movesPage: boolean;
+}
 export interface UiModule {
   alert(params: AlertParams): ChoiceResult;
   actionSheet(params: MenuParams): ChoiceResult;
@@ -583,6 +587,8 @@ export interface WebEvents {
   'screen.failed': RuntimeErrorPayload;
   'screen.state': ScreenState;
   'screen.pan': PanPayload;
+  'screen.keyboard': EmptyPayload;
+  'screen.typing': TypingPayload;
   'app.mark': MarkPayload;
   'dev.manifest': Manifest;
 }
@@ -720,6 +726,7 @@ export interface TestShell {
 }
 export function installHandlers(handlers: ShellHandlers, info?: Partial<ShellInfo>, onEvent?: (topic: string, payload: unknown) => void): void;
 export function installTestShell(handlers?: ShellHandlers, info?: Partial<ShellInfo>): TestShell;
+export function resetBridge(): void;
 
 // Not exported, but part of the above
 type MaybePromise<T> = T | Promise<T>;

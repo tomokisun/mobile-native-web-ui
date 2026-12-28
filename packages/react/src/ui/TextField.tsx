@@ -1,6 +1,8 @@
 import { useId, type InputHTMLAttributes, type Ref } from 'react';
 import { cx } from './cx.ts';
 import { ListItem } from './ListItem.tsx';
+import { useTyped } from './useTyped.ts';
+import { defaultKey } from '../typing.ts';
 import './TextField.css';
 
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> {
@@ -17,7 +19,8 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
 }
 
 /** A row of a `List` or on its own. Give it a `name` and the text survives hibernation. */
-export function TextField({ label, value, onChange, error, help, multiline, inputRef, placeholder, className, ...rest }: TextFieldProps) {
+export function TextField({ label, value, onChange, error, help, multiline, inputRef, placeholder, className, onFocus, ...rest }: TextFieldProps) {
+  const { value: shown, typed, ...composition } = useTyped(value, onChange, rest);
   const noteId = useId();
   const Control = (multiline ? 'textarea' : 'input') as 'input';
   const note = error || help;
@@ -26,18 +29,24 @@ export function TextField({ label, value, onChange, error, help, multiline, inpu
       <label className={cx('mnwui-row', 'mnwui-field', !!error && 'mnwui-field-invalid')}>
         <span className="mnwui-field-label" aria-hidden="true">{label}</span>
         {/* The copy of the text gives a multiline field its height. */}
-        <span className="mnwui-field-value" data-value={multiline ? value : undefined}>
+        <span className="mnwui-field-value" data-value={multiline ? shown : undefined}>
           <Control
             {...rest}
+            {...composition}
             {...(multiline && { rows: 1 })}
             ref={inputRef}
             aria-label={label}
             aria-invalid={error ? true : undefined}
             aria-describedby={note ? noteId : undefined}
-            value={value}
+            value={shown}
             // The Android label rests in an empty field, which CSS only sees through a placeholder.
             placeholder={placeholder ?? ' '}
-            onChange={(event) => onChange(event.target.value)}
+            onChange={(event) => typed(event.target.value)}
+            onFocus={(event) => {
+              // The keyboard reads it after this event. Not every WebKit has the property.
+              if (!multiline && !rest.enterKeyHint) event.target.setAttribute('enterkeyhint', defaultKey(event.target));
+              onFocus?.(event);
+            }}
           />
         </span>
       </label>

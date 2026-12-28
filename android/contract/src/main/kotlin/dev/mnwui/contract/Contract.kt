@@ -1796,6 +1796,31 @@ data class PanPayload(
 }
 
 @InternalMnwuiApi
+data class TypingPayload(
+    /** The field is in a bar, and so in sight wherever the page is. */
+    val inBar: Boolean,
+    /** The bar is at the bottom of a page that scrolls. The page moves with it when the keyboard does. */
+    val movesPage: Boolean,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("inBar", inBar)
+        json.put("movesPage", movesPage)
+        return json
+    }
+
+    companion object {
+        fun fromJson(value: Any): TypingPayload {
+            val json = JsonField.record(value)
+            return TypingPayload(
+                inBar = JsonField.read(json, "inBar", JsonField::boolean),
+                movesPage = JsonField.read(json, "movesPage", JsonField::boolean),
+            )
+        }
+    }
+}
+
+@InternalMnwuiApi
 enum class PlatformName(val wire: String) {
     Ios("ios"),
     Android("android"),
@@ -2537,6 +2562,10 @@ sealed class WebEvent {
     class ScreenState(val value: dev.mnwui.contract.ScreenState) : WebEvent()
     /** A finger is on something that moves sideways, so swiping there must not go back. iOS only. */
     class ScreenPan(val value: dev.mnwui.contract.PanPayload) : WebEvent()
+    /** The code of the screen focused a text field, for which the page may not open the keyboard itself. */
+    class ScreenKeyboard : WebEvent()
+    /** The user goes to a text field. iOS only. */
+    class ScreenTyping(val value: dev.mnwui.contract.TypingPayload) : WebEvent()
     class AppMark(val value: dev.mnwui.contract.MarkPayload) : WebEvent()
     /** The routes as they are now. Only pages of a dev server send it, and only shells that load one listen. */
     class DevManifest(val value: dev.mnwui.contract.Manifest) : WebEvent()
@@ -2552,6 +2581,8 @@ sealed class WebEvent {
             "screen.failed" -> ScreenFailed(dev.mnwui.contract.RuntimeErrorPayload.fromJson(payload))
             "screen.state" -> ScreenState(dev.mnwui.contract.ScreenState.fromJson(payload))
             "screen.pan" -> ScreenPan(dev.mnwui.contract.PanPayload.fromJson(payload))
+            "screen.keyboard" -> ScreenKeyboard()
+            "screen.typing" -> ScreenTyping(dev.mnwui.contract.TypingPayload.fromJson(payload))
             "app.mark" -> AppMark(dev.mnwui.contract.MarkPayload.fromJson(payload))
             "dev.manifest" -> DevManifest(dev.mnwui.contract.Manifest.fromJson(payload))
             else -> null

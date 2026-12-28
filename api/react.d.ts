@@ -298,7 +298,7 @@ export interface TagProps {
   tone?: 'neutral' | 'tint' | 'success' | 'warning' | 'destructive';
   children: ReactNode;
 }
-export function TextField({ label, value, onChange, error, help, multiline, inputRef, placeholder, className, ...rest }: TextFieldProps): import("react").JSX.Element;
+export function TextField({ label, value, onChange, error, help, multiline, inputRef, placeholder, className, onFocus, ...rest }: TextFieldProps): import("react").JSX.Element;
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> {
   label: string;
   value: string;
@@ -367,7 +367,7 @@ export { native } from '@mnwui/bridge';
 export function query<T>(key: QueryKey, fn: () => Promise<T>, { offline, ...options }?: QueryOptions): QuerySpec<T>;
 export const queryClient: QueryClient;
 export { shell } from '@mnwui/bridge';
-export function startApp({ screens, bundleVersion, wrapper, writes, browser, browserAccessToken }: AppConfig): Promise<void>;
+export function startApp({ screens, bundleVersion, wrapper, writes, browser, browserAccessToken }: AppConfig): Promise<() => void>;
 export { supports } from '@mnwui/bridge';
 export function useAppState<T>(key: string, initial: T): [
   T,
