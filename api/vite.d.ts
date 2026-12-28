@@ -27,7 +27,9 @@ export function mnwui(options?: MnwuiOptions): Plugin[];
 
 export interface CheckOptions {
   next?: boolean;
+  routers?: boolean;
   isEnvDefined?: (name: string) => boolean;
+  adapters?: Set<string>;
 }
 export interface Finding {
   rule: string;
@@ -35,6 +37,7 @@ export interface Finding {
   line: number;
   message: string;
 }
+export const adaptersIn: (modules: Iterable<string>) => Set<string>;
 export function checkModule(code: string, file: string, options?: CheckOptions): Finding[];
 
 // ---- @mnwui/vite/client ----
