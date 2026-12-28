@@ -33,10 +33,7 @@ for name in "$@"; do
   # In the order a person works: the edits also cover what stops the install.
   [ "${EDITS:-1}" = 0 ] || [ ! -f "$here/edits/$name.mjs" ] || node "$here/edits/$name.mjs" "$PWD"
   cd mobile/web
-  packages=$(ls "$root"/.release/npm/*.tgz)
-  # An edit may drop a package that the app cannot use.
-  grep -q '"@mnwui/adapters"' package.json || packages=$(grep -v adapters <<< "$packages")
-  npm install --no-fund --no-audit --ignore-scripts $packages > "$out/$name-packages.log" 2>&1 || { echo "$name: npm install failed"; tail -20 "$out/$name-packages.log"; exit 1; }
+  npm install --no-fund --no-audit --ignore-scripts "$root"/.release/npm/*.tgz > "$out/$name-packages.log" 2>&1 || { echo "$name: npm install failed"; tail -20 "$out/$name-packages.log"; exit 1; }
   npm run build > "$out/$name-build.log" 2>&1 || { echo "$name: build failed"; tail -30 "$out/$name-build.log"; exit 1; }
   echo "$name: built"
 done
