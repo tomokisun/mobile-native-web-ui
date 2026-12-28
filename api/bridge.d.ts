@@ -726,6 +726,7 @@ export interface TestShell {
 }
 export function installHandlers(handlers: ShellHandlers, info?: Partial<ShellInfo>, onEvent?: (topic: string, payload: unknown) => void): void;
 export function installTestShell(handlers?: ShellHandlers, info?: Partial<ShellInfo>): TestShell;
+export function resetBridge(): void;
 
 // Not exported, but part of the above
 type MaybePromise<T> = T | Promise<T>;

@@ -8,6 +8,8 @@ const REVEAL_DELAY = 100;
 const REVEAL_GAP = 8;
 /** WebKit scrolls to a field in an animation. */
 const HOLD_TIME = 500;
+/** How long a page still moves after it got less room, on a slow device. */
+const SETTLE_TIME = 2_000;
 
 export const isTextField = (target: unknown): target is Field => target instanceof Element && target.matches(TEXT_FIELDS);
 
@@ -23,13 +25,13 @@ export const defaultKey = (field: Field) =>
   nextField(field) ? 'next' : field.form?.querySelector('button:not([type=button], [type=reset]), input[type=submit]') ? '' : 'done';
 
 /** What a native text field does and one on a page does not. */
-export function startTyping(): void {
+export function startTyping(signal: AbortSignal): void {
   // At the end, so that a screen that handles the key itself comes first.
-  addEventListener('keydown', onEnter);
-  keepComposing();
-  keepClearOfBars();
-  movePageWithBar();
-  askForKeyboard();
+  addEventListener('keydown', onEnter, { signal });
+  keepComposing(signal);
+  keepClearOfBars(signal);
+  movePageWithBar(signal);
+  askForKeyboard(signal);
 }
 
 /** The keyboard has no bar with arrows, so its return key goes to the next field or closes it, as its label says. */
@@ -54,7 +56,7 @@ function onEnter(event: KeyboardEvent): void {
  * a chat sends the message and empties its field, and nothing the user types after that arrives. With the
  * text deleted by the editor first, the next composition starts at the caret.
  */
-function keepComposing(): void {
+function keepComposing(signal: AbortSignal): void {
   if (shell().platform !== 'ios') return;
   let composing: EventTarget | null = null;
   let timer: ReturnType<typeof setTimeout>;
@@ -64,10 +66,12 @@ function keepComposing(): void {
     // A value set while WebKit still handles the key only ends the composition.
     timer = setTimeout(() => { composing = field; });
   };
-  addEventListener('compositionupdate', ({ target }) => compose(target), true);
-  addEventListener('compositionend', () => compose(null), true);
+  addEventListener('compositionupdate', ({ target }) => compose(target), { capture: true, signal });
+  addEventListener('compositionend', () => compose(null), { capture: true, signal });
   for (const { prototype } of [HTMLInputElement, HTMLTextAreaElement]) {
-    const { get, set } = Object.getOwnPropertyDescriptor(prototype, 'value')!;
+    const original = Object.getOwnPropertyDescriptor(prototype, 'value')!;
+    const { get, set } = original;
+    signal.addEventListener('abort', () => Object.defineProperty(prototype, 'value', original));
     Object.defineProperty(prototype, 'value', {
       configurable: true,
       enumerable: true,
@@ -98,24 +102,25 @@ function deleteText(field: Field): void {
 }
 
 /** Browsers scroll a field into the view, also when a bar at the bottom of the page covers it there. */
-function keepClearOfBars(): void {
+function keepClearOfBars(signal: AbortSignal): void {
   let timer: ReturnType<typeof setTimeout>;
-  const reveal = () => {
-    const field = document.activeElement;
-    if (!isTextField(field)) return;
-    const { left, width, top: fieldTop, bottom } = field.getBoundingClientRect();
-    const hit = document.elementFromPoint(left + width / 2, bottom - 1);
-    const bar = hit && !hit.contains(field) && !field.contains(hit) ? barOf(hit) : undefined;
-    const barTop = bar && !bar.contains(field) ? bar.getBoundingClientRect().top : 0;
-    // One that starts at the top of the page is a header or covers all of it, as a dialog does.
-    if (barTop > 0) scrollBy(0, Math.min(fieldTop, bottom - barTop + REVEAL_GAP));
-  };
   const later = () => {
     clearTimeout(timer);
-    timer = setTimeout(reveal, REVEAL_DELAY);
+    timer = setTimeout(uncover, REVEAL_DELAY);
   };
-  addEventListener('focusin', later);
-  window.visualViewport?.addEventListener('resize', later);
+  addEventListener('focusin', later, { signal });
+  window.visualViewport?.addEventListener('resize', later, { signal });
+}
+
+function uncover(): void {
+  const field = document.activeElement;
+  if (!isTextField(field)) return;
+  const { left, width, top: fieldTop, bottom } = field.getBoundingClientRect();
+  const hit = document.elementFromPoint(left + width / 2, bottom - 1);
+  const bar = hit && !hit.contains(field) && !field.contains(hit) ? barOf(hit) : undefined;
+  const barTop = bar && !bar.contains(field) ? bar.getBoundingClientRect().top : 0;
+  // One that starts at the top of the page is a header or covers all of it, as a dialog does.
+  if (barTop > 0) scrollBy(0, Math.min(fieldTop, bottom - barTop + REVEAL_GAP));
 }
 
 /**
@@ -123,7 +128,7 @@ function keepClearOfBars(): void {
  * bar at the bottom, the page moves with it, so that the user still sees the same lines above it. On iOS
  * the shell does this, in the animation of the keyboard, and undoes the scroll of WebKit to the field.
  */
-function movePageWithBar(): void {
+function movePageWithBar(signal: AbortSignal): void {
   const page = document.documentElement;
   const isIos = shell().platform === 'ios';
   let { clientHeight: height, clientWidth: width } = page;
@@ -133,7 +138,19 @@ function movePageWithBar(): void {
   /** The keyboard has moved the page. */
   let isMoved = false;
   let held: { top: number; until: number } | undefined;
+  /** Until then a field without a bar stays in sight. */
+  let showsUntil = 0;
 
+  /**
+   * WebKit scrolls to where the field was before the page had less room. That is the wrong place if `vh` made the
+   * page above it shorter, and the browser then moves the page once more to keep its content where it was.
+   */
+  const show = () => {
+    const field = document.activeElement;
+    if (isTouched || performance.now() > showsUntil || !isTextField(field)) return;
+    field.scrollIntoView({ block: 'nearest' });
+    uncover();
+  };
   const isAtBottom = (bar: Element) => {
     const { top, bottom } = bar.getBoundingClientRect();
     return page.clientHeight - bottom < top / 2;
@@ -158,6 +175,7 @@ function movePageWithBar(): void {
     if (isTurned || isTouched || change === 0) return;
     const field = document.activeElement;
     const bar = isTextField(field) ? barOf(field) : undefined;
+    showsUntil = change > 0 && !bar ? performance.now() + SETTLE_TIME : 0;
     if (change > 0 && bar) {
       const moves = isAtBottom(bar);
       isMoved ||= moves;
@@ -169,6 +187,8 @@ function movePageWithBar(): void {
       held = undefined;
       // At its end the page has moved by itself.
       if (!isIos && scrollY < page.scrollHeight - height - 1) scrollBy(0, change);
+    } else if (change > 0) {
+      setTimeout(show, REVEAL_DELAY);
     }
   };
   /** The field is about to get the keyboard. */
@@ -182,15 +202,19 @@ function movePageWithBar(): void {
     start = bar && (!isIos || isShort) ? scrollY : undefined;
     if (start !== undefined) hold(start);
   };
-  addEventListener('focusin', ({ target }) => begin(target));
+  addEventListener('focusin', ({ target }) => begin(target), { signal });
   // Before the field gets the focus. One that has it may still have no keyboard, after a finger dragged that away.
-  addEventListener('mousedown', ({ target }) => begin(target), true);
-  addEventListener('touchstart', () => { isTouched = true; start = undefined; }, { capture: true, passive: true });
+  addEventListener('mousedown', ({ target }) => begin(target), { capture: true, signal });
+  addEventListener('touchstart', () => { isTouched = true; start = undefined; showsUntil = 0; }, { capture: true, passive: true, signal });
   for (const type of ['touchend', 'touchcancel'] as const) {
-    addEventListener(type, ({ touches }) => { isTouched = touches.length > 0; }, { capture: true, passive: true });
+    addEventListener(type, ({ touches }) => { isTouched = touches.length > 0; }, { capture: true, passive: true, signal });
   }
-  addEventListener('resize', resized);
-  addEventListener('scroll', keep, { passive: true });
+  addEventListener('resize', resized, { signal });
+  addEventListener('scroll', () => {
+    keep();
+    // Chromium scrolls to the field step by step, and to the right place.
+    if (isIos) show();
+  }, { passive: true, signal });
 }
 
 function barOf(element: Element): Element | undefined {
@@ -204,7 +228,7 @@ function barOf(element: Element): Element | undefined {
  * A page only opens the keyboard for a field the user touched. The shell does it for one that the
  * code of a screen focused, such as the search field of a screen that has just opened.
  */
-function askForKeyboard(): void {
+function askForKeyboard(signal: AbortSignal): void {
   let isInView = false;
   let wasInView = false;
   let isTouched = false;
@@ -213,9 +237,9 @@ function askForKeyboard(): void {
     addEventListener(type, () => {
       isTouched = true;
       setTimeout(() => { isTouched = false; });
-    }, { capture: true, passive: true });
+    }, { capture: true, passive: true, signal });
   }
-  addEventListener('focusin', ask);
+  addEventListener('focusin', ask, { signal });
   on('screen.focus', () => {
     isInView = true;
     // Back on a screen the keyboard stays closed, as in other apps.
