@@ -82,8 +82,9 @@ abstract class DemoTest {
         intent.putExtra("demoDebugServer", true)
         extras.forEach { (key, value) -> intent.putExtra(key, value) }
         context.startActivity(intent)
-        assertTrue("app did not start", device.wait(Until.hasObject(By.pkg(APP)), 20_000))
-        // The first launch on a new emulator takes three times as long, which is not for the tests to wait for.
+        // The first launch on a new emulator takes three times as long, which is not for the tests to wait for. Android
+        // once left an app that was on screen out of its list of windows for over 20 seconds then.
+        assertTrue("app did not start", device.wait(Until.hasObject(By.pkg(APP)), if (isWarm) 20_000 else 60_000))
         if (!isWarm) device.wait(Until.hasObject(By.clazz("android.widget.Button").inWebView()), 30_000)
         isWarm = true
     }
