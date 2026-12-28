@@ -35,19 +35,29 @@ class ToggleTest : DemoTest() {
         }
     }
 
+    /** As a screen reader gets them. */
     @Test
-    fun TOG_states() {
-        say(device.executeShellCommand("dumpsys webviewupdate").lines().filter { "Current WebView" in it }.joinToString())
+    fun TOG_states() = ScreenReader.use(device) { reader ->
+        fun states(label: String) = all(reader.rootInActiveWindow).filter { (it.text ?: it.contentDescription)?.toString() == label }
+            .joinToString { "${it.className?.toString()?.substringAfterLast('.')} checkable ${it.isCheckable} checked ${it.isChecked} state ${it.stateDescription}" }
         launch()
         openItem("トートバッグ 1")
-        for (round in 1..2) for (label in listOf("お気に入り", "plain")) follow(label) { tap(label) }
-        scroll(androidx.test.uiautomator.Direction.DOWN, 0.2f)
-        say("after scrolling: ${describe("お気に入り")}, ${describe("plain")}")
+        for (round in 1..2) for (label in listOf("お気に入り", "plain")) {
+            say("$label before: ${states(label)}")
+            tap(label)
+            Thread.sleep(2_000)
+            say("$label after: ${states(label)}")
+        }
+    }
+
+    @Test
+    fun TOG_backAtOnce() {
         launch()
-        openLab("UIキット")
-        for (round in 1..2) follow("通知") { expectSwitch("通知").click() }
-        launch()
-        openLab("入力の部品")
-        for (label in listOf("牛乳を入れる", "Mサイズ", "在庫あり")) follow(label) { tap(label) }
+        openItem("トートバッグ 1")
+        tap("お気に入り")
+        device.pressBack()
+        val found = device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("トートバッグ 1 お気に入り")), 10_000) ||
+            device.hasObject(androidx.test.uiautomator.By.descContains("トートバッグ 1 お気に入り"))
+        say("back at once: ${if (found) "marked" else "LOST"}")
     }
 }
