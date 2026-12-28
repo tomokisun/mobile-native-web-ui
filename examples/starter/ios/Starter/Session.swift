@@ -2,12 +2,13 @@ import MNWUI
 import Security
 import UIKit
 
-/// Hands the web screens their access token. Replace the body of `login` with your own login.
+/// Hands the web screens their access token. Replace the body of `login` and the ID with your own.
 final class Session: SessionProvider {
     private var token = Keychain.read() {
         didSet { Keychain.write(token) }
     }
 
+    /// Decides whose waiting writes these are, so it must differ for every user.
     var userID: String? { token == nil ? nil : "demo-user" }
 
     func accessToken(forceRefresh: Bool) async throws -> AccessToken {

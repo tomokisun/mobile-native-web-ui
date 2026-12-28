@@ -28,8 +28,8 @@ function finishedApp() {
   newApp(root, { id: 'com.acme.shop' });
   edit(YML, [/(NSCameraUsageDescription: ).*/, '$1レビューに付ける写真を撮ります'], [/(NSLocationWhenInUseUsageDescription: ).*/, '$1近くの店舗を探します'], [/(NSFaceIDUsageDescription: ).*/, '$1注文の前に本人を確かめます']);
   edit(GRADLE, [/signingConfigs\.getByName\("debug"\)/, 'signingConfigs.getByName("upload")']);
-  edit('ios/Shop/Session.swift', ['"demo-token"', 'try await signIn()']);
-  edit('android/app/src/main/kotlin/com/acme/shop/Session.kt', ['"demo-token"', 'signIn()']);
+  edit('ios/Shop/Session.swift', ['"demo-token"', 'try await signIn()'], ['"demo-user"', 'token']);
+  edit('android/app/src/main/kotlin/com/acme/shop/Session.kt', ['"demo-token"', 'signIn()'], ['"demo-user"', 'it']);
   edit('android/app/src/main/res/drawable/ic_launcher_foreground.xml', ['#9CA3AF', '#FF0000']);
   copyFileSync(join(root, 'web/index.html'), join(root, 'ios/Shop/Assets.xcassets/AppIcon.appiconset/icon.png'));
 }
@@ -54,6 +54,12 @@ describe('checkStore', () => {
   it('accepts a finished app', () => {
     finishedApp();
     expect(messages()).toEqual([]);
+  });
+
+  it('finds a user ID that everyone shares', () => {
+    finishedApp();
+    edit('ios/Shop/Session.swift', ['nil : token', 'nil : "demo-user"']);
+    expect(messages()).toEqual([expect.stringContaining('ログイン')]);
   });
 
   it('finds what the stores refuse', () => {

@@ -47,7 +47,7 @@ export function checkStore(root: string): StoreFinding[] {
   return [
     ...(ios.length > 0 ? checkIos(ios, read, calls) : []),
     ...(android.length > 0 ? checkAndroid(android, read, calls) : []),
-    ...[...ios, ...android].filter((path) => /\.(swift|kt)$/.test(path)).map(read).filter(({ text }) => text.includes('"demo-token"'))
+    ...[...ios, ...android].filter((path) => /\.(swift|kt)$/.test(path)).map(read).filter(({ text }) => /"demo-(token|user)"/.test(text))
       .map(({ file }): StoreFinding => ({ file, severity: 'error', message: 'ログインがひな形のままです' })),
   ];
 }

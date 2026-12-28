@@ -301,6 +301,7 @@ final class Session: SessionProvider {
         didSet { Keychain.write(token) }
     }
 
+    /// Decides whose waiting writes these are, so it must differ for every user.
     var userID: String? { token == nil ? nil : "demo-user" }
 
     func accessToken(forceRefresh: Bool) async throws -> AccessToken {
@@ -327,6 +328,7 @@ class Session(context: Context) : SessionProvider {
         get() = preferences.getString("token", null)
         set(value) = preferences.edit().putString("token", value).apply()
 
+    // Decides whose waiting writes these are, so it must differ for every user.
     override val userId: String? get() = token?.let { "demo-user" }
 
     override suspend fun accessToken(forceRefresh: Boolean) = AccessToken(token)
