@@ -175,7 +175,7 @@ let photo = await shell.present(otherwise: nil) { answer in
 
 ```ts
 // src/native.browser.ts
-import type { ShellHandlers } from '@mnwui/bridge/testing';
+import type { ShellHandlers } from '@mnwui/react';
 
 export default {
   speech: { speak: ({ text }) => { console.info(text); return { finished: true }; }, stop: () => {} },
@@ -186,7 +186,7 @@ export default {
 void startApp({ screens, bundleVersion, browser: () => import('./native.browser') });
 ```
 
-単体テストでは `installTestShell({ speech: { … } })` に同じ形で渡します。
+テストでは、[状況](testing.md#ネイティブの返事)の `native` に書きます。`native: { speech: { speak: { finished: true } } }` のように、値か関数を渡します。
 
 ## SDKの機能を差し替える
 
