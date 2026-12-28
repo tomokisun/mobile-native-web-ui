@@ -1,7 +1,6 @@
 package com.example.mnwui.demo.uitests
 
 import android.graphics.Rect
-import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
@@ -19,7 +18,7 @@ class StressTest : DemoTest() {
     @Test
     fun STR01_longSessionStaysBounded() {
         launch()
-        for (round in 1..(InstrumentationRegistry.getArguments().getString("rounds")?.toInt() ?: 15)) {
+        for (round in 1..15) {
             openItem("トートバッグ 1")
             tap("評価する")
             expectTitle("評価")

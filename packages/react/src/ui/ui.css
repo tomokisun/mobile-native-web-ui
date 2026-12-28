@@ -151,7 +151,10 @@ body:has(.mnwui-list:not(.mnwui-list-plain)) { background: var(--mnwui-backgroun
 :root:not([data-platform='android']) .mnwui-pressable { transition: background .35s; }
 :root:not([data-platform='android']) .mnwui-pressable:is(:active, [data-opened]) { background: var(--mnwui-pressed); transition: none; }
 
-/* Set by ripple.ts, on Android only. */
+/*
+ * Set by ripple.ts, on Android only. The gradient has an explicit size to end at 100%: with a fourth color for the rest of
+ * the box, Skia looks the colors up in an array, and there the software renderer of the Android emulator crashes with it.
+ */
 @property --mnwui-ripple { syntax: '<length>'; inherits: false; initial-value: 0px; }
 [data-mnwui-ripple]::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: .085; background: radial-gradient(circle calc(var(--mnwui-ripple) * 1.2) at var(--mnwui-ripple-at), currentColor calc(100% / 1.2), transparent); animation: mnwui-ripple 225ms cubic-bezier(.4, 0, .2, 1) forwards; transition: opacity 150ms linear; }
 [data-mnwui-ripple='out']::after { opacity: 0; }
