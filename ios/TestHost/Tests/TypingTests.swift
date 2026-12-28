@@ -9,8 +9,19 @@ final class TypingTests: XCTestCase {
     private var shell: Shell!
     private var isKeyboardShown = false
     private var observers: [NSObjectProtocol] = []
+    /// What the keyboard did, in milliseconds since the start of the test.
+    private var keyboardLog: [String] = []
 
     override func setUp() async throws {
+        let began = Date()
+        for (name, what) in [(UIResponder.keyboardWillShowNotification, "opens"), (UIResponder.keyboardDidShowNotification, "is open"), (UIResponder.keyboardWillHideNotification, "closes"), (UIResponder.keyboardDidHideNotification, "is closed")] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                var entry = "\(Int(Date().timeIntervalSince(began) * 1000)) \(what)"
+                if what == "closes" { entry += Self.callers() }
+                let line = entry
+                MainActor.assumeIsolated { self?.keyboardLog.append(line) }
+            })
+        }
         for (name, shown) in [(UIResponder.keyboardDidShowNotification, true), (UIResponder.keyboardDidHideNotification, false)] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.isKeyboardShown = shown }
@@ -19,6 +30,15 @@ final class TypingTests: XCTestCase {
         try await wait("scene") { SceneDelegate.shared != nil }
         shell = SceneDelegate.shared.startShell()
         try await wait("first screen") { shell.status.screens.first?.phase == .ready }
+    }
+
+    private nonisolated static func callers() -> String {
+        var names = ""
+        for frame in Thread.callStackSymbols.dropFirst(4).prefix(50) {
+            let parts: [Substring] = frame.split(separator: " ", omittingEmptySubsequences: true)
+            names += " < " + parts.dropFirst(3).prefix(2).joined(separator: " ")
+        }
+        return names
     }
 
     override func tearDown() async throws {
@@ -36,7 +56,11 @@ final class TypingTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(30))
         }
         let state = try await found()
-        XCTFail("timed out: \(what) \(state)", line: line)
+        let screen: WebScreenController? = shell?.visibleScreen
+        let content = screen?.webView?.webView
+        let isFirst = content?.scrollView.subviews.contains { $0.isFirstResponder } == true
+        let place: CGRect = screen?.view.keyboardLayoutGuide.layoutFrame ?? .zero
+        XCTFail("timed out: \(what) \(state), page \(content?.frame ?? .zero), first responder \(isFirst), keyboard at \(place) \(keyboardLog)", line: line)
         throw BridgeError(code: "timeout", message: what)
     }
 
