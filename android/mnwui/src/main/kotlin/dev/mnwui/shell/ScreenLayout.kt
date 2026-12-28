@@ -87,6 +87,10 @@ internal class ScreenLayout(context: Context, private val colors: ShellColors?) 
     /** Keeps the body out from under the system bars, for content that cannot tell where they are. */
     var keepsBodyClear = false
 
+    /** In a split stack the other pane is on this side, so what is at the edge of the window there does not concern this one. */
+    var hasPaneBefore = false
+    var hasPaneAfter = false
+
     init {
         orientation = VERTICAL
         colors?.let {
@@ -113,8 +117,10 @@ internal class ScreenLayout(context: Context, private val colors: ShellColors?) 
         val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
         val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
         val isRtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
-        val left = if (startIsCovered && !isRtl) 0 else bars.left
-        val right = if (startIsCovered && isRtl) 0 else bars.right
+        val hasStart = !startIsCovered && !hasPaneBefore
+        val hasEnd = !hasPaneAfter
+        val left = if (if (isRtl) hasEnd else hasStart) bars.left else 0
+        val right = if (if (isRtl) hasStart else hasEnd) bars.right else 0
         appBar.setPadding(left, bars.top, right, 0)
         val covered = if (bottomIsCovered) bars.bottom else 0
         val uncovered = Insets.of(left, if (appBar.isVisible) 0 else bars.top, right, if (bottomIsCovered || keyboard.bottom > 0) 0 else bars.bottom)

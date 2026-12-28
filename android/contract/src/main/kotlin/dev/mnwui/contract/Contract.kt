@@ -1957,6 +1957,8 @@ data class ManifestTab(
     val systemIcon: String? = null,
     val selectedSystemIcon: String? = null,
     val androidIcon: String? = null,
+    /** Android: shows the first screen of the tab beside the ones opened from it, where the window is at least 840 dp wide and 480 dp high. */
+    val split: Boolean? = null,
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
@@ -1966,6 +1968,7 @@ data class ManifestTab(
         systemIcon?.let { json.put("systemIcon", it) }
         selectedSystemIcon?.let { json.put("selectedSystemIcon", it) }
         androidIcon?.let { json.put("androidIcon", it) }
+        split?.let { json.put("split", it) }
         return json
     }
 
@@ -1979,6 +1982,7 @@ data class ManifestTab(
                 systemIcon = JsonField.readOrNull(json, "systemIcon", JsonField::string),
                 selectedSystemIcon = JsonField.readOrNull(json, "selectedSystemIcon", JsonField::string),
                 androidIcon = JsonField.readOrNull(json, "androidIcon", JsonField::string),
+                split = JsonField.readOrNull(json, "split", JsonField::boolean),
             )
         }
     }

@@ -182,6 +182,7 @@ export interface ManifestTab {
   systemIcon?: string;
   selectedSystemIcon?: string;
   androidIcon?: string;
+  split?: boolean;
 }
 export interface ManifestTheme {
   ios: ThemeIos;
