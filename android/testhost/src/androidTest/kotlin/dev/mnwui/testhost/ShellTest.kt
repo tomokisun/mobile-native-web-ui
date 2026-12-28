@@ -1337,7 +1337,10 @@ class ShellTest {
         }
         waitVisible("/items/6")
         assertEquals("typed", js("return document.querySelector('[name=memo]').value"))
-        assertEquals(1, shown().size)
+        assertEquals(listOf("/items/6"), status().screens.filter { it.isVisible }.map { it.url })
+        // The list is still drawn, under the detail, for the back gesture.
+        val whole = 0 to onMain { it.shell.view.width }
+        assertTrue("${shown()}", shown().all { it == whole })
         Espresso.pressBack()
         waitVisible("/")
     }
