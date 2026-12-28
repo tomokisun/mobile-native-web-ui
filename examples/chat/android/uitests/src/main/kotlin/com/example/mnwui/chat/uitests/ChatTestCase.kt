@@ -1,5 +1,6 @@
 package com.example.mnwui.chat.uitests
 
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.test.platform.app.InstrumentationRegistry
@@ -143,10 +144,25 @@ abstract class ChatTestCase {
     protected fun expectReadable(text: String, timeout: Long = 10_000) {
         expect(text, timeout)
         var at: Rect? = null
-        eventually({ "$text is out of view: $at, field ${field().visibleBounds}" }, 5_000) {
+        var fieldTop: Int? = null
+        eventually({ "$text is out of view: $at, field from $fieldTop" }, 5_000) {
             at = expect(text, 500).visibleBounds
-            at!!.height() > 30 && at!!.bottom <= field().visibleBounds.top && at!!.top >= page().top
+            fieldTop = fieldTopOnScreen()
+            at!!.height() > 30 && at!!.bottom <= fieldTop!! && at!!.top >= page().top
         }
+    }
+
+    /**
+     * The bounds of the field are no help here. It is sticky, and after a smooth scroll to the end Chromium can go on
+     * telling accessibility clients where it was some frames before the end.
+     */
+    private fun fieldTopOnScreen(): Int? {
+        val screen = instrumentation.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        // Between the text and the round end.
+        val x = field().visibleBounds.right - 40
+        val bottom = ((keyboardTop() ?: screen.height) - 1 downTo 0).firstOrNull { screen.getPixel(x, it) == FIELD_COLOR } ?: return null
+        val top = (bottom downTo 0).first { screen.getPixel(x, it) != FIELD_COLOR } + 1
+        return top.takeIf { bottom - top > 60 }
     }
 
     protected fun eventually(message: String, timeout: Long = 10_000, condition: () -> Boolean) = eventually({ message }, timeout, condition)
@@ -173,6 +189,8 @@ abstract class ChatTestCase {
 
     companion object {
         const val APP = "com.example.mnwui.chat"
+        /** `--theirs` in the web app. Messages of others have it too, but the field is below them. */
+        private const val FIELD_COLOR = 0xFFECE6F0.toInt()
         private const val PICTURES = "/sdcard/Pictures/chat"
     }
 }
