@@ -42,8 +42,14 @@ internal class SparePool(
             failures = 0
             return it to true
         }
-        val spare = spares.removeFirstOrNull() ?: make()
+        var spare = spares.removeFirstOrNull() ?: make()
         spare.awaitWarm()
+        // Android may end the renderer again while the page of a screen that just lost its own is loading.
+        if (spare.state != ScreenWebView.State.Warm && spare.failure == null) {
+            spare.dispose()
+            spare = make()
+            spare.awaitWarm()
+        }
         if (spare.state != ScreenWebView.State.Warm) {
             spare.dispose()
             throw BridgeException("webview_unavailable", spare.failure ?: "the web runtime did not start")

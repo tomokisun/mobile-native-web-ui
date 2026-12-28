@@ -285,7 +285,7 @@ input, textarea, select { font-size: max(16px, 1rem); } /* フォーカス時の
 - iOSでは起動時に `viewport-fit=cover` を外す。`cover` のままだと、WebKitはバーのインセットを計算に入れず、`scrollY`、タッチの座標、`:active` の対象がバーの高さだけずれる。
 - `webViewWebContentProcessDidTerminate` を実装して自動復帰する
 - `isInspectable` は開発ビルドだけ有効にする
-- キーボード上の「前へ・次へ・完了」バーは、WKWebViewのサブクラスで `inputAccessoryView` をnilにして消す(公開APIだけで済む)。キーボードはスクロールで閉じられるようにする
+- キーボード上の「前へ・次へ・完了」バーは、WKWebViewのサブクラスで `inputAccessoryView` をnilにして消す(公開APIだけで済む)。キーボードはスクロールで閉じられるようにする。指で閉じたら入力欄のフォーカスも外す。外さないと、次にどこをタップしてもキーボードが開き直す
 - WKWebViewは、キーボードが開いてもページの高さを変えない(`interactive-widget` に対応するのはiOS 27.3から)。下端に固定した欄は、キーボードの裏か、スクロールの途中では画面の中ほどに来てしまう。そこで、WebViewの下端を `keyboardLayoutGuide` に合わせ、Androidと同じくキーボードの上だけをページにする。指でキーボードを下げるときも、ページの下端がついていく
 - 下端に固定した欄がキーボードで動くときは、読んでいた行を保つために、ページも同じだけスクロールする。`viewDidLayoutSubviews` の中で位置を変えると、キーボードのアニメーションに含まれて一緒に動く。Web側からの `scrollTo` では、行が一度に飛ぶ。またWebKitは、見えている欄でも画面の中央までスクロールする。`focus({ preventScroll: true })` では、タップした欄とiOS 27で止まらない。WebKitはこのスクロールをUIViewのアニメーションの中で行うので、`UIView.inheritedAnimationDuration` で見分けて、同じアニメーションの中で元に戻す
 - キーボードに合わせてWebViewの高さが変わると、`vh` で決めた高さも変わり、欄の位置がずれる。WebKitは変わる前の位置へスクロールするので、欄が隠れることがある。`packages/react` の `typing.ts` が高さの変わった後に欄の位置を確かめ、見えていなければスクロールする。閉じるときは、下のinsetが戻るまでの間、ページの終わりがその分だけ手前になり、終わりを見ていたページはそこへ動かされる。その位置に来たときだけ、`WebScreenController` が元の位置に戻す

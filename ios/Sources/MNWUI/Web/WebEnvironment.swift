@@ -68,4 +68,33 @@ final class WebEnvironment {
 /// Native text fields have no bar with arrows and a check mark above the keyboard.
 private final class PlainKeyboardWebView: WKWebView {
     override var inputAccessoryView: UIView? { nil }
+
+    private var isKeyboardDraggedAway = false
+    private var isTyping: Bool { scrollView.subviews.contains(where: \.isFirstResponder) }
+
+    override init(frame: CGRect, configuration: WKWebViewConfiguration) {
+        super.init(frame: frame, configuration: configuration)
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(keyboardWillShow), name: UIResponder.keyboardWillShowNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardWillHide), name: UIResponder.keyboardWillHideNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardDidHide), name: UIResponder.keyboardDidHideNotification, object: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    @objc private func keyboardWillShow() { isKeyboardDraggedAway = false }
+
+    @objc private func keyboardWillHide() {
+        if isTyping, scrollView.isTracking || scrollView.isDecelerating { isKeyboardDraggedAway = true }
+    }
+
+    /// The page keeps its field focused when a finger drags the keyboard away. WebKit then opens the keyboard again at the
+    /// next tap, wherever that is, and may scroll to the field.
+    @objc private func keyboardDidHide() {
+        // iOS tells this twice. The first time the page still has the keyboard.
+        guard isKeyboardDraggedAway, !isTyping else { return }
+        isKeyboardDraggedAway = false
+        evaluateJavaScript("document.activeElement?.blur()", in: nil, in: .defaultClient)
+    }
 }

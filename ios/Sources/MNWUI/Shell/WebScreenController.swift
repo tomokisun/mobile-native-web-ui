@@ -613,6 +613,7 @@ final class WebScreenController: UIViewController, UIScrollViewDelegate {
             if isViewLoaded { applyBackground() }
         case .screenState(let next):
             state = next
+            shell.stateChanged()
         case .screenKeyboard:
             stay()
             // WebKit opens the keyboard for a field the user touched, or once the page is the first responder.
