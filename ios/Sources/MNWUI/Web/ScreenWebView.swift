@@ -5,6 +5,7 @@ import WebKit
 @MainActor
 final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUIDelegate {
     enum State { case loading, warm, claimed, terminated }
+    typealias LastCalls = @MainActor (_ method: String, _ params: [String: Any]) async throws -> [String: Any]?
 
     private static var nextID = 0
 
@@ -28,6 +29,13 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
     private var isReused = false
     /// The page of the last screen is still loaded.
     private var needsReload = false
+    private var isReloadDue = false
+    private var isRetired = false
+    /// Answers the calls of a page that has lost its screen, until it has nothing more to say.
+    private var lastCalls: LastCalls?
+    private var timesLeft = 0
+    private var callsUnderWay = 0
+    private var callsAnswered = 0
     private var warmWaiters: [CheckedContinuation<Void, Never>] = []
 
     init(environment: WebEnvironment, frame: CGRect) {
@@ -74,6 +82,50 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
         }
     }
 
+    /// Takes the page from its screen. What it sent before can still be on its way here, and the answer may bring the
+    /// next call: first a change of the shared data, then word of it to the other screens. The page goes on until it has
+    /// all its answers and asks for nothing more, or until it takes too long.
+    func leave(_ answer: @escaping LastCalls) {
+        guard state == .claimed, hasDrawn else { return }
+        screen = nil
+        onTerminate = nil
+        lastCalls = answer
+        timesLeft += 1
+        let time = timesLeft
+        Task { [weak self] in
+            while let answered = await self?.answerCalls() {
+                // The page answers in turn, so what it sent before is here by then.
+                guard let calls = self?.calls, (try? await calls.captureState()) != nil else { break }
+                guard let self, callsUnderWay > 0 || callsAnswered != answered else { break }
+            }
+            self?.left(time)
+        }
+        // Holds this WebView until then, because nobody else may.
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            left(time)
+        }
+    }
+
+    /// Returns how many calls it has answered once none is waiting. Nil when the page took too long.
+    private func answerCalls() async -> Int? {
+        while callsUnderWay > 0, lastCalls != nil { try? await Task.sleep(for: .milliseconds(5)) }
+        return lastCalls == nil ? nil : callsAnswered
+    }
+
+    private func left(_ time: Int) {
+        guard time == timesLeft, lastCalls != nil else { return }
+        lastCalls = nil
+        if isRetired { dispose() } else if isReloadDue { reload() }
+    }
+
+    /// Ends the page, as soon as it has nothing more to say.
+    func retire() {
+        guard lastCalls != nil else { return dispose() }
+        isRetired = true
+        webView.removeFromSuperview()
+    }
+
     /// Loads the runtime again for another screen. Launching a WebContent process takes most of a
     /// warm-up, and this keeps the process. The new page starts clean; what outlives a page is reset here.
     func reuse(after delay: Duration) {
@@ -97,8 +149,10 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
     }
 
     private func reload() {
-        guard needsReload, state == .loading else { return }
+        isReloadDue = true
+        guard needsReload, state == .loading, lastCalls == nil else { return }
         needsReload = false
+        isReloadDue = false
         loadedAt = Metrics.now()
         webView.evaluateJavaScript("sessionStorage.clear(); window.name = ''", completionHandler: nil)
         webView.load(URLRequest(url: environment.origin.entry))
@@ -108,6 +162,7 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
     func dispose() {
         state = .terminated
         onTerminate = nil
+        lastCalls = nil
         resumeWaiters()
         webView.configuration.userContentController.removeAllScriptMessageHandlers()
         webView.navigationDelegate = nil
@@ -132,10 +187,16 @@ final class ScreenWebView: NSObject, BridgeDelegate, WKNavigationDelegate, WKUID
     // MARK: BridgeDelegate
 
     func bridge(_ bridge: Bridge, call method: String, params: [String: Any]) async throws -> [String: Any]? {
+        callsUnderWay += 1
+        defer {
+            callsUnderWay -= 1
+            callsAnswered += 1
+        }
+        if let screen { return try await screen.handleCall(method, params) }
+        if let lastCalls { return try await lastCalls(method, params) }
         // The page of the closed screen runs until the next one replaces it.
-        if screen == nil, isReused, state == .loading { throw BridgeError(code: "screen_closed", message: method) }
-        guard let screen else { throw BridgeError(code: "no_screen", message: "the WebView is not showing a screen") }
-        return try await screen.handleCall(method, params)
+        if isReused, state == .loading { throw BridgeError(code: "screen_closed", message: method) }
+        throw BridgeError(code: "no_screen", message: "the WebView is not showing a screen")
     }
 
     func bridge(_ bridge: Bridge, event topic: String, payload: [String: Any]) {

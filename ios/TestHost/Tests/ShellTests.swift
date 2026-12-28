@@ -878,6 +878,28 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(cart, "0")
     }
 
+    /// The page is busy when its screen closes, so everything it does with the shell comes after that.
+    func testAClosingPageStillChangesDataButOpensNothing() async throws {
+        try await start()
+        try await tap("アイテム 1")
+        try await waitVisible("/items/1")
+        _ = try await js("""
+        const call = (module, method, params) =>
+            window.webkit.messageHandlers.mnwuiBridge.postMessage({ v: 1, kind: 'call', id: 't', module, method, params });
+        setTimeout(async () => {
+            const end = performance.now() + 500;
+            while (performance.now() < end);
+            await call('store', 'set', { key: 'last', value: 'first' });
+            const { error } = await call('navigation', 'push', { url: '/about' });
+            await call('store', 'set', { key: 'last', value: error?.code ?? 'opened' });
+        }, 50);
+        """)
+        stack.popViewController(animated: false)
+        try await wait("the last change") { ![nil, "first"].contains(shell.store["last"] as? String) }
+        XCTAssertEqual(shell.store["last"] as? String, "screen_closed")
+        try await waitVisible("/")
+    }
+
     /// The screen asked for its data as the user who has left since.
     func testDataOfTheLastUserIsNotShared() async throws {
         try await start()
