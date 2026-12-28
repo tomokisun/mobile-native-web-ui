@@ -295,6 +295,7 @@ input, textarea, select { font-size: max(16px, 1rem); } /* フォーカス時の
 ### AndroidのWebView設定
 
 - androidx.webkit 1.16以降の `WebViewCompat.startUpWebView` で、重い起動処理をバックグラウンドへ逃がす(androidx.webkit)
+- 起動中は、最初の画面に見せるものができるまでウィンドウを描かず、OSの起動画面を残す。中身のないシェルの最初の数フレームは重く、ページの読み込みに必要なメインスレッドがそれを待つ。描かない方が、最初の画面が早く出る
 - 同梱ファイルは `WebViewAssetLoader` で配信し、ファイルアクセスは無効にする
 - 自動ダーク化はオフにし、ダークモードはWebの `color-scheme` で制御する
 - 文字の倍率はシステムの文字サイズ設定に追従させる
